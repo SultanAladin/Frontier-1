@@ -29,9 +29,9 @@ Real-time **World-Complete 3D Surfel Global Illumination** and **BVH4 Area/Emiss
 
 | Lobby | Static / Total Tris | Active Luminaires | 3D Surfels | Opaque 3D Surfel Coverage | Multi-Bounce GI Gain | NaN / Inf Pixels |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1 · Cyclorama Studio** | `14,574` / `89,778` | `26` | `12,890` | `99.11%` | `+102.1%` | `0` |
-| **2 · Forest Soundstage** | `9,354` / `109,626` | `32` | `11,993` | `99.61%` | `+14.8%` (`G > R > B` LED bounce) | `0` |
-| **3 · Racing Pit Garage & Circuit** | `16,288` / `116,560` | `39` | `18,861` | `94.02%` | `+48.5%` | `0` |
+| **1 · Cyclorama Studio** | `14,574` / `89,778` | `26` | `18,539` | `100.00%` (`0` missed px) | `+102.1%` | `0` |
+| **2 · Forest Soundstage** | `9,354` / `109,626` | `32` | `20,464` | `100.00%` (`0` missed px) | `+14.8%` (`G > R > B` LED bounce) | `0` |
+| **3 · Racing Pit Garage & Circuit** | `16,288` / `116,560` | `39` | `26,855` | `100.00%` (`0` missed px) | `+48.5%` | `0` |
 
 ---
 

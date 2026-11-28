@@ -78,10 +78,13 @@ fn fsMain(in: VsOut, @builtin(front_facing) isFront: bool) -> FsOut {
 
   let slot = in.packedMeta & 0xffffu;
   let mat  = LoadMaterial(slot);
+  // Store exact linear clip-space W (1.0 / in.clipPos.w == (ViewProj * vec4f(worldPos, 1.0)).w)
+  // so PrevViewProj reprojection matches tPrevNormDep.w with 0.0% camera-motion rejection!
+  let clipW = 1.0 / max(1e-6, in.clipPos.w);
 
   var out : FsOut;
   out.posAndMat     = vec4f(in.worldPos, bitcast<f32>(in.packedMeta));
-  out.normAndDepth  = vec4f(shadeN, camDist);
+  out.normAndDepth  = vec4f(shadeN, clipW);
   out.geomNormRough = vec4f(geomN, mat.roughness);
   return out;
 }

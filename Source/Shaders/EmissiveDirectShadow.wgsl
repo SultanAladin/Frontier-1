@@ -110,10 +110,11 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
   var penumbraWidthSum  : f32 = 0.0;
   var blockerWeightSum  : f32 = 0.0;
 
-  // Ray 1 (Deterministic Key Emitter): Always trace exact BVH4 area shadow ray to the #1 highest-importance luminaire!
+  // Ray 1 (Deterministic Key Emitter): Bounded 16-frame blue-noise cycle for rapid zero-flicker penumbra convergence!
+  let stbnPhase = frameIdx & 15u;
   if (topIdx.x != 0xffffffffu) {
     let lum0 = LoadLuminaire(topIdx.x);
-    let xi0  = SampleBlueNoise2D(gid.xy, frameIdx * 2u);
+    let xi0  = SampleBlueNoise2D(gid.xy, stbnPhase * 2u);
     let sp0  = SampleLuminairePhysicalPoint(lum0, xi0, softnessScale);
     let toS0 = sp0.worldPos - shadowOrig;
     let dist0 = length(toS0);
@@ -147,7 +148,7 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
   let sumSecImp = imp1 + imp2 + imp3;
 
   if (sumSecImp > 1e-4) {
-    let xiSec = SampleBlueNoise2D(gid.xy, frameIdx * 2u + 1u);
+    let xiSec = SampleBlueNoise2D(gid.xy, stbnPhase * 2u + 1u);
     let pickTarget = fract(xiSec.x + xiSec.y * 0.6180339887) * sumSecImp;
     var chosenSlot : u32 = 1u;
     var chosenProb : f32 = imp1 / sumSecImp;

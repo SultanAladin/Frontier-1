@@ -458,9 +458,12 @@ export class WebGpuSurfelGiEngine {
   }
 
   async loadLobby(lobbyIndex) {
-    const t0 = performance.now();
-    this.activeLobbyIndex = lobbyIndex;
-    this.lobby = buildLobbyByIndex(lobbyIndex, this.vehicleMesh.lampSockets);
+    this._loadingLobby = true;
+    try {
+      const t0 = performance.now();
+      this.activeLobbyIndex = lobbyIndex;
+      this.dynamicSceneFramesRemaining = 0;
+      this.lobby = buildLobbyByIndex(lobbyIndex, this.vehicleMesh.lampSockets);
 
     // Destroy previous lobby GPU buffers cleanly
     for (const key of ["staticRasterVb", "bvhBuffer", "triBuffer", "matLightBuffer", "surfelGeomBuffer", "surfelGridBuffer", "surfelIrrA", "surfelIrrB"]) {
@@ -543,8 +546,8 @@ export class WebGpuSurfelGiEngine {
     this.pingPong = 0;
     this._rebuildBindGroups();
 
-    // 5. Instant 8-Bounce Surfel Radiosity Warmup Burst on Load (zero dark-room lag & 100% blotch-free on Frame 0!)
-    await this._runWarmupSurfelBounces(8, true);
+    // 5. Instant 7-Bounce 8-Ray + Coplanar-Diffused Surfel Radiosity Warmup on Load (100% smooth & converged on Frame 0!)
+    await this._runWarmupSurfelBounces(7, true);
 
     this.metrics.lobbyBuildMs = performance.now() - t0;
     this.metrics.totalTriangles = this.lobby.staticMesh.triangleCount + this.lobby.vehicles.length * this.vehicleMesh.triangleCount;
@@ -552,6 +555,9 @@ export class WebGpuSurfelGiEngine {
     this.metrics.activeLuminaires = this.lightPack.activeCount;
     this.metrics.totalSurfels = this.surfelState.totalSurfels;
     this.metrics.csrEntries = this.gridState.totalEntries;
+    } finally {
+      this._loadingLobby = false;
+    }
   }
 
   applyCameraPreset(presetIdx) {
@@ -567,7 +573,7 @@ export class WebGpuSurfelGiEngine {
   /**
    * Updates luminaire enables / group multipliers or hero paint live without rebuilding static geometry!
    */
-  async refreshMaterialsAndLights(warmBounces = 4) {
+  refreshMaterialsAndLights(warmBounces = 4) {
     if (!this.lobby) return;
     const nextPack = packUnifiedMaterialsAndLightsBuffer(
       this.lobby.materials,
@@ -585,7 +591,7 @@ export class WebGpuSurfelGiEngine {
     }
     this.metrics.activeLuminaires = nextPack.activeCount;
     if (warmBounces > 0) {
-      await this._runWarmupSurfelBounces(warmBounces, false);
+      this.dynamicSceneFramesRemaining = Math.max(this.dynamicSceneFramesRemaining || 0, 20);
     }
   }
 
@@ -622,6 +628,7 @@ export class WebGpuSurfelGiEngine {
     const fwdZ = -Math.sin(hero.yawRad);
     hero.translation[0] = Math.max(-16.0, Math.min(16.0, hero.translation[0] + fwdX * forwardMeters));
     hero.translation[2] = Math.max(-12.0, Math.min(12.0, hero.translation[2] + fwdZ * forwardMeters));
+    this.dynamicSceneFramesRemaining = 12;
 
     // 1. Rebuild TLAS4 + InstanceRecords in <0.05ms
     const instances = [
@@ -851,7 +858,7 @@ export class WebGpuSurfelGiEngine {
     f[76] = 1.0 / this.surfelState.c1CellSize[0];
     f[77] = 1.0 / this.surfelState.c1CellSize[1];
     f[78] = 1.0 / this.surfelState.c1CellSize[2];
-    f[79] = isWarmupPass ? 1.0 : 0.0;
+    f[79] = isWarmupPass ? 1.0 : ((this.dynamicSceneFramesRemaining > 0) ? -1.0 : 0.0);
 
     // SkyTopAndExposure [80..83]
     const totalEv = (this.lobby.exposureEv || 0.0) + this.settings.exposureBiasEv;
@@ -910,11 +917,14 @@ export class WebGpuSurfelGiEngine {
   }
 
   renderFrame() {
-    if (!this.device || !this.lobby) return;
+    if (!this.device || !this.lobby || this._loadingLobby) return;
     const t0 = performance.now();
 
     const cur = this.pingPong;
     const viewProj = this._writeFrameUniforms(false);
+    if (this.dynamicSceneFramesRemaining > 0) {
+      this.dynamicSceneFramesRemaining--;
+    }
 
     const enc = this.device.createCommandEncoder({ label: "SurfelGiFrameEncoder" });
 

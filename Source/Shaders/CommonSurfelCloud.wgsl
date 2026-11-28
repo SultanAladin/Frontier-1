@@ -5,7 +5,7 @@
 // Pure 3D Surfel GI — zero Radiance Cascades, zero SDFGI.
 //
 // sSurfelIrradianceRead layout (4 x vec4f = 64 bytes per surfel):
-//   [0] : (Indirect_L0.rgb,  SampleConfidence)
+//   [0] : (Indirect_L0.rgb,  AccumulatedSampleCount)
 //   [1] : (Indirect_L1x.rgb, OutgoingTotalRadiosity_R)
 //   [2] : (Indirect_L1y.rgb, OutgoingTotalRadiosity_G)
 //   [3] : (Indirect_L1z.rgb, OutgoingTotalRadiosity_B)
@@ -32,7 +32,7 @@ fn ReconstructGeomericsSh1Channel(l0: f32, l1: vec3f, n: vec3f) -> f32 {
   }
   let r1Dir = l1 / r1Len;
   let q = 0.5 * (1.0 + dot(r1Dir, n));
-  let ratio = clamp(r1Len / l0, 0.0, 0.992);
+  let ratio = clamp(r1Len / l0, 0.0, 0.985);
   let p = 1.0 + 2.0 * ratio;
   let a = (1.0 - ratio) / (1.0 + ratio);
   return l0 * (a + (1.0 - a) * (p + 1.0) * pow(clamp(q, 0.0, 1.0), p));
@@ -74,7 +74,7 @@ fn AccumulateSurfelCell(
   bestDiscColor   : ptr<function, vec3f>
 ) {
   let start = sSurfelGrid[cellIdx * 2u];
-  let count = min(sSurfelGrid[cellIdx * 2u + 1u], 80u);
+  let count = min(sSurfelGrid[cellIdx * 2u + 1u], 512u);
   if (count == 0u) {
     return;
   }
@@ -98,26 +98,35 @@ fn AccumulateSurfelCell(
       continue;
     }
 
+    // Smooth backface rejection without hard seams across 45-degree car bevels or curved coves
     let nAlign = dot(geomN, sNorm);
-    if (nAlign <= -0.12) {
+    if (nAlign <= -0.32) {
       continue;
     }
+
     let dNormalReceiver = dot(delta, geomN);
     let dNormalSurfel   = dot(delta, sNorm);
-    if (dNormalReceiver > 0.24 * sRad || dNormalSurfel < -0.20 * sRad) {
+    // Reject surfels strictly behind thin opposing walls while allowing smooth convex/concave panel curvature
+    if (dNormalSurfel < -0.36 * sRad || dNormalReceiver > 0.38 * sRad) {
       continue;
     }
 
     let normalDist = max(abs(dNormalReceiver), abs(dNormalSurfel));
-    let tangentDistSq = max(0.0, distSq - normalDist * normalDist);
-    let tangentDist = sqrt(tangentDistSq);
-    let uTang = clamp(tangentDist / sRad, 0.0, 1.0);
-    let wTang = pow(1.0 - uTang, 3.0) * (1.0 + 3.0 * uTang);
-    let wPlanar = exp(-14.0 * (normalDist * normalDist) / max(1e-4, sRad * sRad));
-    let wNormal = pow(clamp((nAlign + 0.12) / 1.12, 0.0, 1.0), 2.2);
-    let wInst = select(0.55, 1.0, sInst == receiverInst);
+    let tangentDistSq = max(0.0, distSq - dNormalSurfel * dNormalSurfel);
 
-    let w = wTang * wPlanar * wNormal * wInst;
+    // 100% C2-smooth compactly-supported anisotropic ellipsoid kernel (reaches exact 0.0 at uEllip == 1.0 -> zero step cliffs!)
+    let normScaled = normalDist * 2.55;
+    let uEllipSq = (tangentDistSq + normScaled * normScaled) / max(1e-5, sRad * sRad);
+    if (uEllipSq >= 1.0) {
+      continue;
+    }
+    let uEllip = sqrt(uEllipSq);
+    let oneMinusU = 1.0 - uEllip;
+    let wEllip = (oneMinusU * oneMinusU) * (1.0 + 2.0 * uEllip);
+    let wNormal = smoothstep(-0.32, 0.42, nAlign);
+    let wInst = select(0.20, 1.0, sInst == receiverInst);
+
+    let w = wEllip * wNormal * wInst;
     if (w <= 1e-5) {
       continue;
     }
@@ -137,8 +146,9 @@ fn AccumulateSurfelCell(
     *hitSurfels += 1u;
 
     if (computeDiscVis) {
-      let discR = rawRad * 0.62;
-      let normMetric = tangentDist / max(0.03, discR) + normalDist * 6.0;
+      let tangentDist = sqrt(tangentDistSq);
+      let discR = rawRad * 0.52;
+      let normMetric = tangentDist / max(0.03, discR) + normalDist * 5.0;
       if (normMetric < *bestDiscDist) {
         *bestDiscDist = normMetric;
         let ring = smoothstep(0.80, 0.94, tangentDist / max(0.03, discR)) * (1.0 - smoothstep(0.95, 1.06, tangentDist / max(0.03, discR)));
@@ -160,8 +170,9 @@ fn EvaluateWorldSurfelGi(
   computeDiscVis : bool
 ) -> SurfelGatherResult {
   let headerWords = u32(uFrame.Cascade0Min.w + 0.5);
-  let basis = BuildOrthonormalBasis(geomN);
-  let queryP = p + (basis[0] * tangentJitter.x + basis[1] * tangentJitter.y) * 0.06 + geomN * 0.012;
+  // Deterministic query point (zero temporal cell-boundary jumping -> 0.00% cell-edge flicker!)
+  let _unusedJitter = tangentJitter;
+  let queryP = p + geomN * 0.010;
 
   var accIrr      = vec3f(0.0);
   var accTotRad   = vec3f(0.0);
@@ -180,7 +191,7 @@ fn EvaluateWorldSurfelGi(
     );
   }
 
-  if (accWeight < 0.40) {
+  if (accWeight < 0.65) {
     let rel1 = (queryP - uFrame.Cascade1Min.xyz) * uFrame.Cascade1InvCell.xyz;
     if (all(rel1 >= vec3f(0.0)) && all(rel1 < vec3f(f32(CASCADE1_NX), f32(CASCADE1_NY), f32(CASCADE1_NZ)))) {
       let c1 = vec3i(floor(rel1));
@@ -190,10 +201,10 @@ fn EvaluateWorldSurfelGi(
       var c1W   : f32 = 0.0;
       var c1Cnt : u32 = 0u;
       AccumulateSurfelCell(
-        headerWords, cellIdx1, p, shadingN, geomN, receiverInst, 1.40, computeDiscVis,
+        headerWords, cellIdx1, p, shadingN, geomN, receiverInst, 1.22, computeDiscVis,
         &c1Irr, &c1Tot, &c1W, &c1Cnt, &bestDiscD, &bestDiscCol
       );
-      let blendScale = clamp(1.0 - accWeight / 0.40, 0.0, 1.0);
+      let blendScale = clamp(1.0 - accWeight / 0.65, 0.0, 1.0);
       accIrr    += c1Irr * blendScale;
       accTotRad += c1Tot * blendScale;
       accWeight += c1W * blendScale;
@@ -207,7 +218,7 @@ fn EvaluateWorldSurfelGi(
   if (accWeight > 1e-4) {
     let surfIrr = accIrr / accWeight;
     let surfTot = accTotRad / accWeight;
-    let conf = clamp(accWeight / 0.06, 0.0, 1.0);
+    let conf = clamp(accWeight / 0.03, 0.0, 1.0);
     res.irradiance     = mix(skyFallback, surfIrr, conf);
     res.totalRadiosity = mix(skyRad, surfTot, conf);
   } else {
