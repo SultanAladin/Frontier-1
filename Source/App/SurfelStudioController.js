@@ -14,7 +14,10 @@ const RenderModes = [
   { id: 5, label: "6 · BVH4 Reflections" },
   { id: 6, label: "7 · Coverage Audit" },
   { id: 7, label: "8 · Split A/B Wipe" },
+  { id: 8, label: "9 · Surfel LOD Levels" },
 ];
+
+const LodLevelColors = ["#ff4838", "#ffb32e", "#6beb4d", "#33c7f2", "#5c6bff", "#cc66ff"];
 
 const HeroPaintSwatches = [
   { name: "Obsidian Gloss", hex: 0x111319, metal: 0.84, rough: 0.12 },
@@ -98,11 +101,11 @@ export async function bootSurfelStudioApp() {
 
   function updateBakeAndBudgetIndicators(customNote = null) {
     const total = engine.metrics.totalSurfels || 0;
-    surfelBudgetPillEl.textContent = `${(total / 1000).toFixed(1)}k / 49.2k`;
+    surfelBudgetPillEl.textContent = `${(total / 1000).toFixed(1)}k pool`;
     if (customNote) {
       bakeStatusNoteEl.textContent = customNote;
     } else if (engine.settings.freezeBakedSurfels) {
-      bakeStatusNoteEl.textContent = `Frozen Baked GI · ${total.toLocaleString()} surfels (0.0 ms Pass 2)`;
+      bakeStatusNoteEl.textContent = `Frozen Baked GI · ${total.toLocaleString()} surfels (Pass 2 only on LOD activation)`;
     } else {
       const b = engine.metrics.lastBakeBounces || 7;
       const r = engine.metrics.lastBakeRays || 8;
@@ -147,7 +150,8 @@ export async function bootSurfelStudioApp() {
       const metaSpan = document.createElement("span");
       metaSpan.className = "obj-density-meta";
       const curMult = Number(engine.settings.objectSurfelDensity[item.key] ?? item.multiplier ?? 1.0);
-      metaSpan.innerHTML = `${item.surfelCount.toLocaleString()} · <strong>${curMult.toFixed(2)}x</strong>`;
+      const lodTag = `L${item.finestLevel ?? 0}@${(item.finestSpacing ?? 0).toFixed(2)}m`;
+      metaSpan.innerHTML = `${item.surfelCount.toLocaleString()} · ${lodTag} · <strong>${curMult.toFixed(2)}x</strong>`;
 
       top.append(nameSpan, metaSpan);
 
@@ -161,7 +165,7 @@ export async function bootSurfelStudioApp() {
 
       slider.addEventListener("input", () => {
         const v = parseFloat(slider.value);
-        metaSpan.innerHTML = `${item.surfelCount.toLocaleString()} · <strong>${v.toFixed(2)}x</strong>`;
+        metaSpan.innerHTML = `${item.surfelCount.toLocaleString()} · ${lodTag} · <strong>${v.toFixed(2)}x</strong>`;
       });
       slider.addEventListener("change", async () => {
         const v = parseFloat(slider.value);
@@ -409,7 +413,7 @@ export async function bootSurfelStudioApp() {
   window.addEventListener("keydown", (e) => {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
     keysDown.add(e.code);
-    if (e.code >= "Digit1" && e.code <= "Digit8") {
+    if (e.code >= "Digit1" && e.code <= "Digit9") {
       engine.settings.renderMode = Number(e.code.slice(5)) - 1;
       updateModeButtons();
     }
@@ -437,10 +441,43 @@ export async function bootSurfelStudioApp() {
     } else if (elFps.textContent === "--") {
       elFps.textContent = `60 FPS (${engine.metrics.frameCpuMs.toFixed(1)} ms)`;
     }
-    elSurfels.textContent = `${engine.metrics.totalSurfels.toLocaleString()}`;
+    const act = engine.metrics.activeSurfels || 0;
+    elSurfels.textContent = `${(act / 1000).toFixed(1)}k / ${(engine.metrics.totalSurfels / 1000).toFixed(1)}k`;
+    syncLodPanel();
     elLights.textContent  = `${engine.metrics.activeLuminaires}`;
     elTris.textContent    = `${(engine.metrics.totalTriangles / 1000).toFixed(1)}k`;
   }
+
+  // Adaptive Surfel LOD panel
+  const lodTableEl = document.getElementById("lod-level-table");
+  const lodPillEl = document.getElementById("lod-active-pill");
+  const lodNoteEl = document.getElementById("lod-scroll-note");
+  const fmtK = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${v}`);
+  function syncLodPanel() {
+    const m = engine.metrics;
+    if (!lodTableEl || !m.levelCounts) return;
+    lodPillEl.textContent = `${((m.activeSurfels || 0) / 1000).toFixed(1)}k active`;
+    const rows = m.levelCounts.map((cnt, L) => {
+      const spacing = (0.25 * Math.pow(2, L)).toFixed(L < 2 ? 2 : 0);
+      const radius = (15 * 0.5 * Math.pow(2, L) * engine.settings.lodDetailScale).toFixed(1);
+      const act = m.activePerLevel?.[L] ?? 0;
+      return `<div class="lod-row"><span class="lod-swatch" style="background:${LodLevelColors[L]}"></span>` +
+        `<span>L${L} · ${spacing} m</span><span>≤ ${radius} m</span><span>${fmtK(act)} / ${fmtK(cnt)}</span></div>`;
+    });
+    lodTableEl.innerHTML = rows.join("") +
+      `<div class="lod-row lod-row-veh"><span class="lod-swatch" style="background:#9aa3ad"></span><span>Cars V0–V2</span><span>local</span><span>${fmtK(m.activeVehicleSurfels || 0)}</span></div>`;
+    lodNoteEl.textContent = `${m.clipScrolls || 0} scrolls · last ${m.clipLastSlabCells || 0} cells (${((m.clipLastDirtyBytes || 0) / 1024).toFixed(0)} KB) · ${(m.csrEntries / 1e6).toFixed(2)}M refs`;
+  }
+  bindSlider("lod-detail-slider", "lod-detail-val", (v) => {
+    engine.settings.lodDetailScale = v;
+    syncLodPanel();
+  }, (v) => `${v.toFixed(2)}x`);
+  bindSlider("lod-blend-slider", "lod-blend-val", (v) => {
+    engine.settings.lodBlendBand = v;
+  }, (v) => `${Math.round(v * 100)}%`);
+  document.getElementById("toggle-freeze-lod").addEventListener("change", (e) => {
+    engine.settings.freezeLodClipmap = e.target.checked;
+  });
 
   window.addEventListener("resize", handleResize);
   handleResize();

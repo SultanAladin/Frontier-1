@@ -1,53 +1,99 @@
 /*====================================================================================================================================
                                                      SURFELRADIOSITYINTEGRATE.WGSL
 ====================================================================================================================================*/
-// 3D World Surfel Multi-Bounce Radiosity + Coplanar Spatial Irradiance Diffusion + Variance-Contracting Accumulation (@workgroup_size(64)).
+// Adaptive-LOD 3D World Surfel Multi-Bounce Radiosity + Coplanar Diffusion + Variance-Contracting Accumulation (@workgroup_size(64)).
 // Expects CommonMathBvh4.wgsl + CommonSurfelCloud.wgsl prepended (@binding(0..6)).
 //
+// Dispatched over the CPU-built ACTIVE SURFEL LIST only (surfels whose LOD window currently contains them + the coarsest
+// level), so cost scales with what the camera can see at the right detail, not with the full multi-level pool.
+//
+// sSurfelLodState (one buffer to stay within the baseline 8 storage buffers / stage):
+//   [0 .. SurfelCount)                  : touch stamp = GlobalTick of last integration (0 = never integrated)
+//   [SurfelCount .. SurfelCount + N)    : active surfel index list (N = LodMetaU.x)
+//
+// Activation lifecycle:
+//   never touched  -> seeded from the nearest integrated ancestor in the LOD chain (child inherits parent SH1 + radiosity
+//                     as a 6-sample prior), then integrated immediately regardless of the 1/4 stagger -> no pop-in.
+//   stale (> 90 ticks since last update, e.g. re-entered the window) -> history clamped to 6 samples so it re-converges fast.
+//
 // uFrame.Cascade1InvCell.w encoding:
-//   >  0.5 : Warmup bounce burst (runs all surfels, 8 stratified R2 rays/bounce + coplanar spatial diffusion)
-//   < -0.5 : Dynamic scene change (WASD car drive / live luminaire edit — caps sampleCount at 10 for responsive GI!)
-//   == 0.0 : Static steady-state (1/4 staggered update, progressive 1/N convergence up to 240 samples -> 0.00% flicker!)
+//   >  0.5 : Warmup bounce burst (all active surfels, 8 stratified R2 rays/bounce + coplanar spatial diffusion)
+//   < -0.5 : Dynamic scene change (WASD car drive / live luminaire edit — caps sampleCount at 8 for responsive GI!)
+//   == 0.0 : Static steady-state (1/4 staggered update, progressive 1/N convergence up to 240 samples)
 
 @group(0) @binding(7) var<storage, read_write> sSurfelIrradianceWrite : array<vec4f>;
+@group(0) @binding(8) var<storage, read_write> sSurfelLodState : array<u32>;
+
+const NO_PARENT : u32 = 0xffffffffu;
+
+fn ObjectPointToWorld(pl: vec3f, inst: InstanceData) -> vec3f {
+  let s = pl * inst.scale;
+  return inst.translation + vec3f(s.x * inst.cosYaw + s.z * inst.sinYaw, s.y, -s.x * inst.sinYaw + s.z * inst.cosYaw);
+}
+
+fn CopySurfelThrough(iBase: u32) {
+  sSurfelIrradianceWrite[iBase + 0u] = sSurfelIrradianceRead[iBase + 0u];
+  sSurfelIrradianceWrite[iBase + 1u] = sSurfelIrradianceRead[iBase + 1u];
+  sSurfelIrradianceWrite[iBase + 2u] = sSurfelIrradianceRead[iBase + 2u];
+  sSurfelIrradianceWrite[iBase + 3u] = sSurfelIrradianceRead[iBase + 3u];
+}
 
 @compute @workgroup_size(64, 1, 1)
 fn csMain(@builtin(global_invocation_id) gid: vec3u) {
-  let surfelIdx = gid.x;
-  let surfelCount = uFrame.TreeAndIesMeta.w;
-  if (surfelIdx >= surfelCount) {
+  let activeIdx = gid.x;
+  if (activeIdx >= uFrame.LodMetaU.x) {
     return;
   }
+  let surfelIdx = sSurfelLodState[uFrame.TreeAndIesMeta.w + activeIdx];
 
   let frameIdx = uFrame.ViewportAndFrame.z;
   let modeFlag = uFrame.Cascade1InvCell.w;
   let isWarmup = modeFlag > 0.5;
   let isDynamicChange = modeFlag < -0.5;
   let resetSurfelCloud = isWarmup && (frameIdx == 0u);
+  let frozen = (uFrame.LodParams.z > 0.5) && !isWarmup;
+  let tick = max(1u, uFrame.LodMetaU.y);
   let iBase = surfelIdx * 4u;
 
-  // Steady-state 1/4th staggered surfel update (never reset by 2D camera cuts — 3D Surfel Cloud lives in world space!)
-  if (!isWarmup && ((surfelIdx & 3u) != (frameIdx & 3u))) {
-    sSurfelIrradianceWrite[iBase + 0u] = sSurfelIrradianceRead[iBase + 0u];
-    sSurfelIrradianceWrite[iBase + 1u] = sSurfelIrradianceRead[iBase + 1u];
-    sSurfelIrradianceWrite[iBase + 2u] = sSurfelIrradianceRead[iBase + 2u];
-    sSurfelIrradianceWrite[iBase + 3u] = sSurfelIrradianceRead[iBase + 3u];
+  let lastTouch = sSurfelLodState[surfelIdx];
+  let neverTouched = lastTouch == 0u;
+  let stale = !neverTouched && (tick - lastTouch) > 90u;
+
+  // Steady-state 1/4th staggered update / frozen bake lock — but freshly activated surfels are always integrated now
+  let notMyTurn = !isWarmup && ((surfelIdx & 3u) != (frameIdx & 3u));
+  if (!neverTouched && (frozen || (notMyTurn && !stale))) {
+    CopySurfelThrough(iBase);
+    if (frozen) {
+      sSurfelLodState[surfelIdx] = tick;
+    }
     return;
   }
 
-  let gBase = surfelIdx * 3u;
+  let gBase = surfelIdx * SURFEL_GEOM_VEC4;
   let g0 = sSurfelGeometry[gBase + 0u];
   let g1 = sSurfelGeometry[gBase + 1u];
   let g2 = sSurfelGeometry[gBase + 2u];
+  let g3 = sSurfelGeometry[gBase + 3u];
 
-  let sPos   = g0.xyz;
-  let sRad   = g0.w;
-  let sNorm  = normalize(g1.xyz);
   let diffReflectance = g2.xyz;
   let metaWord = bitcast<u32>(g2.w);
   let matSlot  = metaWord & 0xffffu;
   let sInst    = metaWord >> 16u;
+  let lodWord  = bitcast<u32>(g3.y);
+  let isVehicle = (lodWord & 0x200u) != 0u;
   let sMat     = LoadMaterial(matSlot);
+
+  // Vehicle surfels are stored once in template-local space: transform on the fly (driving costs zero CPU re-splats)
+  var sPos  = g0.xyz;
+  var sRad  = g0.w;
+  var sNorm = normalize(g1.xyz);
+  var inst : InstanceData;
+  if (isVehicle) {
+    inst  = LoadInstanceRecord(sInst);
+    sPos  = ObjectPointToWorld(g0.xyz, inst);
+    sNorm = ObjectNormalToWorld(normalize(g1.xyz), inst);
+    sRad  = g0.w * inst.scale;
+  }
 
   let stepCounter = select(frameIdx >> 2u, frameIdx, isWarmup);
   let seedBase = PcgHash(surfelIdx * 9781u + 31u);
@@ -150,10 +196,15 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
 
       incomingLi = min(incomingLi, vec3f(16.0));
       let weightedIrr = incomingLi * invRayWeight;
+      // Vehicle SH1 lobes are stored in object space so they stay valid while the car yaws
+      var shDir = rayDir;
+      if (isVehicle) {
+        shDir = normalize(WorldDirToObjectUnnorm(rayDir, inst));
+      }
       indL0  += weightedIrr;
-      indL1x += weightedIrr * rayDir.x;
-      indL1y += weightedIrr * rayDir.y;
-      indL1z += weightedIrr * rayDir.z;
+      indL1x += weightedIrr * shDir.x;
+      indL1y += weightedIrr * shDir.y;
+      indL1z += weightedIrr * shDir.z;
     }
 
     // 3. 3D Coplanar Neighbor Surfel Diffusion (user-controllable via uFrame.GiTraceKnobs.z!)
@@ -177,13 +228,38 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
     sSurfelIrradianceWrite[iBase + 2u] = vec4f(vec3f(0.0), sampleTotalRadiosity.y);
     sSurfelIrradianceWrite[iBase + 3u] = vec4f(vec3f(0.0), sampleTotalRadiosity.z);
   } else {
-    let prev0 = sSurfelIrradianceRead[iBase + 0u];
-    let prev1 = sSurfelIrradianceRead[iBase + 1u];
-    let prev2 = sSurfelIrradianceRead[iBase + 2u];
-    let prev3 = sSurfelIrradianceRead[iBase + 3u];
+    var prev0 = sSurfelIrradianceRead[iBase + 0u];
+    var prev1 = sSurfelIrradianceRead[iBase + 1u];
+    var prev2 = sSurfelIrradianceRead[iBase + 2u];
+    var prev3 = sSurfelIrradianceRead[iBase + 3u];
+    var prevSamples = prev0.w;
+
+    if (neverTouched) {
+      // LOD subdivision seeding: inherit SH1 + radiosity from the closest already-integrated ancestor (parent, grandparent…)
+      prevSamples = 0.0;
+      var anc = bitcast<u32>(g3.x);
+      for (var hop = 0u; hop < CLIP_LEVELS; hop += 1u) {
+        if (anc == NO_PARENT) {
+          break;
+        }
+        let aBase = anc * 4u;
+        let a0 = sSurfelIrradianceRead[aBase + 0u];
+        if (sSurfelLodState[anc] != 0u && a0.w >= 0.5) {
+          prev0 = a0;
+          prev1 = sSurfelIrradianceRead[aBase + 1u];
+          prev2 = sSurfelIrradianceRead[aBase + 2u];
+          prev3 = sSurfelIrradianceRead[aBase + 3u];
+          prevSamples = min(a0.w, 6.0);
+          break;
+        }
+        anc = bitcast<u32>(sSurfelGeometry[anc * SURFEL_GEOM_VEC4 + 3u].x);
+      }
+    } else if (stale) {
+      // Re-entered its LOD window after a long absence: keep the estimate but let it re-converge quickly
+      prevSamples = min(prevSamples, 6.0);
+    }
     let prevTot = vec3f(prev1.w, prev2.w, prev3.w);
 
-    var prevSamples = prev0.w;
     if (isDynamicChange) {
       // When hero car drives (WASD) or lights change, lower sample history cap so GI responds smoothly in real time!
       prevSamples = min(prevSamples, 8.0);
@@ -208,4 +284,5 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
     sSurfelIrradianceWrite[iBase + 2u] = vec4f(nextY, nextTot.y);
     sSurfelIrradianceWrite[iBase + 3u] = vec4f(nextZ, nextTot.z);
   }
+  sSurfelLodState[surfelIdx] = tick;
 }

@@ -123,7 +123,7 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
   let enableRefl       = (flagsMask & 2u) != 0u;
   let enableContactRay = (flagsMask & 4u) != 0u;
 
-  let needDiscVis = (renderModeUniform == 4u) || (renderModeUniform == 7u);
+  let needDiscVis = (renderModeUniform == 4u) || (renderModeUniform == 8u);
   let stbnPhase = frameIdx & 15u;
   let bnContact = SampleBlueNoise2D(gid.xy, stbnPhase);
   let bnStatic  = SampleBlueNoise2D(gid.xy, 0u);
@@ -340,6 +340,17 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
         let covNorm = clamp(surfelGather.coverage / 3.5, 0.0, 1.0);
         let heat = HeatmapTurbo(covNorm);
         outColor = select(heat * (0.45 + 0.55 * scalarShadowVis), vec3f(4.0, 0.0, 4.0), surfelGather.activeCount == 0u);
+      }
+    }
+    case 8u: {
+      // Mode 8: Adaptive Surfel LOD / Toroidal Clipmap level visualizer (red L0 0.25 m … violet L5 8 m) + disc outlines
+      if (isThinGlass) {
+        outColor = glassTransmitted * 0.55 + resolvedRefl * 0.18;
+      } else {
+        let pal  = SurfelLodPalette(surfelGather.lodLevel);
+        let lum  = dot(fullPbr, vec3f(0.2126, 0.7152, 0.0722));
+        let tone = 0.30 + 0.70 * (lum / (1.0 + lum));
+        outColor = mix(pal * tone * 1.35, vec3f(0.015), surfelGather.discRing * 0.75);
       }
     }
     default: {

@@ -18,15 +18,14 @@ const MAT_FLAG_THIN_GLASS : u32 = 1u;
 const MAT_FLAG_EMISSIVE   : u32 = 2u;
 const MAT_FLAG_SKYDOME    : u32 = 4u;
 
-const CASCADE0_NX : i32 = 64;
-const CASCADE0_NY : i32 = 24;
-const CASCADE0_NZ : i32 = 64;
-const CASCADE0_CELLS : u32 = 98304u;
-
-const CASCADE1_NX : i32 = 48;
-const CASCADE1_NY : i32 = 16;
-const CASCADE1_NZ : i32 = 64;
-const TOTAL_GRID_CELLS : u32 = 147456u;
+// Adaptive Surfel LOD Toroidal Clipmap (must match WorldSurfelCompiler.js)
+const CLIP_LEVELS      : u32 = 6u;
+const CLIP_NX          : i32 = 32;
+const CLIP_NY          : i32 = 16;
+const CLIP_NZ          : i32 = 32;
+const CLIP_CELLS       : u32 = 16384u;
+const VEH_LOD_LEVELS   : u32 = 3u;
+const SURFEL_GEOM_VEC4 : u32 = 4u;
 
 struct FrameUniforms {
   ViewProj          : mat4x4f,
@@ -36,14 +35,20 @@ struct FrameUniforms {
   ViewportAndFrame  : vec4u,   // x = Width, y = Height, z = FrameIndex, w = RenderMode
   BvhAndLightMeta   : vec4u,   // x = TlasRootNode, y = InstanceTableVec4Offset, z = LuminaireCount, w = LuminaireBaseVec4
   TreeAndIesMeta    : vec4u,   // x = LightTreeBaseVec4, y = LightTreeNodeCount, z = IesBaseVec4, w = SurfelCount
-  Cascade0Min       : vec4f,   // xyz = c0Min, w = f32(GridHeaderWordCount)
-  Cascade0InvCell   : vec4f,   // xyz = 1 / c0CellSize, w = HistoryValidFlag (0 or 1)
-  Cascade1Min       : vec4f,   // xyz = c1Min, w = SubSurfelContactRange
-  Cascade1InvCell   : vec4f,   // xyz = 1 / c1CellSize, w = SurfelWarmupBurstFlag
+  Cascade0Min       : vec4f,   // xyz = (unused, legacy), w = f32(ClipmapHeaderWordCount)
+  Cascade0InvCell   : vec4f,   // xyz = (unused, legacy), w = HistoryValidFlag (0 or 1)
+  Cascade1Min       : vec4f,   // xyz = (unused, legacy), w = SubSurfelContactRange
+  Cascade1InvCell   : vec4f,   // xyz = (unused, legacy), w = SurfelWarmupBurstFlag
   SkyTopAndExposure : vec4f,   // xyz = SkyTopAmbient, w = ExposureScale
   SkyGroundAndFlags : vec4f,   // xyz = SkyGroundAmbient, w = FlagsBitmaskF (bit0=DustMotes, bit1=EnableReflections, bit2=EnableContactRay)
   QualityKnobs      : vec4f,   // x = GiMultiplier, y = ShadowSoftness, z = SpecularMultiplier, w = SplitScreenNormX
   GiTraceKnobs      : vec4f,   // x = GiRaysPerSurfel, y = GiMaxTraceDist, z = SurfelDiffusionStrength, w = ReflMaxTraceDist
+  ClipLevel         : array<vec4f, 6>, // per LOD level: xyz = toroidal window origin cell (integer), w = cell size (m)
+  LodCenter         : vec4f,   // xyz = LOD centre (camera, or frozen), w = LOD detail distance scale (0.3 .. 1.0)
+  LodParams         : vec4f,   // x = blend band (fraction of level radius), y = VehicleCount, z = FrozenSurfelsFlag, w = unused
+  LodMetaU          : vec4u,   // x = ActiveSurfelCount, y = GlobalTick, z = StaticSurfelCount, w = VehicleTemplateCount
+  VehGridMin        : array<vec4f, 3>, // per vehicle LOD: xyz = local grid origin, w = cell size
+  VehGridDims       : array<vec4f, 3>, // per vehicle LOD: xyz = dims, w = header word offset
 };
 
 @group(0) @binding(0) var<uniform> uFrame : FrameUniforms;

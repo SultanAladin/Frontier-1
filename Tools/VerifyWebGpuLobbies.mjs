@@ -3,7 +3,10 @@
 ====================================================================================================================================*/
 // Automated End-to-End WebGPU Verification & Proof Capture across Lobby 1, Lobby 2, and Lobby 3.
 // Verifies WGSL compilation, WebGPU validation cleanliness, 0% missing-surfel coverage gaps, multi-bounce GI energy lift,
-// and physical emissive shadows, while saving clean canvas PNG proofs into Exhibits/Proofs/.
+// physical emissive shadows and the adaptive surfel LOD clipmap (mode 8), saving clean canvas PNG proofs into Exhibits/Proofs/.
+//
+// Headless WebGPU: `npm i @sparticuz/chromium playwright-core` in /tmp/webgpu-check, decompress chromium + al2023 libs
+// into /tmp (SwiftShader Vulkan ICD), then run `node Tools/VerifyWebGpuLobbies.mjs` against `python3 Serve.py`.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -58,8 +61,12 @@ async function main() {
 
   // Wait for WebGPU engine initialization
   await page.waitForFunction(
-    () => window.__SURFEL_STUDIO__ && (window.__SURFEL_STUDIO__.engine?.lobby || window.__SURFEL_STUDIO__.bootError),
-    { timeout: 60000 }
+    () => window.__SURFEL_STUDIO__ && (
+      (window.__SURFEL_STUDIO__.engine?.metrics?.totalSurfels > 0 && !window.__SURFEL_STUDIO__.engine._loadingLobby) ||
+      window.__SURFEL_STUDIO__.bootError
+    ),
+    undefined,
+    { timeout: 900000, polling: 1000 }
   );
 
   const bootError = await page.evaluate(() => window.__SURFEL_STUDIO__.bootError || null);
@@ -127,7 +134,8 @@ async function main() {
   const l1Shadow = await renderFramesAndAudit(0, 1, 2, 2, "Lobby1_Cyclorama_EmissiveShadows.png", false);
   const l1Discs  = await renderFramesAndAudit(0, 0, 4, 1, "Lobby1_Cyclorama_3DSurfelDiscs.png", false);
   const l1Audit  = await renderFramesAndAudit(0, 0, 6, 1, null, false);
-  report.push({ lobby: 1, l1Full, l1Direct, l1ClayGi, l1Shadow, l1Discs, l1Audit });
+  const l1Lod    = await renderFramesAndAudit(0, 0, 8, 1, "Lobby1_AdaptiveSurfelLOD_Levels.png", false);
+  report.push({ lobby: 1, l1Full, l1Direct, l1ClayGi, l1Shadow, l1Discs, l1Audit, l1Lod });
 
   // --- LOBBY 2: FOREST SOUNDSTAGE ---
   console.log("Auditing Lobby 2: Forest Soundstage...");
@@ -145,6 +153,7 @@ async function main() {
   const l3Lift   = await renderFramesAndAudit(2, 1, 0, 2, "Lobby3_RacingGarage_HydraulicLiftGI.png", false);
   const l3Split  = await renderFramesAndAudit(2, 1, 7, 1, "Lobby3_RacingGarage_SplitComparison.png", false);
   const l3Audit  = await renderFramesAndAudit(2, 0, 6, 1, null, false);
+  const l3Lod    = await renderFramesAndAudit(2, 0, 8, 1, "Lobby3_AdaptiveSurfelLOD_Levels.png", false);
 
   // Also test dynamic WASD vehicle motion + dynamic surfel sync!
   const driveAudit = await page.evaluate(async () => {
@@ -153,19 +162,19 @@ async function main() {
     eng.renderFrame();
     return await eng.readbackResolvedHdrStats();
   });
-  report.push({ lobby: 3, l3Full, l3Direct, l3Lift, l3Split, l3Audit, driveAudit });
+  report.push({ lobby: 3, l3Full, l3Direct, l3Lift, l3Split, l3Audit, l3Lod, driveAudit });
 
   console.log("\n=== QUANTITATIVE WEBGPU 3D SURFEL GI & EMISSIVE SHADOWS REPORT ===");
   for (const r of report) {
     if (r.lobby === 1) {
       const giGain = ((r.l1Full.stats.meanLuma - r.l1Direct.stats.meanLuma) / Math.max(1e-4, r.l1Direct.stats.meanLuma) * 100).toFixed(1);
-      console.log(`Lobby 1 (${r.l1Full.lobbyTitle}): surfels=${r.l1Full.metrics.totalSurfels}, emitters=${r.l1Full.metrics.activeLuminaires}, NaNs=${r.l1Full.stats.nanCount}, Coverage=${r.l1Audit.stats.zeroMissCoveragePct.toFixed(2)}%, FullLuma=${r.l1Full.stats.meanLuma.toFixed(3)} vs DirectOnly=${r.l1Direct.stats.meanLuma.toFixed(3)} (+${giGain}% GI), MinShadowVis=${r.l1Full.stats.minShadowVis.toFixed(3)}`);
+      console.log(`Lobby 1 (${r.l1Full.lobbyTitle}): surfels=${r.l1Full.metrics.activeSurfels}/${r.l1Full.metrics.totalSurfels} (active/pool), lodNaNs=${r.l1Lod.stats.nanCount}, emitters=${r.l1Full.metrics.activeLuminaires}, NaNs=${r.l1Full.stats.nanCount}, Coverage=${r.l1Audit.stats.zeroMissCoveragePct.toFixed(2)}%, FullLuma=${r.l1Full.stats.meanLuma.toFixed(3)} vs DirectOnly=${r.l1Direct.stats.meanLuma.toFixed(3)} (+${giGain}% GI), MinShadowVis=${r.l1Full.stats.minShadowVis.toFixed(3)}`);
     } else if (r.lobby === 2) {
       const giGain = ((r.l2Full.stats.meanLuma - r.l2Direct.stats.meanLuma) / Math.max(1e-4, r.l2Direct.stats.meanLuma) * 100).toFixed(1);
-      console.log(`Lobby 2 (${r.l2Full.lobbyTitle}): surfels=${r.l2Full.metrics.totalSurfels}, emitters=${r.l2Full.metrics.activeLuminaires}, NaNs=${r.l2Full.stats.nanCount}, Coverage=${r.l2Audit.stats.zeroMissCoveragePct.toFixed(2)}%, FullLuma=${r.l2Full.stats.meanLuma.toFixed(3)} vs DirectOnly=${r.l2Direct.stats.meanLuma.toFixed(3)} (+${giGain}% GI), GreenLedBounceRGB=[${r.l2ClayGi.stats.meanRgb.map((v)=>v.toFixed(3)).join(", ")}], MinShadowVis=${r.l2Full.stats.minShadowVis.toFixed(3)}`);
+      console.log(`Lobby 2 (${r.l2Full.lobbyTitle}): surfels=${r.l2Full.metrics.activeSurfels}/${r.l2Full.metrics.totalSurfels} (active/pool), emitters=${r.l2Full.metrics.activeLuminaires}, NaNs=${r.l2Full.stats.nanCount}, Coverage=${r.l2Audit.stats.zeroMissCoveragePct.toFixed(2)}%, FullLuma=${r.l2Full.stats.meanLuma.toFixed(3)} vs DirectOnly=${r.l2Direct.stats.meanLuma.toFixed(3)} (+${giGain}% GI), GreenLedBounceRGB=[${r.l2ClayGi.stats.meanRgb.map((v)=>v.toFixed(3)).join(", ")}], MinShadowVis=${r.l2Full.stats.minShadowVis.toFixed(3)}`);
     } else {
       const giGain = ((r.l3Full.stats.meanLuma - r.l3Direct.stats.meanLuma) / Math.max(1e-4, r.l3Direct.stats.meanLuma) * 100).toFixed(1);
-      console.log(`Lobby 3 (${r.l3Full.lobbyTitle}): surfels=${r.l3Full.metrics.totalSurfels}, emitters=${r.l3Full.metrics.activeLuminaires}, NaNs=${r.l3Full.stats.nanCount}, Coverage=${r.l3Audit.stats.zeroMissCoveragePct.toFixed(2)}%, FullLuma=${r.l3Full.stats.meanLuma.toFixed(3)} vs DirectOnly=${r.l3Direct.stats.meanLuma.toFixed(3)} (+${giGain}% GI), MinShadowVis=${r.l3Full.stats.minShadowVis.toFixed(3)}, DynamicDriveNaNs=${r.driveAudit.nanCount}`);
+      console.log(`Lobby 3 (${r.l3Full.lobbyTitle}): surfels=${r.l3Full.metrics.activeSurfels}/${r.l3Full.metrics.totalSurfels} (active/pool), lodNaNs=${r.l3Lod.stats.nanCount}, emitters=${r.l3Full.metrics.activeLuminaires}, NaNs=${r.l3Full.stats.nanCount}, Coverage=${r.l3Audit.stats.zeroMissCoveragePct.toFixed(2)}%, FullLuma=${r.l3Full.stats.meanLuma.toFixed(3)} vs DirectOnly=${r.l3Direct.stats.meanLuma.toFixed(3)} (+${giGain}% GI), MinShadowVis=${r.l3Full.stats.minShadowVis.toFixed(3)}, DynamicDriveNaNs=${r.driveAudit.nanCount}`);
     }
   }
 

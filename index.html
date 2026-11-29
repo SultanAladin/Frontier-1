@@ -32,7 +32,7 @@
       <div class="preset-strip" id="preset-strip"></div>
       <div class="telemetry-pills">
         <span>Perf: <strong id="stat-fps">--</strong></span>
-        <span>3D Surfels: <strong id="stat-surfels">--</strong></span>
+        <span>Active / Pool Surfels: <strong id="stat-surfels">--</strong></span>
         <span>Emitters: <strong id="stat-lights">--</strong></span>
         <span>BVH4 Tris: <strong id="stat-tris">--</strong></span>
       </div>
@@ -43,7 +43,7 @@
       <section class="panel-section">
         <div class="section-header">
           <span>Surfel GI &amp; Shadow Modes</span>
-          <span>Keys 1–8</span>
+          <span>Keys 1–9</span>
         </div>
         <div class="mode-grid" id="mode-grid"></div>
         <div class="control-row" id="split-wipe-row" style="display:none; margin-top:4px;">
@@ -92,8 +92,35 @@
 
       <section class="panel-section">
         <div class="section-header">
+          <span>Adaptive Surfel LOD · Toroidal Clipmap</span>
+          <span id="lod-active-pill" class="header-pill">--</span>
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>LOD Detail Distance</span>
+            <span id="lod-detail-val">1.00x</span>
+          </div>
+          <input type="range" id="lod-detail-slider" min="0.30" max="1.00" step="0.01" value="1.00" />
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>Level Cross-Fade Band</span>
+            <span id="lod-blend-val">25%</span>
+          </div>
+          <input type="range" id="lod-blend-slider" min="0.05" max="0.50" step="0.01" value="0.25" />
+        </div>
+        <label class="toggle-row">
+          <span>Freeze LOD Clipmap (fly out to inspect rings)</span>
+          <input type="checkbox" id="toggle-freeze-lod" />
+        </label>
+        <div class="lod-level-table" id="lod-level-table"></div>
+        <div class="bake-status-note" id="lod-scroll-note">6 levels · 32×16×32 toroidal cells · 0.25 m → 8 m surfels</div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
           <span>3D Surfel Density &amp; Baking</span>
-          <span id="surfel-budget-pill" class="header-pill">-- / 49.2k</span>
+          <span id="surfel-budget-pill" class="header-pill">-- pool</span>
         </div>
         <div class="control-row">
           <div class="control-label">
@@ -210,7 +237,7 @@
       </section>
 
       <div class="controls-hint">
-        <strong>Navigation:</strong> Left-drag Orbit · Right/Shift-drag Pan · Wheel Zoom · <strong>WASD</strong> Drive Hero Car (live 3D Surfel + TLAS4 sync)
+        <strong>Navigation:</strong> Left-drag Orbit · Right/Shift-drag Pan · Wheel Zoom · <strong>WASD</strong> Drive Hero Car (object-space LOD surfels + TLAS4 sync) · <strong>9</strong> Surfel LOD Levels
       </div>
     </aside>
 

@@ -568,3 +568,38 @@ body.clean-capture .inspector-dock {
     font-size: 11px;
   }
 }
+
+/* Adaptive Surfel LOD / Toroidal Clipmap level table */
+.lod-level-table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.lod-row {
+  display: grid;
+  grid-template-columns: 10px 1.1fr 0.8fr 1.1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(14, 18, 24, 0.55);
+  color: rgba(225, 230, 238, 0.86);
+}
+
+.lod-row span:last-child {
+  text-align: right;
+}
+
+.lod-row-veh {
+  color: rgba(190, 198, 208, 0.78);
+}
+
+.lod-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}

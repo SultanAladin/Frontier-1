@@ -1,38 +1,68 @@
 /*====================================================================================================================================
                                                         WORLDSURFELCOMPILER.JS
 ====================================================================================================================================*/
-// Surface-Complete 3D Voxel-Normal Lattice Surfel Compiler + Planar-Slab Two-Cascade CSR Spatial Grid.
+// Adaptive Hierarchical 3D Surfel Compiler ("Nanite-style" surfel LOD chain) + Static Per-Level Sparse Cell Pools.
 //
-// Guarantees 100% surface coverage with zero clumps, zero gaps, and bounded O(1) cell occupancy:
-//   1. Sub-Triangle Surface Rasterization into (Voxel, Signed-Axis Normal) Buckets:
-//      Every non-glass, non-sky triangle in both the static studio architecture and every ControlVehicle is subdivided
-//      finer than the target spacing `h` so large flat/curved panels (cyclorama cove, doors, hood, roof, floor) are
-//      tiled into a crystal-regular lattice, while tiny bevel/spoke/pipe triangles coalesce cleanly (capped at 2 opposing
-//      orientations per cell on thin geometry so 1cm tripod tubes never pile 6 redundant surfels on one point).
-//   2. Planar-Slab Conservative Ellipsoid CSR Registration:
-//      Registers each surfel into every Cascade 0 / Cascade 1 cell whose 3D AABB intersects the surfel's ellipsoidal disk
-//      with zero +-2 cell clamping, guaranteeing 100% C2 continuity across every grid cell boundary.
+//   1. Sub-Triangle Surface Rasterization into (Voxel, Signed-Axis Normal) Buckets (unchanged lattice core):
+//      Every non-glass, non-sky triangle is subdivided finer than the target spacing `h` and coalesced into at most
+//      `maxPerVoxel` directional buckets per voxel, giving a crystal-regular, hole-free surfel lattice.
+//
+//   2. Surfel LOD Hierarchy (replaces the old static "stage-foveated" tiers):
+//      Every object is tiled once per LOD level. Level L has nominal spacing  s_L = SurfelLodBaseSpacing * 2^L
+//      (0.25 m, 0.50 m, 1.0 m, ... 8.0 m). Each object keeps its *relative* density (props/vehicles finer than walls,
+//      exterior circuit much coarser) and starts at the finest level its native spacing supports, so a 4.2 m race
+//      circuit never explodes into 0.25 m surfels while the hero stage subdivides 2x finer than before.
+//      Lattice voxels nest exactly (floor(p / 2h) == floor(floor(p / h) / 2)), so each level-L surfel gets a parent
+//      in level L+1 of the same object (used to seed freshly-activated fine surfels from their coarse parent).
+//
+//   3. Static Sparse Cell Pools (the "page table" backing store of the toroidal clipmap):
+//      Every surfel of level L is conservatively registered (sphere ∩ planar slab) into a sparse world-space grid with
+//      cell size c_L = 2 * s_L. The clipmap (ToroidalSurfelClipmap.js) never copies surfel lists: each toroidal cell
+//      header simply points (offset, count) into these immutable pools, so scrolling only rewrites headers.
+//
+//   4. Vehicles: one local-space template chain (3 LOD levels) + static local-space cell grids. The shader transforms
+//      the query point into the instance frame, so driving the car costs zero CPU re-splatting.
 
 import { MaterialFlag } from "../Levels/StudioMaterialPalette.js";
 import { VehicleBodyPaintSentinel, VehicleBrakeCaliperSentinel } from "../Geometry/VehicleFacetDecoder.js";
 
-export const MaxWorldSurfels = 49152;
+/*------------------------------------------------------------------------------------------------------------------------------------
+  SHARED CPU / WGSL LOD CONSTANTS (must match CommonSurfelCloud.wgsl)
+------------------------------------------------------------------------------------------------------------------------------------*/
+export const SurfelLodLevels       = 6;                       // Clipmap levels L0..L5
+export const SurfelLodBaseSpacing  = 0.25;                    // Nominal L0 spacing (m)
+export const ClipmapDims           = Object.freeze([32, 16, 32]);
+export const ClipmapCellsPerLevel  = ClipmapDims[0] * ClipmapDims[1] * ClipmapDims[2]; // 16,384
+export const ClipmapHeaderWords    = SurfelLodLevels * ClipmapCellsPerLevel * 2;       // (offset, count) per cell
+export const VehicleLodLevels      = 3;                       // Vehicle template chain V0..V2
+export const SurfelRecordFloats    = 16;                      // 4 x vec4f = 64 B geometry record
+export const SurfelSplatInflate    = 1.14;                    // CPU registration radius inflation (shader uses 1.10)
+export const MaxCellEntriesShader  = 768;
 
-// Cascade 0: High-resolution studio / soundstage / garage interior grid (64 x 24 x 64 = 98,304 cells)
-export const Cascade0Dims = Object.freeze([64, 24, 64]);
-export const Cascade0CellCount = Cascade0Dims[0] * Cascade0Dims[1] * Cascade0Dims[2];
+const ArchitectureNativeSpacing = 0.54;
+const NoParent = 0xffffffff;
 
-// Cascade 1: Wide exterior / race-circuit / far architecture grid (48 x 16 x 64 = 49,152 cells)
-export const Cascade1Dims = Object.freeze([48, 16, 64]);
-export const Cascade1CellCount = Cascade1Dims[0] * Cascade1Dims[1] * Cascade1Dims[2];
+export function lodNominalSpacing(level) {
+  return SurfelLodBaseSpacing * Math.pow(2, level);
+}
 
-export const TotalGridCells = Cascade0CellCount + Cascade1CellCount; // 147,456 cells
+export function lodCellSize(level) {
+  return 2.0 * lodNominalSpacing(level);
+}
 
 const _u32Scratch = new Uint32Array(1);
 const _f32Scratch = new Float32Array(_u32Scratch.buffer);
-function packMetaF32(matSlot, instanceIdx) {
-  _u32Scratch[0] = ((matSlot & 0xffff) | ((instanceIdx & 0xffff) << 16)) >>> 0;
+function u32AsF32(u) {
+  _u32Scratch[0] = u >>> 0;
   return _f32Scratch[0];
+}
+function packMetaF32(matSlot, instanceIdx) {
+  return u32AsF32(((matSlot & 0xffff) | ((instanceIdx & 0xffff) << 16)) >>> 0);
+}
+
+/** Exact (< 2^48) integer key for a signed 16-bit cell coordinate triple. */
+export function packWorldCellKey(ix, iy, iz) {
+  return ((ix + 32768) * 65536 + (iy + 32768)) * 65536 + (iz + 32768);
 }
 
 function normalBucket6(nx, ny, nz) {
@@ -45,25 +75,23 @@ function normalBucket6(nx, ny, nz) {
 }
 
 /**
- * Deterministically tiles a triangle range [startTri .. startTri + triCount) onto a 3D surface-centroid
- * lattice. Supports stage-foveated spacing for large architectural rooms so the hero stage gets ultra-dense
- * 0.46m surfels while far perimeter walls & 150m exterior circuits use proportionally wider overlapping surfels.
+ * Deterministically tiles a triangle range [startTri .. startTri + triCount) onto a 3D surface-centroid lattice
+ * with uniform spacing `spacing` and support radius `radius`.
  */
-function generateLatticeSurfelsForRange({
+export function generateLatticeSurfelsForRange({
   mesh,
   startTri,
   triCount,
   materialsList,
-  baseSpacing,
-  baseRadius,
+  spacing,
+  radius,
   maxPerVoxel = 6,
-  foveatedWorldStage = false,
 }) {
   const pos = mesh.positions;
   const nrm = mesh.normals;
-
-  // Map voxelKey -> Array of up to `maxPerVoxel` directional buckets
   const voxelMap = new Map();
+  const invH = 1.0 / spacing;
+  const subStep = spacing * 0.68;
 
   for (let t = startTri; t < startTri + triCount; t++) {
     const slot = mesh.materialSlots[t];
@@ -96,9 +124,8 @@ function generateLatticeSurfelsForRange({
       Math.hypot(e3x, e3y, e3z)
     );
 
-    // Subdivide finely enough for the finest spacing tier
-    const subStep = baseSpacing * 0.68;
-    const nSub = Math.min(64, Math.max(1, Math.ceil(maxEdge / subStep)));
+    // Subdivide finer than the lattice spacing (cap raised from 64 -> 768 so 30 m floor triangles stay gap-free at L0)
+    const nSub = Math.min(768, Math.max(1, Math.ceil(maxEdge / subStep)));
     const subCount = nSub * nSub;
     const sampleWeight = triArea / subCount;
 
@@ -128,79 +155,42 @@ function generateLatticeSurfelsForRange({
             snx = fnx; sny = fny; snz = fnz;
           }
 
-          let h = baseSpacing;
-          let rad = baseRadius;
-          let tier = 0;
-          if (foveatedWorldStage) {
-            const distStage = Math.max(Math.abs(sx) / 13.5, Math.abs(sz) / 12.5);
-            if (distStage > 1.95) {
-              h = Math.max(baseSpacing, 2.80);
-              rad = Math.max(baseRadius, 7.20);
-              tier = 2;
-            } else if (distStage > 1.0) {
-              h = baseSpacing * 2.0;
-              rad = baseRadius * 2.05;
-              tier = 1;
-            }
-          }
-
-          const invH = 1.0 / h;
-          const vx = Math.floor(sx * invH) + 16384;
-          const vy = Math.floor(sy * invH) + 16384;
-          const vz = Math.floor(sz * invH) + 16384;
-          const voxelKey = ((tier * 32768 + vx) * 32768 + vy) * 32768 + vz;
+          const voxelKey = packWorldCellKey(Math.floor(sx * invH), Math.floor(sy * invH), Math.floor(sz * invH));
           const nb = normalBucket6(snx, sny, snz);
 
           let list = voxelMap.get(voxelKey);
+          let match = null;
           if (!list) {
-            list = [{
-              nb,
-              wSum: sampleWeight,
-              px: sx * sampleWeight,
-              py: sy * sampleWeight,
-              pz: sz * sampleWeight,
-              nx: snx * sampleWeight,
-              ny: sny * sampleWeight,
-              nz: snz * sampleWeight,
-              bestW: sampleWeight,
-              slot,
-              rad,
-            }];
+            list = [];
             voxelMap.set(voxelKey, list);
           } else {
-            let match = null;
             for (let k = 0; k < list.length; k++) {
               if (list[k].nb === nb) { match = list[k]; break; }
             }
-            if (!match && list.length < maxPerVoxel) {
-              match = {
-                nb,
-                wSum: 0, px: 0, py: 0, pz: 0, nx: 0, ny: 0, nz: 0,
-                bestW: -1, slot, rad,
-              };
-              list.push(match);
-            } else if (!match) {
-              // Merge into best-aligned existing directional bucket in this voxel (prevents 6x pileup on 1cm thin tubes!)
-              let bestDot = -2.0;
-              match = list[0];
-              for (let k = 0; k < list.length; k++) {
-                const cand = list[k];
-                const d = cand.nx * snx + cand.ny * sny + cand.nz * snz;
-                if (d > bestDot) { bestDot = d; match = cand; }
-              }
+          }
+          if (!match && list.length < maxPerVoxel) {
+            match = { nb, wSum: 0, px: 0, py: 0, pz: 0, nx: 0, ny: 0, nz: 0, bestW: -1, slot };
+            list.push(match);
+          } else if (!match) {
+            // Merge into best-aligned existing directional bucket (prevents 6x pileup on 1 cm thin tubes)
+            let bestDot = -2.0;
+            match = list[0];
+            for (let k = 0; k < list.length; k++) {
+              const cand = list[k];
+              const d = cand.nx * snx + cand.ny * sny + cand.nz * snz;
+              if (d > bestDot) { bestDot = d; match = cand; }
             }
-            match.wSum += sampleWeight;
-            match.px += sx * sampleWeight;
-            match.py += sy * sampleWeight;
-            match.pz += sz * sampleWeight;
-            match.nx += snx * sampleWeight;
-            match.ny += sny * sampleWeight;
-            match.nz += snz * sampleWeight;
-            if (sampleWeight > match.bestW) {
-              match.bestW = sampleWeight;
-              match.slot = slot;
-            }
-            if (rad > match.rad) match.rad = rad;
+          }
+          match.wSum += sampleWeight;
+          match.px += sx * sampleWeight;
+          match.py += sy * sampleWeight;
+          match.pz += sz * sampleWeight;
+          match.nx += snx * sampleWeight;
+          match.ny += sny * sampleWeight;
+          match.nz += snz * sampleWeight;
+          if (sampleWeight > match.bestW) {
+            match.bestW = sampleWeight;
+            match.slot = slot;
           }
         }
       }
@@ -211,7 +201,7 @@ function generateLatticeSurfelsForRange({
   for (const list of voxelMap.values()) {
     for (let k = 0; k < list.length; k++) {
       const b = list[k];
-      const invW = 1.0 / Math.max(1e-9, b.wSum);
+      const invW = 1.0 / Math.max(1e-12, b.wSum);
       const nl = Math.hypot(b.nx, b.ny, b.nz) || 1.0;
       surfels.push({
         lx: b.px * invW,
@@ -220,7 +210,7 @@ function generateLatticeSurfelsForRange({
         lnx: b.nx / nl,
         lny: b.ny / nl,
         lnz: b.nz / nl,
-        localRadius: b.rad,
+        localRadius: radius,
         rawSlot: b.slot,
       });
     }
@@ -228,360 +218,458 @@ function generateLatticeSurfelsForRange({
   return surfels;
 }
 
-function selectLatticeParamsForObject(category) {
+/**
+ * Native (L1-equivalent) lattice spacing / support radius per semantic object category.
+ * radius / spacing ≈ 2.26 preserves the ~2.55x kernel overlap invariant at every LOD level.
+ */
+export function selectLatticeParamsForObject(category) {
   switch (category) {
     case "thin_prop":
-      // Tripods, hydraulic 4-post lift, pneumatic hoses: maxPerVoxel=3 covers opposing sides without tube pileup
-      return { baseSpacing: 0.30, baseRadius: 0.74, maxPerVoxel: 3, foveatedWorldStage: false };
+      return { baseSpacing: 0.30, baseRadius: 0.74, maxPerVoxel: 3 };
     case "prop":
     case "luminaire_shell":
-      // Cameras, fan cage, tool carts, softbox/octabank/Fresnel shells: all 6 cube faces get dedicated surfels!
-      return { baseSpacing: 0.32, baseRadius: 0.80, maxPerVoxel: 6, foveatedWorldStage: false };
+      return { baseSpacing: 0.32, baseRadius: 0.80, maxPerVoxel: 6 };
     case "rigging":
-      return { baseSpacing: 0.65, baseRadius: 1.55, maxPerVoxel: 2, foveatedWorldStage: true };
+      return { baseSpacing: 0.65, baseRadius: 1.55, maxPerVoxel: 2 };
     case "emissive_architecture":
-      // Forest LED stage & V-flags
-      return { baseSpacing: 0.48, baseRadius: 1.24, maxPerVoxel: 4, foveatedWorldStage: true };
+      return { baseSpacing: 0.48, baseRadius: 1.24, maxPerVoxel: 4 };
     case "exterior":
-      // 150m FIA circuit, kerbs & grandstands (Cascade 1)
-      return { baseSpacing: 4.20, baseRadius: 9.80, maxPerVoxel: 2, foveatedWorldStage: false };
+      return { baseSpacing: 4.20, baseRadius: 9.80, maxPerVoxel: 2 };
+    case "vehicle":
+      return { baseSpacing: 0.25, baseRadius: 0.48, maxPerVoxel: 4 };
     case "architecture":
     default:
-      // Cyclorama infinity cove, studio walls, ceiling & tiled floor (smooth multi-surfel overlap!)
-      return { baseSpacing: 0.54, baseRadius: 1.22, maxPerVoxel: 3, foveatedWorldStage: true };
+      return { baseSpacing: 0.54, baseRadius: 1.22, maxPerVoxel: 3 };
   }
 }
 
 /**
- * Builds a complete, hole-free local-space Surfel lattice for `ControlVehicle`,
- * scaling spacing & support radius by `1 / sqrt(densityScale)` so overlap stays 100% constant at any density!
+ * Per-object LOD chain: native spacing B is subdivided once (B / 2 = finest "Nanite" level), snapped to the closest
+ * clipmap level, then doubled every level up to the coarsest clipmap level.
+ */
+export function computeObjectLodChain(nativeSpacing, nativeRadius, maxLevels = SurfelLodLevels) {
+  const finest = nativeSpacing * 0.5;
+  const jMin = Math.max(0, Math.min(maxLevels - 1, Math.round(Math.log2(finest / SurfelLodBaseSpacing))));
+  const ratio = nativeRadius / nativeSpacing;
+  const chain = [];
+  for (let level = jMin; level < maxLevels; level++) {
+    const spacing = finest * Math.pow(2, level - jMin);
+    chain.push({ level, spacing, radius: spacing * ratio });
+  }
+  return chain;
+}
+
+/**
+ * Links every surfel in `children` to the best-matching surfel in `parents` (same object, next LOD level) using a
+ * voxel hash at the parent spacing. Score favors normal agreement first, then proximity.
+ */
+function linkParents(children, parents, parentSpacing, parentIndexBase) {
+  const inv = 1.0 / parentSpacing;
+  const hash = new Map();
+  for (let i = 0; i < parents.length; i++) {
+    const p = parents[i];
+    const key = packWorldCellKey(Math.floor(p.lx * inv), Math.floor(p.ly * inv), Math.floor(p.lz * inv));
+    let arr = hash.get(key);
+    if (!arr) { arr = []; hash.set(key, arr); }
+    arr.push(i);
+  }
+  const out = new Uint32Array(children.length).fill(NoParent);
+  for (let c = 0; c < children.length; c++) {
+    const ch = children[c];
+    const vx = Math.floor(ch.lx * inv), vy = Math.floor(ch.ly * inv), vz = Math.floor(ch.lz * inv);
+    let best = -1;
+    let bestScore = -1e9;
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const key = packWorldCellKey(vx + dx, vy + dy, vz + dz);
+          const arr = hash.get(key);
+          if (!arr) continue;
+          for (let k = 0; k < arr.length; k++) {
+            const p = parents[arr[k]];
+            const ddx = p.lx - ch.lx, ddy = p.ly - ch.ly, ddz = p.lz - ch.lz;
+            const dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+            const nd = p.lnx * ch.lnx + p.lny * ch.lny + p.lnz * ch.lnz;
+            const score = (nd > 0.25 ? 4.0 : 0.0) + nd - dist / Math.max(1e-4, p.localRadius);
+            if (score > bestScore) { bestScore = score; best = arr[k]; }
+          }
+        }
+      }
+    }
+    if (best >= 0) out[c] = parentIndexBase + best;
+  }
+  return out;
+}
+
+/**
+ * Conservative sphere ∩ planar-slab registration of one surfel into a uniform grid. Calls `emit(ix, iy, iz)`.
+ */
+function forEachOverlappedCell(px, py, pz, radius, nx, ny, nz, cellSize, minCell, maxCell, emit) {
+  const r = radius * SurfelSplatInflate;
+  const halfDiag = 0.8660254 * cellSize;
+  const maxPlaneDist = halfDiag + 0.40 * r;
+  const rSq = (r + halfDiag) * (r + halfDiag);
+  const inv = 1.0 / cellSize;
+  let x0 = Math.floor((px - r) * inv), x1 = Math.floor((px + r) * inv);
+  let y0 = Math.floor((py - r) * inv), y1 = Math.floor((py + r) * inv);
+  let z0 = Math.floor((pz - r) * inv), z1 = Math.floor((pz + r) * inv);
+  if (minCell) {
+    x0 = Math.max(x0, minCell[0]); y0 = Math.max(y0, minCell[1]); z0 = Math.max(z0, minCell[2]);
+    x1 = Math.min(x1, maxCell[0]); y1 = Math.min(y1, maxCell[1]); z1 = Math.min(z1, maxCell[2]);
+  }
+  for (let z = z0; z <= z1; z++) {
+    const czw = (z + 0.5) * cellSize - pz;
+    for (let y = y0; y <= y1; y++) {
+      const cyw = (y + 0.5) * cellSize - py;
+      const yzSq = cyw * cyw + czw * czw;
+      if (yzSq > rSq) continue;
+      for (let x = x0; x <= x1; x++) {
+        const cxw = (x + 0.5) * cellSize - px;
+        if (cxw * cxw + yzSq > rSq) continue;
+        if (Math.abs(cxw * nx + cyw * ny + czw * nz) > maxPlaneDist) continue;
+        emit(x, y, z);
+      }
+    }
+  }
+}
+
+
+/**
+ * Builds the 3-level local-space vehicle surfel template chain (V0 = 0.125 m "subdivided", V1 = 0.25 m, V2 = 0.5 m).
  */
 export function buildVehicleLocalSurfelTemplate(vehicleMesh, defaultMaterialList, densityScale = 1.0) {
   const d = Math.max(0.25, Math.min(3.50, Number(densityScale) || 1.0));
   const invSqrtD = 1.0 / Math.sqrt(d);
-  return generateLatticeSurfelsForRange({
-    mesh: vehicleMesh,
-    startTri: 0,
-    triCount: vehicleMesh.triangleCount,
-    materialsList: defaultMaterialList,
-    baseSpacing: 0.25 * invSqrtD,
-    baseRadius: 0.48 * invSqrtD,
-    maxPerVoxel: 4,
-    foveatedWorldStage: false,
-  });
+  const base = selectLatticeParamsForObject("vehicle");
+  const surfels = [];
+  const levelRanges = [];
+  const levelSpacing = [];
+  const perLevel = [];
+  for (let k = 0; k < VehicleLodLevels; k++) {
+    const spacing = base.baseSpacing * 0.5 * Math.pow(2, k) * invSqrtD;
+    const radius = spacing * (base.baseRadius / base.baseSpacing);
+    const chunk = generateLatticeSurfelsForRange({
+      mesh: vehicleMesh,
+      startTri: 0,
+      triCount: vehicleMesh.triangleCount,
+      materialsList: defaultMaterialList,
+      spacing,
+      radius,
+      maxPerVoxel: base.maxPerVoxel,
+    });
+    perLevel.push(chunk);
+    levelSpacing.push(spacing);
+  }
+  // Concatenate V0, V1, V2 and link V(k) -> V(k+1) parents
+  let cursor = 0;
+  for (let k = 0; k < VehicleLodLevels; k++) {
+    levelRanges.push([cursor, cursor + perLevel[k].length]);
+    cursor += perLevel[k].length;
+  }
+  for (let k = 0; k < VehicleLodLevels; k++) {
+    const chunk = perLevel[k];
+    const parents = k + 1 < VehicleLodLevels
+      ? linkParents(chunk, perLevel[k + 1], levelSpacing[k + 1], levelRanges[k + 1][0])
+      : new Uint32Array(chunk.length).fill(NoParent);
+    for (let i = 0; i < chunk.length; i++) {
+      const s = chunk[i];
+      s.level = k;
+      s.parentLocal = parents[i];
+      s.spacing = levelSpacing[k];
+      s.finest = k === 0;
+      surfels.push(s);
+    }
+  }
+  return { surfels, levelRanges, levelSpacing, count: surfels.length };
 }
 
 /**
- * Compiles the complete 3D World Surfel Cloud + Two-Cascade Planar-Slab CSR Spatial Grid for a Lobby,
- * supporting both Global Surfel Density and Per-Object Surfel Density multipliers!
+ * Builds static local-space CSR grids for each vehicle LOD level (template indices only, instance-agnostic).
  */
-export function compileLobbyWorldSurfels(lobby, vehicleLocalTemplate, densityOptions = {}) {
+function buildVehicleLocalGrids(template) {
+  const grids = [];
+  for (let k = 0; k < VehicleLodLevels; k++) {
+    const [s0, s1] = template.levelRanges[k];
+    const cellSize = 2.0 * template.levelSpacing[k];
+    let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+    for (let i = s0; i < s1; i++) {
+      const s = template.surfels[i];
+      const r = s.localRadius * SurfelSplatInflate;
+      mn = [Math.min(mn[0], s.lx - r), Math.min(mn[1], s.ly - r), Math.min(mn[2], s.lz - r)];
+      mx = [Math.max(mx[0], s.lx + r), Math.max(mx[1], s.ly + r), Math.max(mx[2], s.lz + r)];
+    }
+    const minCell = [Math.floor(mn[0] / cellSize), Math.floor(mn[1] / cellSize), Math.floor(mn[2] / cellSize)];
+    const maxCell = [Math.floor(mx[0] / cellSize), Math.floor(mx[1] / cellSize), Math.floor(mx[2] / cellSize)];
+    const dims = [maxCell[0] - minCell[0] + 1, maxCell[1] - minCell[1] + 1, maxCell[2] - minCell[2] + 1];
+    const cellCount = dims[0] * dims[1] * dims[2];
+    const lists = new Array(cellCount);
+    for (let i = s0; i < s1; i++) {
+      const s = template.surfels[i];
+      forEachOverlappedCell(s.lx, s.ly, s.lz, s.localRadius, s.lnx, s.lny, s.lnz, cellSize, minCell, maxCell, (x, y, z) => {
+        const idx = ((z - minCell[2]) * dims[1] + (y - minCell[1])) * dims[0] + (x - minCell[0]);
+        (lists[idx] || (lists[idx] = [])).push(i);
+      });
+    }
+    grids.push({
+      level: k,
+      cellSize,
+      originWorld: [minCell[0] * cellSize, minCell[1] * cellSize, minCell[2] * cellSize],
+      dims,
+      cellCount,
+      lists,
+    });
+  }
+  return grids;
+}
+
+/**
+ * Compiles the complete adaptive surfel hierarchy for a lobby:
+ *   - static LOD chain for every object range (levels L_min(object) .. L5)
+ *   - per-instance vehicle records (template chain, local space, instance-resolved paint)
+ *   - static sparse per-level cell pools + vehicle local grids, packed into one GPU grid buffer image
+ */
+export function compileAdaptiveSurfelHierarchy(lobby, vehicleTemplate, densityOptions = {}) {
   const globalDensity = Math.max(0.30, Math.min(2.50, Number(densityOptions.globalDensity) || 1.0));
   const objectDensityMap = densityOptions.objectDensityMap || {};
   const materialsList = lobby.materials.materials;
 
-  // Cascade 0 tightly wraps the interior studio/soundstage/garage volume
-  const c0Min = [
-    lobby.worldBounds.min[0] - 1.2,
-    lobby.worldBounds.min[1] - 0.6,
-    Math.max(-17.5, lobby.worldBounds.min[2] - 1.2),
-  ];
-  const c0Max = [
-    lobby.worldBounds.max[0] + 1.2,
-    lobby.worldBounds.max[1] + 0.8,
-    lobby.worldBounds.max[2] + 1.2,
-  ];
-  const c0CellSize = [
-    (c0Max[0] - c0Min[0]) / Cascade0Dims[0],
-    (c0Max[1] - c0Min[1]) / Cascade0Dims[1],
-    (c0Max[2] - c0Min[2]) / Cascade0Dims[2],
-  ];
-  const c0HalfDiag = 0.5 * Math.hypot(c0CellSize[0], c0CellSize[1], c0CellSize[2]);
-
-  // Cascade 1 wraps both the studio perimeter and the entire 150m exterior FIA circuit & grandstands
-  const c1Min = [-82.0, -3.0, -142.0];
-  const c1Max = [82.0, 26.0, 72.0];
-  const c1CellSize = [
-    (c1Max[0] - c1Min[0]) / Cascade1Dims[0],
-    (c1Max[1] - c1Min[1]) / Cascade1Dims[1],
-    (c1Max[2] - c1Min[2]) / Cascade1Dims[2],
-  ];
-  const c1HalfDiag = 0.5 * Math.hypot(c1CellSize[0], c1CellSize[1], c1CellSize[2]);
-
-  // 1. Generate lattice surfels across every semantic object range in the static scene (with per-object density scaling!)
-  const staticSurfels = [];
-  const objectBreakdown = [
-    {
-      key: "__vehicles__",
-      name: `ControlVehicles (${lobby.vehicles.length}× Cars)`,
-      category: "vehicle",
-      multiplier: Number(objectDensityMap["__vehicles__"] ?? 1.0),
-      surfelCount: lobby.vehicles.length * vehicleLocalTemplate.length,
-    },
-  ];
+  /*--------------------------------------------------------------------------------------------------------------------------------
+    1. Static object LOD chains
+  --------------------------------------------------------------------------------------------------------------------------------*/
+  const staticChunks = []; // { level, surfels[], parents Uint32Array (global), finest }
+  const levelCounts = new Array(SurfelLodLevels).fill(0);
+  const objectBreakdown = [];
+  let staticCursor = 0;
 
   for (const range of lobby.objectRanges) {
-    const baseParams = selectLatticeParamsForObject(range.category);
+    const params = selectLatticeParamsForObject(range.category);
     const objMult = Math.max(0.20, Math.min(3.00, Number(objectDensityMap[range.name] ?? 1.0)));
     const effDensity = Math.max(0.20, Math.min(4.00, globalDensity * objMult));
     const invSqrtEff = 1.0 / Math.sqrt(effDensity);
+    const chain = computeObjectLodChain(params.baseSpacing * invSqrtEff, params.baseRadius * invSqrtEff);
 
-    const chunk = generateLatticeSurfelsForRange({
-      mesh: lobby.staticMesh,
-      startTri: range.startTri,
-      triCount: range.triCount,
-      materialsList,
-      baseSpacing: baseParams.baseSpacing * invSqrtEff,
-      baseRadius: baseParams.baseRadius * invSqrtEff,
-      maxPerVoxel: baseParams.maxPerVoxel,
-      foveatedWorldStage: baseParams.foveatedWorldStage,
-    });
-    for (let i = 0; i < chunk.length; i++) {
-      staticSurfels.push(chunk[i]);
+    const objLevels = [];
+    for (const link of chain) {
+      const surfels = generateLatticeSurfelsForRange({
+        mesh: lobby.staticMesh,
+        startTri: range.startTri,
+        triCount: range.triCount,
+        materialsList,
+        spacing: link.spacing,
+        radius: link.radius,
+        maxPerVoxel: params.maxPerVoxel,
+      });
+      objLevels.push({ level: link.level, spacing: link.spacing, surfels, base: 0 });
+    }
+    for (const ol of objLevels) {
+      ol.base = staticCursor;
+      staticCursor += ol.surfels.length;
+    }
+    const perLevel = new Array(SurfelLodLevels).fill(0);
+    for (let k = 0; k < objLevels.length; k++) {
+      const ol = objLevels[k];
+      const parents = k + 1 < objLevels.length
+        ? linkParents(ol.surfels, objLevels[k + 1].surfels, objLevels[k + 1].spacing, objLevels[k + 1].base)
+        : new Uint32Array(ol.surfels.length).fill(NoParent);
+      staticChunks.push({ level: ol.level, spacing: ol.spacing, surfels: ol.surfels, parents, finest: k === 0, base: ol.base });
+      levelCounts[ol.level] += ol.surfels.length;
+      perLevel[ol.level] = ol.surfels.length;
     }
     objectBreakdown.push({
       key: range.name,
       name: range.name,
       category: range.category,
       multiplier: objMult,
-      surfelCount: chunk.length,
+      surfelCount: objLevels.reduce((a, ol) => a + ol.surfels.length, 0),
+      finestLevel: chain.length ? chain[0].level : SurfelLodLevels - 1,
+      finestSpacing: chain.length ? chain[0].spacing : 0,
+      perLevel,
     });
   }
 
+  const staticCount = staticCursor;
   const vehicleCount = lobby.vehicles.length;
-  const perVehicleCount = vehicleLocalTemplate.length;
-  const maxStaticAllowed = Math.max(0, MaxWorldSurfels - vehicleCount * perVehicleCount);
-  const staticCount = Math.min(staticSurfels.length, maxStaticAllowed);
-  const totalSurfels = staticCount + vehicleCount * perVehicleCount;
+  const templateCount = vehicleTemplate.count;
+  const totalSurfels = staticCount + vehicleCount * templateCount;
 
-  const surfelGeometryF32 = new Float32Array(totalSurfels * 12);
+  objectBreakdown.unshift({
+    key: "__vehicles__",
+    name: `ControlVehicles (${vehicleCount}× Cars)`,
+    category: "vehicle",
+    multiplier: Number(objectDensityMap["__vehicles__"] ?? 1.0),
+    surfelCount: vehicleCount * templateCount,
+    finestLevel: 0,
+    finestSpacing: vehicleTemplate.levelSpacing[0],
+    perLevel: vehicleTemplate.levelRanges.map(([a, b]) => (b - a) * vehicleCount),
+  });
 
-  const writeSurfelRecord = (outIdx, px, py, pz, radius, nx, ny, nz, slot, instanceIdx) => {
+  /*--------------------------------------------------------------------------------------------------------------------------------
+    2. Geometry records (64 B): [pos, radius] [normal, roughness] [albedo, meta] [parent, level|flags, spacing, 0]
+  --------------------------------------------------------------------------------------------------------------------------------*/
+  const geometryF32 = new Float32Array(Math.max(1, totalSurfels) * SurfelRecordFloats);
+  const geometryU32 = new Uint32Array(geometryF32.buffer);
+  const staticPos = new Float32Array(staticCount * 3);
+  const staticRadius = new Float32Array(staticCount);
+  const staticLevel = new Uint8Array(staticCount);
+
+  const writeRecord = (outIdx, px, py, pz, radius, nx, ny, nz, slot, instanceIdx, parentIdx, level, finest, isVehicle, spacing) => {
     const mat = materialsList[slot] || materialsList[0];
     const diffScale = 1.0 - (mat.metalness || 0.0) * 0.92;
-    const b = outIdx * 12;
-    surfelGeometryF32[b + 0]  = px;
-    surfelGeometryF32[b + 1]  = py;
-    surfelGeometryF32[b + 2]  = pz;
-    surfelGeometryF32[b + 3]  = radius;
-
-    surfelGeometryF32[b + 4]  = nx;
-    surfelGeometryF32[b + 5]  = ny;
-    surfelGeometryF32[b + 6]  = nz;
-    surfelGeometryF32[b + 7]  = mat.roughness;
-
-    surfelGeometryF32[b + 8]  = mat.albedo[0] * diffScale;
-    surfelGeometryF32[b + 9]  = mat.albedo[1] * diffScale;
-    surfelGeometryF32[b + 10] = mat.albedo[2] * diffScale;
-    surfelGeometryF32[b + 11] = packMetaF32(slot, instanceIdx);
+    const b = outIdx * SurfelRecordFloats;
+    geometryF32[b + 0]  = px;
+    geometryF32[b + 1]  = py;
+    geometryF32[b + 2]  = pz;
+    geometryF32[b + 3]  = radius;
+    geometryF32[b + 4]  = nx;
+    geometryF32[b + 5]  = ny;
+    geometryF32[b + 6]  = nz;
+    geometryF32[b + 7]  = mat.roughness;
+    geometryF32[b + 8]  = mat.albedo[0] * diffScale;
+    geometryF32[b + 9]  = mat.albedo[1] * diffScale;
+    geometryF32[b + 10] = mat.albedo[2] * diffScale;
+    geometryF32[b + 11] = packMetaF32(slot, instanceIdx);
+    geometryU32[b + 12] = parentIdx >>> 0;
+    geometryU32[b + 13] = ((level & 0xff) | (finest ? 0x100 : 0) | (isVehicle ? 0x200 : 0)) >>> 0;
+    geometryF32[b + 14] = spacing;
+    geometryF32[b + 15] = 0.0;
   };
 
-  // Place VEHICLE SURFELS FIRST [0 .. vehicleCount * perVehicleCount) so vehicles ALWAYS sit at the front of every cell!
-  const vehicleSurfelTotal = vehicleCount * perVehicleCount;
-  for (let i = 0; i < staticCount; i++) {
-    const s = staticSurfels[i];
-    writeSurfelRecord(vehicleSurfelTotal + i, s.lx, s.ly, s.lz, s.localRadius, s.lnx, s.lny, s.lnz, s.rawSlot, 0);
+  for (const chunk of staticChunks) {
+    for (let i = 0; i < chunk.surfels.length; i++) {
+      const s = chunk.surfels[i];
+      const idx = chunk.base + i;
+      writeRecord(idx, s.lx, s.ly, s.lz, s.localRadius, s.lnx, s.lny, s.lnz, s.rawSlot, 0, chunk.parents[i], chunk.level, chunk.finest, false, chunk.spacing);
+      staticPos[idx * 3] = s.lx;
+      staticPos[idx * 3 + 1] = s.ly;
+      staticPos[idx * 3 + 2] = s.lz;
+      staticRadius[idx] = s.localRadius;
+      staticLevel[idx] = chunk.level;
+    }
   }
 
-  const cellCounts = new Uint32Array(TotalGridCells);
-  const cellOffsets = new Uint32Array(TotalGridCells);
-  const cellWriteHead = new Uint32Array(TotalGridCells);
-  const cellHeaderU32 = new Uint32Array(TotalGridCells * 2);
-  let cellSurfelIndicesU32 = new Uint32Array(Math.max(65536, totalSurfels * 16));
-
-  const splatRange = (startIdx, endIdx, populateIndices) => {
-    for (let s = startIdx; s < endIdx; s++) {
-      const b = s * 12;
-      const px = surfelGeometryF32[b + 0];
-      const py = surfelGeometryF32[b + 1];
-      const pz = surfelGeometryF32[b + 2];
-      const rawR = surfelGeometryF32[b + 3];
-      const nx = surfelGeometryF32[b + 4];
-      const ny = surfelGeometryF32[b + 5];
-      const nz = surfelGeometryF32[b + 6];
-
-      const r0 = rawR * 1.12;
-      const insideC0 = (
-        px >= c0Min[0] + 1.0 && px <= c0Max[0] - 1.0 &&
-        py >= c0Min[1] + 0.5 && py <= c0Max[1] - 0.5 &&
-        pz >= c0Min[2] + 1.0 && pz <= c0Max[2] - 1.0
-      );
-
-      // Splat interior & mid-tier surfels (rawR <= 3.0m) into Cascade 0
-      if (
-        rawR <= 3.00 &&
-        px + r0 >= c0Min[0] && px - r0 <= c0Max[0] &&
-        py + r0 >= c0Min[1] && py - r0 <= c0Max[1] &&
-        pz + r0 >= c0Min[2] && pz - r0 <= c0Max[2]
-      ) {
-        const x0 = Math.max(0, Math.floor((px - r0 - c0Min[0]) / c0CellSize[0]));
-        const x1 = Math.min(Cascade0Dims[0] - 1, Math.floor((px + r0 - c0Min[0]) / c0CellSize[0]));
-        const y0 = Math.max(0, Math.floor((py - r0 - c0Min[1]) / c0CellSize[1]));
-        const y1 = Math.min(Cascade0Dims[1] - 1, Math.floor((py + r0 - c0Min[1]) / c0CellSize[1]));
-        const z0 = Math.max(0, Math.floor((pz - r0 - c0Min[2]) / c0CellSize[2]));
-        const z1 = Math.min(Cascade0Dims[2] - 1, Math.floor((pz + r0 - c0Min[2]) / c0CellSize[2]));
-        const maxPlaneDist0 = c0HalfDiag + 0.36 * r0;
-        const r0Sq = (r0 + c0HalfDiag) * (r0 + c0HalfDiag);
-
-        for (let z = z0; z <= z1; z++) {
-          const czWorld = c0Min[2] + (z + 0.5) * c0CellSize[2] - pz;
-          const zOff = z * Cascade0Dims[1];
-          for (let y = y0; y <= y1; y++) {
-            const cyWorld = c0Min[1] + (y + 0.5) * c0CellSize[1] - py;
-            const yzSq = cyWorld * cyWorld + czWorld * czWorld;
-            if (yzSq > r0Sq) continue;
-            const yzOff = (zOff + y) * Cascade0Dims[0];
-            for (let x = x0; x <= x1; x++) {
-              const cxWorld = c0Min[0] + (x + 0.5) * c0CellSize[0] - px;
-              if (cxWorld * cxWorld + yzSq > r0Sq) continue;
-              if (Math.abs(cxWorld * nx + cyWorld * ny + czWorld * nz) > maxPlaneDist0) continue;
-
-              const cellIdx = yzOff + x;
-              if (!populateIndices) {
-                cellCounts[cellIdx]++;
-              } else {
-                const dst = cellWriteHead[cellIdx]++;
-                cellSurfelIndicesU32[dst] = s;
-              }
-            }
-          }
-        }
-      }
-
-      // Splat exterior & coarse perimeter surfels into Cascade 1
-      const r1 = rawR * 1.25;
-      if (
-        (!insideC0 || rawR >= 1.25) &&
-        px + r1 >= c1Min[0] && px - r1 <= c1Max[0] &&
-        py + r1 >= c1Min[1] && py - r1 <= c1Max[1] &&
-        pz + r1 >= c1Min[2] && pz - r1 <= c1Max[2]
-      ) {
-        const x0 = Math.max(0, Math.floor((px - r1 - c1Min[0]) / c1CellSize[0]));
-        const x1 = Math.min(Cascade1Dims[0] - 1, Math.floor((px + r1 - c1Min[0]) / c1CellSize[0]));
-        const y0 = Math.max(0, Math.floor((py - r1 - c1Min[1]) / c1CellSize[1]));
-        const y1 = Math.min(Cascade1Dims[1] - 1, Math.floor((py + r1 - c1Min[1]) / c1CellSize[1]));
-        const z0 = Math.max(0, Math.floor((pz - r1 - c1Min[2]) / c1CellSize[2]));
-        const z1 = Math.min(Cascade1Dims[2] - 1, Math.floor((pz + r1 - c1Min[2]) / c1CellSize[2]));
-        const maxPlaneDist1 = c1HalfDiag + 0.38 * r1;
-        const r1Sq = (r1 + c1HalfDiag) * (r1 + c1HalfDiag);
-
-        for (let z = z0; z <= z1; z++) {
-          const czWorld = c1Min[2] + (z + 0.5) * c1CellSize[2] - pz;
-          const zOff = z * Cascade1Dims[1];
-          for (let y = y0; y <= y1; y++) {
-            const cyWorld = c1Min[1] + (y + 0.5) * c1CellSize[1] - py;
-            const yzSq = cyWorld * cyWorld + czWorld * czWorld;
-            if (yzSq > r1Sq) continue;
-            const yzOff = (zOff + y) * Cascade1Dims[0];
-            for (let x = x0; x <= x1; x++) {
-              const cxWorld = c1Min[0] + (x + 0.5) * c1CellSize[0] - px;
-              if (cxWorld * cxWorld + yzSq > r1Sq) continue;
-              if (Math.abs(cxWorld * nx + cyWorld * ny + czWorld * nz) > maxPlaneDist1) continue;
-
-              const cellIdx = Cascade0CellCount + yzOff + x;
-              if (!populateIndices) {
-                cellCounts[cellIdx]++;
-              } else {
-                const dst = cellWriteHead[cellIdx]++;
-                cellSurfelIndicesU32[dst] = s;
-              }
-            }
-          }
-        }
-      }
+  function writeVehicleInstanceRecords(vIdx, vehicle) {
+    const base = staticCount + vIdx * templateCount;
+    for (let k = 0; k < templateCount; k++) {
+      const t = vehicleTemplate.surfels[k];
+      let slot = t.rawSlot;
+      if (slot === VehicleBodyPaintSentinel) slot = vehicle.bodyPaintSlot;
+      else if (slot === VehicleBrakeCaliperSentinel) slot = vehicle.caliperSlot;
+      const parent = t.parentLocal === NoParent ? NoParent : base + t.parentLocal;
+      writeRecord(base + k, t.lx, t.ly, t.lz, t.localRadius, t.lnx, t.lny, t.lnz, slot, 1 + vIdx, parent, t.level, t.finest, true, t.spacing);
     }
-  };
-
-  const staticStart = vehicleSurfelTotal;
-  const staticEnd = totalSurfels;
-  const staticCellCounts = new Uint32Array(TotalGridCells);
-  cellCounts.fill(0);
-  splatRange(staticStart, staticEnd, false);
-  staticCellCounts.set(cellCounts);
-  let packedGridWords = new Uint32Array(TotalGridCells * 2 + Math.max(65536, totalSurfels * 12));
-
-  function syncDynamicVehiclesAndGrid(vehiclesList) {
-    let cursor = 0;
-    for (let vIdx = 0; vIdx < vehiclesList.length; vIdx++) {
-      const veh = vehiclesList[vIdx];
-      const instanceIdx = 1 + vIdx;
-      const cosY = Math.cos(veh.yawRad);
-      const sinY = Math.sin(veh.yawRad);
-      const tx = veh.translation[0], ty = veh.translation[1], tz = veh.translation[2];
-      const scale = veh.scale;
-
-      for (let k = 0; k < perVehicleCount && cursor < vehicleSurfelTotal; k++, cursor++) {
-        const tmpl = vehicleLocalTemplate[k];
-        const sx = tmpl.lx * scale;
-        const sy = tmpl.ly * scale;
-        const sz = tmpl.lz * scale;
-        const wx = tx + sx * cosY + sz * sinY;
-        const wy = ty + sy;
-        const wz = tz - sx * sinY + sz * cosY;
-
-        const wnx = tmpl.lnx * cosY + tmpl.lnz * sinY;
-        const wny = tmpl.lny;
-        const wnz = -tmpl.lnx * sinY + tmpl.lnz * cosY;
-
-        let slot = tmpl.rawSlot;
-        if (slot === VehicleBodyPaintSentinel) slot = veh.bodyPaintSlot;
-        else if (slot === VehicleBrakeCaliperSentinel) slot = veh.caliperSlot;
-
-        writeSurfelRecord(cursor, wx, wy, wz, tmpl.localRadius * scale, wnx, wny, wnz, slot, instanceIdx);
-      }
-    }
-
-    cellCounts.set(staticCellCounts);
-    splatRange(0, vehicleSurfelTotal, false);
-
-    let runningOffset = 0;
-    for (let c = 0; c < TotalGridCells; c++) {
-      const cnt = cellCounts[c];
-      cellOffsets[c] = runningOffset;
-      cellWriteHead[c] = runningOffset;
-      cellHeaderU32[c * 2] = runningOffset;
-      cellHeaderU32[c * 2 + 1] = cnt;
-      runningOffset += cnt;
-    }
-
-    if (runningOffset > cellSurfelIndicesU32.length) {
-      cellSurfelIndicesU32 = new Uint32Array(Math.ceil(runningOffset * 1.25));
-    }
-
-    // VEHICLES FIRST so vehicle surfels always sit at index 0..k of every cell!
-    splatRange(0, vehicleSurfelTotal, true);
-    splatRange(staticStart, staticEnd, true);
-
-    const headerWordCount = TotalGridCells * 2;
-    const neededWords = headerWordCount + runningOffset;
-    if (neededWords > packedGridWords.length) {
-      packedGridWords = new Uint32Array(Math.ceil(neededWords * 1.2));
-    }
-    packedGridWords.set(cellHeaderU32, 0);
-    packedGridWords.set(cellSurfelIndicesU32.subarray(0, runningOffset), headerWordCount);
-
-    return {
-      packedGridWords: packedGridWords.subarray(0, neededWords),
-      headerWordCount,
-      totalEntries: runningOffset,
-    };
+    return { floatOffset: base * SurfelRecordFloats, floatCount: templateCount * SurfelRecordFloats };
+  }
+  for (let v = 0; v < vehicleCount; v++) {
+    writeVehicleInstanceRecords(v, lobby.vehicles[v]);
   }
 
-  const initialGrid = syncDynamicVehiclesAndGrid(lobby.vehicles);
+  /*--------------------------------------------------------------------------------------------------------------------------------
+    3. Static sparse per-level cell pools
+  --------------------------------------------------------------------------------------------------------------------------------*/
+  const levelCellMaps = [];
+  let poolEntries = 0;
+  let maxCellOccupancy = 0;
+  const levelLists = [];
+  for (let L = 0; L < SurfelLodLevels; L++) {
+    levelLists.push(new Map());
+  }
+  for (const chunk of staticChunks) {
+    const map = levelLists[chunk.level];
+    const cellSize = lodCellSize(chunk.level);
+    for (let i = 0; i < chunk.surfels.length; i++) {
+      const s = chunk.surfels[i];
+      const idx = chunk.base + i;
+      forEachOverlappedCell(s.lx, s.ly, s.lz, s.localRadius, s.lnx, s.lny, s.lnz, cellSize, null, null, (x, y, z) => {
+        const key = packWorldCellKey(x, y, z);
+        let arr = map.get(key);
+        if (!arr) { arr = []; map.set(key, arr); }
+        arr.push(idx);
+      });
+    }
+  }
+  for (let L = 0; L < SurfelLodLevels; L++) {
+    for (const arr of levelLists[L].values()) {
+      poolEntries += arr.length;
+    }
+  }
+
+  // Vehicle local grids
+  const vehicleGrids = buildVehicleLocalGrids(vehicleTemplate);
+  let vehicleHeaderWords = 0;
+  let vehicleEntries = 0;
+  for (const g of vehicleGrids) {
+    vehicleHeaderWords += g.cellCount * 2;
+    for (const l of g.lists) if (l) vehicleEntries += l.length;
+  }
+
+  // Layout: [clip headers][vehicle grid headers][static pools][vehicle pools]
+  const vehicleHeaderBase = ClipmapHeaderWords;
+  const staticPoolBase = vehicleHeaderBase + vehicleHeaderWords;
+  const vehiclePoolBase = staticPoolBase + poolEntries;
+  const totalGridWords = vehiclePoolBase + vehicleEntries;
+  const gridWords = new Uint32Array(totalGridWords);
+
+  let cursor = staticPoolBase;
+  for (let L = 0; L < SurfelLodLevels; L++) {
+    const cellMap = new Map();
+    for (const [key, arr] of levelLists[L]) {
+      cellMap.set(key, [cursor, arr.length]);
+      for (let k = 0; k < arr.length; k++) gridWords[cursor + k] = arr[k];
+      cursor += arr.length;
+      if (arr.length > maxCellOccupancy) maxCellOccupancy = arr.length;
+    }
+    levelCellMaps.push(cellMap);
+  }
+
+  let vhCursor = vehicleHeaderBase;
+  let vpCursor = vehiclePoolBase;
+  const vehicleGridMeta = [];
+  for (const g of vehicleGrids) {
+    vehicleGridMeta.push({
+      originWorld: g.originWorld,
+      cellSize: g.cellSize,
+      dims: g.dims,
+      headerWordOffset: vhCursor,
+    });
+    for (let c = 0; c < g.cellCount; c++) {
+      const l = g.lists[c];
+      const cnt = l ? l.length : 0;
+      gridWords[vhCursor + c * 2] = vpCursor;
+      gridWords[vhCursor + c * 2 + 1] = cnt;
+      if (cnt) {
+        for (let k = 0; k < cnt; k++) gridWords[vpCursor + k] = l[k];
+        vpCursor += cnt;
+        if (cnt > maxCellOccupancy) maxCellOccupancy = cnt;
+      }
+    }
+    vhCursor += g.cellCount * 2;
+  }
+
+  // Vehicle LOD bounds (local, unscaled) for per-instance activation
+  let vmn = [1e9, 1e9, 1e9], vmx = [-1e9, -1e9, -1e9];
+  for (const s of vehicleTemplate.surfels) {
+    vmn = [Math.min(vmn[0], s.lx), Math.min(vmn[1], s.ly), Math.min(vmn[2], s.lz)];
+    vmx = [Math.max(vmx[0], s.lx), Math.max(vmx[1], s.ly), Math.max(vmx[2], s.lz)];
+  }
 
   return {
     totalSurfels,
     staticCount,
-    perVehicleCount,
-    c0Min,
-    c0Max,
-    c0CellSize,
-    c1Min,
-    c1Max,
-    c1CellSize,
-    surfelGeometryF32,
+    vehicleCount,
+    templateCount,
+    levelCounts,
+    vehicleLevelRanges: vehicleTemplate.levelRanges,
+    vehicleLocalBounds: { min: vmn, max: vmx },
+    geometryF32,
+    staticPos,
+    staticRadius,
+    staticLevel,
+    levelCellMaps,
+    gridWords,
+    vehicleGridMeta,
+    poolEntries: poolEntries + vehicleEntries,
+    maxCellOccupancy,
     objectBreakdown,
-    initialGrid,
-    syncDynamicVehiclesAndGrid,
+    writeVehicleInstanceRecords,
   };
 }
