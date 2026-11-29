@@ -123,13 +123,14 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
   let enableRefl       = (flagsMask & 2u) != 0u;
   let enableContactRay = (flagsMask & 4u) != 0u;
 
-  let needDiscVis = (renderModeUniform == 4u) || (renderModeUniform == 7u);
+  let needDiscVis = (renderModeUniform == 4u) || (renderModeUniform == 7u) || (renderModeUniform == 8u);
   let stbnPhase = frameIdx & 15u;
   let bnContact = SampleBlueNoise2D(gid.xy, stbnPhase);
   let bnStatic  = SampleBlueNoise2D(gid.xy, 0u);
 
-  // 1. Primary 3D World Surfel SH1 Cloud Gather (100% deterministic in 3D world space — zero cell-edge flicker!)
-  let surfelGather = EvaluateWorldSurfelGi(worldPos, shadeN, geomN, instIdx, vec2f(0.0), needDiscVis);
+  // 1. Primary Adaptive Surfel Gather: camera-adaptive toroidal clipmap refinement levels (fine -> coarse) over the
+  //    world-complete base lattice (100% deterministic in 3D world space — zero cell-edge flicker!)
+  let surfelGather = EvaluateAdaptiveSurfelGi(worldPos, shadeN, geomN, instIdx, needDiscVis);
   var indirectIrradiance = surfelGather.irradiance * uFrame.QualityKnobs.x;
 
   // 2. Short-Range Sub-Surfel Crevice & Contact BVH4 -> Surfel Ray (gentle bounded blend so flat floors never grain!)
@@ -340,6 +341,19 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
         let covNorm = clamp(surfelGather.coverage / 3.5, 0.0, 1.0);
         let heat = HeatmapTurbo(covNorm);
         outColor = select(heat * (0.45 + 0.55 * scalarShadowVis), vec3f(4.0, 0.0, 4.0), surfelGather.activeCount == 0u);
+      }
+    }
+    case 8u: {
+      // Mode 9: Adaptive Surfel LOD Clipmap — level tint (cyan L0 -> green L1 -> yellow L2 -> orange L3, violet = base lattice)
+      // shaded by clay GI, with the rims of the closest refinement surfel discs drawn on top.
+      if (isThinGlass) {
+        outColor = glassTransmitted * 0.45;
+      } else {
+        let lodTint = ClipmapLevelTint(surfelGather.lodLevel);
+        let clayGi = (vec3f(0.78) * INV_PI) * resolvedGi + (vec3f(0.78) * INV_PI) * directIrradiance * 0.35;
+        let clayLuma = dot(clayGi, vec3f(0.2126, 0.7152, 0.0722));
+        let shade = 0.30 + 0.85 * clayLuma / (1.0 + clayLuma);
+        outColor = lodTint * shade * (1.0 - surfelGather.discRing * 0.65) + vec3f(1.0) * surfelGather.discRing * 0.55;
       }
     }
     default: {

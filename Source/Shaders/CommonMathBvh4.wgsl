@@ -44,7 +44,14 @@ struct FrameUniforms {
   SkyGroundAndFlags : vec4f,   // xyz = SkyGroundAmbient, w = FlagsBitmaskF (bit0=DustMotes, bit1=EnableReflections, bit2=EnableContactRay)
   QualityKnobs      : vec4f,   // x = GiMultiplier, y = ShadowSoftness, z = SpecularMultiplier, w = SplitScreenNormX
   GiTraceKnobs      : vec4f,   // x = GiRaysPerSurfel, y = GiMaxTraceDist, z = SurfelDiffusionStrength, w = ReflMaxTraceDist
+  // Adaptive Surfel LOD Toroidal Clipmap (see AdaptiveSurfelClipmap.js)
+  ClipMeta          : vec4u,   // x = ActiveLevelCount, y = PoolGridWordOffset, z = PoolBaseSurfelIndex, w = PoolCapacity
+  ClipMeta2         : vec4u,   // x = GridDim (cells/axis/level), y = CellsPerLevel, z = EntryCapWords, w = Flags (bit0 = enabled)
+  ClipLevels        : array<vec4f, 12>, // per level l: [3l] = (CellMin.xyz, CellSize), [3l+1] = (Camera.xyz, Spacing), [3l+2] = (FadeStart, FadeEnd, LevelCellBase, Radius)
 };
+
+const CLIP_MAX_LEVELS : u32 = 4u;
+const CLIP_GRID_SCRATCH_WORDS : u32 = 1040u; // [0..16) counters, [16..1040) prefix-sum block totals (must match JS)
 
 @group(0) @binding(0) var<uniform> uFrame : FrameUniforms;
 @group(0) @binding(1) var<storage, read> sSceneBvh : array<vec4u>;

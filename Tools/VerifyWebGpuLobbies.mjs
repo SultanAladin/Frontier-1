@@ -58,8 +58,15 @@ async function main() {
 
   // Wait for WebGPU engine initialization
   await page.waitForFunction(
-    () => window.__SURFEL_STUDIO__ && (window.__SURFEL_STUDIO__.engine?.lobby || window.__SURFEL_STUDIO__.bootError),
-    { timeout: 60000 }
+    () => {
+      const st = window.__SURFEL_STUDIO__;
+      if (!st) return false;
+      if (st.bootError) return true;
+      const eng = st.engine;
+      // Wait for the first lobby to be fully compiled (surfels uploaded, adaptive clipmap prefilled), not merely assigned.
+      return !!(eng && eng.lobby && !eng._loadingLobby && eng.metrics.totalSurfels > 0);
+    },
+    { timeout: 180000 }
   );
 
   const bootError = await page.evaluate(() => window.__SURFEL_STUDIO__.bootError || null);

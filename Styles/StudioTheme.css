@@ -568,3 +568,9 @@ body.clean-capture .inspector-dock {
     font-size: 11px;
   }
 }
+
+/* Adaptive Surfel LOD clipmap stats */
+.bake-status-note.adaptive-stats {
+  white-space: pre-line;
+  line-height: 1.45;
+}

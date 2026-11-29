@@ -43,7 +43,7 @@
       <section class="panel-section">
         <div class="section-header">
           <span>Surfel GI &amp; Shadow Modes</span>
-          <span>Keys 1–8</span>
+          <span>Keys 1–9</span>
         </div>
         <div class="mode-grid" id="mode-grid"></div>
         <div class="control-row" id="split-wipe-row" style="display:none; margin-top:4px;">
@@ -124,6 +124,53 @@
           <span>0.25x – 2.50x</span>
         </div>
         <div class="object-density-list" id="object-density-list"></div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <span>Adaptive Surfel LOD (Toroidal Clipmap)</span>
+          <span id="adaptive-pill" class="header-pill">--</span>
+        </div>
+        <label class="toggle-row">
+          <span>Camera-Adaptive Surfel Subdivision</span>
+          <input type="checkbox" id="toggle-adaptive" checked />
+        </label>
+        <div class="control-row">
+          <div class="control-label">
+            <span>Refinement Levels</span>
+            <span id="adaptive-levels-val">3 levels</span>
+          </div>
+          <input type="range" id="adaptive-levels-slider" min="1" max="4" step="1" value="3" />
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>Finest Surfel Spacing (L0)</span>
+            <span id="adaptive-spacing-val">12 cm</span>
+          </div>
+          <input type="range" id="adaptive-spacing-slider" min="0.05" max="0.30" step="0.01" value="0.12" />
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>Clip Window / Detail Radius</span>
+            <span id="adaptive-window-val">10³ bricks</span>
+          </div>
+          <input type="range" id="adaptive-window-slider" min="8" max="16" step="2" value="10" />
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>Refinement Rays / Surfel</span>
+            <span id="adaptive-rays-val">2 rays</span>
+          </div>
+          <input type="range" id="adaptive-rays-slider" min="1" max="8" step="1" value="2" />
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>Brick Streaming Budget</span>
+            <span id="adaptive-budget-val">4.0 ms</span>
+          </div>
+          <input type="range" id="adaptive-budget-slider" min="0.5" max="12" step="0.5" value="4" />
+        </div>
+        <div class="bake-status-note adaptive-stats" id="adaptive-stats-note">Streaming refinement bricks...</div>
       </section>
 
       <section class="panel-section">
@@ -210,7 +257,7 @@
       </section>
 
       <div class="controls-hint">
-        <strong>Navigation:</strong> Left-drag Orbit · Right/Shift-drag Pan · Wheel Zoom · <strong>WASD</strong> Drive Hero Car (live 3D Surfel + TLAS4 sync)
+        <strong>Navigation:</strong> Left-drag Orbit · Right/Shift-drag Pan · Wheel Zoom · <strong>WASD</strong> Drive Hero Car (live 3D Surfel + TLAS4 sync) · Zoom in to watch surfels subdivide (Key 9)
       </div>
     </aside>
 

@@ -8,7 +8,9 @@
 //   Pass 2 (Compute, 64)     : SurfelRadiosityIntegrate -> NEE over all Area/Tube/IES Emitters + BVH4 Multi-Bounce SH1 Radiosity
 //   Pass 3 (Compute, 8x8)    : EmissiveDirectShadow -> Per-pixel AreaQuad/LinearTube/IES BVH4 Shadows + PCSS Blocker Ratio
 //   Pass 4 (Compute, 8x8)    : BlockerPenumbraFilter -> Motion-reprojected Contact-Hardening Coplanar Penumbra Filter
-//   Pass 5 (Compute, 8x8)    : SurfelGiSpecularResolve -> Two-Cascade 3D Surfel SH1 Gather + Sub-Surfel Contact Ray + BVH4 Reflections
+//   Pass 2b (Compute, 64)    : SurfelClipmapGrid (on stream events) -> GPU toroidal clipmap CSR grid for adaptive refinement surfels
+//   Pass 2c (Compute, 64)    : SurfelClipmapRefine -> Camera-adaptive refinement surfel final gather (reads base lattice radiosity)
+//   Pass 5 (Compute, 8x8)    : SurfelGiSpecularResolve -> Adaptive Clipmap + Two-Cascade 3D Surfel SH1 Gather + Contact Ray + BVH4 Reflections
 //   Pass 6 (Fullscreen Draw) : DisplayPresentOverlay -> AgX Studio Neutral Tonemap + Depth-Occluded 3D Dust Motes + Split Wipe
 
 import { StudioMaterialRegister, SrgbHexToLinearRgb } from "../Levels/StudioMaterialPalette.js";
@@ -18,6 +20,10 @@ import { buildPhotometricCatalog } from "../Lighting/PhotometricCatalog.js";
 import { packUnifiedMaterialsAndLightsBuffer } from "../Lighting/EmissiveLightHierarchy.js";
 import { buildLobbyByIndex, buildVehicleOpticLuminaires } from "../Levels/AutoSpaceLobbyBuilder.js";
 import { buildVehicleLocalSurfelTemplate, compileLobbyWorldSurfels } from "../SurfelGI/WorldSurfelCompiler.js";
+import { AdaptiveSurfelClipmap, ClipmapPageSize, ClipmapGridScratchWords } from "../SurfelGI/AdaptiveSurfelClipmap.js";
+
+const UniformByteSize = 608; // 38 x vec4 (see FrameUniforms in CommonMathBvh4.wgsl)
+const ClipUniformVec4Base = 24;
 
 /*------------------------------------------------------------------------------------------------------------------------------------
   COLUMN-MAJOR 4x4 MATRIX MATH (WebGPU Right-Handed Y-Up, [0 .. 1] Z Clip Space)
@@ -159,6 +165,13 @@ export class WebGpuSurfelGiEngine {
       subSurfelContactRange: 0.62,
       surfelDiffusionStrength: 0.24,
       reflMaxTraceDist: 65.0,
+      // Adaptive Surfel LOD (camera-centred toroidal clipmap of refinement levels)
+      adaptiveEnabled: true,
+      adaptiveLevels: 3,
+      adaptiveFinestSpacing: 0.12,
+      adaptiveWindowBricks: 10,
+      adaptiveStreamBudgetMs: 4.0,
+      adaptiveRaysPerSurfel: 2,     // steady-state rays per refinement-surfel update (young surfels always use >= 4)
       groupMultipliers: {
         studio: 1.0,
         emissive: 1.0,
@@ -174,8 +187,20 @@ export class WebGpuSurfelGiEngine {
     };
     this.prevViewProj = null;
 
-    // Uniform buffer scratch (92 x 4 = 368 bytes, padded to 384 bytes for 16B alignment)
-    this.uniformArrayBuffer = new ArrayBuffer(384);
+    // Adaptive Surfel LOD clipmap (CPU streaming + GPU pool appended to the base surfel buffers)
+    this.clipmap = new AdaptiveSurfelClipmap({
+      poolPages: 3072,
+      levels: this.settings.adaptiveLevels,
+      finestSpacing: this.settings.adaptiveFinestSpacing,
+      windowBricks: this.settings.adaptiveWindowBricks,
+    });
+    this.poolBaseIndex = 0;
+    this.baseGridCapWords = 0;
+    this.poolGridWordOffset = 0;
+    this._zeroScratch = null;
+
+    // Uniform buffer scratch (38 x vec4 = 608 bytes)
+    this.uniformArrayBuffer = new ArrayBuffer(UniformByteSize);
     this.uniformF32 = new Float32Array(this.uniformArrayBuffer);
     this.uniformU32 = new Uint32Array(this.uniformArrayBuffer);
 
@@ -255,7 +280,7 @@ export class WebGpuSurfelGiEngine {
 
     this.uniformBuffer = this.device.createBuffer({
       label: "FrameUniforms",
-      size: 384,
+      size: UniformByteSize,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 
@@ -280,6 +305,8 @@ export class WebGpuSurfelGiEngine {
       "BlockerPenumbraFilter.wgsl",
       "SurfelGiSpecularResolve.wgsl",
       "DisplayPresentOverlay.wgsl",
+      "SurfelClipmapGrid.wgsl",
+      "SurfelClipmapRefine.wgsl",
     ];
     const texts = await Promise.all(
       names.map((n) => fetch(new URL(n, shaderRoot)).then((r) => {
@@ -309,13 +336,15 @@ export class WebGpuSurfelGiEngine {
 
     this.device.pushErrorScope("validation");
 
-    const [gbufMod, surfelMod, directMod, filterMod, resolveMod, presentMod] = await Promise.all([
+    const [gbufMod, surfelMod, directMod, filterMod, resolveMod, presentMod, clipGridMod, clipRefineMod] = await Promise.all([
       this._compileShaderChecked("VisibilityGBuffer", commonRay + s["VisibilityGBuffer.wgsl"]),
       this._compileShaderChecked("SurfelRadiosityIntegrate", commonSurfel + s["SurfelRadiosityIntegrate.wgsl"]),
       this._compileShaderChecked("EmissiveDirectShadow", commonRay + s["EmissiveDirectShadow.wgsl"]),
       this._compileShaderChecked("BlockerPenumbraFilter", commonRay + s["BlockerPenumbraFilter.wgsl"]),
       this._compileShaderChecked("SurfelGiSpecularResolve", commonSurfel + s["SurfelGiSpecularResolve.wgsl"]),
       this._compileShaderChecked("DisplayPresentOverlay", s["DisplayPresentOverlay.wgsl"]),
+      this._compileShaderChecked("SurfelClipmapGrid", commonRay + s["SurfelClipmapGrid.wgsl"]),
+      this._compileShaderChecked("SurfelClipmapRefine", commonSurfel + s["SurfelClipmapRefine.wgsl"]),
     ]);
 
     // 1. Visibility G-Buffer Render Pipeline (exact 32B MRT: rgba32float + rgba16float + rgba16float)
@@ -373,6 +402,30 @@ export class WebGpuSurfelGiEngine {
       label: "SurfelGiSpecularResolvePipeline",
       layout: "auto",
       compute: { module: resolveMod, entryPoint: "csMain" },
+    });
+
+    // 2b/2c. Adaptive Surfel Clipmap: GPU toroidal CSR grid builder (explicit shared layout) + refinement final gather
+    this.clipGridBgl = this.device.createBindGroupLayout({
+      label: "ClipmapGridBGL",
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: "uniform" } },
+        { binding: 4, visibility: GPUShaderStage.COMPUTE, buffer: { type: "read-only-storage" } },
+        { binding: 8, visibility: GPUShaderStage.COMPUTE, buffer: { type: "storage" } },
+      ],
+    });
+    const clipGridLayout = this.device.createPipelineLayout({ bindGroupLayouts: [this.clipGridBgl] });
+    this.clipGridPipelines = {};
+    for (const entry of ["csClear", "csCount", "csScanLocal", "csScanTop", "csScanApply", "csFill"]) {
+      this.clipGridPipelines[entry] = this.device.createComputePipeline({
+        label: `ClipmapGrid_${entry}`,
+        layout: clipGridLayout,
+        compute: { module: clipGridMod, entryPoint: entry },
+      });
+    }
+    this.clipRefinePipeline = this.device.createComputePipeline({
+      label: "SurfelClipmapRefinePipeline",
+      layout: "auto",
+      compute: { module: clipRefineMod, entryPoint: "csMain" },
     });
 
     // 6. Display Present Fullscreen Render Pipeline
@@ -542,24 +595,11 @@ export class WebGpuSurfelGiEngine {
     });
     this.gridState = this.surfelState.initialGrid;
 
-    this.surfelGeomBuffer = this._createBufferWithData(
-      this.surfelState.surfelGeometryF32,
-      GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-      "SurfelGeometry"
-    );
-    const gridCapBytes = Math.ceil(this.gridState.packedGridWords.byteLength * 1.25 / 4) * 4;
-    this.surfelGridBuffer = this.device.createBuffer({
-      label: "SurfelGrid",
-      size: gridCapBytes,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-    this.device.queue.writeBuffer(this.surfelGridBuffer, 0, this.gridState.packedGridWords);
+    // 4b. Adaptive Surfel LOD clipmap: static triangle bins + empty toroidal brick tables for this lobby
+    this.clipmap.attachLobby(this.lobby);
+    this._allocateSurfelGpuBuffers();
 
-    const irrBytes = Math.max(64, this.surfelState.totalSurfels * 4 * 16);
-    this.surfelIrrA = this.device.createBuffer({ label: "SurfelIrrA", size: irrBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-    this.surfelIrrB = this.device.createBuffer({ label: "SurfelIrrB", size: irrBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-
-    // Apply hero camera preset
+    // Apply hero camera preset (also streams the adaptive clipmap around the camera)
     this.applyCameraPreset(0);
 
     this.historyValid = false;
@@ -617,22 +657,11 @@ export class WebGpuSurfelGiEngine {
       });
       this.gridState = this.surfelState.initialGrid;
 
-      this.surfelGeomBuffer = this._createBufferWithData(
-        this.surfelState.surfelGeometryF32,
-        GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-        "SurfelGeometry"
-      );
-      const gridCapBytes = Math.ceil(this.gridState.packedGridWords.byteLength * 1.25 / 4) * 4;
-      this.surfelGridBuffer = this.device.createBuffer({
-        label: "SurfelGrid",
-        size: gridCapBytes,
-        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-      });
-      this.device.queue.writeBuffer(this.surfelGridBuffer, 0, this.gridState.packedGridWords);
-
-      const irrBytes = Math.max(64, this.surfelState.totalSurfels * 4 * 16);
-      this.surfelIrrA = this.device.createBuffer({ label: "SurfelIrrA", size: irrBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-      this.surfelIrrB = this.device.createBuffer({ label: "SurfelIrrB", size: irrBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+      // Base lattice size changed -> re-allocate unified [base | adaptive pool] buffers (resident clipmap bricks are kept and
+      // re-uploaded; their irradiance re-inherits from the freshly baked base lattice)
+      this.surfelGeomBuffer = null;
+      this.surfelGridBuffer = null;
+      this._allocateSurfelGpuBuffers();
 
       this.pingPong = 0;
       this._rebuildBindGroups();
@@ -685,6 +714,121 @@ export class WebGpuSurfelGiEngine {
     }
   }
 
+  /**
+   * Allocates the unified surfel buffers:  [ base lattice surfels | adaptive clipmap pool slots ].
+   * Base and pool share sSurfelGeometry / sSurfelIrradiance / sSurfelGrid bindings so no extra storage-buffer slots are used.
+   */
+  _allocateSurfelGpuBuffers() {
+    const baseTotal = this.surfelState.totalSurfels;
+    const poolCap = this.clipmap.poolCapacity;
+    const totalSlots = baseTotal + poolCap;
+    this.poolBaseIndex = baseTotal;
+
+    this.surfelGeomBuffer = this.device.createBuffer({
+      label: "SurfelGeometry[Base|AdaptivePool]",
+      size: totalSlots * 48,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    this.device.queue.writeBuffer(this.surfelGeomBuffer, 0, this.surfelState.surfelGeometryF32);
+    this.device.queue.writeBuffer(this.surfelGeomBuffer, baseTotal * 48, this.clipmap.poolGeometryF32);
+    this.clipmap.dirtyPages.clear();
+    this.clipmap.freshPages.clear();
+
+    const irrBytes = Math.max(64, totalSlots * 4 * 16);
+    this.surfelIrrA = this.device.createBuffer({ label: "SurfelIrrA[Base|AdaptivePool]", size: irrBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+    this.surfelIrrB = this.device.createBuffer({ label: "SurfelIrrB[Base|AdaptivePool]", size: irrBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+
+    this._allocateSurfelGridBuffer(Math.ceil(this.gridState.packedGridWords.length * 1.25));
+  }
+
+  /** (Re)allocates the shared grid buffer: [ base two-cascade CSR (CPU) | adaptive toroidal clipmap CSR (GPU-built) ]. */
+  _allocateSurfelGridBuffer(baseCapWords) {
+    const old = this.surfelGridBuffer;
+    this.baseGridCapWords = Math.max(this.gridState.packedGridWords.length, Math.ceil(baseCapWords));
+    this.poolGridWordOffset = this.baseGridCapWords;
+    const totalWords = this.baseGridCapWords + this.clipmap.gridWordCount;
+    this.surfelGridBuffer = this.device.createBuffer({
+      label: "SurfelGrid[BaseCSR|ClipmapCSR]",
+      size: totalWords * 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    this.device.queue.writeBuffer(this.surfelGridBuffer, 0, this.gridState.packedGridWords);
+    this.clipmap.gridDirty = true;
+    if (old) {
+      try { old.destroy(); } catch {}
+    }
+  }
+
+  /** Streams dirty clipmap pages (geometry; fresh pages also get zeroed irradiance = "inherit from parent" sentinel). */
+  _uploadClipmapPages() {
+    const runs = this.clipmap.consumeDirtyPageRuns();
+    if (!runs.length) return 0;
+    const base = this.poolBaseIndex;
+    const pool = this.clipmap.poolGeometryF32;
+    for (const run of runs) {
+      const firstSlot = run.first * ClipmapPageSize;
+      const n = run.count * ClipmapPageSize;
+      this.device.queue.writeBuffer(this.surfelGeomBuffer, (base + firstSlot) * 48, pool.buffer, pool.byteOffset + firstSlot * 48, n * 48);
+      if (run.fresh) {
+        const needFloats = n * 16;
+        if (!this._zeroScratch || this._zeroScratch.length < needFloats) {
+          this._zeroScratch = new Float32Array(Math.max(needFloats, 64 * ClipmapPageSize * 16));
+        }
+        this.device.queue.writeBuffer(this.surfelIrrA, (base + firstSlot) * 64, this._zeroScratch.buffer, 0, n * 64);
+        this.device.queue.writeBuffer(this.surfelIrrB, (base + firstSlot) * 64, this._zeroScratch.buffer, 0, n * 64);
+      }
+    }
+    return runs.length;
+  }
+
+  _encodeClipmapGridBuild(cpass) {
+    const cm = this.clipmap;
+    const cells = cm.totalCells;
+    const poolWg = Math.ceil(cm.poolCapacity / 64);
+    const P = this.clipGridPipelines;
+    cpass.setBindGroup(0, this.clipGridBg);
+    cpass.setPipeline(P.csClear);
+    cpass.dispatchWorkgroups(Math.ceil((ClipmapGridScratchWords + cells * 2) / 256), 1, 1);
+    cpass.setPipeline(P.csCount);
+    cpass.dispatchWorkgroups(poolWg, 1, 1);
+    cpass.setPipeline(P.csScanLocal);
+    cpass.dispatchWorkgroups(Math.ceil(cells / 1024), 1, 1);
+    cpass.setPipeline(P.csScanTop);
+    cpass.dispatchWorkgroups(1, 1, 1);
+    cpass.setPipeline(P.csScanApply);
+    cpass.dispatchWorkgroups(Math.ceil(cells / 256), 1, 1);
+    cpass.setPipeline(P.csFill);
+    cpass.dispatchWorkgroups(poolWg, 1, 1);
+  }
+
+  /** Streams the adaptive clipmap synchronously around the current camera (camera cuts, presets, config changes). */
+  prefillAdaptiveSurfels() {
+    if (!this.lobby || !this.settings.adaptiveEnabled) return;
+    this.clipmap.update(this.camera.position, Infinity);
+  }
+
+  /**
+   * Live Adaptive Surfel LOD configuration. Level count / window size change the GPU grid layout (grid buffer re-allocated);
+   * finest spacing changes reset residency. Everything re-streams around the camera immediately.
+   */
+  setAdaptiveConfig({ enabled, levels, finestSpacing, windowBricks, streamBudgetMs } = {}) {
+    if (enabled !== undefined) this.settings.adaptiveEnabled = !!enabled;
+    if (levels !== undefined) this.settings.adaptiveLevels = levels;
+    if (finestSpacing !== undefined) this.settings.adaptiveFinestSpacing = finestSpacing;
+    if (windowBricks !== undefined) this.settings.adaptiveWindowBricks = windowBricks;
+    if (streamBudgetMs !== undefined) this.settings.adaptiveStreamBudgetMs = streamBudgetMs;
+    const layoutChanged = this.clipmap.configure({
+      levels: this.settings.adaptiveLevels,
+      finestSpacing: this.settings.adaptiveFinestSpacing,
+      windowBricks: this.settings.adaptiveWindowBricks,
+    });
+    if (layoutChanged && this.surfelGridBuffer && this.gridState) {
+      this._allocateSurfelGridBuffer(this.baseGridCapWords);
+      this._rebuildBindGroups();
+    }
+    this.prefillAdaptiveSurfels();
+  }
+
   applyCameraPreset(presetIdx) {
     if (!this.lobby || !this.lobby.cameraPresets.length) return;
     const p = this.lobby.cameraPresets[Math.max(0, Math.min(this.lobby.cameraPresets.length - 1, presetIdx))];
@@ -693,6 +837,8 @@ export class WebGpuSurfelGiEngine {
     this.camera.fovDeg = p.fovDeg ?? 38.0;
     this.prevViewProj = null;
     this.historyValid = false;
+    // Camera cut: stream the refinement clipmap around the new viewpoint right away (fresh surfels inherit + fade in)
+    this.prefillAdaptiveSurfels();
   }
 
   /**
@@ -777,13 +923,9 @@ export class WebGpuSurfelGiEngine {
     // 3. Sync dynamic vehicle 3D surfels & CSR spatial grid
     this.gridState = this.surfelState.syncDynamicVehiclesAndGrid(this.lobby.vehicles);
     this.device.queue.writeBuffer(this.surfelGeomBuffer, 0, this.surfelState.surfelGeometryF32);
-    if (this.gridState.packedGridWords.byteLength > this.surfelGridBuffer.size) {
-      this.surfelGridBuffer.destroy();
-      this.surfelGridBuffer = this._createBufferWithData(
-        this.gridState.packedGridWords,
-        GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-        "SurfelGrid"
-      );
+    if (this.gridState.packedGridWords.length > this.baseGridCapWords) {
+      // Base CSR outgrew its region: re-allocate [base | clipmap] grid buffer (clipmap grid is rebuilt on the GPU next frame)
+      this._allocateSurfelGridBuffer(Math.ceil(this.gridState.packedGridWords.length * 1.25));
       this._rebuildBindGroups();
     } else {
       this.device.queue.writeBuffer(this.surfelGridBuffer, 0, this.gridState.packedGridWords);
@@ -825,6 +967,36 @@ export class WebGpuSurfelGiEngine {
       makeSurfelIntegrateBg(this.surfelIrrA, this.surfelIrrB),
       makeSurfelIntegrateBg(this.surfelIrrB, this.surfelIrrA),
     ];
+
+    const makeClipRefineBg = (irrRead, irrWrite) =>
+      this.device.createBindGroup({
+        label: "ClipmapRefineBG",
+        layout: this.clipRefinePipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: this.uniformBuffer } },
+          { binding: 1, resource: { buffer: this.bvhBuffer } },
+          { binding: 2, resource: { buffer: this.triBuffer } },
+          { binding: 3, resource: { buffer: this.matLightBuffer } },
+          { binding: 4, resource: { buffer: this.surfelGeomBuffer } },
+          { binding: 5, resource: { buffer: this.surfelGridBuffer } },
+          { binding: 6, resource: { buffer: irrRead } },
+          { binding: 7, resource: { buffer: irrWrite } },
+        ],
+      });
+    this.clipRefineBg = [
+      makeClipRefineBg(this.surfelIrrA, this.surfelIrrB),
+      makeClipRefineBg(this.surfelIrrB, this.surfelIrrA),
+    ];
+
+    this.clipGridBg = this.device.createBindGroup({
+      label: "ClipmapGridBG",
+      layout: this.clipGridBgl,
+      entries: [
+        { binding: 0, resource: { buffer: this.uniformBuffer } },
+        { binding: 4, resource: { buffer: this.surfelGeomBuffer } },
+        { binding: 8, resource: { buffer: this.surfelGridBuffer } },
+      ],
+    });
 
     const posView  = this.rt.gbufPosMat.createView();
     const geomView = this.rt.gbufGeomNorm.createView();
@@ -1014,7 +1186,15 @@ export class WebGpuSurfelGiEngine {
     f[94] = this.settings.surfelDiffusionStrength;
     f[95] = this.settings.reflMaxTraceDist;
 
-    this.device.queue.writeBuffer(this.uniformBuffer, 0, this.uniformArrayBuffer, 0, 384);
+    // ClipMeta / ClipMeta2 / ClipLevels [96..151]
+    this.clipmap.writeUniforms(f, u, ClipUniformVec4Base, {
+      enabled: this.settings.adaptiveEnabled,
+      poolGridWordOffset: this.poolGridWordOffset,
+      poolBaseIndex: this.poolBaseIndex,
+      raysPerSurfel: this.settings.adaptiveRaysPerSurfel,
+    });
+
+    this.device.queue.writeBuffer(this.uniformBuffer, 0, this.uniformArrayBuffer, 0, UniformByteSize);
     return viewProj;
   }
 
@@ -1051,6 +1231,17 @@ export class WebGpuSurfelGiEngine {
     const t0 = performance.now();
 
     const cur = this.pingPong;
+
+    // Adaptive Surfel LOD: toroidal scroll + budgeted brick streaming, then upload changed pool pages
+    const adaptiveOn = this.settings.adaptiveEnabled && this.clipmap.levelCount > 0;
+    let rebuildClipGrid = false;
+    if (adaptiveOn) {
+      this.clipmap.update(this.camera.position, this.settings.adaptiveStreamBudgetMs);
+      this._uploadClipmapPages();
+      rebuildClipGrid = this.clipmap.gridDirty;
+      this.clipmap.gridDirty = false;
+    }
+
     const viewProj = this._writeFrameUniforms(false);
     if (this.dynamicSceneFramesRemaining > 0) {
       this.dynamicSceneFramesRemaining--;
@@ -1102,6 +1293,19 @@ export class WebGpuSurfelGiEngine {
         cpass.setPipeline(this.surfelIntegratePipeline);
         cpass.setBindGroup(0, this.surfelIntegrateBg[cur]);
         cpass.dispatchWorkgroups(surfelWg, 1, 1);
+      }
+
+      // 2b. Rebuild the GPU toroidal clipmap CSR grid only when bricks streamed / the clip window scrolled
+      if (adaptiveOn && rebuildClipGrid) {
+        this._encodeClipmapGridBuild(cpass);
+        this.metrics.clipGridRebuilds = (this.metrics.clipGridRebuilds || 0) + 1;
+      }
+
+      // 2c. Adaptive refinement surfel final gather (camera-near detail; reads base-lattice radiosity at ray hits)
+      if (adaptiveOn) {
+        cpass.setPipeline(this.clipRefinePipeline);
+        cpass.setBindGroup(0, this.clipRefineBg[cur]);
+        cpass.dispatchWorkgroups(Math.ceil(this.clipmap.poolCapacity / 64), 1, 1);
       }
 
       // 3. Per-pixel Unified Area/Tube/IES Emissive BVH4 Shadows

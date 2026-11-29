@@ -14,6 +14,7 @@ const RenderModes = [
   { id: 5, label: "6 · BVH4 Reflections" },
   { id: 6, label: "7 · Coverage Audit" },
   { id: 7, label: "8 · Split A/B Wipe" },
+  { id: 8, label: "9 · Adaptive LOD Clipmap" },
 ];
 
 const HeroPaintSwatches = [
@@ -345,6 +346,49 @@ export async function bootSurfelStudioApp() {
     updateBakeAndBudgetIndicators();
   });
 
+  // Adaptive Surfel LOD (Toroidal Clipmap)
+  const adaptiveStatsEl = document.getElementById("adaptive-stats-note");
+  const adaptivePillEl  = document.getElementById("adaptive-pill");
+  function syncAdaptiveStats() {
+    if (!adaptiveStatsEl || !engine.clipmap) return;
+    const st = engine.clipmap.getStats();
+    if (!engine.settings.adaptiveEnabled || st.levels === 0) {
+      adaptiveStatsEl.textContent = "Adaptive LOD off · base lattice only";
+      adaptivePillEl.textContent = "off";
+      return;
+    }
+    const lv = st.perLevel
+      .map((l) => `L${l.level} ${l.spacing.toFixed(2)}m→${l.fadeEnd.toFixed(1)}m: ${(l.surfels / 1000).toFixed(1)}k`)
+      .join("\n");
+    const poolPct = Math.round((100 * st.usedPages) / st.poolPages);
+    adaptiveStatsEl.textContent = `${lv}\nPool ${poolPct}% · ${(st.residentSurfels / 1000).toFixed(1)}k refined surfels${st.queued ? ` · streaming ${st.queued} bricks` : ""}${st.poolFull ? " · POOL FULL" : ""}`;
+    adaptivePillEl.textContent = `${(st.residentSurfels / 1000).toFixed(1)}k`;
+  }
+  window.__SURFEL_STUDIO__.syncAdaptiveStats = syncAdaptiveStats;
+
+  document.getElementById("toggle-adaptive").addEventListener("change", (e) => {
+    engine.setAdaptiveConfig({ enabled: e.target.checked });
+    syncAdaptiveStats();
+  });
+  const bindAdaptiveSlider = (id, valId, key, fmt) => {
+    const input = document.getElementById(id);
+    const span = document.getElementById(valId);
+    input.addEventListener("input", () => { span.textContent = fmt(parseFloat(input.value)); });
+    input.addEventListener("change", () => {
+      engine.setAdaptiveConfig({ [key]: parseFloat(input.value) });
+      syncAdaptiveStats();
+    });
+  };
+  bindAdaptiveSlider("adaptive-levels-slider", "adaptive-levels-val", "levels", (v) => `${Math.round(v)} ${Math.round(v) === 1 ? "level" : "levels"}`);
+  bindAdaptiveSlider("adaptive-spacing-slider", "adaptive-spacing-val", "finestSpacing", (v) => `${(v * 100).toFixed(0)} cm`);
+  bindAdaptiveSlider("adaptive-window-slider", "adaptive-window-val", "windowBricks", (v) => `${Math.round(v)}³ bricks`);
+  bindSlider("adaptive-rays-slider", "adaptive-rays-val", (v) => {
+    engine.settings.adaptiveRaysPerSurfel = Math.round(v);
+  }, (v) => `${Math.round(v)} ${Math.round(v) === 1 ? "ray" : "rays"}`);
+  bindSlider("adaptive-budget-slider", "adaptive-budget-val", (v) => {
+    engine.settings.adaptiveStreamBudgetMs = v;
+  }, (v) => `${v.toFixed(1)} ms`);
+
   // GI Ray Trace & Solver Knobs
   bindSlider("gi-rays-slider", "gi-rays-val", (v) => {
     engine.settings.giRaysPerSurfel = Math.round(v);
@@ -409,7 +453,7 @@ export async function bootSurfelStudioApp() {
   window.addEventListener("keydown", (e) => {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
     keysDown.add(e.code);
-    if (e.code >= "Digit1" && e.code <= "Digit8") {
+    if (e.code >= "Digit1" && e.code <= "Digit9") {
       engine.settings.renderMode = Number(e.code.slice(5)) - 1;
       updateModeButtons();
     }
@@ -440,6 +484,7 @@ export async function bootSurfelStudioApp() {
     elSurfels.textContent = `${engine.metrics.totalSurfels.toLocaleString()}`;
     elLights.textContent  = `${engine.metrics.activeLuminaires}`;
     elTris.textContent    = `${(engine.metrics.totalTriangles / 1000).toFixed(1)}k`;
+    syncAdaptiveStats();
   }
 
   window.addEventListener("resize", handleResize);
