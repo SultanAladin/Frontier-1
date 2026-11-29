@@ -16,7 +16,7 @@
 import { MaterialFlag } from "../Levels/StudioMaterialPalette.js";
 import { VehicleBodyPaintSentinel, VehicleBrakeCaliperSentinel } from "../Geometry/VehicleFacetDecoder.js";
 
-export const MaxWorldSurfels = 32768;
+export const MaxWorldSurfels = 49152;
 
 // Cascade 0: High-resolution studio / soundstage / garage interior grid (64 x 24 x 64 = 98,304 cells)
 export const Cascade0Dims = Object.freeze([64, 24, 64]);
@@ -253,17 +253,19 @@ function selectLatticeParamsForObject(category) {
 }
 
 /**
- * Builds a complete, hole-free local-space Surfel lattice for `ControlVehicle` once at startup,
- * covering 100% of body panels, roof, pillars, wheel rims, rubber tyres, brake calipers, cabin interior, and bumpers!
+ * Builds a complete, hole-free local-space Surfel lattice for `ControlVehicle`,
+ * scaling spacing & support radius by `1 / sqrt(densityScale)` so overlap stays 100% constant at any density!
  */
-export function buildVehicleLocalSurfelTemplate(vehicleMesh, defaultMaterialList) {
+export function buildVehicleLocalSurfelTemplate(vehicleMesh, defaultMaterialList, densityScale = 1.0) {
+  const d = Math.max(0.25, Math.min(3.50, Number(densityScale) || 1.0));
+  const invSqrtD = 1.0 / Math.sqrt(d);
   return generateLatticeSurfelsForRange({
     mesh: vehicleMesh,
     startTri: 0,
     triCount: vehicleMesh.triangleCount,
     materialsList: defaultMaterialList,
-    baseSpacing: 0.25,
-    baseRadius: 0.48, // 0.96m diameter disk over 0.25m lattice -> 5-8 overlapping surfels everywhere!
+    baseSpacing: 0.25 * invSqrtD,
+    baseRadius: 0.48 * invSqrtD,
     maxPerVoxel: 4,
     foveatedWorldStage: false,
   });
@@ -271,9 +273,11 @@ export function buildVehicleLocalSurfelTemplate(vehicleMesh, defaultMaterialList
 
 /**
  * Compiles the complete 3D World Surfel Cloud + Two-Cascade Planar-Slab CSR Spatial Grid for a Lobby,
- * and provides `syncDynamicVehiclesAndGrid()` for real-time hero car driving without reallocating buffers.
+ * supporting both Global Surfel Density and Per-Object Surfel Density multipliers!
  */
-export function compileLobbyWorldSurfels(lobby, vehicleLocalTemplate) {
+export function compileLobbyWorldSurfels(lobby, vehicleLocalTemplate, densityOptions = {}) {
+  const globalDensity = Math.max(0.30, Math.min(2.50, Number(densityOptions.globalDensity) || 1.0));
+  const objectDensityMap = densityOptions.objectDensityMap || {};
   const materialsList = lobby.materials.materials;
 
   // Cascade 0 tightly wraps the interior studio/soundstage/garage volume
@@ -304,20 +308,44 @@ export function compileLobbyWorldSurfels(lobby, vehicleLocalTemplate) {
   ];
   const c1HalfDiag = 0.5 * Math.hypot(c1CellSize[0], c1CellSize[1], c1CellSize[2]);
 
-  // 1. Generate lattice surfels across every semantic object range in the static scene (zero truncation!)
+  // 1. Generate lattice surfels across every semantic object range in the static scene (with per-object density scaling!)
   const staticSurfels = [];
+  const objectBreakdown = [
+    {
+      key: "__vehicles__",
+      name: `ControlVehicles (${lobby.vehicles.length}× Cars)`,
+      category: "vehicle",
+      multiplier: Number(objectDensityMap["__vehicles__"] ?? 1.0),
+      surfelCount: lobby.vehicles.length * vehicleLocalTemplate.length,
+    },
+  ];
+
   for (const range of lobby.objectRanges) {
-    const params = selectLatticeParamsForObject(range.category);
+    const baseParams = selectLatticeParamsForObject(range.category);
+    const objMult = Math.max(0.20, Math.min(3.00, Number(objectDensityMap[range.name] ?? 1.0)));
+    const effDensity = Math.max(0.20, Math.min(4.00, globalDensity * objMult));
+    const invSqrtEff = 1.0 / Math.sqrt(effDensity);
+
     const chunk = generateLatticeSurfelsForRange({
       mesh: lobby.staticMesh,
       startTri: range.startTri,
       triCount: range.triCount,
       materialsList,
-      ...params,
+      baseSpacing: baseParams.baseSpacing * invSqrtEff,
+      baseRadius: baseParams.baseRadius * invSqrtEff,
+      maxPerVoxel: baseParams.maxPerVoxel,
+      foveatedWorldStage: baseParams.foveatedWorldStage,
     });
     for (let i = 0; i < chunk.length; i++) {
       staticSurfels.push(chunk[i]);
     }
+    objectBreakdown.push({
+      key: range.name,
+      name: range.name,
+      category: range.category,
+      multiplier: objMult,
+      surfelCount: chunk.length,
+    });
   }
 
   const vehicleCount = lobby.vehicles.length;
@@ -552,6 +580,7 @@ export function compileLobbyWorldSurfels(lobby, vehicleLocalTemplate) {
     c1Max,
     c1CellSize,
     surfelGeometryF32,
+    objectBreakdown,
     initialGrid,
     syncDynamicVehiclesAndGrid,
   };

@@ -74,7 +74,7 @@ fn AccumulateSurfelCell(
   bestDiscColor   : ptr<function, vec3f>
 ) {
   let start = sSurfelGrid[cellIdx * 2u];
-  let count = min(sSurfelGrid[cellIdx * 2u + 1u], 512u);
+  let count = min(sSurfelGrid[cellIdx * 2u + 1u], 768u);
   if (count == 0u) {
     return;
   }

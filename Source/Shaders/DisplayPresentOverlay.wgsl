@@ -18,6 +18,7 @@ struct FrameUniforms {
   SkyTopAndExposure : vec4f,
   SkyGroundAndFlags : vec4f,
   QualityKnobs      : vec4f,
+  GiTraceKnobs      : vec4f,
 };
 
 @group(0) @binding(0) var<uniform> uFrame : FrameUniforms;

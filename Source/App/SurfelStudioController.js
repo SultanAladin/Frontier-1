@@ -82,12 +82,97 @@ export async function bootSurfelStudioApp() {
   syncOrbitFromEngineCamera();
 
   // Build UI Controls
-  const lobbySubtitleEl = document.getElementById("lobby-subtitle");
-  const presetStripEl   = document.getElementById("preset-strip");
-  const modeGridEl      = document.getElementById("mode-grid");
-  const swatchRowEl     = document.getElementById("paint-swatches");
-  const lumListEl       = document.getElementById("luminaire-list");
-  const splitRowEl      = document.getElementById("split-wipe-row");
+  const lobbySubtitleEl    = document.getElementById("lobby-subtitle");
+  const presetStripEl      = document.getElementById("preset-strip");
+  const modeGridEl         = document.getElementById("mode-grid");
+  const swatchRowEl        = document.getElementById("paint-swatches");
+  const lumListEl          = document.getElementById("luminaire-list");
+  const splitRowEl         = document.getElementById("split-wipe-row");
+  const objDensityListEl   = document.getElementById("object-density-list");
+  const surfelBudgetPillEl = document.getElementById("surfel-budget-pill");
+  const bakeStatusNoteEl   = document.getElementById("bake-status-note");
+  const bakeHqBtn          = document.getElementById("bake-hq-btn");
+  const resetObjDensityBtn = document.getElementById("reset-obj-density-btn");
+  const globalDensityInput = document.getElementById("global-density-slider");
+  const globalDensityVal   = document.getElementById("global-density-val");
+
+  function updateBakeAndBudgetIndicators(customNote = null) {
+    const total = engine.metrics.totalSurfels || 0;
+    surfelBudgetPillEl.textContent = `${(total / 1000).toFixed(1)}k / 49.2k`;
+    if (customNote) {
+      bakeStatusNoteEl.textContent = customNote;
+    } else if (engine.settings.freezeBakedSurfels) {
+      bakeStatusNoteEl.textContent = `Frozen Baked GI · ${total.toLocaleString()} surfels (0.0 ms Pass 2)`;
+    } else {
+      const b = engine.metrics.lastBakeBounces || 7;
+      const r = engine.metrics.lastBakeRays || 8;
+      bakeStatusNoteEl.textContent = `Baked ${b} bounces (${r}r) + live progressive SH1`;
+    }
+  }
+
+  async function triggerSurfelRecompile(reasonLabel = "Recompiled") {
+    bakeHqBtn.disabled = true;
+    resetObjDensityBtn.disabled = true;
+    bakeStatusNoteEl.textContent = "Recompiling 3D Surfel Lattice & Baking SH1...";
+    try {
+      await engine.recompileAndBakeSurfels({ bounces: engine.settings.bakeBounceCount });
+      renderObjectDensityOutliner();
+      syncTelemetryLabels();
+      const ms = Math.round(engine.metrics.lastBakeMs || 0);
+      updateBakeAndBudgetIndicators(
+        `${reasonLabel}: ${engine.metrics.totalSurfels.toLocaleString()} surfels · ${engine.metrics.lastBakeBounces}b (${ms} ms)`
+      );
+    } finally {
+      bakeHqBtn.disabled = false;
+      resetObjDensityBtn.disabled = false;
+    }
+  }
+
+  function renderObjectDensityOutliner() {
+    if (!objDensityListEl || !engine.surfelState) return;
+    objDensityListEl.innerHTML = "";
+    const breakdown = engine.surfelState.objectBreakdown || [];
+    breakdown.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "obj-density-item";
+
+      const top = document.createElement("div");
+      top.className = "obj-density-top";
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "obj-density-name";
+      nameSpan.title = `${item.name} (${item.category})`;
+      nameSpan.textContent = item.name;
+
+      const metaSpan = document.createElement("span");
+      metaSpan.className = "obj-density-meta";
+      const curMult = Number(engine.settings.objectSurfelDensity[item.key] ?? item.multiplier ?? 1.0);
+      metaSpan.innerHTML = `${item.surfelCount.toLocaleString()} · <strong>${curMult.toFixed(2)}x</strong>`;
+
+      top.append(nameSpan, metaSpan);
+
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = "0.25";
+      slider.max = "2.50";
+      slider.step = "0.05";
+      slider.value = curMult.toFixed(2);
+      slider.dataset.objectKey = item.key;
+
+      slider.addEventListener("input", () => {
+        const v = parseFloat(slider.value);
+        metaSpan.innerHTML = `${item.surfelCount.toLocaleString()} · <strong>${v.toFixed(2)}x</strong>`;
+      });
+      slider.addEventListener("change", async () => {
+        const v = parseFloat(slider.value);
+        engine.settings.objectSurfelDensity[item.key] = v;
+        await triggerSurfelRecompile("Object Density");
+      });
+
+      row.append(top, slider);
+      objDensityListEl.appendChild(row);
+    });
+  }
 
   function refreshLobbyUi() {
     lobbySubtitleEl.textContent = engine.lobby.subtitle;
@@ -129,6 +214,9 @@ export async function bootSurfelStudioApp() {
       row.appendChild(lbl);
       lumListEl.appendChild(row);
     });
+
+    renderObjectDensityOutliner();
+    updateBakeAndBudgetIndicators();
   }
 
   // Lobby Tabs
@@ -136,14 +224,17 @@ export async function bootSurfelStudioApp() {
     btn.addEventListener("click", async () => {
       const idx = Number(btn.dataset.lobby);
       if (idx === engine.activeLobbyIndex) return;
+      engine.settings.objectSurfelDensity = {};
       await engine.loadLobby(idx);
       syncOrbitFromEngineCamera();
-    refreshLobbyUi();
+      refreshLobbyUi();
+      syncTelemetryLabels();
+    });
   });
 
   window.__SURFEL_STUDIO__.refreshLobbyUi = refreshLobbyUi;
   window.__SURFEL_STUDIO__.syncOrbitFromEngineCamera = syncOrbitFromEngineCamera;
-  });
+  window.__SURFEL_STUDIO__.triggerSurfelRecompile = triggerSurfelRecompile;
 
   // Render / Diagnostic Modes
   function updateModeButtons() {
@@ -212,6 +303,68 @@ export async function bootSurfelStudioApp() {
   document.getElementById("toggle-contact-ray").addEventListener("change", (e) => {
     engine.settings.enableSubSurfelContact = e.target.checked;
   });
+
+  // Global Surfel Density, Multi-Bounce Baking & Freeze Toggle
+  globalDensityInput.addEventListener("input", () => {
+    const v = parseFloat(globalDensityInput.value);
+    globalDensityVal.textContent = `${v.toFixed(2)}x`;
+  });
+  globalDensityInput.addEventListener("change", async () => {
+    engine.settings.globalSurfelDensity = parseFloat(globalDensityInput.value);
+    await triggerSurfelRecompile("Global Density");
+  });
+
+  bindSlider("bake-bounces-slider", "bake-bounces-val", (v) => {
+    engine.settings.bakeBounceCount = Math.round(v);
+  }, (v) => `${Math.round(v)} bounces`);
+
+  bakeHqBtn.addEventListener("click", async () => {
+    bakeHqBtn.disabled = true;
+    bakeStatusNoteEl.textContent = `Baking ${engine.settings.bakeBounceCount} HQ bounces (16 rays/surfel)...`;
+    try {
+      await engine.bakeSurfelsHighQuality(engine.settings.bakeBounceCount, 16);
+      const ms = Math.round(engine.metrics.lastBakeMs || 0);
+      updateBakeAndBudgetIndicators(
+        `HQ Baked ${engine.metrics.lastBakeBounces} bounces · 16r/surfel (${ms} ms)`
+      );
+    } finally {
+      bakeHqBtn.disabled = false;
+    }
+  });
+
+  resetObjDensityBtn.addEventListener("click", async () => {
+    engine.settings.globalSurfelDensity = 1.0;
+    engine.settings.objectSurfelDensity = {};
+    globalDensityInput.value = "1.00";
+    globalDensityVal.textContent = "1.00x";
+    await triggerSurfelRecompile("Reset 1.00x");
+  });
+
+  document.getElementById("toggle-freeze-bake").addEventListener("change", (e) => {
+    engine.settings.freezeBakedSurfels = e.target.checked;
+    updateBakeAndBudgetIndicators();
+  });
+
+  // GI Ray Trace & Solver Knobs
+  bindSlider("gi-rays-slider", "gi-rays-val", (v) => {
+    engine.settings.giRaysPerSurfel = Math.round(v);
+  }, (v) => `${Math.round(v)} ${Math.round(v) === 1 ? "ray" : "rays"}`);
+
+  bindSlider("gi-dist-slider", "gi-dist-val", (v) => {
+    engine.settings.giMaxTraceDist = v;
+  }, (v) => `${Math.round(v)} m`);
+
+  bindSlider("contact-range-slider", "contact-range-val", (v) => {
+    engine.settings.subSurfelContactRange = v;
+  }, (v) => `${v.toFixed(2)} m`);
+
+  bindSlider("surfel-diff-slider", "surfel-diff-val", (v) => {
+    engine.settings.surfelDiffusionStrength = v;
+  }, (v) => v.toFixed(2));
+
+  bindSlider("refl-dist-slider", "refl-dist-val", (v) => {
+    engine.settings.reflMaxTraceDist = v;
+  }, (v) => `${Math.round(v)} m`);
 
   // Pointer Orbit / Pan / Zoom
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());

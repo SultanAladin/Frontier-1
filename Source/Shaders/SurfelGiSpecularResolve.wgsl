@@ -174,7 +174,8 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
     }
 
     let rOrig = worldPos + geomN * clamp(0.003 + camDist * 0.0005, 0.003, 0.016);
-    let rHit  = TraceClosestHit(rOrig, reflDir, 0.006, 65.0, false);
+    let maxReflDist = clamp(uFrame.GiTraceKnobs.w, 6.0, 140.0);
+    let rHit  = TraceClosestHit(rOrig, reflDir, 0.006, maxReflDist, false);
     if (rHit.hit) {
       rawReflRadiance = EvaluateSecondarySurfaceLitRadiance(rHit, reflDir);
     } else {

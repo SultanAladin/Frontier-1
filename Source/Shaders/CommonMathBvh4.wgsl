@@ -43,6 +43,7 @@ struct FrameUniforms {
   SkyTopAndExposure : vec4f,   // xyz = SkyTopAmbient, w = ExposureScale
   SkyGroundAndFlags : vec4f,   // xyz = SkyGroundAmbient, w = FlagsBitmaskF (bit0=DustMotes, bit1=EnableReflections, bit2=EnableContactRay)
   QualityKnobs      : vec4f,   // x = GiMultiplier, y = ShadowSoftness, z = SpecularMultiplier, w = SplitScreenNormX
+  GiTraceKnobs      : vec4f,   // x = GiRaysPerSurfel, y = GiMaxTraceDist, z = SurfelDiffusionStrength, w = ReflMaxTraceDist
 };
 
 @group(0) @binding(0) var<uniform> uFrame : FrameUniforms;

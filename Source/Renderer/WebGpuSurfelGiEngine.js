@@ -137,7 +137,7 @@ export class WebGpuSurfelGiEngine {
     this.surfelState = null;
     this.gridState = null;
 
-    // Interactive lighting & GI controls
+    // Interactive lighting, 3D Surfel Density/Baking & GI Trace controls
     this.settings = {
       renderMode: 0,               // 0=Full PBR+SurfelGI, 1=Pure Surfel GI, 2=Emissive Shadows, 3=Direct Only, 4=Surfel Discs, 5=Reflections, 6=Coverage Audit, 7=Split Wipe
       giBounceMultiplier: 1.15,
@@ -148,6 +148,17 @@ export class WebGpuSurfelGiEngine {
       enableReflections: true,
       enableSubSurfelContact: true,
       enableDustMotes: true,
+      // Surfel Density & Baking
+      globalSurfelDensity: 1.0,
+      objectSurfelDensity: {},     // key -> per-object density multiplier (0.25 .. 2.50)
+      bakeBounceCount: 7,
+      freezeBakedSurfels: false,   // When true, skips real-time Pass 2 compute (0.0ms static baked 3D Surfel GI!)
+      // GI Ray Trace & Solver Knobs
+      giRaysPerSurfel: 4,
+      giMaxTraceDist: 45.0,
+      subSurfelContactRange: 0.62,
+      surfelDiffusionStrength: 0.24,
+      reflMaxTraceDist: 65.0,
       groupMultipliers: {
         studio: 1.0,
         emissive: 1.0,
@@ -226,9 +237,9 @@ export class WebGpuSurfelGiEngine {
     this.iesCatalog = iesCatalog;
 
     onProgress("Building shared 64B 4-Wide Vehicle BLAS4 & 3D Local Surfel Template...");
-    const baseMaterials = new StudioMaterialRegister();
-    this.vehicleBlas = buildMeshBlas4(this.vehicleMesh, baseMaterials.materials);
-    this.vehicleSurfelTemplate = buildVehicleLocalSurfelTemplate(this.vehicleMesh, baseMaterials.materials, 1280);
+    this.baseVehicleMaterialPalette = new StudioMaterialRegister();
+    this.vehicleBlas = buildMeshBlas4(this.vehicleMesh, this.baseVehicleMaterialPalette.materials);
+    this.vehicleSurfelTemplate = buildVehicleLocalSurfelTemplate(this.vehicleMesh, this.baseVehicleMaterialPalette.materials, 1.0);
 
     // Upload BlueNoise (padded to at least 16KB)
     const bnU32 = new Uint32Array(Math.max(4096, Math.ceil(blueNoiseBytes.byteLength / 4)));
@@ -518,8 +529,17 @@ export class WebGpuSurfelGiEngine {
       "MaterialsAndLights"
     );
 
-    // 4. World-Complete Stratified 3D Surfel Cloud + Two-Cascade Collision-Free CSR Grid!
-    this.surfelState = compileLobbyWorldSurfels(this.lobby, this.vehicleSurfelTemplate);
+    // 4. World-Complete Lattice 3D Surfel Cloud + Two-Cascade Collision-Free CSR Grid!
+    const vehMult = Number(this.settings.objectSurfelDensity["__vehicles__"] ?? 1.0);
+    this.vehicleSurfelTemplate = buildVehicleLocalSurfelTemplate(
+      this.vehicleMesh,
+      this.baseVehicleMaterialPalette.materials,
+      this.settings.globalSurfelDensity * vehMult
+    );
+    this.surfelState = compileLobbyWorldSurfels(this.lobby, this.vehicleSurfelTemplate, {
+      globalDensity: this.settings.globalSurfelDensity,
+      objectDensityMap: this.settings.objectSurfelDensity,
+    });
     this.gridState = this.surfelState.initialGrid;
 
     this.surfelGeomBuffer = this._createBufferWithData(
@@ -546,8 +566,9 @@ export class WebGpuSurfelGiEngine {
     this.pingPong = 0;
     this._rebuildBindGroups();
 
-    // 5. Instant 7-Bounce 8-Ray + Coplanar-Diffused Surfel Radiosity Warmup on Load (100% smooth & converged on Frame 0!)
-    await this._runWarmupSurfelBounces(7, true);
+    // 5. Instant Multi-Bounce 8-Ray + Coplanar-Diffused Surfel Radiosity Warmup on Load
+    const initBounces = Math.max(4, Math.min(24, this.settings.bakeBounceCount || 7));
+    await this._runWarmupSurfelBounces(initBounces, true);
 
     this.metrics.lobbyBuildMs = performance.now() - t0;
     this.metrics.totalTriangles = this.lobby.staticMesh.triangleCount + this.lobby.vehicles.length * this.vehicleMesh.triangleCount;
@@ -555,6 +576,110 @@ export class WebGpuSurfelGiEngine {
     this.metrics.activeLuminaires = this.lightPack.activeCount;
     this.metrics.totalSurfels = this.surfelState.totalSurfels;
     this.metrics.csrEntries = this.gridState.totalEntries;
+    this.metrics.lastBakeBounces = initBounces;
+    this.metrics.lastBakeRays = Math.max(8, this.settings.giRaysPerSurfel);
+    } finally {
+      this._loadingLobby = false;
+    }
+  }
+
+  async _waitForGpuIdle() {
+    try {
+      await this.device.queue.onSubmittedWorkDone();
+    } catch {
+      // Safe fallback on headless Dawn/SwiftShader wire builds when queue work is already retired.
+    }
+  }
+
+  /**
+   * Recompiles the 3D Surfel Lattice using updated Global + Per-Object Surfel Density multipliers
+   * and bakes multi-bounce 3D Surfel Radiosity atomically without rebuilding scene geometry/BVH4!
+   */
+  async recompileAndBakeSurfels({ bounces = this.settings.bakeBounceCount, raysOverride = null } = {}) {
+    if (!this.lobby || this._loadingLobby) return null;
+    this._loadingLobby = true;
+    const t0 = performance.now();
+    try {
+      await this._waitForGpuIdle();
+      const retiredBuffers = ["surfelGeomBuffer", "surfelGridBuffer", "surfelIrrA", "surfelIrrB"]
+        .map((k) => this[k])
+        .filter(Boolean);
+
+      const vehMult = Number(this.settings.objectSurfelDensity["__vehicles__"] ?? 1.0);
+      this.vehicleSurfelTemplate = buildVehicleLocalSurfelTemplate(
+        this.vehicleMesh,
+        this.baseVehicleMaterialPalette.materials,
+        this.settings.globalSurfelDensity * vehMult
+      );
+      this.surfelState = compileLobbyWorldSurfels(this.lobby, this.vehicleSurfelTemplate, {
+        globalDensity: this.settings.globalSurfelDensity,
+        objectDensityMap: this.settings.objectSurfelDensity,
+      });
+      this.gridState = this.surfelState.initialGrid;
+
+      this.surfelGeomBuffer = this._createBufferWithData(
+        this.surfelState.surfelGeometryF32,
+        GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        "SurfelGeometry"
+      );
+      const gridCapBytes = Math.ceil(this.gridState.packedGridWords.byteLength * 1.25 / 4) * 4;
+      this.surfelGridBuffer = this.device.createBuffer({
+        label: "SurfelGrid",
+        size: gridCapBytes,
+        usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      });
+      this.device.queue.writeBuffer(this.surfelGridBuffer, 0, this.gridState.packedGridWords);
+
+      const irrBytes = Math.max(64, this.surfelState.totalSurfels * 4 * 16);
+      this.surfelIrrA = this.device.createBuffer({ label: "SurfelIrrA", size: irrBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+      this.surfelIrrB = this.device.createBuffer({ label: "SurfelIrrB", size: irrBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+
+      this.pingPong = 0;
+      this._rebuildBindGroups();
+
+      const savedRays = this.settings.giRaysPerSurfel;
+      if (raysOverride !== null) {
+        this.settings.giRaysPerSurfel = raysOverride;
+      }
+      const nBounces = Math.max(2, Math.min(32, Math.round(bounces)));
+      await this._runWarmupSurfelBounces(nBounces, true);
+      const usedRays = Math.max(8, this.settings.giRaysPerSurfel);
+      this.settings.giRaysPerSurfel = savedRays;
+
+      for (const oldBuf of retiredBuffers) {
+        try { oldBuf.destroy(); } catch {}
+      }
+
+      this.metrics.totalSurfels = this.surfelState.totalSurfels;
+      this.metrics.csrEntries = this.gridState.totalEntries;
+      this.metrics.lastBakeBounces = nBounces;
+      this.metrics.lastBakeRays = usedRays;
+      this.metrics.lastBakeMs = performance.now() - t0;
+      return this.surfelState.objectBreakdown;
+    } finally {
+      this._loadingLobby = false;
+    }
+  }
+
+  /**
+   * Runs a dedicated High-Quality Multi-Bounce 3D Surfel Bake (16 hemisphere rays/surfel/bounce)
+   * on the current surfel layout and mirrors both ping-pong buffers for 0.00% variance!
+   */
+  async bakeSurfelsHighQuality(bounces = this.settings.bakeBounceCount, raysPerBounce = 16) {
+    if (!this.lobby || this._loadingLobby) return;
+    this._loadingLobby = true;
+    const t0 = performance.now();
+    try {
+      await this._waitForGpuIdle();
+      const savedRays = this.settings.giRaysPerSurfel;
+      this.settings.giRaysPerSurfel = Math.max(8, Math.min(24, raysPerBounce));
+      const nBounces = Math.max(2, Math.min(32, Math.round(bounces)));
+      await this._runWarmupSurfelBounces(nBounces, true);
+      this.settings.giRaysPerSurfel = savedRays;
+
+      this.metrics.lastBakeBounces = nBounces;
+      this.metrics.lastBakeRays = raysPerBounce;
+      this.metrics.lastBakeMs = performance.now() - t0;
     } finally {
       this._loadingLobby = false;
     }
@@ -852,7 +977,7 @@ export class WebGpuSurfelGiEngine {
     f[72] = this.surfelState.c1Min[0];
     f[73] = this.surfelState.c1Min[1];
     f[74] = this.surfelState.c1Min[2];
-    f[75] = 0.62; // Sub-surfel short-range BVH4 contact ray distance (meters)
+    f[75] = this.settings.subSurfelContactRange;
 
     // Cascade1InvCell [76..79]
     f[76] = 1.0 / this.surfelState.c1CellSize[0];
@@ -871,7 +996,7 @@ export class WebGpuSurfelGiEngine {
     const flags =
       ((this.lobby.dustMotes && this.settings.enableDustMotes) ? 1 : 0) |
       (this.settings.enableReflections ? 2 : 0) |
-      (this.settings.enableSubSurfelContact ? 4 : 0);
+      ((this.settings.enableSubSurfelContact && this.settings.subSurfelContactRange > 0.01) ? 4 : 0);
     f[84] = this.lobby.skyAmbientGround[0];
     f[85] = this.lobby.skyAmbientGround[1];
     f[86] = this.lobby.skyAmbientGround[2];
@@ -883,7 +1008,13 @@ export class WebGpuSurfelGiEngine {
     f[90] = this.settings.specularMultiplier;
     f[91] = this.settings.splitScreenX;
 
-    this.device.queue.writeBuffer(this.uniformBuffer, 0, this.uniformArrayBuffer, 0, 368);
+    // GiTraceKnobs [92..95]
+    f[92] = this.settings.giRaysPerSurfel;
+    f[93] = this.settings.giMaxTraceDist;
+    f[94] = this.settings.surfelDiffusionStrength;
+    f[95] = this.settings.reflMaxTraceDist;
+
+    this.device.queue.writeBuffer(this.uniformBuffer, 0, this.uniformArrayBuffer, 0, 384);
     return viewProj;
   }
 
@@ -902,9 +1033,8 @@ export class WebGpuSurfelGiEngine {
       pass.end();
       this.device.queue.submit([enc.finish()]);
       pp = 1 - pp;
-      if ((i & 1) === 1) {
-        await this.device.queue.onSubmittedWorkDone();
-      }
+      await this._waitForGpuIdle();
+      await new Promise((r) => setTimeout(r, 0));
     }
     // Mirror final converged warmup buffer into both ping-pong slots so 1/4 staggered steady-state starts 100% uniform!
     const latestBuf = pp === 0 ? this.surfelIrrA : this.surfelIrrB;
@@ -912,7 +1042,7 @@ export class WebGpuSurfelGiEngine {
     const copyEnc = this.device.createCommandEncoder({ label: "SurfelWarmupMirror" });
     copyEnc.copyBufferToBuffer(latestBuf, 0, otherBuf, 0, latestBuf.size);
     this.device.queue.submit([copyEnc.finish()]);
-    await this.device.queue.onSubmittedWorkDone();
+    await this._waitForGpuIdle();
     this.pingPong = pp;
   }
 
@@ -967,10 +1097,12 @@ export class WebGpuSurfelGiEngine {
     {
       const cpass = enc.beginComputePass({ label: "SurfelGiAndShadowComputePass" });
 
-      // 2. Update 3D World Surfel Multi-Bounce SH1 Radiosity
-      cpass.setPipeline(this.surfelIntegratePipeline);
-      cpass.setBindGroup(0, this.surfelIntegrateBg[cur]);
-      cpass.dispatchWorkgroups(surfelWg, 1, 1);
+      // 2. Update 3D World Surfel Multi-Bounce SH1 Radiosity (skipped at 0.0ms cost when Baked Surfels are Frozen!)
+      if (!this.settings.freezeBakedSurfels) {
+        cpass.setPipeline(this.surfelIntegratePipeline);
+        cpass.setBindGroup(0, this.surfelIntegrateBg[cur]);
+        cpass.dispatchWorkgroups(surfelWg, 1, 1);
+      }
 
       // 3. Per-pixel Unified Area/Tube/IES Emissive BVH4 Shadows
       cpass.setPipeline(this.emissiveShadowPipeline);

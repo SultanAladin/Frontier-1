@@ -121,8 +121,11 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
   var indL1y = vec3f(0.0);
   var indL1z = vec3f(0.0);
 
-  // Use 8 stratified R2 rays per bounce during warmup (80 rays/surfel over 10 bounces!), 4 rays in steady state
-  let rayCount = select(4u, 8u, isWarmup);
+  // Configurable Hemisphere GI Rays/Surfel + Max BVH4 Bounce Trace Distance + 3D Coplanar Diffusion
+  let cfgRays   = clamp(u32(uFrame.GiTraceKnobs.x + 0.5), 1u, 24u);
+  let rayCount  = select(cfgRays, max(8u, cfgRays), isWarmup);
+  let maxGiDist = clamp(uFrame.GiTraceKnobs.y, 4.0, 120.0);
+  let diffKnob  = clamp(uFrame.GiTraceKnobs.z, 0.0, 0.75);
   let invRayWeight = PI / f32(rayCount);
   let bounceBoost = clamp(uFrame.QualityKnobs.x, 0.0, 2.5);
 
@@ -130,7 +133,7 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
     for (var r = 0u; r < rayCount; r += 1u) {
       let u = SampleR2Sequence((stepCounter & 63u) * rayCount + r, jitter2D);
       let rayDir = SampleCosineHemisphere(u, sNorm);
-      let hit = TraceClosestHit(rayOrigin, rayDir, 0.012, 45.0, true);
+      let hit = TraceClosestHit(rayOrigin, rayDir, 0.012, maxGiDist, true);
 
       var incomingLi = vec3f(0.0);
       if (hit.hit) {
@@ -153,12 +156,11 @@ fn csMain(@builtin(global_invocation_id) gid: vec3u) {
       indL1z += weightedIrr * rayDir.z;
     }
 
-    // 3. 3D Coplanar Neighbor Surfel Diffusion (eliminates Monte Carlo surfel-to-surfel puffs on Cyclorama & stage walls
-    //    while preserving sharp creases via normal & plane-distance edge-stopping inside EvaluateWorldSurfelGi!)
-    if (!isWarmup || frameIdx >= 2u) {
+    // 3. 3D Coplanar Neighbor Surfel Diffusion (user-controllable via uFrame.GiTraceKnobs.z!)
+    if (diffKnob > 0.005 && (!isWarmup || (frameIdx >= 3u && (frameIdx & 1u) == 0u))) {
       let neigh = EvaluateWorldSurfelGi(sPos, sNorm, sNorm, sInst, vec2f(0.0), false);
       if (neigh.activeCount >= 2u && neigh.coverage > 0.35) {
-        let diffBlend = select(0.18, 0.30, isWarmup);
+        let diffBlend = select(diffKnob * 0.75, min(0.55, diffKnob * 1.25), isWarmup);
         indL0 = mix(indL0, neigh.irradiance, diffBlend);
       }
     }

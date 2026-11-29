@@ -92,6 +92,84 @@
 
       <section class="panel-section">
         <div class="section-header">
+          <span>3D Surfel Density &amp; Baking</span>
+          <span id="surfel-budget-pill" class="header-pill">-- / 49.2k</span>
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>Global Surfel Density</span>
+            <span id="global-density-val">1.00x</span>
+          </div>
+          <input type="range" id="global-density-slider" min="0.40" max="2.20" step="0.05" value="1.00" />
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>Multi-Bounce Bake Passes</span>
+            <span id="bake-bounces-val">7 bounces</span>
+          </div>
+          <input type="range" id="bake-bounces-slider" min="2" max="24" step="1" value="7" />
+        </div>
+        <div class="bake-btn-row">
+          <button type="button" class="action-btn primary" id="bake-hq-btn">Bake HQ Surfels (16r)</button>
+          <button type="button" class="action-btn" id="reset-obj-density-btn" title="Reset all per-object density multipliers to 1.00x">Reset 1.0x</button>
+        </div>
+        <label class="toggle-row">
+          <span>Freeze Baked Surfels (0 ms Static GI)</span>
+          <input type="checkbox" id="toggle-freeze-bake" />
+        </label>
+        <div class="bake-status-note" id="bake-status-note">Converged 7-bounce SH1 cloud active</div>
+
+        <div class="subsection-title">
+          <span>Per-Object Surfel Density</span>
+          <span>0.25x – 2.50x</span>
+        </div>
+        <div class="object-density-list" id="object-density-list"></div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
+          <span>GI Ray Trace &amp; Solver Settings</span>
+          <span>BVH4</span>
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>Live Hemisphere Rays / Surfel</span>
+            <span id="gi-rays-val">4 rays</span>
+          </div>
+          <input type="range" id="gi-rays-slider" min="1" max="16" step="1" value="4" />
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>GI Bounce Max Trace Dist</span>
+            <span id="gi-dist-val">45 m</span>
+          </div>
+          <input type="range" id="gi-dist-slider" min="4" max="120" step="1" value="45" />
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>Sub-Surfel Contact Ray Range</span>
+            <span id="contact-range-val">0.62 m</span>
+          </div>
+          <input type="range" id="contact-range-slider" min="0.00" max="2.00" step="0.02" value="0.62" />
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>3D Coplanar Surfel Diffusion</span>
+            <span id="surfel-diff-val">0.24</span>
+          </div>
+          <input type="range" id="surfel-diff-slider" min="0.00" max="0.85" step="0.01" value="0.24" />
+        </div>
+        <div class="control-row">
+          <div class="control-label">
+            <span>BVH4 Reflection Trace Dist</span>
+            <span id="refl-dist-val">65 m</span>
+          </div>
+          <input type="range" id="refl-dist-slider" min="5" max="150" step="1" value="65" />
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-header">
           <span>Emitter &amp; Emissive Groups</span>
         </div>
         <div class="control-row">
