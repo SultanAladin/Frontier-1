@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FRONTIER — Top-Down Level Editor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 26 L16 4 L28 26 Z' fill='none' stroke='%23a3e635' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div id="app">
+
+  <!-- ══════════ TOP BAR ══════════ -->
+  <header id="topbar">
+    <div class="tb-left">
+      <div class="logo">
+        <svg viewBox="0 0 32 32" class="logo-mark"><path d="M4 26 L16 4 L28 26 Z" fill="none" stroke="#a3e635" stroke-width="2.5" stroke-linejoin="round"/><path d="M10 26 L16 14 L22 26" fill="none" stroke="#a3e635" stroke-width="1.5" opacity=".55"/></svg>
+        <span class="logo-text">FRONTIER</span>
+        <span class="logo-sub">LEVEL EDITOR</span>
+      </div>
+      <div class="tb-sep"></div>
+      <div class="menu-group">
+        <button class="menu-btn" id="menu-file">File ▾</button>
+        <button class="menu-btn" id="menu-edit">Edit ▾</button>
+        <button class="menu-btn" id="menu-help">Help ▾</button>
+      </div>
+      <div class="tb-sep"></div>
+      <input id="level-name" class="level-name" value="Untitled Level" spellcheck="false" />
+    </div>
+
+    <div class="tb-center">
+      <button id="btn-undo" class="icon-btn" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h9a7 7 0 0 1 0 14h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button id="btn-redo" class="icon-btn" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9h-9a7 7 0 0 0 0 14h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <div class="tb-sep"></div>
+      <button id="btn-save" class="btn btn-primary" title="Save (Ctrl+S)">Save</button>
+      <button id="btn-export" class="btn" title="Download level as .json">Export JSON</button>
+      <button id="btn-import" class="btn" title="Open a .json level">Import</button>
+      <input type="file" id="file-input" accept=".json,application/json" hidden />
+      <div class="tb-sep"></div>
+      <button id="btn-play" class="btn btn-play" title="Play / drive test (P)">▶ Play</button>
+    </div>
+
+    <div class="tb-right">
+      <span id="save-state" class="save-state">Autosaved</span>
+      <span class="ver">v0.1 experimental</span>
+    </div>
+
+    <!-- dropdown menus -->
+    <div id="dropdown" class="dropdown" hidden></div>
+  </header>
+
+  <!-- ══════════ MAIN ══════════ -->
+  <div id="main">
+    <!-- LEFT TOOLBAR -->
+    <nav id="toolbar">
+      <div class="tool-group" id="tool-group">
+        <button class="tool active" data-tool="select" title="Select / Move (V)"><svg viewBox="0 0 24 24"><path d="M6 3l13 9-7 1.5L9 20z" fill="currentColor"/></svg></button>
+        <button class="tool" data-tool="pan" title="Pan view (H)"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3m3-3 3 3M12 21l-3-3m3 3 3-3M3 12l3-3M3 12l3 3M21 12l-3-3m3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group">
+        <button class="tool" data-tool="terrain" title="Terrain paint (B)"><svg viewBox="0 0 24 24"><path d="M4 18c4-1 5-6 8-6s4 5 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7" r="2.5" fill="currentColor"/></svg></button>
+        <button class="tool tool-hero" data-tool="spline" title="Spline — roads, rivers, paths (S)"><svg viewBox="0 0 24 24"><path d="M4 19C8 5 16 19 20 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="4" cy="19" r="2" fill="currentColor"/><circle cx="20" cy="5" r="2" fill="currentColor"/></svg><span class="tool-badge">KEY</span></button>
+        <button class="tool" data-tool="prop" title="Place prop (P)"><svg viewBox="0 0 24 24"><path d="M12 3 5 12h4l-4 6h14l-4-6h4z" fill="currentColor"/></svg></button>
+        <button class="tool" data-tool="zone" title="Zone — arena / spawn / drift (Z)"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/></svg></button>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group">
+        <button class="tool" data-tool="label" title="Label (T)"><svg viewBox="0 0 24 24"><path d="M5 6h14M12 6v13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+        <button class="tool" data-tool="note" title="Note pin — explain what / how (N)"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2.6" fill="currentColor"/></svg></button>
+        <button class="tool" data-tool="eraser" title="Eraser (E)"><svg viewBox="0 0 24 24"><path d="m7 20 9.5-9.5a2.1 2.1 0 0 0 0-3L13 4a2.1 2.1 0 0 0-3 0L4.5 9.5a2.1 2.1 0 0 0 0 3L7 15v5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 20h13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      </div>
+      <div class="tool-spacer"></div>
+      <button class="tool" id="btn-grid" title="Toggle grid (G)"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      <button class="tool" id="btn-snap" title="Toggle snap"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+    </nav>
+
+    <!-- VIEWPORT -->
+    <section id="viewport-wrap">
+      <div id="viewport">
+        <svg id="world" xmlns="http://www.w3.org/2000/svg">
+          <defs id="svg-defs"></defs>
+          <g id="layer-terrain"></g>
+          <g id="layer-splines"></g>
+          <g id="layer-zones"></g>
+          <g id="layer-props"></g>
+          <g id="layer-labels"></g>
+          <g id="layer-notes"></g>
+          <g id="layer-grid"></g>
+          <g id="layer-overlay"></g>
+        </svg>
+        <div id="viewport-hint" class="viewport-hint"></div>
+        <div id="minimap-wrap"><canvas id="minimap" width="160" height="160"></canvas></div>
+      </div>
+
+      <!-- TOOL OPTIONS BAR (contextual, bottom of viewport) -->
+      <div id="tool-options"></div>
+    </section>
+
+    <!-- RIGHT PANEL -->
+    <aside id="panel">
+      <div class="panel-tabs">
+        <button class="ptab active" data-tab="props">Props</button>
+        <button class="ptab" data-tab="inspector">Inspector</button>
+        <button class="ptab" data-tab="notes">Notes <span id="notes-count" class="count-badge">0</span></button>
+        <button class="ptab" data-tab="level">Level</button>
+      </div>
+
+      <div class="panel-body">
+        <!-- PROPS TAB -->
+        <div class="ptab-page active" id="tab-props">
+          <div class="props-search"><input id="prop-search" placeholder="Search props… (rocks, trees, cars)" /></div>
+          <div id="prop-categories"></div>
+        </div>
+
+        <!-- INSPECTOR TAB -->
+        <div class="ptab-page" id="tab-inspector">
+          <div id="inspector-empty" class="empty-state">
+            <svg viewBox="0 0 24 24" class="empty-icon"><path d="M6 3l13 9-7 1.5L9 20z" fill="currentColor"/></svg>
+            <p>Nothing selected.</p>
+            <p class="dim">Click any prop, spline, zone, label or note to edit it here.</p>
+          </div>
+          <div id="inspector-body" hidden></div>
+        </div>
+
+        <!-- NOTES TAB -->
+        <div class="ptab-page" id="tab-notes">
+          <div class="notes-head">
+            <p class="dim">Drop <b>Note pins</b> on the map to explain what each thing does and how it should be built. Notes save inside the JSON.</p>
+            <button class="btn btn-small" id="btn-add-note">+ Add note pin</button>
+          </div>
+          <div id="notes-list"></div>
+        </div>
+
+        <!-- LEVEL TAB -->
+        <div class="ptab-page" id="tab-level">
+          <div class="field"><label>Level name</label><input id="f-name" /></div>
+          <div class="field-row">
+            <div class="field"><label>World width</label><input id="f-width" type="number" min="800" max="8000" step="100" /></div>
+            <div class="field"><label>World height</label><input id="f-height" type="number" min="800" max="8000" step="100" /></div>
+          </div>
+          <div class="field"><label>Ground colour</label><input id="f-bg" type="color" /></div>
+
+          <div class="panel-section">Layers</div>
+          <div id="layers-list"></div>
+
+          <div class="panel-section">Save &amp; GitHub</div>
+          <div class="gh-box">
+            <p class="dim">Levels save as <code>.json</code>. Export it, drop it in <code>levels/</code> and push — the editor (and anyone cloning the repo) can open it again.</p>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btn-gh-download">Download JSON</button>
+              <button class="btn" id="btn-gh-copy">Copy JSON</button>
+            </div>
+            <button class="btn btn-wide" id="btn-gh-saveas">Save into repo folder…</button>
+            <details class="gh-help">
+              <summary>How to push to GitHub</summary>
+              <pre>git add levels/my-level.json
+git commit -m "Add my level"
+git push origin arena/9a13850b-frontier-1</pre>
+              <p class="dim">Repo: <a href="https://github.com/SultanAladin/Frontier-1" target="_blank" rel="noopener">SultanAladin/Frontier-1</a></p>
+            </details>
+            <p id="gh-status" class="gh-status"></p>
+          </div>
+
+          <div class="panel-section">Danger zone</div>
+          <button class="btn btn-danger btn-wide" id="btn-clear">Clear entire level</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- STATUS BAR -->
+  <footer id="statusbar">
+    <span id="status-tool">Select</span>
+    <span class="sb-sep"></span>
+    <span id="status-pos">x: 0 · y: 0</span>
+    <span class="sb-sep"></span>
+    <span id="status-hint">Click to select · drag to move · scroll to zoom</span>
+    <span class="sb-spacer"></span>
+    <span id="status-counts"></span>
+    <span class="sb-sep"></span>
+    <button id="zoom-out" class="sb-btn">−</button>
+    <span id="zoom-level">100%</span>
+    <button id="zoom-in" class="sb-btn">+</button>
+    <button id="zoom-fit" class="sb-btn sb-wide">Fit</button>
+  </footer>
+
+  <!-- MODALS -->
+  <div id="modal-backdrop" hidden>
+    <div id="modal" role="dialog" aria-modal="true">
+      <div id="modal-title"></div>
+      <div id="modal-body"></div>
+      <div id="modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" hidden></div>
+
+  <!-- PLAY MODE OVERLAY -->
+  <div id="play-overlay" hidden>
+    <div class="play-hud">
+      <span>DRIVE TEST — WASD / arrows to drive · ESC to exit</span>
+      <button id="btn-exit-play" class="btn btn-small">Exit (ESC)</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

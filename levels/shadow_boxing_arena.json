@@ -1,0 +1,1608 @@
+{
+  "format": "frontier-level/1",
+  "name": "Shadow Boxing Arena",
+  "world": {
+    "width": 2400,
+    "height": 2400,
+    "background": "#6abe30"
+  },
+  "terrain": [
+    {
+      "id": "25099eb9",
+      "type": "sand",
+      "points": [
+        {
+          "x": 1750,
+          "y": 100
+        },
+        {
+          "x": 1850,
+          "y": 500
+        },
+        {
+          "x": 1780,
+          "y": 900
+        },
+        {
+          "x": 1860,
+          "y": 1300
+        },
+        {
+          "x": 1800,
+          "y": 1700
+        },
+        {
+          "x": 1880,
+          "y": 2100
+        }
+      ],
+      "width": 150,
+      "opacity": 0.55
+    },
+    {
+      "id": "1cb251f9",
+      "type": "dark-grass",
+      "points": [
+        {
+          "x": 200,
+          "y": 1600
+        },
+        {
+          "x": 500,
+          "y": 1750
+        },
+        {
+          "x": 450,
+          "y": 2050
+        },
+        {
+          "x": 250,
+          "y": 2200
+        }
+      ],
+      "width": 220,
+      "opacity": 0.5
+    },
+    {
+      "id": "c208b6fb",
+      "type": "dark-grass",
+      "points": [
+        {
+          "x": 2050,
+          "y": 300
+        },
+        {
+          "x": 2250,
+          "y": 500
+        },
+        {
+          "x": 2150,
+          "y": 750
+        }
+      ],
+      "width": 200,
+      "opacity": 0.5
+    },
+    {
+      "id": "86bfe7a9",
+      "type": "dirt",
+      "points": [
+        {
+          "x": 1050,
+          "y": 1150
+        },
+        {
+          "x": 1200,
+          "y": 1300
+        },
+        {
+          "x": 1350,
+          "y": 1150
+        },
+        {
+          "x": 1350,
+          "y": 1450
+        },
+        {
+          "x": 1050,
+          "y": 1450
+        }
+      ],
+      "width": 120,
+      "opacity": 0.5
+    },
+    {
+      "id": "7c9861e3",
+      "type": "mud",
+      "points": [
+        {
+          "x": 300,
+          "y": 900
+        },
+        {
+          "x": 420,
+          "y": 980
+        },
+        {
+          "x": 380,
+          "y": 1080
+        }
+      ],
+      "width": 90,
+      "opacity": 0.6
+    }
+  ],
+  "splines": [
+    {
+      "id": "345a9b59",
+      "name": "North\u2013South Road",
+      "style": "dirt-road",
+      "points": [
+        {
+          "x": 1180,
+          "y": -40
+        },
+        {
+          "x": 1220,
+          "y": 350
+        },
+        {
+          "x": 1150,
+          "y": 700
+        },
+        {
+          "x": 1210,
+          "y": 1050
+        },
+        {
+          "x": 1200,
+          "y": 1300
+        },
+        {
+          "x": 1180,
+          "y": 1650
+        },
+        {
+          "x": 1240,
+          "y": 2000
+        },
+        {
+          "x": 1200,
+          "y": 2440
+        }
+      ],
+      "width": 64,
+      "closed": false
+    },
+    {
+      "id": "8b14fdcf",
+      "name": "West\u2013East Road",
+      "style": "dirt-road",
+      "points": [
+        {
+          "x": -40,
+          "y": 1280
+        },
+        {
+          "x": 350,
+          "y": 1310
+        },
+        {
+          "x": 700,
+          "y": 1260
+        },
+        {
+          "x": 1000,
+          "y": 1300
+        },
+        {
+          "x": 1200,
+          "y": 1300
+        },
+        {
+          "x": 1500,
+          "y": 1330
+        },
+        {
+          "x": 1850,
+          "y": 1290
+        },
+        {
+          "x": 2440,
+          "y": 1310
+        }
+      ],
+      "width": 64,
+      "closed": false
+    },
+    {
+      "id": "41cf22d8",
+      "name": "River",
+      "style": "river",
+      "points": [
+        {
+          "x": 1900,
+          "y": -40
+        },
+        {
+          "x": 1840,
+          "y": 400
+        },
+        {
+          "x": 1920,
+          "y": 800
+        },
+        {
+          "x": 1830,
+          "y": 1150
+        },
+        {
+          "x": 1860,
+          "y": 1500
+        },
+        {
+          "x": 1800,
+          "y": 1850
+        },
+        {
+          "x": 1880,
+          "y": 2200
+        },
+        {
+          "x": 1840,
+          "y": 2440
+        }
+      ],
+      "width": 84,
+      "closed": false
+    },
+    {
+      "id": "81e65e38",
+      "name": "Pond Path",
+      "style": "stone-path",
+      "points": [
+        {
+          "x": 420,
+          "y": 520
+        },
+        {
+          "x": 520,
+          "y": 640
+        },
+        {
+          "x": 700,
+          "y": 760
+        },
+        {
+          "x": 900,
+          "y": 900
+        },
+        {
+          "x": 1050,
+          "y": 1050
+        },
+        {
+          "x": 1150,
+          "y": 1180
+        }
+      ],
+      "width": 40,
+      "closed": false
+    },
+    {
+      "id": "878bea99",
+      "name": "Pit Lane",
+      "style": "track",
+      "points": [
+        {
+          "x": 1400,
+          "y": 1700
+        },
+        {
+          "x": 1600,
+          "y": 1780
+        },
+        {
+          "x": 1750,
+          "y": 1900
+        },
+        {
+          "x": 1800,
+          "y": 2050
+        },
+        {
+          "x": 1750,
+          "y": 2200
+        }
+      ],
+      "width": 48,
+      "closed": false
+    },
+    {
+      "id": "eb651008",
+      "name": "Drift Loop",
+      "style": "tire-track",
+      "points": [
+        {
+          "x": 1950,
+          "y": 1750
+        },
+        {
+          "x": 2150,
+          "y": 1800
+        },
+        {
+          "x": 2220,
+          "y": 2000
+        },
+        {
+          "x": 2100,
+          "y": 2180
+        },
+        {
+          "x": 1900,
+          "y": 2120
+        },
+        {
+          "x": 1880,
+          "y": 1920
+        }
+      ],
+      "width": 36,
+      "closed": true
+    }
+  ],
+  "props": [
+    {
+      "id": "2ab09550",
+      "type": "pond",
+      "x": 400,
+      "y": 350,
+      "rotation": 0,
+      "scale": 1.6,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "af65b5ff",
+      "type": "blossom",
+      "x": 300,
+      "y": 220,
+      "rotation": 0,
+      "scale": 1.1,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "3b59de8f",
+      "type": "blossom",
+      "x": 520,
+      "y": 200,
+      "rotation": 0,
+      "scale": 0.95,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "605c277e",
+      "type": "blossom",
+      "x": 240,
+      "y": 420,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "7ce84d06",
+      "type": "blossom",
+      "x": 560,
+      "y": 470,
+      "rotation": 0,
+      "scale": 0.9,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "e52cc8e1",
+      "type": "lily",
+      "x": 370,
+      "y": 330,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "8825ad7a",
+      "type": "lily",
+      "x": 440,
+      "y": 390,
+      "rotation": 0,
+      "scale": 0.8,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "2674ffc6",
+      "type": "reeds",
+      "x": 300,
+      "y": 480,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "089aa130",
+      "type": "reeds",
+      "x": 520,
+      "y": 300,
+      "rotation": 0,
+      "scale": 0.9,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "75970547",
+      "type": "flowers-red",
+      "x": 460,
+      "y": 540,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "b301105f",
+      "type": "flowers-purple",
+      "x": 340,
+      "y": 560,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "e484fac2",
+      "type": "boulder",
+      "x": 180,
+      "y": 300,
+      "rotation": 20,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "4fa0d7d1",
+      "type": "rock",
+      "x": 600,
+      "y": 380,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "496d04a7",
+      "type": "stone-cluster",
+      "x": 150,
+      "y": 520,
+      "rotation": 0,
+      "scale": 0.9,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "a4b21373",
+      "type": "stone-wall",
+      "x": 980,
+      "y": 500,
+      "rotation": 95,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "ad07a0cd",
+      "type": "stone-wall",
+      "x": 940,
+      "y": 640,
+      "rotation": 100,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "88e1df4c",
+      "type": "stone-wall",
+      "x": 910,
+      "y": 780,
+      "rotation": 105,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "a9b1f6d1",
+      "type": "stone-wall",
+      "x": 880,
+      "y": 920,
+      "rotation": 110,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "363b94b9",
+      "type": "stone-wall",
+      "x": 850,
+      "y": 1060,
+      "rotation": 115,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "5b75a8f4",
+      "type": "stone-wall",
+      "x": 500,
+      "y": 1080,
+      "rotation": 20,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "9d852e37",
+      "type": "stone-wall",
+      "x": 640,
+      "y": 1120,
+      "rotation": 15,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "f62ba11a",
+      "type": "stone-wall",
+      "x": 780,
+      "y": 1150,
+      "rotation": 10,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "722c0f8e",
+      "type": "signpost",
+      "x": 1080,
+      "y": 1180,
+      "rotation": 30,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "38711144",
+      "type": "campfire",
+      "x": 700,
+      "y": 1450,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "ae9ae1d8",
+      "type": "tent",
+      "x": 560,
+      "y": 1550,
+      "rotation": 40,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "fb9d729f",
+      "type": "barrel",
+      "x": 640,
+      "y": 1500,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "6c8bfab9",
+      "type": "crate",
+      "x": 600,
+      "y": 1420,
+      "rotation": 15,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "22508106",
+      "type": "lamppost",
+      "x": 1120,
+      "y": 1420,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "095c123c",
+      "type": "lamppost",
+      "x": 1280,
+      "y": 1180,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "fc05ef0c",
+      "type": "bridge-wood",
+      "x": 1845,
+      "y": 1300,
+      "rotation": 90,
+      "scale": 1.15,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "547a39a6",
+      "type": "pine",
+      "x": 2050,
+      "y": 500,
+      "rotation": 0,
+      "scale": 1.1,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "da5ee57a",
+      "type": "pine",
+      "x": 2150,
+      "y": 700,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "a59aeed1",
+      "type": "round-tree",
+      "x": 2100,
+      "y": 950,
+      "rotation": 0,
+      "scale": 1.1,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "5fc5d69d",
+      "type": "round-tree",
+      "x": 2000,
+      "y": 1550,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "11cc2a6f",
+      "type": "pine",
+      "x": 2200,
+      "y": 1600,
+      "rotation": 0,
+      "scale": 1.2,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "caf30c02",
+      "type": "bush",
+      "x": 1700,
+      "y": 900,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "9b32a39e",
+      "type": "bush",
+      "x": 1980,
+      "y": 1150,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "d19ed709",
+      "type": "fern",
+      "x": 1750,
+      "y": 1450,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "bcffd52c",
+      "type": "grass-tuft",
+      "x": 1650,
+      "y": 600,
+      "rotation": 0,
+      "scale": 1.2,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "2da31be8",
+      "type": "grass-tuft",
+      "x": 2100,
+      "y": 1250,
+      "rotation": 0,
+      "scale": 1.2,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "1f8c2c55",
+      "type": "flowers-yellow",
+      "x": 1950,
+      "y": 800,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "c4c7c139",
+      "type": "pine",
+      "x": 140,
+      "y": 180,
+      "rotation": 77,
+      "scale": 1.0079293985692694,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "c1f463d4",
+      "type": "round-tree",
+      "x": 323,
+      "y": 94,
+      "rotation": 274,
+      "scale": 0.887652016775873,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "3e791af0",
+      "type": "round-tree",
+      "x": 707,
+      "y": 153,
+      "rotation": 259,
+      "scale": 0.9358792723342647,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "9a5a0a62",
+      "type": "pine",
+      "x": 875,
+      "y": 117,
+      "rotation": 214,
+      "scale": 0.8779421694298476,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "6984ab20",
+      "type": "blossom",
+      "x": 1475,
+      "y": 155,
+      "rotation": 217,
+      "scale": 0.8736442024315957,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "35c8e2ca",
+      "type": "pine",
+      "x": 2206,
+      "y": 127,
+      "rotation": 114,
+      "scale": 1.1022503662926948,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "ac411e26",
+      "type": "round-tree",
+      "x": 127,
+      "y": 830,
+      "rotation": 31,
+      "scale": 1.0808411794469994,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "64e9810a",
+      "type": "round-tree",
+      "x": 175,
+      "y": 1073,
+      "rotation": 113,
+      "scale": 0.8686330722471025,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "97202459",
+      "type": "pine",
+      "x": 174,
+      "y": 1878,
+      "rotation": 148,
+      "scale": 1.017655617428586,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "c8176cb1",
+      "type": "blossom",
+      "x": 304,
+      "y": 2177,
+      "rotation": 292,
+      "scale": 0.9733927296407737,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "a26365f1",
+      "type": "pine",
+      "x": 722,
+      "y": 2263,
+      "rotation": 92,
+      "scale": 0.8912222849774365,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "517fde21",
+      "type": "round-tree",
+      "x": 1106,
+      "y": 2210,
+      "rotation": 96,
+      "scale": 0.9989590170902924,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "d49a0490",
+      "type": "round-tree",
+      "x": 1505,
+      "y": 2265,
+      "rotation": 32,
+      "scale": 1.0757473172533547,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "ed3d0dfe",
+      "type": "pine",
+      "x": 2109,
+      "y": 2233,
+      "rotation": 254,
+      "scale": 1.1221599892727143,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "122058f7",
+      "type": "blossom",
+      "x": 2247,
+      "y": 1969,
+      "rotation": 160,
+      "scale": 1.0362407463358696,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "2e7f7400",
+      "type": "pine",
+      "x": 2279,
+      "y": 899,
+      "rotation": 185,
+      "scale": 0.9699067987454729,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "b7caa6a2",
+      "type": "round-tree",
+      "x": 2320,
+      "y": 381,
+      "rotation": 357,
+      "scale": 1.1619318522336974,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "1bb084ef",
+      "type": "round-tree",
+      "x": 775,
+      "y": 356,
+      "rotation": 153,
+      "scale": 1.0600786015245807,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "f157873a",
+      "type": "pine",
+      "x": 1476,
+      "y": 391,
+      "rotation": 229,
+      "scale": 0.9651751059560746,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "0a59df3c",
+      "type": "blossom",
+      "x": 474,
+      "y": 777,
+      "rotation": 262,
+      "scale": 1.0172491287140908,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "b2489ca0",
+      "type": "pine",
+      "x": 1618,
+      "y": 791,
+      "rotation": 77,
+      "scale": 1.223308084872255,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "427ed279",
+      "type": "round-tree",
+      "x": 646,
+      "y": 1872,
+      "rotation": 342,
+      "scale": 0.8810481928723182,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "13927a9b",
+      "type": "round-tree",
+      "x": 1005,
+      "y": 1956,
+      "rotation": 160,
+      "scale": 0.9860489448764782,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "385ba90f",
+      "type": "rock",
+      "x": 850,
+      "y": 450,
+      "rotation": 304,
+      "scale": 0.9490024385896964,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "84cb0636",
+      "type": "rock",
+      "x": 1350,
+      "y": 600,
+      "rotation": 35,
+      "scale": 1.0519903341537624,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "563796f4",
+      "type": "rock",
+      "x": 1550,
+      "y": 1050,
+      "rotation": 242,
+      "scale": 1.0091126203480785,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "d8bf97f6",
+      "type": "boulder",
+      "x": 700,
+      "y": 1700,
+      "rotation": 31,
+      "scale": 1.0193478003922671,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "aa890b21",
+      "type": "rock",
+      "x": 950,
+      "y": 1850,
+      "rotation": 331,
+      "scale": 0.9733838692153155,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "aadfbb9f",
+      "type": "stone-cluster",
+      "x": 1450,
+      "y": 1500,
+      "rotation": 228,
+      "scale": 0.8853786596282448,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "9350dd0b",
+      "type": "rock",
+      "x": 2200,
+      "y": 1400,
+      "rotation": 342,
+      "scale": 0.9041015767065352,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "563f5ab0",
+      "type": "rock",
+      "x": 350,
+      "y": 1350,
+      "rotation": 181,
+      "scale": 0.8504145136719634,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "660fd4f2",
+      "type": "bush",
+      "x": 600,
+      "y": 600,
+      "rotation": 252,
+      "scale": 0.9176863257993931,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "772ea6dd",
+      "type": "grass-tuft",
+      "x": 1000,
+      "y": 800,
+      "rotation": 66,
+      "scale": 1.1215090138784383,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "22af325f",
+      "type": "flowers-red",
+      "x": 1400,
+      "y": 950,
+      "rotation": 200,
+      "scale": 1.1750448678540184,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "a5c3a0e4",
+      "type": "flowers-red",
+      "x": 800,
+      "y": 1500,
+      "rotation": 41,
+      "scale": 0.9499098847415761,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "b6754200",
+      "type": "flowers-red",
+      "x": 1300,
+      "y": 1750,
+      "rotation": 281,
+      "scale": 0.9833517392353353,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "0492a54b",
+      "type": "fern",
+      "x": 1650,
+      "y": 1950,
+      "rotation": 220,
+      "scale": 1.1591953409095546,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "28550608",
+      "type": "grass-tuft",
+      "x": 2050,
+      "y": 2050,
+      "rotation": 212,
+      "scale": 1.1959401243003558,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "2c01a154",
+      "type": "mushroom",
+      "x": 450,
+      "y": 2000,
+      "rotation": 194,
+      "scale": 1.1873193611891972,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "b7672eae",
+      "type": "car-sport",
+      "x": 1450,
+      "y": 1750,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": "Player car"
+    },
+    {
+      "id": "7c506afc",
+      "type": "car-truck",
+      "x": 1520,
+      "y": 1900,
+      "rotation": 10,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": "Pit truck"
+    },
+    {
+      "id": "3478e432",
+      "type": "car-buggy",
+      "x": 1400,
+      "y": 2050,
+      "rotation": -10,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": "Spare buggy"
+    },
+    {
+      "id": "eab596f5",
+      "type": "spawn",
+      "x": 1200,
+      "y": 120,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": "North spawn"
+    },
+    {
+      "id": "f099070a",
+      "type": "spawn",
+      "x": 120,
+      "y": 1300,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": "West spawn"
+    },
+    {
+      "id": "60052574",
+      "type": "spawn",
+      "x": 1200,
+      "y": 2280,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": "South spawn"
+    },
+    {
+      "id": "a21a2bdc",
+      "type": "checkpoint",
+      "x": 1845,
+      "y": 1420,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": "Bridge checkpoint"
+    },
+    {
+      "id": "f306e0cf",
+      "type": "checkpoint",
+      "x": 1200,
+      "y": 1080,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": "Arena checkpoint"
+    },
+    {
+      "id": "810b1d14",
+      "type": "cone",
+      "x": 1050,
+      "y": 1120,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "7da05b3e",
+      "type": "cone",
+      "x": 1350,
+      "y": 1120,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "5432cec5",
+      "type": "cone",
+      "x": 1050,
+      "y": 1480,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "e2e29f08",
+      "type": "cone",
+      "x": 1350,
+      "y": 1480,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "1537449d",
+      "type": "cone",
+      "x": 1200,
+      "y": 1100,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "2fafdd9d",
+      "type": "cone",
+      "x": 1200,
+      "y": 1500,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "9ae6d365",
+      "type": "tire-marks",
+      "x": 2050,
+      "y": 1950,
+      "rotation": 20,
+      "scale": 1.2,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "3cca8db1",
+      "type": "tire-marks",
+      "x": 1980,
+      "y": 1850,
+      "rotation": -15,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "3d24ed05",
+      "type": "well",
+      "x": 480,
+      "y": 1750,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "c1b8118a",
+      "type": "fence",
+      "x": 900,
+      "y": 1600,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    },
+    {
+      "id": "f81084ba",
+      "type": "fence",
+      "x": 1020,
+      "y": 1600,
+      "rotation": 0,
+      "scale": 1.0,
+      "flip": false,
+      "opacity": 1,
+      "name": ""
+    }
+  ],
+  "zones": [
+    {
+      "id": "6392b83e",
+      "name": "Shadow Boxing Arena",
+      "shape": "circle",
+      "x": 1200,
+      "y": 1300,
+      "color": "#a3e635",
+      "note": "Central arena. On-foot shadow boxing happens here; vehicles must circle it, not cut through. Keep the middle clear of props.",
+      "r": 210
+    },
+    {
+      "id": "2ac5be45",
+      "name": "Drift Zone",
+      "shape": "rect",
+      "x": 1850,
+      "y": 1720,
+      "color": "#fbbf24",
+      "note": "Wide open dirt loop for drifting. Tire marks + cones mark the entry. No trees inside the loop.",
+      "w": 420,
+      "h": 500
+    },
+    {
+      "id": "3ab75f28",
+      "name": "Pit Lane",
+      "shape": "rect",
+      "x": 1380,
+      "y": 1680,
+      "color": "#60a5fa",
+      "note": "Spawn / repair area. 3 vehicle spawns face north so cars enter the track cleanly.",
+      "w": 480,
+      "h": 560
+    },
+    {
+      "id": "f39ba077",
+      "name": "River Crossing",
+      "shape": "rect",
+      "x": 1720,
+      "y": 1180,
+      "color": "#34d399",
+      "note": "Single-lane bridge. Cones funnel cars onto the bridge; checkpoint sits on the far bank.",
+      "w": 300,
+      "h": 240
+    }
+  ],
+  "labels": [
+    {
+      "id": "9cebcbab",
+      "text": "North Gate",
+      "x": 1200,
+      "y": 60,
+      "size": 34,
+      "color": "#ffffff",
+      "bg": "#0b0d10cc"
+    },
+    {
+      "id": "563693c3",
+      "text": "Blossom Pond",
+      "x": 400,
+      "y": 180,
+      "size": 30,
+      "color": "#ffffff",
+      "bg": "#0b0d10cc"
+    },
+    {
+      "id": "3caa5783",
+      "text": "River Crossing",
+      "x": 1845,
+      "y": 1120,
+      "size": 30,
+      "color": "#ffffff",
+      "bg": "#0b0d10cc"
+    },
+    {
+      "id": "1f1dcc1e",
+      "text": "Shadow Boxing Arena",
+      "x": 1200,
+      "y": 1300,
+      "size": 36,
+      "color": "#ffffff",
+      "bg": "#0b0d10cc"
+    },
+    {
+      "id": "01ed55cc",
+      "text": "Pit Lane",
+      "x": 1620,
+      "y": 1620,
+      "size": 30,
+      "color": "#ffffff",
+      "bg": "#0b0d10cc"
+    },
+    {
+      "id": "089809fa",
+      "text": "Drift Zone",
+      "x": 2060,
+      "y": 1660,
+      "size": 30,
+      "color": "#ffffff",
+      "bg": "#0b0d10cc"
+    },
+    {
+      "id": "5a93ba42",
+      "text": "West Gate",
+      "x": 120,
+      "y": 1220,
+      "size": 30,
+      "color": "#ffffff",
+      "bg": "#0b0d10cc"
+    }
+  ],
+  "notes": [
+    {
+      "id": "3f034dc4",
+      "x": 1200,
+      "y": 1300,
+      "title": "Shadow-boxing arena (centre)",
+      "body": "WHAT: The heart of the level. On-foot shadow boxing happens in the middle; vehicles circle around it on the dirt crossroads.\nHOW: Keep the centre clearing free of props and trees. Cones mark the inner edge. The arena zone circle (green) is the gameplay boundary \u2014 players inside it are 'in the ring'."
+    },
+    {
+      "id": "94baf8cb",
+      "x": 1845,
+      "y": 1300,
+      "title": "River + wooden bridge",
+      "body": "WHAT: The river splits the map east/west. The wooden bridge is the only crossing \u2014 a natural choke point for vehicle chases.\nHOW: River is a spline (style: River, animated flow). Bridge prop sits on top, rotated 90\u00b0. Checkpoint flag on the far bank. Do not let terrain paint cover the bridge deck."
+    },
+    {
+      "id": "f715eecd",
+      "x": 400,
+      "y": 350,
+      "title": "Blossom pond (north-west)",
+      "body": "WHAT: Scenic rest area + water hazard. Blossom trees match the reference art (pink canopy, stone pond edge).\nHOW: Pond prop + lily pads + reeds. Stone-path spline leads from the pond to the arena. Rocks ring the pond so cars can't cut through."
+    },
+    {
+      "id": "55a35b6e",
+      "x": 2060,
+      "y": 1950,
+      "title": "Drift zone (south-east)",
+      "body": "WHAT: Open dirt loop for drifting. Tire-mark props show the racing line.\nHOW: Closed-loop tire-track spline + wide dirt terrain. No trees inside the loop. Cones at entry. Zone rect (amber) defines the drift scoring area."
+    },
+    {
+      "id": "52955b9e",
+      "x": 1500,
+      "y": 1900,
+      "title": "Pit lane + vehicle spawns",
+      "body": "WHAT: Cars spawn here (green spawn markers face north). Truck = pit support, buggy = spare.\nHOW: 3 spawn props + 3 vehicle props. Pit-lane spline (Race Track style) connects spawns to the south road. Keep spawns on flat dirt, clear of trees."
+    },
+    {
+      "id": "bf5466bb",
+      "x": 1200,
+      "y": 120,
+      "title": "North / West / South gates",
+      "body": "WHAT: Level entries. Cars enter from the map edge on the dirt roads.\nHOW: Roads run edge-to-edge (splines start off-map). Spawn markers sit just inside each gate. Stone walls (west road) funnel traffic and block shortcuts."
+    }
+  ],
+  "layers": {
+    "terrain": true,
+    "splines": true,
+    "props": true,
+    "zones": true,
+    "labels": true,
+    "notes": true
+  }
+}
