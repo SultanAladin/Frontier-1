@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frontier Editor · Workspace Architecture Mockup</title>
+<style>
+  :root{
+    --bg:#121417; --pane:#1a1d21; --raised:#22262b; --line:#2b3036;
+    --text:#e7e9ec; --muted:#8a919b; --accent:#e0b35a; --accent-soft:rgba(224,179,90,.14);
+    --ok:#6fcf97; --ease:cubic-bezier(.2,.8,.2,1);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .editor{height:100vh;display:grid;grid-template-columns:248px 52px 1fr 300px;grid-template-rows:46px 1fr 30px}
+
+  /* top bar + workspace tabs */
+  .topbar{grid-column:1/-1;display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:var(--pane)}
+  .brand{width:248px;display:flex;align-items:center;gap:10px;padding:0 14px;font-weight:600;letter-spacing:.2px}
+  .brand i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffe2a1,var(--accent) 60%,#8a5e1c);box-shadow:0 0 12px rgba(224,179,90,.45)}
+  .wsTabs{position:relative;display:flex;align-items:stretch;flex:1;padding-left:6px}
+  .wsTab{position:relative;z-index:1;display:flex;align-items:center;padding:0 16px;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer;transition:color .2s var(--ease)}
+  .wsTab:hover{color:var(--text)}
+  .wsTab[aria-selected="true"]{color:var(--text)}
+  .wsTab.add{color:var(--muted);font-size:18px;padding:0 12px}
+  .wsIndicator{position:absolute;bottom:0;height:2px;left:0;width:0;background:var(--accent);border-radius:2px;transition:transform .22s var(--ease),width .22s var(--ease)}
+  .topMeta{display:flex;align-items:center;gap:12px;padding-right:14px;color:var(--muted)}
+  .pill{padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--muted);font-size:12px;cursor:pointer}
+  .pill:hover{color:var(--text)}
+
+  /* outliner pane */
+  .outliner{grid-row:2;grid-column:1;background:var(--pane);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .paneHead{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 8px;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.8px}
+  .modeSeg{display:flex;margin:0 14px 10px;padding:3px;border-radius:999px;background:var(--raised)}
+  .modeSeg span{flex:1;text-align:center;padding:4px 0;border-radius:999px;color:var(--muted);font-size:12px}
+  .modeSeg span.on{background:var(--bg);color:var(--text)}
+  .rows{list-style:none;margin:0;padding:0 8px;overflow:auto;flex:1}
+  .row{display:flex;align-items:center;gap:8px;height:34px;padding:0 8px;border-radius:8px;cursor:pointer;overflow:hidden;transition:background .14s,opacity .18s var(--ease),height .14s var(--ease),transform .15s var(--ease)}
+  .row:hover{background:var(--raised)}
+  .row.sel{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+  .row .glyph{width:16px;text-align:center;color:var(--muted)}
+  .row .name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .tag{font-size:11px;color:var(--muted)}
+  .row .act{border:0;background:none;color:var(--muted);cursor:pointer;font-size:14px;padding:2px 4px;border-radius:6px}
+  .row .act:hover{color:var(--accent);background:var(--bg)}
+  .row.gone{height:0;opacity:0;padding:0;margin:0;transform:translateX(-10px)}
+  .row.fresh{animation:flash .6s var(--ease)}
+  @keyframes flash{from{background:var(--accent-soft)}to{background:transparent}}
+  .group{padding:10px 8px 4px;color:var(--muted);font-size:11px}
+  .outFoot{padding:10px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+
+  /* tool rail */
+  .toolRail{grid-row:2;grid-column:2;background:var(--pane);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:10px 0;gap:6px}
+  .tool{width:36px;height:36px;border-radius:10px;border:0;background:none;color:var(--muted);cursor:pointer;font:600 13px system-ui;transition:background .12s,color .12s,transform .12s var(--ease)}
+  .tool:hover{background:var(--raised);color:var(--text)}
+  .tool.on{background:var(--accent-soft);color:var(--accent)}
+  .tool.enter{animation:toolIn .2s var(--ease) both;animation-delay:calc(var(--i) * 22ms)}
+  @keyframes toolIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .sep{width:24px;height:1px;background:var(--line);margin:4px 0}
+
+  /* viewport */
+  .viewport{grid-row:2;grid-column:3;position:relative;overflow:hidden;background:#1e2a3a}
+  .viewport svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .vpLabel{position:absolute;left:14px;top:12px;display:flex;gap:8px;align-items:center;padding:6px 10px;border-radius:999px;background:rgba(18,20,23,.7);border:1px solid var(--line);font-size:12px;backdrop-filter:blur(6px)}
+  .vpLabel b{color:var(--accent);font-weight:600}
+  .vpHint{position:absolute;right:14px;bottom:12px;color:var(--muted);font-size:12px;background:rgba(18,20,23,.6);padding:5px 10px;border-radius:8px}
+  .obj{transition:opacity .18s var(--ease)}
+  .obj.off{opacity:0}
+  .uvSplit{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;opacity:0;pointer-events:none;transition:opacity .2s var(--ease)}
+  .uvSplit.on{opacity:1}
+  .uvSplit>div{border-right:1px solid rgba(255,255,255,.08);background:#16191d;position:relative}
+  .uvSplit>div:last-child{border-right:0}
+  .uvSplit>div span{position:absolute;left:12px;top:12px;font-size:12px;color:var(--muted)}
+  .uvGrid{position:absolute;inset:40px;background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/10% 10%,linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0/10% 10%;border:1px solid var(--accent)}
+
+  /* inspector */
+  .inspector{grid-row:2;grid-column:4;background:var(--pane);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .inspHead{padding:12px 14px;border-bottom:1px solid var(--line)}
+  .inspHead .kicker{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.8px}
+  .inspHead h2{margin:4px 0 0;font-size:15px;font-weight:600}
+  .inspBody{overflow:auto;flex:1;padding:6px 0}
+  .section{border-bottom:1px solid var(--line)}
+  .sectionHead{width:100%;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:none;border:0;color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+  .sectionHead .chev{color:var(--muted);transition:transform .2s var(--ease)}
+  .section.closed .chev{transform:rotate(-90deg)}
+  .sectionBody{overflow:hidden;transition:height .26s var(--ease),opacity .2s var(--ease)}
+  .sectionInner{padding:0 14px 12px}
+  .field{display:grid;grid-template-columns:96px 1fr 44px;align-items:center;gap:10px;margin:8px 0;color:var(--muted)}
+  .field output{text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+  .bar{height:6px;border-radius:6px;background:var(--raised);position:relative;overflow:hidden}
+  .bar i{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:6px;transition:width .3s var(--ease)}
+  .swatch{width:16px;height:16px;border-radius:5px;border:1px solid var(--line)}
+  .chan{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line)}
+  .chan:last-child{border-bottom:0}
+  .chan .name{flex:1}
+  .chan .toggle{width:34px;height:18px;border-radius:999px;background:var(--raised);border:1px solid var(--line);position:relative;cursor:pointer}
+  .chan .toggle::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--muted);transition:transform .2s var(--ease),background .2s}
+  .chan .toggle.on{background:var(--accent-soft);border-color:var(--accent)}
+  .chan .toggle.on::after{transform:translateX(16px);background:var(--accent)}
+
+  /* body content swap */
+  .swap-out{opacity:0;transform:translateY(-8px);transition:opacity .12s ease-in,transform .12s ease-in}
+  .swap-in{animation:swapIn .2s var(--ease) both}
+  .swap-in > *{animation:swapItem .2s var(--ease) both;animation-delay:calc(var(--i,0) * 30ms)}
+  @keyframes swapIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes swapItem{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* footer */
+  .footer{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:0 14px;border-top:1px solid var(--line);background:var(--pane);color:var(--muted);font-size:12px}
+  .footer .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:6px}
+  .footer .spacer{flex:1}
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:1ms!important;animation-delay:0ms!important;transition-duration:1ms!important}
+  }
+</style>
+</head>
+<body>
+<div class="editor" id="app">
+
+  <header class="topbar">
+    <div class="brand"><i></i>Frontier Editor</div>
+    <nav class="wsTabs" id="tabs" role="tablist" aria-label="Workspaces">
+      <span class="wsIndicator" id="ind"></span>
+    </nav>
+    <div class="topMeta">
+      <span class="pill" id="sunPill">Sun 42°</span>
+      <span class="pill">Default camera</span>
+    </div>
+  </header>
+
+  <aside class="outliner" aria-label="Outliner">
+    <div class="paneHead"><span id="outTitle">Outliner</span><span id="outCount"></span></div>
+    <div class="modeSeg" id="outModes"></div>
+    <ul class="rows" id="rows"></ul>
+    <div class="outFoot" id="outFoot"></div>
+  </aside>
+
+  <nav class="toolRail" id="tools" aria-label="Tools"></nav>
+
+  <main class="viewport" id="vp">
+    <svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" aria-label="Viewport">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#2a4a6e"/><stop offset=".62" stop-color="#7fa3c2"/><stop offset=".63" stop-color="#4a5d4a"/><stop offset="1" stop-color="#2b3a2c"/>
+        </linearGradient>
+        <radialGradient id="sunGlow"><stop offset="0" stop-color="#fff4cf"/><stop offset=".25" stop-color="#ffd27a" stop-opacity=".7"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
+      </defs>
+      <rect width="800" height="600" fill="url(#sky)"/>
+      <circle cx="610" cy="150" r="170" fill="url(#sunGlow)"/>
+      <circle cx="610" cy="150" r="22" fill="#fff1c4"/>
+      <g id="grid" opacity=".25" stroke="#cfd8c8" stroke-width="1">
+        <path d="M-200 600 L300 370 M120 600 L330 370 M300 600 L360 370 M480 600 L390 370 M700 600 L420 370 M900 600 L450 370"/>
+        <path d="M0 470 H800 M0 430 H800 M0 395 H800"/>
+      </g>
+      <g class="obj" data-id="floor">
+        <polygon points="120,420 690,420 780,560 40,560" fill="#56634f" stroke="#7d8c74"/>
+      </g>
+      <g class="obj" data-id="vehicle">
+        <rect x="250" y="300" width="230" height="78" rx="16" fill="#c8ced6"/>
+        <path d="M285 300 L330 250 L430 250 L465 300 Z" fill="#aab3bf"/>
+        <rect x="336" y="258" width="46" height="36" rx="5" fill="#5a7288"/>
+        <rect x="390" y="258" width="46" height="36" rx="5" fill="#5a7288"/>
+        <circle cx="300" cy="380" r="26" fill="#22262b"/><circle cx="300" cy="380" r="10" fill="#7d8694"/>
+        <circle cx="430" cy="380" r="26" fill="#22262b"/><circle cx="430" cy="380" r="10" fill="#7d8694"/>
+      </g>
+      <g class="obj" data-id="curve">
+        <path d="M120 470 C 260 390, 360 540, 520 430 S 700 380, 720 470" fill="none" stroke="#e0b35a" stroke-width="10" stroke-linecap="round"/>
+      </g>
+      <g class="obj" data-id="crate">
+        <rect x="560" y="330" width="70" height="70" fill="#9a7b52" stroke="#6f5636" stroke-width="2"/>
+        <path d="M560 330 L630 400 M630 330 L560 400" stroke="#6f5636" stroke-width="2"/>
+      </g>
+    </svg>
+    <div class="uvSplit" id="uvSplit">
+      <div><span>UDIM 1001 · 2D</span><div class="uvGrid"></div></div>
+      <div><span>3D · Surface</span></div>
+    </div>
+    <div class="vpLabel" id="vpLabel"></div>
+    <div class="vpHint" id="vpHint"></div>
+  </main>
+
+  <aside class="inspector" aria-label="Inspector">
+    <div class="inspHead"><div class="kicker" id="inKicker"></div><h2 id="inTitle"></h2></div>
+    <div class="inspBody" id="insp"></div>
+  </aside>
+
+  <footer class="footer">
+    <span><i class="dot"></i><span id="status">Ready</span></span>
+    <span id="rev">Revision 214</span>
+    <span class="spacer"></span>
+    <span>Ctrl+Z undo · Tab switch workspace · Esc Scene</span>
+  </footer>
+</div>
+
+<script>
+/* ---------- sample data: each workspace is data only (mirrors WorkspaceModule) ---------- */
+const OBJECTS = [
+  {id:'vehicle', name:'Vehicle', glyph:'▣'},
+  {id:'curve',   name:'Curve',   glyph:'∿'},
+  {id:'floor',   name:'Floor',   glyph:'▭'},
+  {id:'crate',   name:'Crate',   glyph:'◻'},
+];
+const state = {
+  ws: 'scene',
+  selected: 'vehicle',
+  layers: { paint: ['vehicle','curve','floor'], uv: ['vehicle'] }, // per-workspace layer stacks
+  inspOpen: { base:true, rough:true, normal:false, bake:false, env:true },
+  channels: { base:true, rough:true, normal:false, height:false },
+  fresh: null,
+};
+
+const WORKSPACES = {
+  scene:{ label:'Scene', kicker:'Object · Scene', outliner:'Objects', tools:[
+            ['V','Select'],['G','Move'],['R','Rotate'],['S','Scale'],'sep',['F','Frame']],
+          viewport:'Scene · default editor camera', hint:'Click an object · + adds it to Texture Paint layer' },
+  paint:{ label:'Texture Paint', kicker:'Workspace · Texture Paint', outliner:'Layer stack', tools:[
+            ['B','Brush'],['E','Erase'],['F','Fill'],['I','Pick'],['M','Smear'],'sep',['P','Pattern'],['T','Stamp'],['K','Bake']],
+          viewport:'Texture Paint · layer objects only', hint:'Paint on the selected layer entry' },
+  uv:{ label:'UV', kicker:'Workspace · UV', outliner:'Layer stack', tools:[
+            ['A','Select'],['U','Unwrap'],['L','Relax'],'sep',['P','Pack']],
+          viewport:'UV · dual view', hint:'Islands follow the selected layer entry' },
+  fracture:{ label:'Fracture', kicker:'Workspace · Fracture', outliner:'Pieces', tools:[
+            ['C','Cut plane'],['V','Voronoi'],'sep',['S','Piece select']],
+          viewport:'Fracture · simulation', hint:'Cut the selected layer entry' },
+  lod:{ label:'LOD', kicker:'Workspace · LOD', outliner:'Clusters', tools:[
+            ['C','Cluster'],['E','Error view']],
+          viewport:'LOD · cluster view', hint:'Cluster levels for the selected layer entry' },
+};
+const TABS = ['scene','paint','uv','fracture','lod'];
+const OUT_MODES = { scene:['Objects','Layers'], paint:['Layers','Objects'], uv:['Layers','Objects'], fracture:['Pieces'], lod:['Clusters'] };
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const h = (tag, cls, html) => { const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; };
+const layerOf = ws => ws==='paint'||ws==='uv' ? state.layers[ws] : null;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const delayFor = i => reduced ? 0 : i*30;
+
+/* ---------- tabs ---------- */
+function renderTabs(){
+  const tabs = $('#tabs'); tabs.querySelectorAll('.wsTab').forEach(t=>t.remove());
+  TABS.forEach((id,i)=>{
+    const b = h('button','wsTab',WORKSPACES[id].label);
+    b.setAttribute('role','tab'); b.dataset.id=id; b.setAttribute('aria-selected', state.ws===id);
+    b.onclick = () => setWorkspace(id);
+    tabs.insertBefore(b, tabs.querySelector('.wsIndicator'));
+  });
+  const add = h('button','wsTab add','+'); add.title='Add workspace (Phase 1 contract)'; tabs.appendChild(add);
+  moveIndicator();
+}
+function moveIndicator(){
+  const act = document.querySelector(`.wsTab[data-id="${state.ws}"]`); if(!act) return;
+  const r = act.getBoundingClientRect(), p = $('#tabs').getBoundingClientRect();
+  const ind = $('#ind'); ind.style.width = r.width+'px'; ind.style.transform = `translateX(${r.left-p.left}px)`;
+  document.querySelectorAll('.wsTab').forEach(t=>t.setAttribute('aria-selected', t===act));
+}
+
+/* ---------- outliner ---------- */
+function renderOutliner(animateNew){
+  const ws = WORKSPACES[state.ws];
+  $('#outTitle').textContent = ws.outliner;
+  const modes = OUT_MODES[state.ws];
+  const seg = $('#outModes'); seg.innerHTML='';
+  if(modes.length>1) modes.forEach((m,i)=>seg.appendChild(h('span', i===0?'on':'', m)));
+  seg.style.display = modes.length>1 ? 'flex' : 'none';
+
+  const list = $('#rows'); list.innerHTML='';
+  let items;
+  if(state.ws==='scene'){
+    items = OBJECTS;
+  } else if(state.ws==='fracture'){
+    items = [{id:'p1',name:'Piece 01',glyph:'◆'},{id:'p2',name:'Piece 02',glyph:'◆'},{id:'p3',name:'Piece 03',glyph:'◆'}];
+  } else if(state.ws==='lod'){
+    items = [{id:'c0',name:'Cluster L0',glyph:'▦'},{id:'c1',name:'Cluster L1',glyph:'▦'}];
+  } else {
+    items = layerOf(state.ws).map(id=>OBJECTS.find(o=>o.id===id));
+  }
+  list.appendChild(h('li','group', state.ws==='scene' ? 'Scene · '+OBJECTS.length+' objects' : 'Layer · '+items.length+' entries'));
+  items.forEach((o,i)=>{
+    const li = h('li','row'+(o.id===state.selected?' sel':'')+(state.fresh===o.id?' fresh':''));
+    li.dataset.id=o.id;
+    li.style.animation = animateNew ? `toolIn .2s var(--ease) both ${delayFor(i)}ms` : '';
+    li.innerHTML = `<span class="glyph">${o.glyph}</span><span class="name">${o.name}</span>`;
+    if(state.ws==='scene' && state.ws!=='fracture'){
+      const inPaint = state.layers.paint.includes(o.id);
+      const act = h('button','act', inPaint ? '✓' : '+');
+      act.title = inPaint ? 'In Texture Paint layer' : 'Add to Texture Paint layer';
+      act.onclick = e => { e.stopPropagation(); toggleLayer('paint', o.id); };
+      li.appendChild(act);
+    } else if(layerOf(state.ws)){
+      const act = h('button','act','×'); act.title='Remove from layer';
+      act.onclick = e => { e.stopPropagation(); removeLayer(state.ws, o.id, li); };
+      li.appendChild(act);
+    }
+    li.onclick = () => { state.selected = o.id; renderOutliner(false); renderInspector(); renderViewport(); };
+    list.appendChild(li);
+  });
+  $('#outCount').textContent = items.length;
+  $('#outFoot').textContent = state.ws==='scene'
+    ? 'Tip: + sends an object to the Texture Paint layer.'
+    : 'Layer entries are shared; this workspace only edits its own stack.';
+}
+
+function toggleLayer(ws, id){
+  const L = state.layers[ws]; const i = L.indexOf(id);
+  if(i>=0){ L.splice(i,1); } else { L.push(id); state.fresh = id; }
+  state.status = `${OBJECTS.find(o=>o.id===id).name} ${i>=0?'removed from':'added to'} ${WORKSPACES[ws].label} layer`;
+  renderOutliner(i<0); renderViewport(); flashStatus();
+  setTimeout(()=>{ state.fresh=null; }, 650);
+}
+function removeLayer(ws, id, row){
+  if(reduced){ toggleLayer(ws,id); return; }
+  row.classList.add('gone');
+  setTimeout(()=>{ state.layers[ws] = state.layers[ws].filter(x=>x!==id); if(state.selected===id) state.selected=state.layers[ws][0]||null; renderOutliner(false); renderViewport(); renderInspector(); }, 150);
+}
+
+/* ---------- tool rail ---------- */
+function renderTools(){
+  const rail = $('#tools'); rail.innerHTML='';
+  WORKSPACES[state.ws].tools.forEach((t,i)=>{
+    if(t==='sep'){ rail.appendChild(h('div','sep')); return; }
+    const b = h('button','tool enter', t[0]); b.title=t[1]; b.style.setProperty('--i', i);
+    if(i===0) b.classList.add('on');
+    b.onclick = () => { rail.querySelectorAll('.tool').forEach(x=>x.classList.remove('on')); b.classList.add('on'); $('#status').textContent = t[1]+' tool'; };
+    rail.appendChild(b);
+  });
+}
+
+/* ---------- viewport ---------- */
+function renderViewport(){
+  const inLayer = id => state.ws==='scene' || (layerOf(state.ws)||[]).includes(id);
+  OBJECTS.forEach(o=>{
+    const g = document.querySelector(`.obj[data-id="${o.id}"]`);
+    g.classList.toggle('off', !inLayer(o.id));
+  });
+  $('#vpLabel').innerHTML = `<b>${WORKSPACES[state.ws].label}</b><span>${WORKSPACES[state.ws].viewport}</span>`;
+  $('#vpHint').textContent = WORKSPACES[state.ws].hint;
+  $('#uvSplit').classList.toggle('on', state.ws==='uv');
+  document.querySelector('.viewport svg').style.opacity = state.ws==='uv' ? .25 : 1;
+}
+
+/* ---------- inspector ---------- */
+const SECTIONS = {
+  scene:[
+    {id:'env', title:'Environment', body:()=>`
+        <div class="field">Sun azimuth<div class="bar"><i style="width:62%"></i></div><output>212°</output></div>
+        <div class="field">Sun elevation<div class="bar"><i style="width:42%"></i></div><output>42°</output></div>
+        <div class="field">Sky<span></span><output>Default</output></div>`},
+    {id:'xf', title:'Transform', body:()=>`
+        <div class="field">Position<span></span><output>0, 0, 0</output></div>
+        <div class="field">Rotation<span></span><output>0, 90, 0</output></div>`},
+  ],
+  paint:[
+    {id:'base', title:'Base Colour', chan:'base', body:()=>`
+        <div class="field">Brush size<div class="bar"><i style="width:38%"></i></div><output>38</output></div>
+        <div class="field">Opacity<div class="bar"><i style="width:80%"></i></div><output>80%</output></div>
+        <div class="field">Colour<span class="swatch" style="background:#c9a36a"></span><output>#C9A36A</output></div>`},
+    {id:'rough', title:'Roughness', chan:'rough', body:()=>`
+        <div class="field">Value<div class="bar"><i style="width:55%"></i></div><output>0.55</output></div>`},
+    {id:'normal', title:'Normal', chan:'normal', body:()=>`
+        <div class="field">Strength<div class="bar"><i style="width:30%"></i></div><output>0.30</output></div>`},
+    {id:'bake', title:'Bake', body:()=>`
+        <div class="field">Resolution<span></span><output>2048</output></div>
+        <div class="field">Padding<span></span><output>8 px</output></div>`},
+  ],
+  uv:[
+    {id:'udim', title:'UDIM', body:()=>`<div class="field">Tile<span></span><output>1001</output></div><div class="field">Islands<span></span><output>48</output></div>`},
+    {id:'pack', title:'Packing', body:()=>`<div class="field">Margin<div class="bar"><i style="width:25%"></i></div><output>4 px</output></div>`},
+  ],
+  fracture:[
+    {id:'fr', title:'Fracture', body:()=>`<div class="field">Pieces<span></span><output>24</output></div><div class="field">Energy<div class="bar"><i style="width:70%"></i></div><output>70%</output></div>`},
+  ],
+  lod:[
+    {id:'lod', title:'Clusters', body:()=>`<div class="field">Levels<span></span><output>2</output></div><div class="field">Error<div class="bar"><i style="width:20%"></i></div><output>0.2 px</output></div>`},
+  ],
+};
+
+function renderInspector(){
+  const ws = WORKSPACES[state.ws];
+  $('#inKicker').textContent = ws.kicker;
+  const obj = OBJECTS.find(o=>o.id===state.selected);
+  $('#inTitle').textContent = state.ws==='scene' ? (obj?obj.name:'Scene') : (obj ? `${obj.name} · Layer Inspector` : 'Layer Inspector');
+  const body = $('#insp'); body.innerHTML='';
+  body.classList.remove('swap-in'); void body.offsetWidth; body.classList.add('swap-in');
+  const wrap = h('div');
+  (SECTIONS[state.ws]||[]).forEach((s,i)=>{
+    const key = state.ws+':'+s.id;
+    const open = state.inspOpen[s.id] ?? true;
+    const sec = h('section','section'+(open?'':' closed')); sec.style.setProperty('--i', i);
+    const head = h('button','sectionHead', `${s.title}<span class="chev">▾</span>`);
+    const bodyEl = h('div','sectionBody');
+    const inner = h('div','sectionInner', s.body());
+    if(s.chan){
+      const on = state.channels[s.chan];
+      const row = h('div','chan', `<span class="name">${s.title}</span><span class="toggle ${on?'on':''}" role="switch" aria-checked="${on}"></span>`);
+      row.querySelector('.toggle').onclick = e => { e.stopPropagation(); state.channels[s.chan]=!state.channels[s.chan]; renderInspector(); };
+      inner.prepend(row);
+    }
+    bodyEl.appendChild(inner);
+    head.onclick = () => toggleSection(sec, bodyEl, s.id);
+    sec.append(head, bodyEl);
+    wrap.appendChild(sec);
+    requestAnimationFrame(()=>{ bodyEl.style.height = open ? bodyEl.scrollHeight+'px' : '0px'; bodyEl.style.opacity = open?1:0; });
+  });
+  body.appendChild(wrap);
+  $('#status').textContent = ws.label+' · Inspector';
+}
+function toggleSection(sec, bodyEl, id){
+  const open = sec.classList.toggle('closed') ? false : true;
+  state.inspOpen[id] = open;
+  bodyEl.style.height = open ? bodyEl.scrollHeight+'px' : '0px';
+  bodyEl.style.opacity = open?1:0;
+}
+
+/* ---------- workspace switch ---------- */
+function setWorkspace(id){
+  if(id===state.ws) return;
+  const body = $('#insp'); body.classList.add('swap-out');
+  $('#rows').classList.add('swap-out');
+  setTimeout(()=>{
+    state.ws = id;
+    state.selected = id==='scene' ? 'vehicle' : (layerOf(id)||[])[0] || state.selected;
+    renderTabs(); renderTools(); renderOutliner(true); renderInspector(); renderViewport();
+    $('#rows').classList.remove('swap-out'); $('#rows').classList.add('swap-in');
+    $('#rev').textContent = 'Revision 214';
+    setTimeout(()=>$('#rows').classList.remove('swap-in'), 400);
+  }, reduced ? 0 : 120);
+  $('#status').textContent = 'Switching to ' + WORKSPACES[id].label + '…';
+  flashStatus();
+}
+function flashStatus(){ if(state.status){ $('#status').textContent = state.status; } }
+
+/* ---------- keys ---------- */
+addEventListener('keydown', e=>{
+  if(e.key==='Tab' && !e.shiftKey && e.target===document.body){ e.preventDefault(); setWorkspace(TABS[(TABS.indexOf(state.ws)+1)%TABS.length]); }
+  if(e.key==='Escape') setWorkspace('scene');
+});
+addEventListener('resize', moveIndicator);
+
+/* ---------- boot ---------- */
+renderTabs(); renderTools(); renderOutliner(false); renderInspector(); renderViewport();
+requestAnimationFrame(moveIndicator);
+document.fonts && document.fonts.ready.then(moveIndicator);
+</script>
+</body>
+</html>
