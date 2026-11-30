@@ -105,6 +105,11 @@
   @keyframes swapIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
   @keyframes swapItem{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
+  /* viewport header: run mode (EDIT / SIM / PLAY), as in Project Zero */
+  .vpMode{position:absolute;right:14px;top:12px;display:flex;padding:3px;border-radius:999px;background:rgba(18,20,23,.7);border:1px solid var(--line);z-index:2}
+  .vpMode button{border:0;background:none;color:var(--muted);font:inherit;font-size:12px;padding:5px 12px;border-radius:999px;cursor:pointer;transition:background .2s var(--ease),color .2s var(--ease)}
+  .vpMode button.on{background:var(--raised);color:var(--text)}
+
   /* footer */
   .footer{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:0 14px;border-top:1px solid var(--line);background:var(--pane);color:var(--muted);font-size:12px}
   .footer .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:6px}
@@ -139,6 +144,11 @@
   <nav class="toolRail" id="tools" aria-label="Tools"></nav>
 
   <main class="viewport" id="vp">
+    <div class="vpMode" role="group" aria-label="Run mode">
+      <button class="on" aria-pressed="true">Edit</button>
+      <button aria-pressed="false">Sim</button>
+      <button aria-pressed="false">Play</button>
+    </div>
     <svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice" aria-label="Viewport">
       <defs>
         <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
@@ -204,7 +214,7 @@ const OBJECTS = [
 const state = {
   ws: 'scene',
   selected: 'vehicle',
-  layers: { paint: ['vehicle','curve','floor'], uv: ['vehicle'] }, // per-workspace layer stacks
+  layers: { paint: ['vehicle','curve','floor'], pattern: [], stamp: [], bake: [], uv: ['vehicle'] }, // per-workspace layer stacks
   inspOpen: { base:true, rough:true, normal:false, bake:false, env:true },
   channels: { base:true, rough:true, normal:false, height:false },
   fresh: null,
@@ -214,9 +224,18 @@ const WORKSPACES = {
   scene:{ label:'Scene', kicker:'Object · Scene', outliner:'Objects', tools:[
             ['V','Select'],['G','Move'],['R','Rotate'],['S','Scale'],'sep',['F','Frame']],
           viewport:'Scene · default editor camera', hint:'Click an object · + adds it to Texture Paint layer' },
-  paint:{ label:'Texture Paint', kicker:'Workspace · Texture Paint', outliner:'Layer stack', tools:[
-            ['B','Brush'],['E','Erase'],['F','Fill'],['I','Pick'],['M','Smear'],'sep',['P','Pattern'],['T','Stamp'],['K','Bake']],
-          viewport:'Texture Paint · layer objects only', hint:'Paint on the selected layer entry' },
+  paint:{ label:'Paint', kicker:'Workspace · Paint', outliner:'Layer stack', tools:[
+            ['B','Brush'],['E','Erase'],['F','Fill'],['I','Pick'],['M','Smear']],
+          viewport:'Paint · layer objects only', hint:'Paint on the selected layer entry' },
+  pattern:{ label:'Pattern', kicker:'Workspace · Pattern', outliner:'Layer stack', tools:[
+            ['P','Pattern'],['D','Modifier']],
+          viewport:'Pattern · layer objects only', hint:'Edit the pattern for the selected layer entry' },
+  stamp:{ label:'Stamp', kicker:'Workspace · Stamp', outliner:'Layer stack', tools:[
+            ['T','Stamp'],['M','Mask']],
+          viewport:'Stamp · layer objects only', hint:'Place stamps on the selected layer entry' },
+  bake:{ label:'Bake', kicker:'Workspace · Bake', outliner:'Layer stack', tools:[
+            ['K','Bake'],['R','Resolution']],
+          viewport:'Bake · layer objects only', hint:'Bake maps for the selected layer entry' },
   uv:{ label:'UV', kicker:'Workspace · UV', outliner:'Layer stack', tools:[
             ['A','Select'],['U','Unwrap'],['L','Relax'],'sep',['P','Pack']],
           viewport:'UV · dual view', hint:'Islands follow the selected layer entry' },
@@ -227,8 +246,8 @@ const WORKSPACES = {
             ['C','Cluster'],['E','Error view']],
           viewport:'LOD · cluster view', hint:'Cluster levels for the selected layer entry' },
 };
-const TABS = ['scene','paint','uv','fracture','lod'];
-const OUT_MODES = { scene:['Objects','Layers'], paint:['Layers','Objects'], uv:['Layers','Objects'], fracture:['Pieces'], lod:['Clusters'] };
+const TABS = ['scene','paint','pattern','stamp','bake','uv','fracture','lod'];
+const OUT_MODES = { scene:['Objects','Layers'], paint:['Layers','Objects'], pattern:['Layers'], stamp:['Layers'], bake:['Layers'], uv:['Layers','Objects'], fracture:['Pieces'], lod:['Clusters'] };
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);

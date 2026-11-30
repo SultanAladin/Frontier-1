@@ -108,9 +108,13 @@ Rules:
 - `UvDualView` (UV): 2D UDIM plus 3D, both fed by the same layer entry.
 - `PaintOnMesh` (Texture Paint): 3D view of the active layer entry with a paint overlay.
 
-### 3.4 Texture workspace grouping (proposal)
+### 3.4 Texture workspaces (decided: separate tabs)
 
-One **Texture Paint** workspace. Its tool groups are Paint, Pattern, Stamp and Bake. Pattern, Stamp and Baking become tool groups and inspector sections, not separate tabs. This is the one decision that changes the existing count (see Open Questions).
+Paint, Pattern, Stamp and Bake are **four separate workspace tabs**, each with its own layer stack, outliner view, inspector sections and tools. They sit next to UV, Fracture, SDF and LOD in the same tab strip. Each tab uses the same layer model, so the shared layer code is written once.
+
+### 3.5 Edit mode lives in the viewport header
+
+Project Zero already has a run-mode group in the viewport header: **EDIT / SIM / PLAY**. The plan keeps that control where it is. EDIT means the active workspace is editable. SIM and PLAY stay as separate run modes and do not open workspaces. The workspace tab strip only chooses which workspace is active.
 
 ---
 
@@ -119,7 +123,10 @@ One **Texture Paint** workspace. Its tool groups are Paint, Pattern, Stamp and B
 | Workspace | Outliner shows | Inspector shows | Tool groups | Viewport pipeline |
 | :--- | :--- | :--- | :--- | :--- |
 | **Scene** | Object tree, folders, lights, sky, sun | Object, transform, environment, components | Select, Move, Rotate, Scale, Frame | `SceneRender` |
-| **Texture Paint** | Layer stack (Vehicle, Curve, Floor...) | Layer Inspector: channels, brush, pattern, bake | Paint, Erase, Fill, Pick, Smear, Pattern, Stamp, Bake | `PaintOnMesh` |
+| **Paint** | Layer stack (Vehicle, Curve, Floor...) | Layer Inspector: channels, brush | Brush, Erase, Fill, Pick, Smear | `PaintOnMesh` |
+| **Pattern** | Layer stack | Pattern sources, modifiers | Pattern tools | `PaintOnMesh` |
+| **Stamp** | Layer stack | Stamp contours, masks | Stamp tools | `PaintOnMesh` |
+| **Bake** | Layer stack | Bake resolution, targets, status | Bake tools | `PaintOnMesh` |
 | **UV** | Layer stack (UV sets, islands) | UV sets, packing, budget | Select, Unwrap, Relax, Pack | `UvDualView` |
 | **Fracture** | Layer stack (pieces, sets) | Fracture settings, material, energy | Cut plane, Voronoi, Piece select | `FractureSimulation` |
 | **LOD** | Layer stack (clusters) | Cluster levels, errors | Cluster select, Error view | `LodClusterView` |
@@ -194,7 +201,36 @@ Each phase is a separate branch and PR. Nothing ships without the verification g
 
 ## 9. Open Questions
 
-1. **Texture grouping:** one Texture Paint workspace with Pattern / Stamp / Bake as tool groups (recommended), or separate tabs for each?
-2. **Entering a layer:** should Edit mode be a button in the Scene outliner (select objects, then pick a workspace), or should workspace tabs always be visible (recommended)?
-3. **Transition period:** keep the standalone launchers as `--workspace` shims until Phase 5, or remove them as soon as Phase 1 works?
-4. **Layer scope:** can one object be in several workspace layers at once (e.g. Vehicle in Texture Paint and in UV)? The plan assumes yes.
+Resolved:
+- **Texture grouping:** separate tabs (Paint, Pattern, Stamp, Bake). See §3.4.
+- **Edit mode:** in the viewport header (EDIT / SIM / PLAY). See §3.5.
+
+Still open:
+1. **Transition period:** keep the standalone launchers as `--workspace` shims until Phase 5, or remove them as soon as Phase 1 works?
+2. **Layer scope:** can one object be in several workspace layers at once (e.g. Vehicle in Paint and in UV)? The plan assumes yes.
+3. **Workspace opening today:** Project Zero opens a workspace only on a selected primitive, and isolates it. Should the new layer model keep isolation as the default, or show the whole scene with the layer dimmed?
+
+## 10. What Project Zero Editor Does Today (rendered and read)
+
+Rendered with Chromium (SwiftShader) from `Experimental/ProjectZeroEditor` (built with `npm run build`, served on port 8092). Default screen:
+
+- **Left:** Outliner with the scene tree (Showcase, Cameras, World, Lighting, Vehicles), visibility checks and a Filter.
+- **Centre:** Viewport header with Scene name and a **Construct** button, then projection, split and debug buttons. The **Edit / Sim / Play** group sits at the top right of the header. Below it is the 3D preview.
+- **Right:** Inspector with breadcrumbs, a page strip (Overview, Temperature...), and cards (Sun now, Quick controls, Sun direction).
+- **Top and bottom:** Docked tabs (Viewport, Project-Zero notch, Outliner, Inspector, ContentBrowser footer).
+
+Selecting a folder shows a Collection inspector (21 entries, visible/hidden counts, composition).
+
+Workspace code (read, not yet rendered):
+- `Workspaces.jsx` defines six `WorkspaceTools`: UV, Fracture, SDF Bake, LOD Clusters, Collision Fit, Icon Capture.
+- `WorkspaceRail` is a vertical rail on the viewport's left edge. It only appears for a selected primitive.
+- `OpenWorkspace(Tool)` (Editor.jsx ~1270) sets the workspace to the selected object and clears the selection list. The viewport then shows only that object (`WorkspaceView`, "isolated"), with a banner and Leave / Esc.
+- Inspector switches with `WorkspacePanel` and a "Done" button.
+
+Implications for the plan:
+- The rail should become the workspace tab strip, and the Edit / Sim / Play group should stay in the viewport header, as you described.
+- Isolation is per object today. Layer stacks replace it: a workspace shows its layer entries, not one object.
+- The viewport header already has projection, split and debug controls. These carry over unchanged.
+- Opening a workspace on a folder or light currently does nothing. The new model avoids this because a layer can hold any object.
+
+Not yet rendered: the UV workspace itself. My scripted click hit a folder selection, not a primitive, so the rail never appeared. A selected-primitive run is the next capture.
