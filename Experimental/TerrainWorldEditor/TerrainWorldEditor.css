@@ -1171,3 +1171,85 @@ body.ws-rock2 .quick-lib-scroll {
 
 
 
+
+/*------------------------------------------------------------------------------------------------------------------------
+                         PHASE L1 · SDF LANDFORM LIBRARY CHIPS, FAMILY HEADERS & INSPECTOR HINTS
+------------------------------------------------------------------------------------------------------------------------*/
+.landform-family-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 10px 0 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--lf-accent, #f2b84b);
+}
+.landform-family-head:first-child {
+    margin-top: 2px;
+}
+.landform-family-head .glyph {
+    width: 14px;
+    height: 14px;
+}
+.landform-chip-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 5px;
+}
+.landform-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 30px;
+    padding: 5px 6px 5px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-left: 2px solid var(--lf-accent, #f2b84b);
+    border-radius: 999px;
+    background: #1b1d21;
+    color: #e6e6e6;
+    font: 500 10.5px/1.2 "DM Sans", sans-serif;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease;
+}
+.landform-chip:hover {
+    background: #24272c;
+    border-color: rgba(255, 255, 255, 0.16);
+    border-left-color: var(--lf-accent, #f2b84b);
+}
+.landform-chip:focus-visible {
+    outline: 2px solid var(--lf-accent, #f2b84b);
+    outline-offset: 1px;
+}
+.landform-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.landform-chip-badge {
+    flex: none;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--lf-accent, #f2b84b);
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+}
+.landform-chip.is-3d .landform-chip-badge {
+    background: var(--lf-accent, #f2b84b);
+    color: #14160c;
+}
+.landform-hint {
+    margin: 4px 0 6px;
+    color: #a9adb3;
+    font-size: 10.5px;
+    line-height: 1.45;
+}
+.landform-family-tag {
+    color: var(--lf-accent, #f2b84b);
+    font-weight: 600;
+}

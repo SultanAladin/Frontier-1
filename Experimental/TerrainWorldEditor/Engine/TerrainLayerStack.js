@@ -10,6 +10,13 @@ import {
     buildFracturedFormation,
     bakeFracturedFormationQefMesh
 } from './RockCliff/PureSdfFractureEngine.js';
+import {
+    CreateLandformLayerFields,
+    GetLandformLayerBaseDefaults,
+    EvaluateLandformLayerField,
+    ComposeLandformHeight,
+    LandformSignatureString
+} from './TerrainLandforms.js';
 
 const RockFormationQefCache = new WeakMap();
 
@@ -293,22 +300,25 @@ export const LAYER_TYPE_META = {
     terrace:      { label: 'Terrace & Strata', badge: 'STRATA', glyph: 'Layers', accent: '#d6a2e8' },
     spline:         { label: 'Spline Landform', badge: 'SPLINE', glyph: 'Spline', accent: '#3ec46d' },
     sculpt:         { label: 'SDF Sculpt Layer', badge: 'SCULPT', glyph: 'Brush', accent: '#ff7b7b' },
-    rock_formation: { label: 'Pure-SDF Fractured Rock', badge: 'SDF ROCK', glyph: 'Boxes', accent: '#eff4cf' }
+    rock_formation: { label: 'Pure-SDF Fractured Rock', badge: 'SDF ROCK', glyph: 'Boxes', accent: '#eff4cf' },
+    landform:       { label: 'SDF Macro-Landform', badge: 'LANDFORM', glyph: 'Mountain', accent: '#f2b84b' }
 };
 
 export function CreateTerrainLayer(Type = 'multifractal', Overrides = {})
 {
     const Meta = LAYER_TYPE_META[Type] || LAYER_TYPE_META.multifractal;
+    // Phase L1 landform layers take their default name / combine mode from the archetype and default to Falloff = None
+    const LfDefaults = Type === 'landform' ? GetLandformLayerBaseDefaults(Overrides.archetype) : null;
     const Base = {
         id: Overrides.id || MakeTerrainUid('lyr'),
         type: Type,
-        name: Overrides.name || Meta.label,
+        name: Overrides.name || LfDefaults?.name || Meta.label,
         enabled: Overrides.enabled !== false,
         opacity: Overrides.opacity ?? 1.0,
-        combine: Overrides.combine || 'add',
+        combine: Overrides.combine || LfDefaults?.combine || 'add',
         seed: Overrides.seed ?? 4029,
         falloff: {
-            mode: Overrides.falloff?.mode ?? 'soft',
+            mode: Overrides.falloff?.mode ?? (LfDefaults ? 'none' : 'soft'),
             distance: Overrides.falloff?.distance ?? 280.0,
             edgeFloor: Overrides.falloff?.edgeFloor ?? 0.0,
             points: (Overrides.falloff?.points || FALLOFF_CURVE_DEFAULT_POINTS).map(P => P.slice())
@@ -391,6 +401,10 @@ export function CreateTerrainLayer(Type = 'multifractal', Overrides = {})
             meander: Overrides.meander ?? 0.14,
             points: (Overrides.points || []).map(P => P.slice())
         };
+    }
+    if (Type === 'landform')
+    {
+        return { ...Base, ...CreateLandformLayerFields(Overrides) };
     }
     if (Type === 'rock_formation')
     {
@@ -572,6 +586,10 @@ export function EvaluateTerrainRegion(World, Region, PreviewLayerIdForFalloff = 
         ? Number(Region.worldFrequencySpan)
         : Math.max(400.0, Math.min(B.width, B.depth));
 
+    // Phase L1 landform outputs: per-layer instance lists (viewport gizmos) + true-3D carve primitives (sparse volumetric bricks)
+    const LandformInstances = {};
+    const LandformVolumes = [];
+
     // Identify top interactive sculpt layer so we can snapshot `preSculptHeights` for O(brush-rect) live sculpting!
     let TopLiveSculptIdx = -1;
     for (let SIdx = Region.stack.length - 1; SIdx >= 0; --SIdx)
@@ -640,6 +658,26 @@ export function EvaluateTerrainRegion(World, Region, PreviewLayerIdForFalloff = 
             EnsureSculptBufferMatches(Layer, Nx, Nz);
         }
 
+        // Height/slope mask reads the PRE-layer surface (snapshot so in-place row writes never feed back into the slope gate)
+        const MaskPreH = Layer.heightMask?.enabled ? new Float32Array(Heights) : null;
+        const SlopeGateOn = !!MaskPreH && ((Number(Layer.heightMask.minSlope) || 0) > 0.01 || (Number(Layer.heightMask.maxSlope ?? 90)) < 89.99);
+
+        // Phase L1 · Parametric SDF Macro-Landform: evaluate the merged instance field once over the grid (instance AABB-culled)
+        let LfField = null;
+        let LfK = 0.0;
+        if (Type === 'landform')
+        {
+            const GateD = StepX * 1.1;
+            LfField = EvaluateLandformLayerField(Layer, {
+                bx: B.x, bz: B.z, nx: Nx, nz: Nz, stepX: StepX, stepZ: StepZ,
+                heights: MaskPreH || new Float32Array(Heights), baseTop: BaseTop, seaLevel: SeaLevel, slabBottom: SlabBottom,
+                skip: CellIdx => Sdf2D[CellIdx] > GateD
+            });
+            LfK = Math.max(0.0, Number(Layer.blendK) || 0.0);
+            LandformInstances[Layer.id] = LfField.instances;
+            for (const Vol of LfField.volumes) LandformVolumes.push(Vol);
+        }
+
         const AzRad = ((Number(Layer.azimuth) || 0.0) * Math.PI) / 180.0;
         const CosAz = Math.cos(AzRad), SinAz = Math.sin(AzRad);
         const DipRad = ((Number(Layer.dipDeg) || 0.0) * Math.PI) / 180.0;
@@ -676,12 +714,40 @@ export function EvaluateTerrainRegion(World, Region, PreviewLayerIdForFalloff = 
                     const EWeight = Smoothstep(Hm.minElev - 15.0, Hm.minElev + 5.0, CurH) *
                                     (1.0 - Smoothstep(Hm.maxElev - 5.0, Hm.maxElev + 15.0, CurH));
                     MaskW *= EWeight;
+                    if (SlopeGateOn)
+                    {
+                        // Central-difference slope (degrees) of the pre-layer surface, soft ±3° gate edges
+                        const Xl = X > 0 ? Idx - 1 : Idx, Xr = X < Nx - 1 ? Idx + 1 : Idx;
+                        const Zu = Z > 0 ? Idx - Nx : Idx, Zd = Z < Nz - 1 ? Idx + Nx : Idx;
+                        const Gx = (MaskPreH[Xr] - MaskPreH[Xl]) / (StepX * Math.max(1, (Xr - Xl)));
+                        const Gz = (MaskPreH[Zd] - MaskPreH[Zu]) / (StepZ * Math.max(1, (Zd - Zu) / Nx));
+                        const SlopeDeg = Math.atan(Math.hypot(Gx, Gz)) * 57.29578;
+                        const MinS = Number(Hm.minSlope) || 0.0, MaxS = Number(Hm.maxSlope ?? 90.0);
+                        MaskW *= Smoothstep(MinS - 3.0, MinS + 3.0, SlopeDeg) * (1.0 - Smoothstep(MaxS - 3.0, MaxS + 3.0, SlopeDeg));
+                    }
                     if (MaskW <= 1e-4) continue;
                 }
 
                 if (Type === 'sculpt')
                 {
                     Heights[Idx] = Math.max(SlabBottom + 0.5, CurH + Layer.deltas[Idx] * MaskW);
+                    continue;
+                }
+
+                if (Type === 'landform')
+                {
+                    const LfW = LfField.w[Idx];
+                    if (LfW <= 1e-5) continue;
+                    const TargetH = ComposeLandformHeight(Combine, CurH, LfField.pos[Idx], LfField.neg[Idx], LfField.ref[Idx], LfK);
+                    const ShoreProtect = (Layer.falloff?.mode === 'none')
+                        ? (D2 <= 0.0 ? 1.0 : 0.0)
+                        : (ShoreBevel > 0.5 ? Smoothstep(0.0, Math.min(ShoreBevel, 22.0), InlandDist) : 1.0);
+                    const BlendW = Clamp(MaskW * LfW * ShoreProtect, 0.0, 1.0);
+                    Heights[Idx] = Math.max(SlabBottom + 0.5, Mix(CurH, TargetH, BlendW));
+                    if (LfField.water[Idx] > 0.0)
+                    {
+                        WaterChannel[Idx] = Math.max(WaterChannel[Idx], LfField.water[Idx] * BlendW);
+                    }
                     continue;
                 }
 
@@ -865,7 +931,9 @@ export function EvaluateTerrainRegion(World, Region, PreviewLayerIdForFalloff = 
         baseSignature: BaseSig,
         erosionStale: !!(Region.erosionBaseSig && Region.erosionBaseSig !== BaseSig),
         falloffMap: FalloffPreview, waterChannel: WaterChannel,
-        hasLand: true, maxHeight: MaxHeight, landAreaKm2: LandAreaKm2
+        hasLand: true, maxHeight: MaxHeight, landAreaKm2: LandAreaKm2,
+        landformInstances: LandformInstances,
+        landformVolumes: LandformVolumes
     };
     // Preserve live erosion state + data-map lens across stack re-evaluations
     // (baked erosion persists via the 'Erosion Baked Surface' sculpt deltas).
@@ -907,6 +975,7 @@ export function ComputeRegionBaseSignature(World, Region)
         {
             for (const Pt of Lyr.points) MixStr(`(${Pt[0]},${Pt[1]},${Pt[2] ?? 0})`);
         }
+        if (Lyr.type === 'landform') MixStr(LandformSignatureString(Lyr));
     }
     return H.toString(16).padStart(8, '0');
 }
@@ -1644,7 +1713,8 @@ function BuildVolumetric3DBricks(Region, Rt)
     const TunnelLayers = (Region.stack || []).filter(
         L => L && L.enabled !== false && L.type === 'spline' && L.splineMode === 'tunnel' && L.points && L.points.length >= 2
     );
-    if (Ops.length === 0 && TunnelLayers.length === 0) return [];
+    const LfVolumes = Rt.landformVolumes || [];
+    if (Ops.length === 0 && TunnelLayers.length === 0 && LfVolumes.length === 0) return [];
 
     const B = Region.bounds;
     const Nx = Rt.nx, Nz = Rt.nz;
@@ -1659,7 +1729,7 @@ function BuildVolumetric3DBricks(Region, Rt)
             minX: Math.min(Op.ax, Op.bx) - R, maxX: Math.max(Op.ax, Op.bx) + R,
             minY: Math.min(Op.ay, Op.by) - R, maxY: Math.max(Op.ay, Op.by) + R,
             minZ: Math.min(Op.az, Op.bz) - R, maxZ: Math.max(Op.az, Op.bz) + R,
-            ops: [Op], tunnelSegs: []
+            ops: [Op], tunnelSegs: [], lfVols: []
         });
     }
 
@@ -1687,7 +1757,18 @@ function BuildVolumetric3DBricks(Region, Rt)
             minX: MinX - PadXZ, maxX: MaxX + PadXZ,
             minY: MinY - PadY,  maxY: MaxY + PadY,
             minZ: MinZ - PadXZ, maxZ: MaxZ + PadXZ,
-            ops: [], tunnelSegs: Segs
+            ops: [], tunnelSegs: Segs, lfVols: []
+        });
+    }
+
+    // Phase L1 true-3D landform carves (slot-canyon undercuts, cenote overhang chambers, sea-cliff wave notches)
+    for (const Vol of LfVolumes)
+    {
+        PrimBoxes.push({
+            minX: Vol.minX - MarginM, maxX: Vol.maxX + MarginM,
+            minY: Vol.minY, maxY: Vol.maxY,
+            minZ: Vol.minZ - MarginM, maxZ: Vol.maxZ + MarginM,
+            ops: [], tunnelSegs: [], lfVols: [Vol]
         });
     }
 
@@ -1709,6 +1790,7 @@ function BuildVolumetric3DBricks(Region, Rt)
                     A.minZ = Math.min(A.minZ, C.minZ); A.maxZ = Math.max(A.maxZ, C.maxZ);
                     A.ops.push(...C.ops);
                     A.tunnelSegs.push(...C.tunnelSegs);
+                    A.lfVols.push(...C.lfVols);
                     PrimBoxes.splice(J, 1);
                     Merged = true;
                     break;
@@ -1747,7 +1829,8 @@ function BuildVolumetric3DBricks(Region, Rt)
             wy0: Math.max(Rt.slabBottom - 2.0, Math.min(SurfMinY, Box.minY) - StepX * 2.0),
             wy1: Math.max(SurfMaxY, Box.maxY) + StepX * 2.0,
             ops: Box.ops,
-            tunnelSegs: Box.tunnelSegs
+            tunnelSegs: Box.tunnelSegs,
+            lfVols: Box.lfVols
         });
     }
     return OutBricks;
@@ -1823,6 +1906,12 @@ function AppendVolumetric3DBricksMesh(World, Region, Rt, Bricks, PosList, NormLi
                 const Seg = Brk.tunnelSegs[I];
                 const TunD = TunnelSegSdf3D(Px, Py, Pz, Seg.ax, Seg.ay, Seg.az, Seg.bx, Seg.by, Seg.bz, Seg.halfW, Seg.archH);
                 D = SdfSmoothMaxPoly(D, -TunD, Seg.blend);
+            }
+            for (let I = 0; I < Brk.lfVols.length; ++I)
+            {
+                const Vol = Brk.lfVols[I];
+                if (Px < Vol.minX || Px > Vol.maxX || Pz < Vol.minZ || Pz > Vol.maxZ || Py < Vol.minY || Py > Vol.maxY) continue;
+                D = SdfSmoothMaxPoly(D, -Vol.eval(Px, Py, Pz), Vol.blend);
             }
             // Keep thin-slab underside floor intact
             D = Math.max(D, (SlabBottom + 0.35) - Py);

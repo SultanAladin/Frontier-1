@@ -15,6 +15,11 @@ import {
     SampleCatmullRomPolyline,
     CreateTerrainLayer
 } from './TerrainLayerStack.js';
+import {
+    GetLandformGizmoHandles,
+    GetLandformHandleLift,
+    SetLandformGizmoHandle
+} from './TerrainLandforms.js';
 
 /*==========================================================================================================================================
                                                       MINIMAL 4x4 MATRIX HELPERS
@@ -747,11 +752,20 @@ export class TerrainOceanViewport
     {
         const Reg = this.world.getRegion(this.activeRegionId);
         if (!Reg || !Reg.enabled) return null;
-        let Lyr = Reg.stack.find(L => L.id === this.activeSplineLayerId && L.type === 'spline');
+        let Lyr = Reg.stack.find(L => L.id === this.activeSplineLayerId && (L.type === 'spline' || L.type === 'landform'));
         if (!Lyr) Lyr = Reg.stack.find(L => L.type === 'spline' && L.enabled !== false);
+        if (Lyr && Lyr.type === 'landform')
+        {
+            // Phase L1 landform gizmo: centre / chain knots / range A-B handles hovering just above the terrain surface
+            const Handles = GetLandformGizmoHandles(Lyr);
+            if (Handles.length === 0) return null;
+            const Pts = Handles.map(Hd => [Hd.x, Hd.z, this.sampleTerrainSurfaceY(Reg, Hd.x, Hd.z) + 6.0, Hd.label, Hd.kind]);
+            this.selectedKnotIndex = Clamp(this.selectedKnotIndex | 0, 0, Pts.length - 1);
+            return { region: Reg, layer: Lyr, points: Pts, landform: true };
+        }
         if (!Lyr || !Lyr.points || Lyr.points.length === 0) return null;
         this.selectedKnotIndex = Clamp(this.selectedKnotIndex | 0, 0, Lyr.points.length - 1);
-        return { region: Reg, layer: Lyr };
+        return { region: Reg, layer: Lyr, points: Lyr.points, landform: false };
     }
 
     sampleTerrainSurfaceY(Region, Wx, Wz)
@@ -896,8 +910,8 @@ export class TerrainOceanViewport
     _computeGizmoGeometry(Ctx3D, Width, Height)
     {
         if (!this.showGizmo || !this._lastViewProj || !Ctx3D) return null;
-        const { region: Reg, layer: Lyr } = Ctx3D;
-        const Knot = Lyr.points[this.selectedKnotIndex];
+        const { region: Reg } = Ctx3D;
+        const Knot = Ctx3D.points[this.selectedKnotIndex];
         if (!Knot) return null;
 
         const Origin = this.getKnotWorldPos(Reg, Knot);
@@ -948,8 +962,22 @@ export class TerrainOceanViewport
             }
         }
 
-        // 2. Test clicking any Spline Knot sphere along any enabled spline in the active region!
+        // 2a. Active landform layer handles (centre / chain knots / range endpoints)
         const Reg = Ctx.region;
+        if (Ctx.landform)
+        {
+            for (let I = 0; I < Ctx.points.length; ++I)
+            {
+                const WPos = this.getKnotWorldPos(Reg, Ctx.points[I]);
+                const Scr = ProjectWorldToScreen(this._lastViewProj, WPos, Width, Height);
+                if (Scr && Math.hypot(Sx - Scr[0], Sy - Scr[1]) <= 13.5)
+                {
+                    return { kind: 'knot', ...Ctx, knotIndex: I, origin: WPos };
+                }
+            }
+        }
+
+        // 2b. Test clicking any Spline Knot sphere along any enabled spline in the active region!
         for (const Layer of Reg.stack)
         {
             if (Layer.type !== 'spline' || !Layer.enabled || !Layer.points) continue;
@@ -959,7 +987,7 @@ export class TerrainOceanViewport
                 const Scr = ProjectWorldToScreen(this._lastViewProj, WPos, Width, Height);
                 if (Scr && Math.hypot(Sx - Scr[0], Sy - Scr[1]) <= 13.5)
                 {
-                    return { kind: 'knot', region: Reg, layer: Layer, knotIndex: I, origin: WPos };
+                    return { kind: 'knot', region: Reg, layer: Layer, points: Layer.points, landform: false, knotIndex: I, origin: WPos };
                 }
             }
         }
@@ -1005,8 +1033,9 @@ export class TerrainOceanViewport
 
                     // Gizmo axis drag ('x' | 'y' | 'z' | 'xz')!
                     this.cb.onBeforeSplineGizmoEdit?.(GizHit.region, GizHit.layer);
-                    const Knot = GizHit.layer.points[this.selectedKnotIndex];
+                    const Knot = GizHit.points[this.selectedKnotIndex];
                     const OrigKnot = [Knot[0], Knot[1], GizHit.origin[1]];
+                    const OrigLift = GizHit.landform ? GetLandformHandleLift(GizHit.layer, this.selectedKnotIndex) : 0.0;
                     const Ray = this.screenRay(E.clientX, E.clientY);
 
                     let AxisVec = [0, 1, 0];
@@ -1039,7 +1068,9 @@ export class TerrainOceanViewport
                         gizmoOrigin: GizHit.origin,
                         origKnot: OrigKnot,
                         startParam: StartParam,
-                        startPlaneXZ: StartPlaneXZ
+                        startPlaneXZ: StartPlaneXZ,
+                        landform: !!GizHit.landform,
+                        origLift: OrigLift
                     };
                     return;
                 }
@@ -1135,6 +1166,35 @@ export class TerrainOceanViewport
             {
                 El.style.cursor = 'grabbing';
                 const Ray = this.screenRay(E.clientX, E.clientY);
+                if (D.landform)
+                {
+                    // Landform handle: XZ moves centre / knot / range endpoint, Green Y ↕ scales peak height (or knot depth)
+                    let NewX = null, NewZ = null, NewLift = null;
+                    if (D.axis === 'xz')
+                    {
+                        if (Math.abs(Ray.dir[1]) > 1e-4)
+                        {
+                            const TPlane = (D.gizmoOrigin[1] - Ray.origin[1]) / Ray.dir[1];
+                            if (TPlane > 0 && TPlane < 40000)
+                            {
+                                NewX = D.origKnot[0] + (Ray.origin[0] + Ray.dir[0] * TPlane - D.startPlaneXZ[0]);
+                                NewZ = D.origKnot[1] + (Ray.origin[2] + Ray.dir[2] * TPlane - D.startPlaneXZ[1]);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        const Delta = ClosestAxisParamToRay(D.gizmoOrigin, D.axisVec, Ray.origin, Ray.dir) - D.startParam;
+                        if (D.axis === 'y') NewLift = D.origLift + Delta;
+                        else if (D.axis === 'x') NewX = D.origKnot[0] + Delta;
+                        else if (D.axis === 'z') NewZ = D.origKnot[1] + Delta;
+                    }
+                    SetLandformGizmoHandle(D.layer, D.knotIndex, NewX, NewZ, NewLift);
+                    D.region.dirty = true;
+                    D.region.meshDirty = true;
+                    this.cb.onSplineGizmoLive?.(D.region, D.layer, D.knotIndex);
+                    return;
+                }
                 const Knot = D.layer.points[D.knotIndex];
                 if (!Knot) return;
 
@@ -1618,6 +1678,141 @@ export class TerrainOceanViewport
     }
 
     /*======================================================================================================================================
+                    PHASE L1 LANDFORM OVERLAY: INSTANCE FOOTPRINTS, CHAIN PATH, RANGE A→B AXIS & LABELLED HANDLES
+    ======================================================================================================================================*/
+    _drawLandformOverlay(Ctx, ViewProj, Width, Height, LfCtx)
+    {
+        const { region: Reg, layer: Lyr, points: Pts } = LfCtx;
+        const Instances = Reg.runtime?.landformInstances?.[Lyr.id] || [];
+        const Accent = '#f2b84b';
+        const Ground = (X, Z, Lift = 2.5) => ProjectWorldToScreen(ViewProj, [X, this.sampleTerrainSurfaceY(Reg, X, Z) + Lift, Z], Width, Height);
+        const StrokeLoop = (WorldPts, Closed) =>
+        {
+            Ctx.beginPath();
+            let Started = false;
+            for (const [X, Z] of WorldPts)
+            {
+                const Scr = Ground(X, Z);
+                if (!Scr) { Started = false; continue; }
+                if (!Started) { Ctx.moveTo(Scr[0], Scr[1]); Started = true; }
+                else Ctx.lineTo(Scr[0], Scr[1]);
+            }
+            if (Closed && Started) Ctx.closePath();
+            Ctx.stroke();
+        };
+
+        Ctx.save();
+        // 1. Instance footprints (dashed): ellipses for radial forms, capsules for linear segments, swept band for chain paths
+        Ctx.setLineDash([5, 4]);
+        Ctx.lineWidth = 1.4;
+        Ctx.strokeStyle = 'rgba(242, 184, 75, 0.75)';
+        const MaxDraw = Math.min(Instances.length, 64);
+        for (let N = 0; N < MaxDraw; ++N)
+        {
+            const Inst = Instances[N];
+            const Core = Inst.core || Inst.R;
+            if (Inst.kind === 'radial')
+            {
+                const Loop = [];
+                for (let K = 0; K <= 40; ++K)
+                {
+                    const A = (K / 40) * Math.PI * 2;
+                    const Lx = Math.cos(A) * Core, Ly = Math.sin(A) * Core * (Inst.aspect || 1);
+                    Loop.push([Inst.cx + Lx * Inst.cos - Ly * Inst.sin, Inst.cz + Lx * Inst.sin + Ly * Inst.cos]);
+                }
+                StrokeLoop(Loop, true);
+            }
+            else if (Inst.kind === 'segment')
+            {
+                const Hl = (Inst.len || 0) * 0.5;
+                const Loop = [];
+                for (let K = 0; K <= 16; ++K)
+                {
+                    const A = -Math.PI * 0.5 + (K / 16) * Math.PI;
+                    Loop.push([Hl + Math.cos(A) * Core, Math.sin(A) * Core]);
+                }
+                for (let K = 0; K <= 16; ++K)
+                {
+                    const A = Math.PI * 0.5 + (K / 16) * Math.PI;
+                    Loop.push([-Hl + Math.cos(A) * Core, Math.sin(A) * Core]);
+                }
+                StrokeLoop(Loop.map(([Lx, Ly]) => [Inst.cx + Lx * Inst.cos - Ly * Inst.sin, Inst.cz + Lx * Inst.sin + Ly * Inst.cos]), true);
+            }
+            else if (Inst.kind === 'path' && Inst.path)
+            {
+                const P = Inst.path.pts;
+                const Left = [], Right = [];
+                for (let I = 0; I < P.length; ++I)
+                {
+                    const A = P[Math.max(0, I - 1)], B = P[Math.min(P.length - 1, I + 1)];
+                    const Dx = B[0] - A[0], Dz = B[1] - A[1];
+                    const L = Math.hypot(Dx, Dz) || 1.0;
+                    const Wd = Core * (P[I][2] || 1);
+                    Left.push([P[I][0] - (Dz / L) * Wd, P[I][1] + (Dx / L) * Wd]);
+                    Right.push([P[I][0] + (Dz / L) * Wd, P[I][1] - (Dx / L) * Wd]);
+                }
+                StrokeLoop(Left, false);
+                StrokeLoop(Right, false);
+                Ctx.setLineDash([]);
+                Ctx.strokeStyle = Accent;
+                Ctx.lineWidth = 2.4;
+                StrokeLoop(P.map(Q => [Q[0], Q[1]]), false);
+                Ctx.setLineDash([5, 4]);
+                Ctx.lineWidth = 1.4;
+                Ctx.strokeStyle = 'rgba(242, 184, 75, 0.75)';
+            }
+        }
+
+        // 2. Placement scaffolding: chain knot polyline, range A→B axis, scatter field radius
+        Ctx.setLineDash([]);
+        const Pl = Lyr.placement || 'single';
+        if ((Pl === 'chain' || Pl === 'range') && Pts.length >= 2)
+        {
+            Ctx.strokeStyle = 'rgba(239, 244, 207, 0.55)';
+            Ctx.lineWidth = 1.2;
+            StrokeLoop(Pts.map(Q => [Q[0], Q[1]]), false);
+        }
+        else if (Pl === 'scatter' && Pts.length)
+        {
+            const Fr = Number(Lyr.scatter?.fieldRadiusM) || 0;
+            const Loop = [];
+            for (let K = 0; K <= 56; ++K)
+            {
+                const A = (K / 56) * Math.PI * 2;
+                Loop.push([Pts[0][0] + Math.cos(A) * Fr, Pts[0][1] + Math.sin(A) * Fr]);
+            }
+            Ctx.strokeStyle = 'rgba(239, 244, 207, 0.5)';
+            Ctx.lineWidth = 1.2;
+            Ctx.setLineDash([2, 4]);
+            StrokeLoop(Loop, true);
+            Ctx.setLineDash([]);
+        }
+
+        // 3. Labelled handles (C · S · A/B · 1..N)
+        for (let I = 0; I < Pts.length; ++I)
+        {
+            const Scr = ProjectWorldToScreen(ViewProj, this.getKnotWorldPos(Reg, Pts[I]), Width, Height);
+            if (!Scr) continue;
+            const IsSel = I === this.selectedKnotIndex;
+            const IsHover = I === this.hoverKnotIndex;
+            const R = IsSel ? 8.0 : (IsHover ? 7.2 : 6.2);
+            Ctx.beginPath();
+            Ctx.arc(Scr[0], Scr[1], R, 0, Math.PI * 2);
+            Ctx.fillStyle = IsSel ? Accent : '#16181c';
+            Ctx.fill();
+            Ctx.lineWidth = 2.0;
+            Ctx.strokeStyle = IsSel ? '#14160c' : Accent;
+            Ctx.stroke();
+            Ctx.font = '700 9.5px "DM Sans", sans-serif';
+            Ctx.fillStyle = IsSel ? '#14160c' : Accent;
+            Ctx.textAlign = 'center';
+            Ctx.textBaseline = 'middle';
+            Ctx.fillText(String(Pts[I][3] ?? I + 1), Scr[0], Scr[1] + 0.5);
+        }
+        Ctx.restore();
+    }
+
+    /*======================================================================================================================================
                            2D OVERLAY CANVAS: 3D SPLINE CURVES, ELEVATION STALKS & XYZ UP/DOWN GIZMO
     ======================================================================================================================================*/
     _renderSplineAndGizmoOverlay(Width, Height, Dpr, ViewProj)
@@ -1652,6 +1847,7 @@ export class TerrainOceanViewport
         }
 
         const { region: Reg, layer: ActiveSpline } = SplineCtx;
+        if (SplineCtx.landform) this._drawLandformOverlay(Ctx, ViewProj, Width, Height, SplineCtx);
 
         // Draw all enabled splines on the active region; highlight ActiveSpline with knots + XYZ Gizmo
         for (const Layer of Reg.stack)
@@ -1799,7 +1995,15 @@ export class TerrainOceanViewport
 
             // Live Elevation Tag next to Selected Knot
             const KnotElev = Giz.origin[1];
-            const ElevText = `Knot #${this.selectedKnotIndex + 1} · Y ${(KnotElev >= 0 ? '+' : '') + KnotElev.toFixed(1)} m`;
+            const ElevText = SplineCtx.landform
+                ? (() =>
+                {
+                    const Lbl = SplineCtx.points[this.selectedKnotIndex]?.[3] ?? '';
+                    const Name = { C: 'Centre', S: 'Scatter Centre', A: 'Range A', B: 'Range B' }[Lbl] || `Knot #${Lbl}`;
+                    const Lift = GetLandformHandleLift(SplineCtx.layer, this.selectedKnotIndex);
+                    return `${Name} · ${SplineCtx.layer.placement === 'chain' ? 'Depth' : 'Height'} ↕ ${Lift.toFixed(1)} m`;
+                })()
+                : `Knot #${this.selectedKnotIndex + 1} · Y ${(KnotElev >= 0 ? '+' : '') + KnotElev.toFixed(1)} m`;
             Ctx.font = '500 11px "DM Sans", sans-serif';
             const Tw = Ctx.measureText(ElevText).width;
             const Bx = Giz.p0[0] + 14, By = Giz.p0[1] - 24;

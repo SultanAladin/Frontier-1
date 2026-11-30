@@ -21,6 +21,12 @@ import {
     Clamp
 } from './Engine/TerrainLayerStack.js';
 import { WorldMap2DCanvas } from './Engine/WorldMap2DCanvas.js';
+import {
+    LANDFORM_ARCHETYPES,
+    GetLandformArchetype,
+    BuildLandformRecipeLayerOverrides
+} from './Engine/TerrainLandforms.js';
+import { BuildLandformLibraryGroup, BuildLandformLayerInspector } from './LandformInspector.js';
 import { TerrainOceanViewport } from './Engine/TerrainOceanViewport.js';
 import {
     CreateClimateGroup, CreateErosionState, StepErosionDay, BakeErosionYears,
@@ -278,7 +284,7 @@ class TerrainWorldStudioApp
                     this.activeLayerId = Layer.id;
                     this.view3D.activeSplineLayerId = Layer.id;
                     this.view3D.selectedKnotIndex = KnotIndex;
-                    this.inspectorTab = 'spline';
+                    this.inspectorTab = Layer.type === 'landform' ? 'layers' : 'spline';
                     this._syncInspectorTabButtons();
                     this.refreshChrome();
                     this.rebuildInspector();
@@ -291,6 +297,11 @@ class TerrainWorldStudioApp
                     Region.meshDirty = true;
                     this.map2D.invalidateRegionPreview(Region.id);
                     this.map2D.requestRedraw();
+                    if (Layer.type === 'landform')
+                    {
+                        this._landformGizmoSync?.();
+                        return;
+                    }
                     // Live-update Y slider readout if open!
                     if (this._activeKnotYSlider)
                     {
@@ -636,11 +647,51 @@ class TerrainWorldStudioApp
 
         const QuickItems = [
             {
+                title: '+ SDF Mountain / Volcano Landform',
+                desc: `${LANDFORM_ARCHETYPES.length} parametric archetypes · drag centre & Y ↕ height gizmo`,
+                glyph: 'Mountain',
+                badge: 'LANDFORM',
+                featured: true,
+                action: () => this.addLandformLayer('stratovolcano')
+            },
+            {
+                title: '+ Mesa / Butte Plateau',
+                desc: 'Caprock table, talus apron & stepped strata ledges',
+                glyph: 'Columns',
+                badge: 'LANDFORM',
+                featured: false,
+                action: () => this.addLandformLayer('mesa')
+            },
+            {
+                title: '+ Valley / Canyon Path',
+                desc: 'V gorge, U trough, fjord, rift or river swept along knots',
+                glyph: 'Spline',
+                badge: 'LANDFORM',
+                featured: false,
+                action: () => this.addLandformLayer('v_valley', 'chain')
+            },
+            {
+                title: '+ Mountain Range (A → B)',
+                desc: 'Ridge array of horns/peaks with jitter & crest envelope',
+                glyph: 'Activity',
+                badge: 'RANGE',
+                featured: false,
+                action: () => this.addLandformLayer('horn_peak', 'range')
+            },
+            {
+                title: '+ Dune / Karst / Crater Field',
+                desc: 'Poisson-scattered barchans, karst towers or cenotes',
+                glyph: 'Sparkles',
+                badge: 'SCATTER',
+                featured: false,
+                action: () => this.addLandformLayer('barchan_dune', 'scatter')
+            },
+            {
                 title: '+ 3D Graded Spline (Gizmo)',
                 desc: 'Ramp, ridge, road or pass — drag Green Y ↕ arrow up/down',
                 glyph: 'Gizmo',
                 badge: '3D GIZMO',
-                featured: true,
+                featured: false,
                 action: () => this.addNew3DSplineLayer('grade', '3D Graded Spline Ramp')
             },
             {
@@ -870,6 +921,90 @@ class TerrainWorldStudioApp
     }
 
     /*======================================================================================================================================
+                                       PHASE L1 · PARAMETRIC SDF MACRO-LANDFORM LAYERS & STARTER RECIPES
+    ======================================================================================================================================*/
+    /** Adds a landform layer centred on the active terrain, sized to fit its bounds, and selects it with the 3D gizmo. */
+    addLandformLayer(ArchetypeId = 'mountain_massif', Placement = 'single', Extra = {})
+    {
+        const Reg = this.getActiveRegion();
+        if (!Reg) return null;
+        this.pushUndoSnapshot();
+        const B = Reg.bounds;
+        const Arch = GetLandformArchetype(ArchetypeId);
+        const Span = Math.min(B.width, B.depth);
+        const D = Arch.defaults || {};
+        const Cx = Math.round(B.x + B.width * 0.5), Cz = Math.round(B.z + B.depth * 0.5);
+        const Ov = {
+            archetype: Arch.id,
+            placement: Placement,
+            centerX: Cx,
+            centerZ: Cz,
+            seed: Math.floor(1000 + Math.random() * 89000),
+            radiusM: Math.round(Math.min(D.radiusM ?? 300, Span * (Placement === 'single' ? 0.3 : 0.12))),
+            ...Extra
+        };
+        if (D.lengthM) Ov.lengthM = Math.round(Math.min(D.lengthM, Span * 0.7));
+        if (Placement === 'range')
+        {
+            Ov.range = { ax: Math.round(Cx - Span * 0.34), az: Math.round(Cz - Span * 0.08), bx: Math.round(Cx + Span * 0.34), bz: Math.round(Cz + Span * 0.08) };
+        }
+        if (Placement === 'scatter')
+        {
+            Ov.scatter = { fieldRadiusM: Math.round(Span * 0.34), minSpacingM: Math.round((Ov.radiusM || 120) * 1.4) };
+        }
+        if (Placement === 'chain')
+        {
+            const H = Span * 0.36;
+            Ov.pathPoints = [[Cx - H, Cz - H * 0.3, 1, 1], [Cx - H * 0.2, Cz + H * 0.25, 1, 1], [Cx + H * 0.5, Cz - H * 0.1, 1, 1], [Cx + H, Cz + H * 0.3, 1, 1]]
+                .map(P => [Math.round(P[0]), Math.round(P[1]), P[2], P[3]]);
+        }
+        const Lyr = CreateTerrainLayer('landform', Ov);
+        Reg.stack.push(Lyr);
+        this._finishLandformEdit(Reg, Lyr);
+        return Lyr;
+    }
+
+    /** Appends (or replaces existing landforms with) a starter recipe composed of several landform primitives. */
+    applyLandformRecipe(RecipeId, ReplaceExisting = false)
+    {
+        const Reg = this.getActiveRegion();
+        if (!Reg) return;
+        this.pushUndoSnapshot();
+        if (ReplaceExisting) Reg.stack = Reg.stack.filter(L => L.type !== 'landform');
+        const Seed = Math.floor(1000 + Math.random() * 89000);
+        let Last = null;
+        for (const Ov of BuildLandformRecipeLayerOverrides(RecipeId, Reg.bounds, Seed))
+        {
+            Last = CreateTerrainLayer('landform', Ov);
+            Reg.stack.push(Last);
+        }
+        if (Last) this._finishLandformEdit(Reg, Last);
+    }
+
+    focusLandformGizmo(Reg, Lyr)
+    {
+        this.view3D.activeSplineLayerId = Lyr.id;
+        this.view3D.selectedKnotIndex = 0;
+        this.view3D.showGizmo = true;
+        if (this.workspaceMode === '2d') this.setWorkspaceMode('split');
+        this.refreshChrome();
+    }
+
+    _finishLandformEdit(Reg, Lyr)
+    {
+        this.activeLayerId = Lyr.id;
+        this.view3D.activeSplineLayerId = Lyr.id;
+        this.view3D.selectedKnotIndex = 0;
+        EvaluateTerrainRegion(this.world, Reg, Lyr.id);
+        Reg.meshDirty = true;
+        this.map2D.invalidateRegionPreview(Reg.id);
+        this.inspectorTab = 'layers';
+        this._syncInspectorTabButtons();
+        this.refreshChrome();
+        this.rebuildInspector();
+    }
+
+    /*======================================================================================================================================
                                                 SNAPSHOT UNDO / REDO & STATE HELPERS
     ======================================================================================================================================*/
     pushUndoSnapshot()
@@ -1084,7 +1219,7 @@ class TerrainWorldStudioApp
                 const Sp = Reg.stack.find(L => L.type === 'spline');
                 this.activeLayerId = Sp?.id || Reg.stack[Reg.stack.length - 1]?.id || null;
             }
-            const ActiveSp = Reg.stack.find(L => L.id === this.activeLayerId && L.type === 'spline')
+            const ActiveSp = Reg.stack.find(L => L.id === this.activeLayerId && (L.type === 'spline' || L.type === 'landform'))
                           || Reg.stack.find(L => L.type === 'spline');
             this.view3D.activeSplineLayerId = ActiveSp?.id || null;
         }
@@ -1942,9 +2077,11 @@ class TerrainWorldStudioApp
 
                         const LSel = MakeEl('button', 'row-select');
                         LSel.type = 'button';
-                        const LGlyph = MakeEl('span', 'row-glyph', ConstructGlyph(Lyr.type === 'spline' ? 'Spline' : 'Layers'));
+                        const LGlyph = MakeEl('span', 'row-glyph', ConstructGlyph(Lyr.type === 'spline' ? 'Spline' : (Lyr.type === 'landform' ? 'Mountain' : 'Layers')));
                         const FallTag = Lyr.type === 'spline'
                             ? `${Lyr.points?.length || 0} 3D knots · ${Lyr.splineMode}`
+                            : Lyr.type === 'landform'
+                            ? `${GetLandformArchetype(Lyr.archetype).badge} · ${Lyr.placement} · ${Lyr.combine}`
                             : (Lyr.falloff?.mode === 'none' ? 'Falloff: NONE (Cliff)' : `Falloff: ${Lyr.falloff?.mode} (${Math.round(Lyr.falloff?.distance || 260)}m)`);
                         LSel.append(LGlyph, MakeEl('span', 'row-copy', [
                             MakeEl('div', 'row-name', Lyr.name),
@@ -1958,6 +2095,12 @@ class TerrainWorldStudioApp
                             {
                                 this.view3D.activeSplineLayerId = Lyr.id;
                                 this.inspectorTab = 'spline';
+                            }
+                            else if (Lyr.type === 'landform')
+                            {
+                                this.view3D.activeSplineLayerId = Lyr.id;
+                                this.view3D.selectedKnotIndex = 0;
+                                this.inspectorTab = 'layers';
                             }
                             else
                             {
@@ -2199,11 +2342,18 @@ class TerrainWorldStudioApp
         BtnAddVor.type = 'button';
         BtnAddVor.addEventListener('click', () => this.addProceduralLayer('voronoi'));
 
-        BtnRow.append(BtnAddSp, BtnAddFrac, BtnAddVor);
+        const BtnAddLf = MakeEl('button', 'button', '+ Landform');
+        BtnAddLf.type = 'button';
+        BtnAddLf.title = 'Add a parametric SDF macro-landform (31 archetypes in the Landform Library below)';
+        BtnAddLf.addEventListener('click', () => this.addLandformLayer('mountain_massif'));
+
+        BtnRow.append(BtnAddSp, BtnAddLf, BtnAddFrac, BtnAddVor);
         StackGroup.Body.appendChild(BtnRow);
         Content.appendChild(StackGroup.Group);
+        Content.appendChild(BuildLandformLibraryGroup(this, Region, !ActiveLayer || ActiveLayer.type === 'landform').Group);
 
         if (!ActiveLayer) return;
+        if (ActiveLayer.type === 'landform') this.view3D.activeSplineLayerId = ActiveLayer.id;
 
         // Per-Layer Boundary Falloff Card
         const FallGroup = MakePropertyGroup('Boundary Falloff (Edge → Center)', 'Sliders', ActiveLayer.falloff.mode.toUpperCase(), true,
@@ -2251,10 +2401,11 @@ class TerrainWorldStudioApp
         const TriggerLive = () => { Region.dirty = true; this._scheduleDirtyRegionsEvaluation(); };
         const TriggerCommit = () => { this._evaluateDirtyRegionsNow(); this.refreshChrome(); };
 
-        const GenGroup = MakePropertyGroup(ActiveLayer.name, 'Mountain', ActiveLayer.type.toUpperCase(), true);
+        const GenGroup = MakePropertyGroup(ActiveLayer.name, 'Mountain', ActiveLayer.type === 'landform' ? GetLandformArchetype(ActiveLayer.archetype).badge : ActiveLayer.type.toUpperCase(), true);
         GenGroup.Body.appendChild(MakeSliderPillRow('Layer Blend Opacity', 0.0, 1.0, 0.01, ActiveLayer.opacity ?? 1.0, 2, 'w', V => { ActiveLayer.opacity = V; TriggerLive(); }, TriggerCommit));
 
-        if (!['terrace', 'spline', 'sculpt'].includes(ActiveLayer.type))
+        let LandformGroups = [];
+        if (!['terrace', 'spline', 'sculpt', 'landform'].includes(ActiveLayer.type))
         {
             GenGroup.Body.appendChild(MakeSelectRow('Combine Mode', COMBINE_MODES, ActiveLayer.combine || 'add', Val =>
             {
@@ -2318,6 +2469,10 @@ class TerrainWorldStudioApp
             });
             GenGroup.Body.appendChild(JumpBtn);
         }
+        else if (ActiveLayer.type === 'landform')
+        {
+            LandformGroups = BuildLandformLayerInspector(this, Region, ActiveLayer, GenGroup.Body, TriggerLive, TriggerCommit);
+        }
         else if (ActiveLayer.type === 'rock_formation')
         {
             const B = Region.bounds;
@@ -2361,6 +2516,7 @@ class TerrainWorldStudioApp
         }
 
         Content.appendChild(GenGroup.Group);
+        for (const G of LandformGroups) Content.appendChild(G.Group);
     }
 
     /*--------------------------------------------------------------------------------------------------------------------------------------

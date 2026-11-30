@@ -39,9 +39,33 @@ Across all candidate implementations inspected:
 ### E. Persistent Workspace Autosave (`TerrainWorldEditor.js`)
 - Debounced `IndexedDB` (with `localStorage` fallback) autosave preserves multi-tile worlds, sparse RLE 2D masks, layer stacks, sculpt rasters, and 3D volumetric ops across reloads, while `3 Demo Masks ↗` (or `?example`) resets cleanly to the starter archipelago.
 
+### F. Phase L1 · Universal Parametric SDF Macro-Landforms (`Engine/TerrainLandforms.js`, `LandformInspector.js`)
+- New `landform` layer type: **31 analytic archetypes in 6 families**:
+  - **Peaks:** massif, horn, stratovolcano, shield, caldera, cinder cone, granite dome, drumlin.
+  - **Plateaus:** mesa, stepped butte, cuesta, alluvial fan.
+  - **Valleys:** V gorge, U trough, fjord, slot canyon, rift graben, meandering river.
+  - **Ridges:** fault scarp, fold belt, hogback, arête.
+  - **Aeolian / karst:** barchan, star dune, transverse erg, impact crater, cenote, karst towers.
+  - **Coastal:** atoll, sea-cliff headland, barrier spit.
+- Each archetype is a pure analytic height profile `h(x,z)` with a schema-driven parameter list (ranges, units, `when` gating), so the inspector is generated from data rather than hard-coded presets.
+- **Placement generators**:
+  - `single`: one gizmo.
+  - `chain`: radial forms repeat along Catmull-Rom knots, with an instance pinned on every knot. Linear forms are swept along the path, with per-knot width and depth scales.
+  - `range`: A→B array with spacing, lateral, height and radius jitter plus a crest-envelope taper.
+  - `scatter`: seeded Poisson-disc field.
+- **CSG combine**: add / sub / smooth-union / smooth-subtract / max / min / lerp. `max`, `min`, `lerp` and smooth modes blend against an anchor (base slab, surface, sea level or an absolute Y).
+- **Host Plateau Lift** gives carve forms headroom on flat slabs.
+- **Organic edge warp and fBm detail** are sampled in the instance's local frame, so they move and rotate with the gizmo.
+- **True-3D volumetric carves** (`slot_canyon` undercut, `cenote` overhang chamber, `sea_cliff_headland` wave notch) go to the existing sparse Surface-Nets bricks in `BuildVolumetric3DBricks` as `Runtime.landformVolumes`. This is pure SDF with no Mesh→SDF step.
+- The previously unused `heightMask.minSlope/maxSlope` now gate every layer, using the slope of the surface before that layer is applied.
+- **Viewport gizmo**: the selected landform exposes Centre / Scatter Centre, chain knots, or Range A/B handles. XZ drag moves them. Green Y ↕ sets peak height H, or the knot depth scale on chains. Dashed overlays show each instance footprint.
+- **Starter recipes**: 6 multi-primitive compositions sized to region bounds — Volcanic Arc, Desert Mesas, Alpine Glacial, Karst Coast, Rift & Folds, Canyon Lands.
+
 ---
 
 ## 3. Validation
 
-- `node Experimental/TerrainWorldEditor/TerrainWorldValidation.mjs` — **19/19** suites passing.
+- `node Experimental/TerrainWorldEditor/TerrainWorldValidation.mjs` — **37/37** suites passing.
+  - Suite 37 enforces zero dead controls for every landform archetype parameter, generic transform control, placement sub-control, combine mode, anchor, and height/slope mask.
+  - It also covers volumetric overhang geometry, gizmo round-trips, recipes, and the erosion-staleness signature.
 - `node Experimental/SdfSculptEditor/SdfSculptValidation.mjs` — **9/9** suites passing.

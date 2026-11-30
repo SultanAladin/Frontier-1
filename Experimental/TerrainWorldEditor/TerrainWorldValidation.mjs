@@ -19,6 +19,20 @@ import {
     ExportWorldTerrainsBinaryStl,
     SeedThreeDemoTerrains
 } from './Engine/TerrainLayerStack.js';
+import {
+    LANDFORM_ARCHETYPES,
+    LANDFORM_FAMILIES,
+    LANDFORM_PLACEMENT_MODES,
+    LANDFORM_COMBINE_MODES,
+    LANDFORM_RECIPES,
+    BuildLandformRecipeLayerOverrides,
+    GetLandformControlVisibility,
+    IsLandformParamVisible,
+    SetLandformArchetype,
+    GetLandformGizmoHandles,
+    GetLandformHandleLift,
+    SetLandformGizmoHandle
+} from './Engine/TerrainLandforms.js';
 import { evalHierarchical90Crazing3D } from './Engine/RockCliff/Core/SpatialNoise3D.js';
 import {
     exportFractureMeshObj,
@@ -2633,5 +2647,278 @@ Suite('36. Pure-SDF Crystals (crystal_prism), Upgraded Basalt Colonnades (colonn
     }
 });
 
-console.log(`\nAll ${Passed}/36 Open-World SDF Terrain & Pure-SDF Rock Formation 1.0 + 2.0 Studio validation suites passed!`);
+// 37. Phase L1 · Universal Parametric SDF Macro-Landform primitives (31 archetypes × 4 placements × 7 CSG modes) — zero dead controls
+Suite('37. Phase L1 SDF Landforms: every archetype param, generic transform, placement, CSG combine, anchor, mask & gizmo handle reshapes heights; true-3D carves; recipes', () =>
+{
+    // Flat 1.8 km test plateau (base 40 m) so both uplift and carve archetypes have relief to act on
+    const World = new WorldMask2D();
+    const Mask = World.addMaskLayer({ id: 'lf-mask', name: 'Landform Test Mask' });
+    World.paintPolygonMeters(Mask, [[-900, -900], [900, -900], [900, 900], [-900, 900]], false, 0.0, 4029);
+    const Bounds = World.computeLayerPaintedBounds(Mask, 60);
+    const Region = World.addTerrainRegion({
+        id: 'lf-region', name: 'Landform Plateau', maskLayerId: Mask.id, bounds: Bounds, resolution: 96,
+        baseElevation: 40, slabThickness: 6.5, shorelineBevel: 18, maxRelief: 400, stack: []
+    });
+    const Cx = Bounds.x + Bounds.width * 0.5, Cz = Bounds.z + Bounds.depth * 0.5;
+    const Snapshot = Layers =>
+    {
+        Region.stack = Layers;
+        EvaluateTerrainRegion(World, Region);
+        const Rt = Region.runtime;
+        return { h: new Float32Array(Rt.heights), w: new Float32Array(Rt.waterChannel), vols: Rt.landformVolumes.slice(), inst: Rt.landformInstances };
+    };
+    const MaxDiff = (A, B) =>
+    {
+        let M = 0;
+        for (let I = 0; I < A.length; I++) M = Math.max(M, Math.abs(A[I] - B[I]));
+        return M;
+    };
+    // Volumetric carve signature: sample each volume SDF on a lattice inside its own AABB
+    const VolSig = Vols =>
+    {
+        const Out = [];
+        for (const V of Vols)
+        {
+            for (let I = 0; I < 5; I++) for (let J = 0; J < 5; J++) for (let K = 0; K < 5; K++)
+            {
+                Out.push(V.eval(V.minX + (V.maxX - V.minX) * (I + 0.5) / 5, V.minY + (V.maxY - V.minY) * (J + 0.5) / 5, V.minZ + (V.maxZ - V.minZ) * (K + 0.5) / 5));
+            }
+        }
+        return Out;
+    };
+    const Changed = (A, B, HTol = 0.05) =>
+    {
+        if (MaxDiff(A.h, B.h) > HTol) return true;
+        if (MaxDiff(A.w, B.w) > 0.02) return true;
+        const Sa = VolSig(A.vols), Sb = VolSig(B.vols);
+        if (Sa.length !== Sb.length) return true;
+        return Sa.length > 0 && MaxDiff(Sa, Sb) > 0.05;
+    };
+    const Mk = (ArchId, Ov = {}) => CreateTerrainLayer('landform', { archetype: ArchId, centerX: Cx, centerZ: Cz, seed: 5151, ...Ov });
+
+    // A. Catalog integrity: 31 archetypes across 6 families, every family populated, unique ids
+    assert.equal(LANDFORM_ARCHETYPES.length, 31, 'Phase L1 must ship 31 landform archetypes');
+    assert.equal(new Set(LANDFORM_ARCHETYPES.map(A => A.id)).size, 31, 'Archetype ids must be unique');
+    for (const Fam of LANDFORM_FAMILIES)
+    {
+        assert.ok(LANDFORM_ARCHETYPES.filter(A => A.family === Fam.id).length >= 3, `Family "${Fam.id}" must contain ≥ 3 archetypes`);
+    }
+    assert.deepEqual(LANDFORM_PLACEMENT_MODES.map(M => M[1]), ['single', 'chain', 'range', 'scatter']);
+    assert.equal(LANDFORM_COMBINE_MODES.length, 7, '7 CSG combine modes');
+
+    const Flat = Snapshot([]);
+    let ParamChecks = 0;
+    for (const Arch of LANDFORM_ARCHETYPES)
+    {
+        // B. Every archetype × placement must reshape the terrain with finite heights
+        const Base = Snapshot([Mk(Arch.id)]);
+        assert.ok(Changed(Base, Flat, 0.5), `Archetype "${Arch.id}" (single) must reshape the terrain`);
+        for (const [, Pl] of LANDFORM_PLACEMENT_MODES)
+        {
+            const S = Snapshot([Mk(Arch.id, { placement: Pl })]);
+            for (const H of S.h) assert.ok(Number.isFinite(H), `${Arch.id}/${Pl} heights must be finite`);
+            assert.ok(Changed(S, Flat, 0.5), `Archetype "${Arch.id}" placement "${Pl}" must reshape the terrain`);
+            if (Pl !== 'single') assert.ok(Changed(S, Base), `Placement "${Pl}" must differ from single for "${Arch.id}"`);
+        }
+
+        // C. Zero dead controls: every schema parameter (once its gating parent is active) must change heights / water / 3D carve
+        for (const Spec of Arch.params)
+        {
+            let Probe = Mk(Arch.id);
+            if (!IsLandformParamVisible(Probe, Spec))
+            {
+                // Activate the gating parent: try raising each other parameter to its max (and enabling volumetric)
+                Probe.volumetric = true;
+                for (const Other of Arch.params)
+                {
+                    if (IsLandformParamVisible(Probe, Spec)) break;
+                    if (Other === Spec) continue;
+                    Probe.params[Other.key] = Other.type === 'select' ? Other.options[Other.options.length - 1][1] : Other.max;
+                }
+            }
+            assert.ok(IsLandformParamVisible(Probe, Spec), `"${Arch.id}.${Spec.key}" must be reachable (visible) by some parent setting`);
+            const ProbeBase = Snapshot([Probe]);
+            const Alts = Spec.type === 'select'
+                ? Spec.options.map(O => O[1]).filter(V => String(V) !== String(Probe.params[Spec.key]))
+                : [Spec.min, Spec.max, Spec.min + (Spec.max - Spec.min) * 0.5].filter(V => Math.abs(V - Probe.params[Spec.key]) > 1e-6);
+            let Any = false;
+            for (const Alt of Alts)
+            {
+                const L2 = JSON.parse(JSON.stringify(Probe));
+                L2.params[Spec.key] = Alt;
+                if (Changed(Snapshot([L2]), ProbeBase)) { Any = true; break; }
+            }
+            assert.ok(Any, `Landform control "${Arch.id}.${Spec.key}" must actively reshape the output (zero dead controls)`);
+            ParamChecks++;
+        }
+
+        // D. Generic transform controls gated by GetLandformControlVisibility must all be live for this archetype
+        const L0 = Mk(Arch.id, { detailAmp: 0.08 });
+        const Vis = GetLandformControlVisibility(L0);
+        const G0 = Snapshot([L0]);
+        const Generic = [['radiusM', L0.radiusM * 1.35], ['heightM', L0.heightM * 1.5], ['edgeWarp', 0.6], ['detailAmp', 0.25], ['hostLiftM', 60]];
+        if (Vis.yaw) Generic.push(['yawDeg', 47]);
+        if (Vis.aspect) Generic.push(['aspect', L0.aspect > 1.4 ? L0.aspect * 0.5 : L0.aspect * 1.8]);
+        if (Vis.length) Generic.push(['lengthM', L0.lengthM * 0.55]);
+        if (Vis.endTaper) Generic.push(['endTaper', 0.9]);
+        if (Vis.detailScale) Generic.push(['detailScaleM', 45]);
+        if (Vis.center) Generic.push(['centerX', Cx + 160]);
+        for (const [Key, Alt] of Generic)
+        {
+            const L2 = JSON.parse(JSON.stringify(L0));
+            L2[Key] = Alt;
+            assert.ok(Changed(Snapshot([L2]), G0), `Generic control "${Key}" must reshape "${Arch.id}"`);
+        }
+    }
+    assert.ok(ParamChecks >= 150, `Expected ≥ 150 archetype parameter checks (got ${ParamChecks})`);
+
+    // D2. Generic controls shown for chain / range / scatter placements (radial + linear archetypes) are live too
+    for (const ArchId of ['mountain_massif', 'mesa', 'hogback', 'u_valley'])
+    {
+        for (const Pl of ['chain', 'range', 'scatter'])
+        {
+            const L0 = Mk(ArchId, { placement: Pl, detailAmp: 0.08 });
+            const Vis = GetLandformControlVisibility(L0);
+            const G0 = Snapshot([L0]);
+            const Generic = [['radiusM', L0.radiusM * 0.6], ['heightM', L0.heightM * 1.5], ['edgeWarp', 0.6], ['hostLiftM', 60]];
+            if (Vis.yaw) Generic.push(['yawDeg', 47]);
+            if (Vis.aspect) Generic.push(['aspect', 1.9]);
+            if (Vis.length) Generic.push(['lengthM', L0.lengthM * 0.5]);
+            if (Vis.endTaper) Generic.push(['endTaper', 0.9]);
+            if (Vis.center) Generic.push(['centerZ', Cz + 170]);
+            if (Vis.blendK) Generic.push(['blendK', L0.blendK > 40 ? 2 : 90]);
+            for (const [Key, Alt] of Generic)
+            {
+                const L2 = JSON.parse(JSON.stringify(L0));
+                L2[Key] = Alt;
+                assert.ok(Changed(Snapshot([L2]), G0), `Generic control "${Key}" must reshape "${ArchId}" with placement "${Pl}"`);
+            }
+        }
+    }
+
+    // E. CSG combine modes over a noise base must all produce distinct results; anchor + blend k are live where shown
+    const Noise = CreateTerrainLayer('multifractal', { seed: 77, amplitude: 90, falloff: { mode: 'none' } });
+    const CombineSigs = LANDFORM_COMBINE_MODES.map(([, Mode]) => Snapshot([Noise, Mk('mesa', { combine: Mode, anchorMode: 'surface' })]).h);
+    for (let I = 0; I < CombineSigs.length; I++)
+    {
+        for (let J = I + 1; J < CombineSigs.length; J++)
+        {
+            assert.ok(MaxDiff(CombineSigs[I], CombineSigs[J]) > 0.05,
+                `Combine "${LANDFORM_COMBINE_MODES[I][1]}" must differ from "${LANDFORM_COMBINE_MODES[J][1]}"`);
+        }
+    }
+    const LerpBase = Snapshot([Noise, Mk('mesa', { combine: 'lerp', anchorMode: 'base' })]);
+    for (const Anchor of ['surface', 'sea', 'absolute'])
+    {
+        assert.ok(Changed(Snapshot([Noise, Mk('mesa', { combine: 'lerp', anchorMode: Anchor, anchorY: 150 })]), LerpBase), `Anchor "${Anchor}" must be live`);
+    }
+    const AbsA = Snapshot([Noise, Mk('mesa', { combine: 'lerp', anchorMode: 'absolute', anchorY: 60 })]);
+    assert.ok(Changed(Snapshot([Noise, Mk('mesa', { combine: 'lerp', anchorMode: 'absolute', anchorY: 220 })]), AbsA), 'anchorY must be live');
+    const SmK = Snapshot([Noise, Mk('mesa', { combine: 'smooth_union', blendK: 2 })]);
+    assert.ok(Changed(Snapshot([Noise, Mk('mesa', { combine: 'smooth_union', blendK: 80 })]), SmK), 'blendK must be live for smooth_union');
+
+    // F. Placement sub-controls: chain knots + spacing, range A/B + jitters, scatter field
+    const ChainBase = Mk('horn_peak', { placement: 'chain' });
+    const ChainSnap = Snapshot([ChainBase]);
+    for (const Mut of [
+        L => { L.chainSpacing = 0.5; },
+        L => { L.pathPoints[1][0] += 180; },
+        L => { L.pathPoints[1][2] = 2.0; },
+        L => { L.pathPoints[1][3] = 0.3; }
+    ])
+    {
+        const L2 = JSON.parse(JSON.stringify(ChainBase));
+        Mut(L2);
+        assert.ok(Changed(Snapshot([L2]), ChainSnap), 'Chain control must be live: ' + Mut.toString());
+    }
+    const SweptBase = Mk('v_valley', { placement: 'chain' });
+    const SweptSnap = Snapshot([SweptBase]);
+    for (const Mut of [L => { L.pathPoints[2][1] += 150; }, L => { L.pathPoints[0][2] = 2.2; }, L => { L.pathPoints[0][3] = 0.2; }])
+    {
+        const L2 = JSON.parse(JSON.stringify(SweptBase));
+        Mut(L2);
+        assert.ok(Changed(Snapshot([L2]), SweptSnap), 'Swept path knot control must be live: ' + Mut.toString());
+    }
+    const RangeBase = Mk('horn_peak', { placement: 'range' });
+    const RangeSnap = Snapshot([RangeBase]);
+    for (const Key of ['ax', 'az', 'bx', 'bz', 'count', 'spacingJitter', 'heightJitter', 'radiusJitter', 'lateralJitter', 'endTaper'])
+    {
+        const L2 = JSON.parse(JSON.stringify(RangeBase));
+        L2.range[Key] = ['ax', 'az', 'bx', 'bz'].includes(Key) ? L2.range[Key] + 140 : (Key === 'count' ? 9 : 0.85);
+        assert.ok(Changed(Snapshot([L2]), RangeSnap), `Range control "${Key}" must be live`);
+    }
+    const ScatBase = Mk('karst_towers', { placement: 'scatter', radiusM: 90 });
+    const ScatSnap = Snapshot([ScatBase]);
+    for (const [Key, Alt] of [['count', 18], ['fieldRadiusM', 260], ['minSpacingM', 40], ['heightJitter', 0.9], ['radiusJitter', 0.8], ['yawJitter', 0.0]])
+    {
+        const L2 = JSON.parse(JSON.stringify(ScatBase));
+        L2.scatter[Key] = Alt;
+        assert.ok(Changed(Snapshot([L2]), ScatSnap), `Scatter control "${Key}" must be live`);
+    }
+    assert.ok(ScatSnap.inst[ScatBase.id].length >= 4, 'Scatter must place multiple Poisson-disc instances');
+
+    // G. Elevation + slope mask (heightMask.minSlope/maxSlope were previously dead) gate the landform over a noisy base
+    const MaskedBase = Snapshot([Noise, Mk('mesa', { heightMask: { enabled: true, minElev: -100, maxElev: 2000, minSlope: 0, maxSlope: 90 } })]);
+    for (const Hm of [{ minSlope: 12 }, { maxSlope: 6 }, { minElev: 70 }, { maxElev: 60 }])
+    {
+        const L2 = Mk('mesa', { heightMask: { enabled: true, minElev: -100, maxElev: 2000, minSlope: 0, maxSlope: 90, ...Hm } });
+        assert.ok(Changed(Snapshot([Noise, L2]), MaskedBase), `Height/slope mask ${JSON.stringify(Hm)} must be live`);
+    }
+
+    // H. True-3D volumetric carves: volumes emitted only when enabled, and the sparse bricks add genuine overhang (down-facing) surface
+    for (const ArchId of ['slot_canyon', 'cenote', 'sea_cliff_headland'])
+    {
+        const Off = Snapshot([Mk(ArchId, { volumetric: false })]);
+        assert.equal(Off.vols.length, 0, `${ArchId} must emit no 3D volumes when volumetric is off`);
+        Region.stack = [Mk(ArchId, { volumetric: true })];
+        EvaluateTerrainRegion(World, Region);
+        assert.ok(Region.runtime.landformVolumes.length >= 1, `${ArchId} must emit ≥ 1 true-3D carve volume`);
+        const Mesh = ExtractRegionTriangleMesh(World, Region);
+        let DownFacing = 0;
+        for (let I = 0; I < Mesh.vertexCount; I++)
+        {
+            if (Mesh.normals[I * 3 + 1] < -0.35 && Mesh.positions[I * 3 + 1] > Region.runtime.slabBottom + 2) DownFacing++;
+        }
+        assert.ok(DownFacing > 40, `${ArchId} volumetric carve must create overhang geometry (down-facing verts: ${DownFacing})`);
+    }
+
+    // I. Archetype swap resets the schema; gizmo handles round-trip and drive centre / knots / range / height
+    const Swap = Mk('mountain_massif');
+    SetLandformArchetype(Swap, 'caldera', true);
+    assert.equal(Swap.archetype, 'caldera');
+    assert.ok('rimRadius' in Swap.params && !('spurCount' in Swap.params), 'Archetype swap must reset the parameter schema');
+    for (const [Pl, Count] of [['single', 1], ['scatter', 1], ['range', 2], ['chain', 3]])
+    {
+        const L = Mk('horn_peak', { placement: Pl });
+        const Handles = GetLandformGizmoHandles(L);
+        assert.equal(Handles.length, Count, `${Pl} must expose ${Count} gizmo handle(s)`);
+        const Before = Snapshot([L]);
+        const H0 = GetLandformHandleLift(L, 0);
+        SetLandformGizmoHandle(L, 0, Handles[0].x + 120, Handles[0].z - 80, H0 * 1.4);
+        const H1 = GetLandformGizmoHandles(L)[0];
+        assert.ok(Math.abs(H1.x - (Handles[0].x + 120)) <= 1 && Math.abs(H1.z - (Handles[0].z - 80)) <= 1, `${Pl} handle XZ must round-trip`);
+        assert.ok(Math.abs(GetLandformHandleLift(L, 0) - H0 * 1.4) < 1.0, `${Pl} handle Y lift must round-trip`);
+        assert.ok(Changed(Snapshot([L]), Before), `${Pl} gizmo drag must reshape the terrain`);
+    }
+
+    // J. Starter recipes compose ≥ 3 landform layers each and stay finite
+    for (const Recipe of LANDFORM_RECIPES)
+    {
+        const Ovs = BuildLandformRecipeLayerOverrides(Recipe.id, Bounds, 4029);
+        assert.ok(Ovs.length >= 3, `Recipe "${Recipe.id}" must compose ≥ 3 primitives`);
+        const S = Snapshot(Ovs.map(Ov => CreateTerrainLayer('landform', Ov)));
+        assert.ok(Changed(S, Flat, 1.0), `Recipe "${Recipe.id}" must reshape the terrain`);
+        for (const H of S.h) assert.ok(Number.isFinite(H), `Recipe "${Recipe.id}" heights must be finite`);
+    }
+
+    // K. Erosion staleness signature tracks landform edits; JSON round-trip preserves the layer
+    Region.stack = [Mk('mesa')];
+    const SigA = ComputeRegionBaseSignature(World, Region);
+    Region.stack[0].params.capRadius = 0.4;
+    assert.notEqual(ComputeRegionBaseSignature(World, Region), SigA, 'Base signature must change when a landform param changes');
+    const Clone = JSON.parse(JSON.stringify(Region.stack[0]));
+    assert.deepEqual(Clone.params, Region.stack[0].params, 'Landform layers must be plain-JSON serialisable');
+});
+
+console.log(`\nAll ${Passed}/37 Open-World SDF Terrain & Pure-SDF Rock Formation 1.0 + 2.0 Studio validation suites passed!`);
 
