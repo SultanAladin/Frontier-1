@@ -235,7 +235,6 @@ PackedSurfelLuminaires PackUnifiedSurfelLuminaires(const WorldSceneSpecification
     for (uint32_t MIdx = 0u; MIdx < MatSlotCount; ++MIdx)
     {
         const auto& M = Scene.MaterialRegister.InspectAuthoredMaterial(static_cast<uint16_t>(MIdx));
-        if (M.PorosityLight.DynamicDisplaySlot != 0u) continue;
         const auto  Emit = MaterialSpace::Scattering::EvaluatePlanckianBlackbodyRadiance(M.PorosityLight);
         const float Luma = LumaRgb(Emit.R, Emit.G, Emit.B);
         if (Luma > 0.15f)

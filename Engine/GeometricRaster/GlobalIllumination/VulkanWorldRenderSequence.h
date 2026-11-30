@@ -155,6 +155,13 @@ public:
 
     [[nodiscard]] const HtmlSurfelGiRenderPass* QueryHtmlSurfelGiPass() const noexcept { return HtmlSurfelGiPass.get(); }
 
+    [[nodiscard]] VkImageView QueryPrimaryDepthView() const noexcept { return PrimaryVisDepthImage2D.ViewHandle; }
+    [[nodiscard]] uint32_t    QueryPrimaryDepthWidth() const noexcept { return PrimaryVisDepthImage2D.WidthPx; }
+    [[nodiscard]] uint32_t    QueryPrimaryDepthHeight() const noexcept { return PrimaryVisDepthImage2D.HeightPx; }
+    [[nodiscard]] bool        QueryPrimaryDepthReady() const noexcept { return PrimaryDepthReady && PrimaryVisDepthImage2D.ViewHandle != VK_NULL_HANDLE; }
+    [[nodiscard]] float       QueryPrimaryDepthNearMeters() const noexcept { return PrimaryDepthNearMeters; }
+    [[nodiscard]] float       QueryPrimaryDepthFarMeters() const noexcept { return PrimaryDepthFarMeters; }
+
     // Unreal HitProxy / Blender GPU-ID style pixel-exact picking with 5x5 spiral tolerance (0.000 ms steady-state cost)
     [[nodiscard]] bool PickObjectAtPixel(
         uint32_t                             PixelX,
@@ -410,7 +417,6 @@ private:
     DeviceBufferResource   PingDirectDiffuseBuffer         {};
     DeviceBufferResource   PongDirectDiffuseBuffer         {};
     DeviceBufferResource   ActiveClusterMaskBuffer         {};
-    DeviceBufferResource   CockpitDisplayAtlasBuffer       {};
     DeviceBufferResource   EmissiveTriangleBuffer          {};
     DeviceBufferResource   EmissiveClusterBuffer           {};
     DeviceBufferResource   SurfelRadiosityBuffer           {};
@@ -453,7 +459,6 @@ private:
     std::vector<uint32_t>  ActiveCwbvhShadingBases         {};
     void SynchronizeCompressedBvh8Accelerator(const WorldSceneSpecification& Scene, bool DeferTlasUpload = false);
     void RecordPendingCwbvhTlasUpload(VkCommandBuffer Cmd, uint32_t SlotIdx);
-    uint64_t               CachedCockpitDisplayAtlasGen    = 0ull;
     uint32_t               UploadedEmissiveTriCount        = 0u;
     uint32_t               UploadedEmissiveClusterCount    = 0u;
     uint32_t               UploadedSurfelCount             = 0u;
@@ -476,6 +481,9 @@ private:
     // Hardware Vulkan graphics VisBuffer rasterization targets & pipeline (Phase 2B + Phase 7A)
     DeviceImageResource    PrimaryVisImage2D               {};
     DeviceImageResource    PrimaryVisDepthImage2D          {};
+    bool                   PrimaryDepthReady               = false;
+    float                  PrimaryDepthNearMeters          = 0.08f;
+    float                  PrimaryDepthFarMeters           = 600.0f;
     VkFramebuffer          PrimaryVisFramebuffer           = VK_NULL_HANDLE;
     VkRenderPass           PrimaryVisRenderPass            = VK_NULL_HANDLE;
     VkRenderPass           PrimaryVisPhase2RenderPass      = VK_NULL_HANDLE;

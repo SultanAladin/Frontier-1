@@ -167,16 +167,6 @@ struct GpuRawStarSpecStd140
 
 static_assert(sizeof(GpuRawStarSpecStd140) == 32u, "GpuRawStarSpecStd140 must equal 32 bytes.");
 
-struct GpuCockpitDisplaySurfaceStd140
-{
-    float    OriginGain[4]   {}; // xyz = World bottom-left corner, w = LuminanceGain
-    float    RightWidth[4]   {}; // xyz = Unit U-axis, w = WidthMeters
-    float    UpHeight[4]     {}; // xyz = Unit V-axis, w = HeightMeters
-    uint32_t AtlasMeta[4]    {}; // x = WidthPx, y = HeightPx, z = TexelOffset, w = Flags (bit0=Enabled, bit1=AdditiveOptical)
-};
-
-static_assert(sizeof(GpuCockpitDisplaySurfaceStd140) == 64u, "GpuCockpitDisplaySurfaceStd140 must equal 64 bytes.");
-
 struct WorldViewportUniformBlockStd140
 {
     float                        CameraOriginTanX[4]        {};
@@ -213,11 +203,10 @@ struct WorldViewportUniformBlockStd140
     float                        PrevCameraForwardValid[4]        {}; // xyz=PrevForward, w=PrevValid
     float                        PrevCameraRightTanY[4]           {}; // xyz=PrevRight, w=PrevTanHalfFovY
     float                        PrevCameraUpPad[4]               {}; // xyz=PrevUp, w=TemporalHistoryValid
-    GpuCockpitDisplaySurfaceStd140 CockpitDisplays[4]             {}; // [0]=HMI, [1]=Cluster, [2]=WindshieldHUD, [3]=OnScreenHUD
     uint32_t                     GiPortalCounts[4]                {}; // x=EmissiveClusters, y=Reserved, z=Surfels, w=Portals|(ClipRanges<<8)
     uint32_t                     SurfelStepControl[4]             {}; // x=SurfelPhase, y=EmissiveTris, z=Flags, w=CwbvhTlasNodeCount
 };
-static_assert(sizeof(WorldViewportUniformBlockStd140) == 3440u, "WorldViewportUniformBlockStd140 must equal 3440 bytes.");
+static_assert(sizeof(WorldViewportUniformBlockStd140) == 3184u, "WorldViewportUniformBlockStd140 must equal 3184 bytes.");
 
 struct GpuClusterTriAttrib32
 {
@@ -748,9 +737,6 @@ bool VulkanWorldRenderSequence::InitializeSequence(
         UploadToDeviceBuffer(PhotometricProfileTableBuffer, &ZeroFloat, sizeof(ZeroFloat), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         const GpuPhotometricLamp64 ZeroLamp {};
         UploadToDeviceBuffer(PhotometricLampEntryBuffer, &ZeroLamp, sizeof(ZeroLamp), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-        const uint32_t ZeroAtlasTexel = 0u;
-        UploadHostVisibleBuffer(CockpitDisplayAtlasBuffer, &ZeroAtlasTexel, sizeof(ZeroAtlasTexel), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-        CachedCockpitDisplayAtlasGen = 0ull;
         const GpuEmissiveTriangle80 ZeroEmTri {};
         UploadHostVisibleBuffer(EmissiveTriangleBuffer, &ZeroEmTri, sizeof(ZeroEmTri), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         const GpuEmissiveCluster64 ZeroEmCluster {};
@@ -921,13 +907,11 @@ void VulkanWorldRenderSequence::TeardownSequence() noexcept
         BoundDevice->ReleaseBuffer(AtmosphericSkyViewLutBuffer);
         BoundDevice->ReleaseBuffer(LunarSurfaceAtlasBuffer);
         BoundDevice->ReleaseBuffer(BakedLensFlareAtlasBuffer);
-        BoundDevice->ReleaseBuffer(CockpitDisplayAtlasBuffer);
         BoundDevice->ReleaseBuffer(EmissiveTriangleBuffer);
         BoundDevice->ReleaseBuffer(EmissiveClusterBuffer);
         BoundDevice->ReleaseBuffer(SurfelRadiosityBuffer);
         BoundDevice->ReleaseBuffer(PortalPairBuffer);
         BoundDevice->ReleaseBuffer(ClipInstanceRangeBuffer);
-        CachedCockpitDisplayAtlasGen = 0ull;
         BoundDevice->ReleaseBuffer(GBufPosMaskBuffer);
         BoundDevice->ReleaseBuffer(GBufNormAoBuffer);
         BoundDevice->ReleaseBuffer(GBufDirectBaseBuffer);
@@ -5649,7 +5633,7 @@ bool VulkanWorldRenderSequence::DispatchGpuScenePrecompute(
             { 25u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, PongIndirectIrradianceBuffer.BufferHandle,    VK_WHOLE_SIZE },
             { 26u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, ActiveClusterMaskBuffer.BufferHandle,         MaskSliceOffsetBytes, 0ull },
             { 27u, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,  VK_NULL_HANDLE, 0ull, 0ull, PrimaryVisImage2D.ViewHandle, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_GENERAL },
-            { 28u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, CockpitDisplayAtlasBuffer.BufferHandle,       VK_WHOLE_SIZE },
+            { 28u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, PhotometricProfileTableBuffer.BufferHandle,   sizeof(float) },
             { 29u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, EmissiveTriangleBuffer.BufferHandle,          VK_WHOLE_SIZE },
             { 30u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, EmissiveClusterBuffer.BufferHandle,           VK_WHOLE_SIZE },
             { 31u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, SurfelRadiosityBuffer.BufferHandle,           VK_WHOLE_SIZE },
@@ -5818,18 +5802,15 @@ void VulkanWorldRenderSequence::SynchronizeStokesSurfelPortalBuffers(const World
     for (uint32_t MIdx = 0u; MIdx < MatSlotCount; ++MIdx)
     {
         const auto& Mat = Scene.MaterialRegister.InspectAuthoredMaterial(static_cast<uint16_t>(MIdx));
-        if (Mat.PorosityLight.DynamicDisplaySlot == 0u)
+        const auto  Em  = MaterialSpace::Scattering::EvaluatePlanckianBlackbodyRadiance(Mat.PorosityLight);
+        const float Lu  = 0.2126f * Em.R + 0.7152f * Em.G + 0.0722f * Em.B;
+        if (Lu > 0.04f)
         {
-            const auto Em  = MaterialSpace::Scattering::EvaluatePlanckianBlackbodyRadiance(Mat.PorosityLight);
-            const float Lu = 0.2126f * Em.R + 0.7152f * Em.G + 0.0722f * Em.B;
-            if (Lu > 0.04f)
-            {
-                EmissiveMatRadiance[MIdx] = Em;
-                EmissiveMatLum[MIdx]      = Lu;
-                AnyEmissiveMaterial       = true;
-                EmissiveInputSig = HashBytes64(&MIdx, sizeof(MIdx), EmissiveInputSig);
-                EmissiveInputSig = HashBytes64(&Em, sizeof(Em), EmissiveInputSig);
-            }
+            EmissiveMatRadiance[MIdx] = Em;
+            EmissiveMatLum[MIdx]      = Lu;
+            AnyEmissiveMaterial       = true;
+            EmissiveInputSig = HashBytes64(&MIdx, sizeof(MIdx), EmissiveInputSig);
+            EmissiveInputSig = HashBytes64(&Em, sizeof(Em), EmissiveInputSig);
         }
     }
     const uint32_t InstCountU32 = static_cast<uint32_t>(Scene.ClusterInstances.size());
@@ -6508,8 +6489,8 @@ void VulkanWorldRenderSequence::SynchronizeStokesSurfelPortalBuffers(const World
         uint32_t                   InstOrd)
     {
         const auto& Mat = Scene.MaterialRegister.InspectAuthoredMaterial(MatId);
-        // Skip transparent thin glass & HUD displays
-        if (Mat.Transmission.TransmissionWeight > 0.45f || Mat.PorosityLight.DynamicDisplaySlot != 0u)
+        // Skip transparent thin glass
+        if (Mat.Transmission.TransmissionWeight > 0.45f)
         {
             return;
         }
@@ -6720,7 +6701,7 @@ bool VulkanWorldRenderSequence::SynchronizeMaterialEntriesIfChanged(const WorldS
         Dst.EmissiveRadiancePad[0]    = Emis.R;
         Dst.EmissiveRadiancePad[1]    = Emis.G;
         Dst.EmissiveRadiancePad[2]    = Emis.B;
-        Dst.EmissiveRadiancePad[3]    = static_cast<float>(Src.PorosityLight.DynamicDisplaySlot);
+        Dst.EmissiveRadiancePad[3]    = 0.0f;
         GpuMats[Slot]                 = Dst;
 
         MixFloat(Dst.DiffuseAlbedoRoughness[0]);
@@ -8837,47 +8818,6 @@ bool VulkanWorldRenderSequence::ExecuteWorldRenderDispatch(
     Uniforms.PrevCameraUpPad[1]        = PrevMotionBlurCameraBasis.UpAxis.Y;
     Uniforms.PrevCameraUpPad[2]        = PrevMotionBlurCameraBasis.UpAxis.Z;
     Uniforms.PrevCameraUpPad[3]        = 0.0f;
-
-    // Upload dynamic cockpit display atlas (HMI + Cluster + Windshield HUD + On-Screen HUD) via host-visible memcpy (0 GPU stall!)
-    if (!Scene.CockpitDisplayAtlasRgba8.empty() &&
-        Scene.CockpitDisplayAtlasGeneration != CachedCockpitDisplayAtlasGen)
-    {
-        const uint64_t AtlasBytes = static_cast<uint64_t>(Scene.CockpitDisplayAtlasRgba8.size()) * sizeof(uint32_t);
-        UploadHostVisibleBuffer(
-            CockpitDisplayAtlasBuffer,
-            Scene.CockpitDisplayAtlasRgba8.data(),
-            AtlasBytes,
-            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-        CachedCockpitDisplayAtlasGen = Scene.CockpitDisplayAtlasGeneration;
-    }
-    for (uint32_t DispIdx = 0u; DispIdx < 4u; ++DispIdx)
-    {
-        const auto& SrcDisp = Scene.CockpitDisplays[DispIdx];
-        auto&       DstDisp = Uniforms.CockpitDisplays[DispIdx];
-        DstDisp.OriginGain[0] = SrcDisp.OriginWorld.X;
-        DstDisp.OriginGain[1] = SrcDisp.OriginWorld.Y;
-        DstDisp.OriginGain[2] = SrcDisp.OriginWorld.Z;
-        DstDisp.OriginGain[3] = SrcDisp.LuminanceGain;
-        DstDisp.RightWidth[0] = SrcDisp.RightAxisWorld.X;
-        DstDisp.RightWidth[1] = SrcDisp.RightAxisWorld.Y;
-        DstDisp.RightWidth[2] = SrcDisp.RightAxisWorld.Z;
-        DstDisp.RightWidth[3] = std::max(1.0e-3f, SrcDisp.WidthMeters);
-        DstDisp.UpHeight[0]   = SrcDisp.UpAxisWorld.X;
-        DstDisp.UpHeight[1]   = SrcDisp.UpAxisWorld.Y;
-        DstDisp.UpHeight[2]   = SrcDisp.UpAxisWorld.Z;
-        DstDisp.UpHeight[3]   = std::max(1.0e-3f, SrcDisp.HeightMeters);
-        const bool AtlasValid =
-            SrcDisp.Enabled &&
-            SrcDisp.WidthPx > 0u &&
-            SrcDisp.HeightPx > 0u &&
-            (static_cast<uint64_t>(SrcDisp.TexelOffset) +
-             static_cast<uint64_t>(SrcDisp.WidthPx) * static_cast<uint64_t>(SrcDisp.HeightPx)) <=
-                static_cast<uint64_t>(Scene.CockpitDisplayAtlasRgba8.size());
-        DstDisp.AtlasMeta[0] = SrcDisp.WidthPx;
-        DstDisp.AtlasMeta[1] = SrcDisp.HeightPx;
-        DstDisp.AtlasMeta[2] = SrcDisp.TexelOffset;
-        DstDisp.AtlasMeta[3] = (AtlasValid ? 1u : 0u) | (SrcDisp.AdditiveOptical ? 2u : 0u);
-    }
     Uniforms.SelectionOutlineSpan[3] = (Config.SelectedClusterInstanceIndex != UINT32_MAX &&
                                         Config.SelectedClusterInstanceIndex < 0x007FFFFEu)
         ? (Config.SelectedClusterInstanceIndex + 1u)
@@ -9196,7 +9136,7 @@ bool VulkanWorldRenderSequence::ExecuteWorldRenderDispatch(
             { 25u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, OutIndir.BufferHandle,                        AccBytes      },
             { 26u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, ActiveClusterMaskBuffer.BufferHandle,         MaskSliceOffsetBytes, MaskSliceOffsetBytes },
             { 27u, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,  VK_NULL_HANDLE, 0ull, 0ull, PrimaryVisImage2D.ViewHandle, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_GENERAL },
-            { 28u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, CockpitDisplayAtlasBuffer.BufferHandle,       VK_WHOLE_SIZE },
+            { 28u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, PhotometricProfileTableBuffer.BufferHandle,   sizeof(float) },
             { 29u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, EmissiveTriangleBuffer.BufferHandle,          VK_WHOLE_SIZE },
             { 30u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, EmissiveClusterBuffer.BufferHandle,           VK_WHOLE_SIZE },
             { 31u, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, SurfelRadiosityBuffer.BufferHandle,           VK_WHOLE_SIZE },
@@ -9269,6 +9209,7 @@ bool VulkanWorldRenderSequence::ExecuteWorldRenderDispatch(
 
     bool MotionBlurSourceSwapPingPong = false;
 
+    PrimaryDepthReady = false;
     if (UseDedicatedPathTracer)
     {
         WriteStamp(4u, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
@@ -9308,6 +9249,9 @@ bool VulkanWorldRenderSequence::ExecuteWorldRenderDispatch(
             const float PrimaryFarZ = std::max(120.0f, Uniforms.SolarIrradiancePad[3]);
             const float CamUpNearZ[4]     { Uniforms.CameraUpWidth[0],       Uniforms.CameraUpWidth[1],       Uniforms.CameraUpWidth[2],       0.08f       };
             const float CamForwardFarZ[4] { Uniforms.CameraForwardHeight[0], Uniforms.CameraForwardHeight[1], Uniforms.CameraForwardHeight[2], PrimaryFarZ };
+            PrimaryDepthReady      = true;
+            PrimaryDepthNearMeters = 0.08f;
+            PrimaryDepthFarMeters  = PrimaryFarZ;
             if (UseInstancedClusterVis)
             {
                 const int32_t EffectiveForcedLod = (Config.NaniteForcedLodLevel >= 0)
@@ -9984,9 +9928,13 @@ bool VulkanWorldRenderSequence::ExecuteHtmlSurfelGiDispatch(
     const float CamUpNearZ[4]     = { Basis.UpAxis.X,        Basis.UpAxis.Y,        Basis.UpAxis.Z,        std::max(0.05f, Camera.NearClipMeters) };
     const float CamForwardFarZ[4] = { Basis.ForwardAxis.X,   Basis.ForwardAxis.Y,   Basis.ForwardAxis.Z,   std::max(120.0f, Camera.FarClipMeters) };
 
+    PrimaryDepthReady = false;
     uint32_t VisBufferMode = 0u;
     if (UseHardwarePrimaryVis)
     {
+        PrimaryDepthReady      = true;
+        PrimaryDepthNearMeters = CamUpNearZ[3];
+        PrimaryDepthFarMeters  = CamForwardFarZ[3];
         if (UseInstancedClusterVis)
         {
             VisBufferMode = 1u;

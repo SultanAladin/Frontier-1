@@ -498,6 +498,10 @@ frontier_compile_slang_shader(WorldClusterVisRaster.slang             ClusterVis
 frontier_compile_slang_shader(WorldClusterVisRaster.slang             ClusterVisFragmentEntry     fragment WorldClusterVisRaster.frag.spv)
 frontier_compile_slang_shader(WorldInstanceTransformCompute.slang     TransformBvhNodesEntry    compute  WorldInstanceTransformBvh.comp.spv)
 frontier_compile_slang_shader(WorldInstanceTransformCompute.slang     TransformTrianglesEntry   compute  WorldInstanceTransformTri.comp.spv)
+frontier_compile_slang_shader(VehicleInstrumentRasterization.slang    BlitVertexEntry           vertex   VehicleInstrumentBlit.vert.spv)
+frontier_compile_slang_shader(VehicleInstrumentRasterization.slang    BlitFragmentEntry         fragment VehicleInstrumentBlit.frag.spv)
+frontier_compile_slang_shader(VehicleInstrumentRasterization.slang    InstrumentVertexEntry     vertex   VehicleInstrumentRasterization.vert.spv)
+frontier_compile_slang_shader(VehicleInstrumentRasterization.slang    InstrumentFragmentEntry   fragment VehicleInstrumentRasterization.frag.spv)
 
 set(FRONTIER_GENERATED_INCLUDE_DIR "${CMAKE_BINARY_DIR}/Generated")
 file(MAKE_DIRECTORY "${FRONTIER_GENERATED_INCLUDE_DIR}")
@@ -1052,6 +1056,10 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/GeometricRaster/GlobalIllumination/DeterministicPathTraceSequence.cpp
     Engine/GeometricRaster/GlobalIllumination/TieredWorldRenderSequence.cpp
     Engine/GeometricRaster/GlobalIllumination/VulkanWorldRenderSequence.cpp
+    Engine/GeometricRaster/VehicleInstrument/CharacterDistanceSheet.cpp
+    Engine/GeometricRaster/VehicleInstrument/VehicleInstrumentComponents.cpp
+    Engine/GeometricRaster/VehicleInstrument/VehicleInstrumentLayout.cpp
+    Engine/GeometricRaster/VehicleInstrument/VehicleInstrumentRasterization.cpp
     Engine/GeometricRaster/SurfelGi/SurfelLatticeSampler.cpp
     Engine/GeometricRaster/SurfelGi/SurfelLodHierarchy.cpp
     Engine/GeometricRaster/SurfelGi/ToroidalSurfelClipmap.cpp
@@ -1859,6 +1867,15 @@ if(BUILD_TESTING)
     target_compile_definitions(PortalVehicleVerification PRIVATE "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_link_libraries(PortalVehicleVerification PRIVATE AutoSpaceProject)
     add_test(NAME PortalVehicleVerification COMMAND PortalVehicleVerification)
+
+    add_executable(VehicleInstrumentRasterizationValidation Exhibits/VehicleInstrumentRasterizationValidation.cpp)
+    target_include_directories(VehicleInstrumentRasterizationValidation PRIVATE
+        "${CMAKE_SOURCE_DIR}"
+        "${CMAKE_SOURCE_DIR}/Projects/AutoSpace"
+        "${CMAKE_SOURCE_DIR}/ExternalPackages/stb")
+    target_compile_definitions(VehicleInstrumentRasterizationValidation PRIVATE "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_link_libraries(VehicleInstrumentRasterizationValidation PRIVATE AutoSpaceProject)
+    add_test(NAME VehicleInstrumentRasterizationValidation COMMAND VehicleInstrumentRasterizationValidation)
 
     add_test(
         NAME AutoSpaceGameModeSmoke
