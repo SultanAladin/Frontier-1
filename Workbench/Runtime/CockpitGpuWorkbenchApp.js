@@ -265,11 +265,11 @@ class CockpitGpuWorkbench
         this.hudBuffer    = new InstrumentPrimitiveBuffer(1024);
         this.cluBuffer    = new InstrumentPrimitiveBuffer(1024);
         this.hmiBuffer    = new InstrumentPrimitiveBuffer(2048);
-        this.widgetBuffer = new InstrumentPrimitiveBuffer(1536);
+        this.widgetBuffer = new InstrumentPrimitiveBuffer(2048);
         this.hudBuffer.configureSurface(1024, 512);
         this.cluBuffer.configureSurface(1280, 480);
         this.hmiBuffer.configureSurface(1280, 720);
-        this.widgetBuffer.configureSurface(1600, 920);
+        this.widgetBuffer.configureSurface(1280, 720);
 
         this.optionsDrawerOpen = true;
 
@@ -277,9 +277,8 @@ class CockpitGpuWorkbench
             clusterTheme: 5,
             activePage: 1,
             driveProfile: 1,
-            widgetLayout: WidgetLayoutMode.HybridDriverDock,
+            widgetLayout: WidgetLayoutMode.CircularComplications,
             popupLifetimeSec: 3.5,
-            hoveredWidgetPill: false,
             driverCabinCelsius: 20.5,
             passengerCabinCelsius: 21.5,
             blowerFanLevel: 4,
@@ -316,8 +315,9 @@ class CockpitGpuWorkbench
         this.lastMouse    = [0, 0];
         this.curInvVP     = mat4Identity();
         this.worldSurfaces= [];
-        this.studioHmiRect= { x0: 0, y0: 0, x1: 1, y1: 1 };
-        this.studioHudRect= { x0: 0, y0: 0, x1: 1, y1: 1 };
+        this.studioHmiRect    = { x0: 0, y0: 0, x1: 1, y1: 1 };
+        this.studioHudRect    = { x0: 0, y0: 0, x1: 1, y1: 1 };
+        this.studioWidgetRect = { x0: 0, y0: 0, x1: 1, y1: 1 };
 
         this.fpsAccum    = 0;
         this.frameCount  = 0;
@@ -338,6 +338,7 @@ class CockpitGpuWorkbench
         this.hudFbo     = createRenderTarget(gl, 1024, 512, false);
         this.cluFbo     = createRenderTarget(gl, 1280, 480, false);
         this.hmiFbo     = createRenderTarget(gl, 1280, 720, false);
+        this.widgetFbo  = createRenderTarget(gl, 1280, 720, false);
 
         this.typefaceTex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
@@ -387,9 +388,9 @@ class CockpitGpuWorkbench
         this.handleResize();
         window.addEventListener("resize", () => this.handleResize());
 
-        // Spawn 2 initial transient popups on startup so user immediately sees 1-5s animated popups count down & self-destruct
-        this.widgetEncoder.spawnPopup(DashboardPopupKind.FuelLowWarning, "FUEL LOW", "RESERVE 8% - 32 km RANGE - OASIS 168 m", 3.2);
-        this.widgetEncoder.spawnPopup(DashboardPopupKind.CrewChatMessage, "CONVOY / CREW CHAT", "LEAD CAR: SECTOR 2 CLEAR - APEX OPEN", 4.5);
+        // Spawn 2 initial 1-5s transient popups on the physical 3D dashboard display on launch
+        this.widgetEncoder.spawnPopup(DashboardPopupKind.FuelLowWarning, "Fuel Reserve Low", "6.2L Left  -  32 km Range  -  Oasis 168 m", 3.4);
+        this.widgetEncoder.spawnPopup(DashboardPopupKind.CrewChatMessage, "Convoy Crew Chat", "Lead Car: Sector 2 clear, apex line open", 4.6);
 
         requestAnimationFrame(ts => this.tick(ts));
     }
@@ -404,8 +405,6 @@ class CockpitGpuWorkbench
             this.canvas.width  = w;
             this.canvas.height = h;
         }
-        const aspect = Math.max(0.8, Math.min(3.2, w / Math.max(1, h)));
-        this.widgetBuffer.configureSurface(Math.round(920 * aspect), 920);
     }
 
     toggleOptionsDrawer(forceState)
@@ -583,6 +582,9 @@ class CockpitGpuWorkbench
 
             if (this.cameraMode === 4)
             {
+                const rd = this.studioWidgetRect;
+                if (nx >= rd.x0 && nx <= rd.x1 && ny >= rd.y0 && ny <= rd.y1)
+                    return { slot: "dashboardWidgets", u: (nx - rd.x0) / (rd.x1 - rd.x0), v: (ny - rd.y0) / (rd.y1 - rd.y0) };
                 const rh = this.studioHmiRect;
                 if (nx >= rh.x0 && nx <= rh.x1 && ny >= rh.y0 && ny <= rh.y1)
                     return { slot: "centerConsoleHmi", u: (nx - rh.x0) / (rh.x1 - rh.x0), v: (ny - rh.y0) / (rh.y1 - rh.y0) };
@@ -596,29 +598,27 @@ class CockpitGpuWorkbench
         };
 
         this.canvas.addEventListener("pointerdown", e => {
-            const rect = this.canvas.getBoundingClientRect();
-            const nx   = (e.clientX - rect.left) / Math.max(1, rect.width);
-            const ny   = (e.clientY - rect.top) / Math.max(1, rect.height);
-
-            if (this.config.widgetLayout !== WidgetLayoutMode.Hidden)
+            const surfHit = resolvePointerHit(e.clientX, e.clientY);
+            if (surfHit?.slot === "dashboardWidgets")
             {
-                const wHit = this.widgetEncoder.evaluateScreenTouch(nx, ny);
-                if (wHit.hitLayoutSwitcher)
-                {
-                    this.config.widgetLayout = (this.config.widgetLayout + 1) % 4;
-                    this.syncUiButtons();
-                    return;
-                }
+                const wHit = this.widgetEncoder.evaluateSurfaceTouch(surfHit.u, surfHit.v);
                 if (wHit.dismissedPopupIdx >= 0)
                 {
                     this.widgetEncoder.dismissPopupAt(wHit.dismissedPopupIdx);
                     this.syncUiButtons();
                     return;
                 }
+                if (wHit.layoutChanged)
+                {
+                    if (wHit.selectedLayout === -2)
+                        this.config.widgetLayout = (this.config.widgetLayout + 1) % 4;
+                    else
+                        this.config.widgetLayout = wHit.selectedLayout;
+                    this.syncUiButtons();
+                    return;
+                }
             }
-
-            const surfHit = resolvePointerHit(e.clientX, e.clientY);
-            if (surfHit?.slot === "centerConsoleHmi")
+            else if (surfHit?.slot === "centerConsoleHmi")
             {
                 const hit = this.hmiEncoder.resolveTouch(surfHit.u, surfHit.v);
                 if (hit.command !== HmiCommand.None)
@@ -643,18 +643,17 @@ class CockpitGpuWorkbench
         });
 
         window.addEventListener("pointermove", e => {
-            const rect = this.canvas.getBoundingClientRect();
-            const nx   = (e.clientX - rect.left) / Math.max(1, rect.width);
-            const ny   = (e.clientY - rect.top) / Math.max(1, rect.height);
-            const wHit = (this.config.widgetLayout !== WidgetLayoutMode.Hidden)
-                ? this.widgetEncoder.evaluateScreenTouch(nx, ny)
-                : { hitLayoutSwitcher: false, dismissedPopupIdx: -1 };
-
             const surfHit = resolvePointerHit(e.clientX, e.clientY);
             this.config.hoveredCommand    = HmiCommand.None;
             this.config.hoveredHudCommand = HudTouchCommand.None;
+            let widgetInteractive = false;
 
-            if (surfHit?.slot === "centerConsoleHmi")
+            if (surfHit?.slot === "dashboardWidgets")
+            {
+                const wHit = this.widgetEncoder.evaluateSurfaceTouch(surfHit.u, surfHit.v);
+                widgetInteractive = wHit.layoutChanged || (wHit.dismissedPopupIdx >= 0);
+            }
+            else if (surfHit?.slot === "centerConsoleHmi")
             {
                 const hit = this.hmiEncoder.resolveTouch(surfHit.u, surfHit.v);
                 this.config.hoveredCommand = hit.command;
@@ -666,7 +665,7 @@ class CockpitGpuWorkbench
 
             const interactive = (this.config.hoveredCommand !== HmiCommand.None) ||
                                 (this.config.hoveredHudCommand !== HudTouchCommand.None) ||
-                                wHit.hitLayoutSwitcher || (wHit.dismissedPopupIdx >= 0);
+                                widgetInteractive;
             this.canvas.classList.toggle("interactive-touch", interactive);
 
             if (this.dragging)
@@ -679,9 +678,9 @@ class CockpitGpuWorkbench
                     this.orbitYaw  -= dx * 0.006;
                     this.orbitPitch = Math.max(0.05, Math.min(1.15, this.orbitPitch + dy * 0.005));
                 }
-                else if (this.cameraMode < 3)
+                else if (this.cameraMode < 3 || this.cameraMode === 5)
                 {
-                    this.lookYawOff   = Math.max(-0.75, Math.min(0.75, this.lookYawOff - dx * 0.0035));
+                    this.lookYawOff   = Math.max(-0.85, Math.min(0.85, this.lookYawOff - dx * 0.0035));
                     this.lookPitchOff = Math.max(-0.45, Math.min(0.45, this.lookPitchOff - dy * 0.0035));
                 }
             }
@@ -761,42 +760,6 @@ class CockpitGpuWorkbench
         }
     }
 
-    renderScreenWidgetOverlay()
-    {
-        if (this.widgetBuffer.count <= 0) return;
-
-        const gl = this.gl;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-        gl.disable(gl.DEPTH_TEST);
-        gl.disable(gl.CULL_FACE);
-        gl.enable(gl.BLEND);
-        gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-
-        gl.useProgram(this.primProg);
-        gl.uniform2f(gl.getUniformLocation(this.primProg, "uSurfaceSizePx"), this.widgetBuffer.widthPx, this.widgetBuffer.heightPx);
-        gl.uniform1f(gl.getUniformLocation(this.primProg, "uElapsedSeconds"), this.simulator.reading.elapsedSeconds);
-        gl.uniform1f(gl.getUniformLocation(this.primProg, "uDistanceRangePx"), ProceduralTypefaceSheet.DistanceRangePx);
-
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
-        gl.uniform1i(gl.getUniformLocation(this.primProg, "uTypefaceSheet"), 0);
-
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, this.waveformTex);
-        gl.uniform1i(gl.getUniformLocation(this.primProg, "uWaveformStrip"), 1);
-
-        gl.activeTexture(gl.TEXTURE2);
-        gl.bindTexture(gl.TEXTURE_2D, this.auxRearFbo.tex);
-        gl.uniform1i(gl.getUniformLocation(this.primProg, "uAuxCameraFeed"), 2);
-
-        gl.bindVertexArray(this.primVao);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.primVbo);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.widgetBuffer.activeSubarray());
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.widgetBuffer.count);
-        gl.bindVertexArray(null);
-        gl.disable(gl.BLEND);
-    }
 
     drawTrafficVehicle(uModelLoc, pos, yawRad)
     {
@@ -923,9 +886,10 @@ class CockpitGpuWorkbench
             windshieldHud:     this.hudFbo.tex,
             instrumentCluster: this.cluFbo.tex,
             centerConsoleHmi:  this.hmiFbo.tex,
+            dashboardWidgets:  this.widgetFbo.tex,
         };
 
-        const ordered = [this.worldSurfaces[1], this.worldSurfaces[2], this.worldSurfaces[0]];
+        const ordered = [this.worldSurfaces[1], this.worldSurfaces[2], this.worldSurfaces[3], this.worldSurfaces[0]];
         for (const s of ordered)
         {
             if (s.slot === "windshieldHud" && !this.config.windshieldHudEnabled) continue;
@@ -993,11 +957,15 @@ class CockpitGpuWorkbench
             gl.drawArrays(gl.TRIANGLES, 0, 6);
         };
 
-        drawPanel(0.24, 0.09, 0.56, 0.50, this.hudFbo.tex, [0.025, 0.045, 0.070]);
-        drawPanel(0.24, 0.53, 0.56, 0.91, this.cluFbo.tex, [0.02, 0.024, 0.030]);
-        drawPanel(0.58, 0.09, 0.985, 0.91, this.hmiFbo.tex, [0.02, 0.024, 0.030]);
-        this.studioHudRect = { x0: 0.24, y0: 0.09, x1: 0.56, y1: 0.50 };
-        this.studioHmiRect = { x0: 0.58, y0: 0.09, x1: 0.985, y1: 0.91 };
+        const leftX = this.optionsDrawerOpen ? 0.235 : 0.035;
+        const midX  = 0.5 * (leftX + 0.980);
+        drawPanel(leftX,        0.09, midX - 0.008, 0.49, this.hudFbo.tex,    [0.025, 0.045, 0.070]);
+        drawPanel(leftX,        0.52, midX - 0.008, 0.92, this.cluFbo.tex,    [0.020, 0.024, 0.030]);
+        drawPanel(midX + 0.008, 0.09, 0.980,        0.49, this.widgetFbo.tex, [0.020, 0.022, 0.030]);
+        drawPanel(midX + 0.008, 0.52, 0.980,        0.92, this.hmiFbo.tex,    [0.020, 0.024, 0.030]);
+        this.studioHudRect    = { x0: leftX,        y0: 0.09, x1: midX - 0.008, y1: 0.49 };
+        this.studioWidgetRect = { x0: midX + 0.008, y0: 0.09, x1: 0.980,        y1: 0.49 };
+        this.studioHmiRect    = { x0: midX + 0.008, y0: 0.52, x1: 0.980,        y1: 0.92 };
         gl.bindVertexArray(null);
     }
 
@@ -1015,13 +983,20 @@ class CockpitGpuWorkbench
 
         if (this.cameraMode === 0)
         {
-            // Exact Driver Eye (-0.18, 0.34, 1.40) so collimated 3D AR HUD overlays lock 1:1 onto the 3D road, cars & stag!
+            // Exact Driver Eye (-0.18, 0.34, 1.40): frames Collimated AR HUD + Cluster + Center HMI + 3D Right-Dash Widget Display!
             eye = toWorld(DriverEyeLocal[0], DriverEyeLocal[1], DriverEyeLocal[2]);
-            const lx = -0.18 + Math.cos(this.lookYawOff - 0.11) * 2.4;
-            const ly =  0.34 + Math.sin(this.lookYawOff - 0.11) * 2.4;
-            const lz =  1.40 + Math.sin(this.lookPitchOff - 0.10) * 2.4;
+            const lx = -0.18 + Math.cos(this.lookYawOff - 0.22) * 2.4;
+            const ly =  0.34 + Math.sin(this.lookYawOff - 0.22) * 2.4;
+            const lz =  1.40 + Math.sin(this.lookPitchOff - 0.11) * 2.4;
             look = toWorld(lx, ly, lz);
-            fovDeg = 60.0;
+            fovDeg = 64.0;
+        }
+        else if (this.cameraMode === 5)
+        {
+            // Physical 3D Dashboard Widget Display Close-Up inside the ControlVehicle cabin
+            eye  = toWorld(0.11, -0.21, 1.255);
+            look = toWorld(0.665 + Math.sin(this.lookYawOff) * 0.18, -0.465 + this.lookYawOff * 0.25, 1.172 + this.lookPitchOff * 0.20);
+            fovDeg = 36.0;
         }
         else if (this.cameraMode === 1)
         {
@@ -1095,6 +1070,7 @@ class CockpitGpuWorkbench
         this.renderInstrumentFbo(this.hudFbo, this.hudBuffer, 0.0);
         this.renderInstrumentFbo(this.cluFbo, this.cluBuffer, 1.0);
         this.renderInstrumentFbo(this.hmiFbo, this.hmiBuffer, 1.0);
+        this.renderInstrumentFbo(this.widgetFbo, this.widgetBuffer, 1.0);
 
         if (this.cameraMode === 4)
         {
@@ -1115,9 +1091,6 @@ class CockpitGpuWorkbench
             this.renderWorldScene(cam.vp, cam.eye, cam.interior);
             this.render3DCockpitDisplays(cam.vp, cam.eye);
         }
-
-        // Surface 4: Instanced GPU On-Screen Complications, Bento Cards & 1-5s Self-Destructing Popups
-        this.renderScreenWidgetOverlay();
 
         this.fpsAccum += 1.0 / dt;
         this.frameCount++;

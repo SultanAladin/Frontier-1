@@ -170,60 +170,156 @@ void ConstructVectorCharacterStrokes(char RawChar, std::vector<StrokeSegment>& O
         return;
     }
 
-    // Dedicated crisp lowercase automotive unit characters ('i', 'm', 'k', 'h')
-    if (RawChar == 'i')
+    // Full geometric Neo-Grotesque lowercase alphabet ('a'..'z') with true circular bowls, ascenders & non-bleeding descenders
+    if (Lower)
     {
-        Line(0.50f, 0.38f, 0.50f, 0.86f);
-        AppendArcSegments(Out, 0.50f, 0.21f, 0.045f, 0.045f, 0.0f, 360.0f, 6);
-        OutAdvance = 0.34f;
-        return;
-    }
-    if (RawChar == 'm')
-    {
-        Line(0.16f, 0.38f, 0.16f, 0.86f);
-        AppendArcSegments(Out, 0.33f, 0.50f, 0.17f, 0.12f, 180.0f, 360.0f, 8);
-        Line(0.50f, 0.50f, 0.50f, 0.86f);
-        AppendArcSegments(Out, 0.67f, 0.50f, 0.17f, 0.12f, 180.0f, 360.0f, 8);
-        Line(0.84f, 0.50f, 0.84f, 0.86f);
-        OutAdvance = 0.68f;
-        return;
-    }
-    if (RawChar == 'k')
-    {
-        Line(0.25f, 0.14f, 0.25f, 0.86f);
-        Line(0.72f, 0.38f, 0.28f, 0.64f);
-        Line(0.42f, 0.56f, 0.74f, 0.86f);
-        OutAdvance = 0.56f;
-        return;
-    }
-    if (RawChar == 'h')
-    {
-        Line(0.24f, 0.14f, 0.24f, 0.86f);
-        AppendArcSegments(Out, 0.49f, 0.52f, 0.25f, 0.14f, 180.0f, 360.0f, 8);
-        Line(0.74f, 0.52f, 0.74f, 0.86f);
-        OutAdvance = 0.58f;
-        return;
-    }
-    if (RawChar == 'r')
-    {
-        Line(0.28f, 0.39f, 0.28f, 0.86f);
-        AppendArcSegments(Out, 0.50f, 0.51f, 0.21f, 0.12f, 180.0f, 320.0f, 7);
-        OutAdvance = 0.55f;
-        return;
-    }
-    if (RawChar == 'p')
-    {
-        Line(0.24f, 0.39f, 0.24f, 0.92f);
-        AppendArcSegments(Out, 0.46f, 0.57f, 0.22f, 0.18f, -135.0f, 135.0f, 12);
-        OutAdvance = 0.58f;
-        return;
-    }
-    if (RawChar == 'x')
-    {
-        Line(0.24f, 0.40f, 0.76f, 0.86f);
-        Line(0.76f, 0.40f, 0.24f, 0.86f);
-        OutAdvance = 0.52f;
-        return;
+        switch (RawChar)
+        {
+            case 'a':
+                AppendArcSegments(Out, 0.47f, 0.59f, 0.21f, 0.18f, 0.0f, 360.0f, 16);
+                Line(0.68f, 0.40f, 0.68f, 0.77f);
+                OutAdvance = 0.63f;
+                return;
+            case 'b':
+                Line(0.28f, 0.16f, 0.28f, 0.77f);
+                AppendArcSegments(Out, 0.49f, 0.59f, 0.21f, 0.18f, 0.0f, 360.0f, 16);
+                OutAdvance = 0.64f;
+                return;
+            case 'c':
+                AppendArcSegments(Out, 0.53f, 0.59f, 0.21f, 0.18f, 42.0f, 318.0f, 14);
+                OutAdvance = 0.57f;
+                return;
+            case 'd':
+                Line(0.72f, 0.16f, 0.72f, 0.77f);
+                AppendArcSegments(Out, 0.51f, 0.59f, 0.21f, 0.18f, 0.0f, 360.0f, 16);
+                OutAdvance = 0.64f;
+                return;
+            case 'e':
+                AppendArcSegments(Out, 0.50f, 0.59f, 0.22f, 0.18f, 32.0f, 360.0f, 15);
+                Line(0.28f, 0.58f, 0.72f, 0.58f);
+                OutAdvance = 0.62f;
+                return;
+            case 'f':
+                Line(0.47f, 0.26f, 0.47f, 0.77f);
+                AppendArcSegments(Out, 0.60f, 0.26f, 0.13f, 0.10f, 180.0f, 330.0f, 8);
+                Line(0.31f, 0.42f, 0.64f, 0.42f);
+                OutAdvance = 0.45f;
+                return;
+            case 'g':
+                AppendArcSegments(Out, 0.49f, 0.56f, 0.20f, 0.16f, 0.0f, 360.0f, 16);
+                Line(0.69f, 0.40f, 0.69f, 0.75f);
+                AppendArcSegments(Out, 0.49f, 0.75f, 0.20f, 0.10f, 0.0f, 155.0f, 10);
+                OutAdvance = 0.63f;
+                return;
+            case 'h':
+                Line(0.28f, 0.16f, 0.28f, 0.77f);
+                AppendArcSegments(Out, 0.50f, 0.53f, 0.22f, 0.13f, 180.0f, 360.0f, 10);
+                Line(0.72f, 0.53f, 0.72f, 0.77f);
+                OutAdvance = 0.63f;
+                return;
+            case 'i':
+                Line(0.50f, 0.40f, 0.50f, 0.77f);
+                AppendArcSegments(Out, 0.50f, 0.24f, 0.038f, 0.038f, 0.0f, 360.0f, 8);
+                OutAdvance = 0.35f;
+                return;
+            case 'j':
+                Line(0.55f, 0.40f, 0.55f, 0.75f);
+                AppendArcSegments(Out, 0.43f, 0.75f, 0.12f, 0.10f, 0.0f, 155.0f, 8);
+                AppendArcSegments(Out, 0.55f, 0.24f, 0.038f, 0.038f, 0.0f, 360.0f, 8);
+                OutAdvance = 0.37f;
+                return;
+            case 'k':
+                Line(0.29f, 0.16f, 0.29f, 0.77f);
+                Line(0.70f, 0.41f, 0.32f, 0.60f);
+                Line(0.45f, 0.54f, 0.72f, 0.77f);
+                OutAdvance = 0.59f;
+                return;
+            case 'l':
+                Line(0.50f, 0.16f, 0.50f, 0.77f);
+                OutAdvance = 0.34f;
+                return;
+            case 'm':
+                Line(0.16f, 0.40f, 0.16f, 0.77f);
+                AppendArcSegments(Out, 0.33f, 0.51f, 0.17f, 0.11f, 180.0f, 360.0f, 9);
+                Line(0.50f, 0.51f, 0.50f, 0.77f);
+                AppendArcSegments(Out, 0.67f, 0.51f, 0.17f, 0.11f, 180.0f, 360.0f, 9);
+                Line(0.84f, 0.51f, 0.84f, 0.77f);
+                OutAdvance = 0.82f;
+                return;
+            case 'n':
+                Line(0.28f, 0.40f, 0.28f, 0.77f);
+                AppendArcSegments(Out, 0.50f, 0.53f, 0.22f, 0.13f, 180.0f, 360.0f, 10);
+                Line(0.72f, 0.53f, 0.72f, 0.77f);
+                OutAdvance = 0.63f;
+                return;
+            case 'o':
+                AppendArcSegments(Out, 0.50f, 0.59f, 0.22f, 0.18f, 0.0f, 360.0f, 16);
+                OutAdvance = 0.63f;
+                return;
+            case 'p':
+                Line(0.28f, 0.40f, 0.28f, 0.85f);
+                AppendArcSegments(Out, 0.49f, 0.57f, 0.21f, 0.17f, 0.0f, 360.0f, 16);
+                OutAdvance = 0.64f;
+                return;
+            case 'q':
+                Line(0.72f, 0.40f, 0.72f, 0.85f);
+                AppendArcSegments(Out, 0.51f, 0.57f, 0.21f, 0.17f, 0.0f, 360.0f, 16);
+                OutAdvance = 0.64f;
+                return;
+            case 'r':
+                Line(0.34f, 0.40f, 0.34f, 0.77f);
+                AppendArcSegments(Out, 0.53f, 0.51f, 0.19f, 0.11f, 180.0f, 315.0f, 9);
+                OutAdvance = 0.46f;
+                return;
+            case 's':
+                AppendArcSegments(Out, 0.50f, 0.49f, 0.19f, 0.09f, 145.0f, 355.0f, 10);
+                Line(0.33f, 0.53f, 0.67f, 0.64f);
+                AppendArcSegments(Out, 0.50f, 0.68f, 0.20f, 0.09f, -35.0f, 170.0f, 10);
+                OutAdvance = 0.56f;
+                return;
+            case 't':
+                Line(0.48f, 0.23f, 0.48f, 0.69f);
+                AppendArcSegments(Out, 0.57f, 0.69f, 0.09f, 0.08f, 45.0f, 180.0f, 7);
+                Line(0.31f, 0.41f, 0.67f, 0.41f);
+                OutAdvance = 0.45f;
+                return;
+            case 'u':
+                Line(0.28f, 0.40f, 0.28f, 0.64f);
+                AppendArcSegments(Out, 0.50f, 0.64f, 0.22f, 0.13f, 0.0f, 180.0f, 10);
+                Line(0.72f, 0.40f, 0.72f, 0.77f);
+                OutAdvance = 0.63f;
+                return;
+            case 'v':
+                Line(0.26f, 0.40f, 0.50f, 0.77f);
+                Line(0.50f, 0.77f, 0.74f, 0.40f);
+                OutAdvance = 0.57f;
+                return;
+            case 'w':
+                Line(0.16f, 0.40f, 0.32f, 0.77f);
+                Line(0.32f, 0.77f, 0.50f, 0.50f);
+                Line(0.50f, 0.50f, 0.68f, 0.77f);
+                Line(0.68f, 0.77f, 0.84f, 0.40f);
+                OutAdvance = 0.79f;
+                return;
+            case 'x':
+                Line(0.27f, 0.40f, 0.73f, 0.77f);
+                Line(0.73f, 0.40f, 0.27f, 0.77f);
+                OutAdvance = 0.56f;
+                return;
+            case 'y':
+                Line(0.26f, 0.40f, 0.50f, 0.74f);
+                Line(0.74f, 0.40f, 0.41f, 0.85f);
+                OutAdvance = 0.58f;
+                return;
+            case 'z':
+                Line(0.28f, 0.41f, 0.72f, 0.41f);
+                Line(0.72f, 0.41f, 0.28f, 0.77f);
+                Line(0.28f, 0.77f, 0.72f, 0.77f);
+                OutAdvance = 0.56f;
+                return;
+            default:
+                break;
+        }
     }
 
     switch (Upper)
@@ -242,10 +338,10 @@ void ConstructVectorCharacterStrokes(char RawChar, std::vector<StrokeSegment>& O
             OutAdvance = 0.64f;
             break;
         case '2':
-            AppendArcSegments(Out, 0.50f, 0.33f, 0.26f, 0.19f, 195.0f, 385.0f, 10);
-            Line(0.74f, 0.41f, 0.24f, 0.86f);
-            Line(0.24f, 0.86f, 0.78f, 0.86f);
-            OutAdvance = 0.64f;
+            AppendArcSegments(Out, 0.50f, 0.33f, 0.25f, 0.19f, 195.0f, 385.0f, 10);
+            Line(0.73f, 0.41f, 0.24f, 0.86f);
+            Line(0.24f, 0.86f, 0.74f, 0.86f);
+            OutAdvance = 0.68f;
             break;
         case '3':
             AppendArcSegments(Out, 0.48f, 0.32f, 0.25f, 0.18f, 200.0f, 450.0f, 10);
@@ -255,9 +351,9 @@ void ConstructVectorCharacterStrokes(char RawChar, std::vector<StrokeSegment>& O
             break;
         case '4':
             Line(0.64f, 0.14f, 0.22f, 0.64f);
-            Line(0.22f, 0.64f, 0.80f, 0.64f);
+            Line(0.22f, 0.64f, 0.76f, 0.64f);
             Line(0.64f, 0.14f, 0.64f, 0.86f);
-            OutAdvance = 0.64f;
+            OutAdvance = 0.68f;
             break;
         case '5':
             Line(0.74f, 0.14f, 0.27f, 0.14f);
@@ -425,8 +521,8 @@ void ConstructVectorCharacterStrokes(char RawChar, std::vector<StrokeSegment>& O
             OutAdvance = 0.32f;
             break;
         case ',':
-            AppendArcSegments(Out, 0.52f, 0.80f, 0.04f, 0.04f, 0.0f, 360.0f, 6);
-            Line(0.54f, 0.80f, 0.44f, 0.94f);
+            AppendArcSegments(Out, 0.52f, 0.74f, 0.035f, 0.035f, 0.0f, 360.0f, 6);
+            Line(0.54f, 0.74f, 0.45f, 0.84f);
             OutAdvance = 0.32f;
             break;
         case '^':

@@ -197,7 +197,13 @@ float ModularGaugeComponents::MeasureCharacterRunWidth(
     float TotalWidth = 0.0f;
     for (std::size_t Idx = 0u; Idx < Text.size(); ++Idx)
     {
-        const CharacterCellMetric& Metric = Typeface.QueryCharacterMetric(Text[Idx]);
+        char CharacterCode = Text[Idx];
+        if (static_cast<uint8_t>(CharacterCode) == 0xC2u && Idx + 1u < Text.size() && static_cast<uint8_t>(Text[Idx + 1u]) == 0xB0u)
+        {
+            CharacterCode = '^';
+            ++Idx;
+        }
+        const CharacterCellMetric& Metric = Typeface.QueryCharacterMetric(CharacterCode);
         TotalWidth += Metric.AdvanceRatio * CapHeightPx * HorizontalScale;
         if (Idx + 1u < Text.size())
         {
@@ -240,8 +246,14 @@ void ModularGaugeComponents::AppendCharacterRun(
 
     const float QuadHeightPx = CapHeightPx * 1.18f;
     const float QuadWidthPx  = QuadHeightPx * HorizontalScale;
-    for (char CharacterCode : Text)
+    for (std::size_t Idx = 0u; Idx < Text.size(); ++Idx)
     {
+        char CharacterCode = Text[Idx];
+        if (static_cast<uint8_t>(CharacterCode) == 0xC2u && Idx + 1u < Text.size() && static_cast<uint8_t>(Text[Idx + 1u]) == 0xB0u)
+        {
+            CharacterCode = '^';
+            ++Idx;
+        }
         const CharacterCellMetric& Metric = Typeface.QueryCharacterMetric(CharacterCode);
         const float AdvancePx = Metric.AdvanceRatio * CapHeightPx * HorizontalScale;
         if (Metric.Populated)
@@ -465,6 +477,39 @@ void ModularGaugeComponents::AppendChassisThermalZone(
     AssignRgba(Entry.PrimaryRgba, BodyFillColor);
     AssignRgba(Entry.SecondaryRgba, OutlineAccentColor);
     Entry.ShapeParameters0[0] = static_cast<float>(InstrumentPrimitiveCategory::ChassisThermalZone);
+    Buffer.AppendEntry(Entry);
+}
+
+void ModularGaugeComponents::AppendComplicationMotif(
+    InstrumentPrimitiveBuffer& Buffer,
+    uint32_t                   MotifVariant,
+    float                      CenterX,
+    float                      CenterY,
+    float                      WidthPx,
+    float                      HeightPx,
+    const RgbaColor&           PrimaryColor,
+    const RgbaColor&           SecondaryColor,
+    float                      RotationRadians,
+    float                      ParamA,
+    float                      ParamB,
+    float                      ParamC,
+    float                      ParamD)
+{
+    InstrumentPrimitiveEntry Entry {};
+    Entry.BoundsCenterHalf[0] = CenterX;
+    Entry.BoundsCenterHalf[1] = CenterY;
+    Entry.BoundsCenterHalf[2] = 0.5f * WidthPx;
+    Entry.BoundsCenterHalf[3] = 0.5f * HeightPx;
+    AssignRgba(Entry.PrimaryRgba, PrimaryColor);
+    AssignRgba(Entry.SecondaryRgba, SecondaryColor);
+    Entry.ShapeParameters0[0] = static_cast<float>(InstrumentPrimitiveCategory::ComplicationMotif);
+    Entry.ShapeParameters0[1] = RotationRadians;
+    Entry.ShapeParameters0[2] = static_cast<float>(MotifVariant);
+    Entry.ShapeParameters0[3] = ParamA;
+    Entry.ShapeParameters1[0] = ParamB;
+    Entry.ShapeParameters1[1] = ParamC;
+    Entry.ShapeParameters1[2] = ParamD;
+    Entry.ShapeParameters1[3] = 0.0f;
     Buffer.AppendEntry(Entry);
 }
 

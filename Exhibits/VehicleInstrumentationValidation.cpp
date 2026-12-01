@@ -174,6 +174,71 @@ float SegmentDist(float Px, float Py, float Ax, float Ay, float Bx, float By) no
     return std::hypot((Px - Ax) - Dx * T, (Py - Ay) - Dy * T);
 }
 
+float RegularOctagonSdf(float PosX, float PosY, float ApothemR) noexcept
+{
+    constexpr float Kx = -0.9238795325f;
+    constexpr float Ky =  0.3826834323f;
+    constexpr float Kz =  0.4142135623f;
+    float Px = std::fabs(PosX);
+    float Py = std::fabs(PosY);
+    const float D1 = 2.0f * std::min(Kx * Px + Ky * Py, 0.0f);
+    Px -= D1 * Kx; Py -= D1 * Ky;
+    const float D2 = 2.0f * std::min(-Kx * Px + Ky * Py, 0.0f);
+    Px -= D2 * (-Kx); Py -= D2 * Ky;
+    Px -= std::clamp(Px, -Kz * ApothemR, Kz * ApothemR);
+    Py -= ApothemR;
+    return std::hypot(Px, Py) * (Py < 0.0f ? -1.0f : 1.0f);
+}
+
+float EqTriangleUpSdf(float PosX, float PosY, float Rad) noexcept
+{
+    constexpr float K = 1.7320508f;
+    float Px = std::fabs(PosX) - Rad;
+    float Py = -PosY + Rad / K;
+    if (Px + K * Py > 0.0f)
+    {
+        const float Nx = (Px - K * Py) * 0.5f;
+        const float Ny = (-K * Px - Py) * 0.5f;
+        Px = Nx; Py = Ny;
+    }
+    Px -= std::clamp(Px, -2.0f * Rad, 0.0f);
+    return -std::hypot(Px, Py) * (Py < 0.0f ? -1.0f : 1.0f);
+}
+
+float UnevenDropSdf(float PosX, float PosY, float R1, float R2, float SpanH) noexcept
+{
+    const float Px = std::fabs(PosX);
+    const float Py = -PosY;
+    const float B  = (R1 - R2) / std::max(SpanH, 1.0e-4f);
+    const float A  = std::sqrt(std::max(0.0f, 1.0f - B * B));
+    const float K  = -B * Px + A * Py;
+    if (K < 0.0f) return std::hypot(Px, Py) - R1;
+    if (K > A * SpanH) return std::hypot(Px, Py - SpanH) - R2;
+    return A * Px + B * Py - R1;
+}
+
+float LightningPolygonSdf(float PosX, float PosY) noexcept
+{
+    constexpr float Vx[6] {  0.16f, -0.54f, -0.04f, -0.18f,  0.54f,  0.06f };
+    constexpr float Vy[6] { -0.84f,  0.08f,  0.08f,  0.86f, -0.06f, -0.06f };
+    float MinD2 = (PosX - Vx[0]) * (PosX - Vx[0]) + (PosY - Vy[0]) * (PosY - Vy[0]);
+    float Sgn   = 1.0f;
+    for (int I = 0; I < 6; ++I)
+    {
+        const int   J  = (I + 5) % 6;
+        const float Ex = Vx[J] - Vx[I], Ey = Vy[J] - Vy[I];
+        const float Wx = PosX - Vx[I],  Wy = PosY - Vy[I];
+        const float T  = std::clamp((Wx * Ex + Wy * Ey) / std::max(Ex * Ex + Ey * Ey, 1.0e-6f), 0.0f, 1.0f);
+        const float Bx = Wx - Ex * T,   By = Wy - Ey * T;
+        MinD2 = std::min(MinD2, Bx * Bx + By * By);
+        const bool C1 = (PosY >= Vy[I]);
+        const bool C2 = (PosY <  Vy[J]);
+        const bool C3 = (Ex * Wy > Ey * Wx);
+        if ((C1 && C2 && C3) || (!C1 && !C2 && !C3)) Sgn = -Sgn;
+    }
+    return Sgn * std::sqrt(MinD2);
+}
+
 float SampleBilinearRed01(std::span<const uint8_t> Texels, uint32_t W, uint32_t H, float U, float V) noexcept
 {
     const float Fx = std::clamp(U, 0.0f, 1.0f) * static_cast<float>(W - 1u);
@@ -643,6 +708,347 @@ void RasterizePrimitiveStreamReference(
                     OutB = E.PrimaryRgba[2] + (E.SecondaryRgba[2] - E.PrimaryRgba[2]) * Brd;
                     OutA = std::clamp(Fill * E.PrimaryRgba[3] + Brd * E.SecondaryRgba[3], 0.0f, 1.0f);
                 }
+                else if (Cat == 12u)
+                {
+                    const uint32_t Variant = static_cast<uint32_t>(E.ShapeParameters0[2] + 0.5f);
+                    const float    ParamA  = E.ShapeParameters0[3];
+                    const float    ParamB  = E.ShapeParameters1[0];
+                    const float    Rad     = std::max(std::min(Hx, Hy), 1.0f);
+                    auto Aa = [](float Sd) -> float { return std::clamp(0.5f - Sd / 1.05f, 0.0f, 1.0f); };
+                    auto Lerp = [](float A, float B, float T) -> float { return A + (B - A) * std::clamp(T, 0.0f, 1.0f); };
+
+                    if (Variant == 0u)
+                    {
+                        const float Cr    = Rad * 0.14f;
+                        const float OutD  = RegularOctagonSdf(Lx, Ly, Rad * 0.92f - Cr) - Cr;
+                        const float InnD  = RegularOctagonSdf(Lx, Ly, Rad * 0.72f - Cr * 0.8f) - Cr * 0.8f;
+                        const float InnM  = Aa(InnD);
+                        const float Bevel = std::clamp(1.0f - std::fabs(InnD) / 1.6f, 0.0f, 1.0f) * 0.25f;
+                        OutR = Lerp(E.PrimaryRgba[0], E.SecondaryRgba[0], InnM) + Bevel;
+                        OutG = Lerp(E.PrimaryRgba[1], E.SecondaryRgba[1], InnM) + Bevel * 0.6f;
+                        OutB = Lerp(E.PrimaryRgba[2], E.SecondaryRgba[2], InnM) + Bevel * 0.5f;
+                        OutA = Aa(OutD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 1u)
+                    {
+                        const float SphereD = std::hypot(Lx, Ly) - Rad * 0.96f;
+                        const float NormX   = Lx / (Rad * 0.96f);
+                        const float NormY   = Ly / (Rad * 0.96f);
+                        const float Fill01  = std::clamp(ParamA, 0.04f, 0.96f);
+                        const float BaseY   = (0.86f - 1.72f * Fill01) * (Rad * 0.96f);
+                        const float WaveB   = BaseY + std::sin(NormX * 3.4f - ParamB * 1.15f + 0.9f) * (Rad * 0.055f);
+                        const float WaveF   = BaseY + std::sin(NormX * 3.1f + ParamB) * (Rad * 0.065f);
+                        const float Gt      = std::clamp(0.5f - 0.5f * NormY, 0.0f, 1.0f);
+                        float Cr = Lerp(0.075f, 0.115f, Gt), Cg = Lerp(0.105f, 0.160f, Gt), Cb = Lerp(0.145f, 0.215f, Gt);
+                        const float Bm = std::clamp(0.5f + (Ly - WaveB) / 1.3f, 0.0f, 1.0f) * 0.58f;
+                        Cr = Lerp(Cr, 0.28f, Bm); Cg = Lerp(Cg, 0.68f, Bm); Cb = Lerp(Cb, 0.88f, Bm);
+                        const float Fm = std::clamp(0.5f + (Ly - WaveF) / 1.3f, 0.0f, 1.0f) * 0.92f;
+                        const float Dt = std::clamp((Ly - WaveF) / std::max(Rad * 1.1f, 1.0f), 0.0f, 1.0f);
+                        Cr = Lerp(Cr, Lerp(0.15f, 0.06f, Dt), Fm);
+                        Cg = Lerp(Cg, Lerp(0.50f, 0.20f, Dt), Fm);
+                        Cb = Lerp(Cb, Lerp(0.72f, 0.32f, Dt), Fm);
+                        const float Men = std::exp(-std::fabs(Ly - WaveF) * 0.65f) * 0.42f;
+                        const float Rim = std::clamp(1.0f - std::fabs(SphereD + 1.1f) / 1.6f, 0.0f, 1.0f) * (0.22f + 0.14f * std::max(0.0f, -NormY));
+                        OutR = std::min(1.0f, Cr + 0.45f * Men + 0.55f * Rim);
+                        OutG = std::min(1.0f, Cg + 0.85f * Men + 0.75f * Rim);
+                        OutB = std::min(1.0f, Cb + 1.00f * Men + 0.92f * Rim);
+                        OutA = Aa(SphereD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 2u)
+                    {
+                        const float DropD = UnevenDropSdf(Lx, Ly - Rad * 0.24f, Rad * 0.48f, Rad * 0.055f, Rad * 0.84f);
+                        const float Spec  = std::clamp(1.0f - std::hypot(Lx + Rad * 0.14f, Ly - Rad * 0.20f) / (Rad * 0.22f), 0.0f, 1.0f) * 0.22f;
+                        OutR = std::min(1.0f, E.PrimaryRgba[0] + Spec);
+                        OutG = std::min(1.0f, E.PrimaryRgba[1] + Spec);
+                        OutB = std::min(1.0f, E.PrimaryRgba[2] + Spec);
+                        OutA = Aa(DropD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 3u)
+                    {
+                        const float DialD = std::hypot(Lx, Ly) - Rad * 0.96f;
+                        const float Ox = 0.0f, Oy = Rad * 0.48f;
+                        const float Rx = Lx - Ox, Ry = Ly - Oy;
+                        const float DistO = std::hypot(Rx, Ry);
+                        const float Ang   = WrapAngle(std::atan2(Rx, -Ry) - ParamA);
+                        float Cr = 0.082f, Cg = 0.096f, Cb = 0.110f;
+                        const float R1 = std::clamp(1.15f - std::fabs(DistO - Rad * 0.46f), 0.0f, 1.0f);
+                        const float R2 = std::clamp(1.15f - std::fabs(DistO - Rad * 0.88f), 0.0f, 1.0f);
+                        const float R3 = std::clamp(1.15f - std::fabs(DistO - Rad * 1.30f), 0.0f, 1.0f);
+                        const float Rm = std::max({ R1, R2, R3 }) * (DistO >= Rad * 0.20f ? 1.0f : 0.0f);
+                        Cr = Lerp(Cr, 0.19f, Rm); Cg = Lerp(Cg, 0.22f, Rm); Cb = Lerp(Cb, 0.25f, Rm);
+
+                        const float FanM = std::clamp((0.56f - std::fabs(Ang)) / 0.055f, 0.0f, 1.0f)
+                            * std::clamp((DistO - Rad * 0.16f) / (Rad * 0.08f), 0.0f, 1.0f)
+                            * std::clamp((Rad * 1.34f - DistO) / (Rad * 0.08f), 0.0f, 1.0f);
+                        const float Rf = Lerp(0.32f, 0.78f, std::clamp(DistO / (Rad * 1.28f), 0.0f, 1.0f));
+                        Cr = Lerp(Cr, 0.22f * Rf, FanM * 0.62f) + 0.22f * Rm * FanM * 0.52f;
+                        Cg = Lerp(Cg, 0.86f * Rf, FanM * 0.62f) + 0.86f * Rm * FanM * 0.52f;
+                        Cb = Lerp(Cb, 0.36f * Rf, FanM * 0.62f) + 0.36f * Rm * FanM * 0.52f;
+
+                        if (ParamB > 0.5f)
+                        {
+                            const float Bx = Ox + std::sin(ParamA + 0.12f) * (Rad * 0.88f);
+                            const float By = Oy - std::cos(ParamA + 0.12f) * (Rad * 0.88f);
+                            const float Bm = Aa(std::hypot(Lx - Bx, Ly - By) - Rad * 0.075f);
+                            Cr = Lerp(Cr, 0.75f, Bm); Cg = Lerp(Cg, 1.0f, Bm); Cb = Lerp(Cb, 0.80f, Bm);
+                        }
+                        const float BullGap = Aa(DistO - Rad * 0.10f);
+                        const float BullLit = std::max(Aa(std::fabs(DistO - Rad * 0.125f) - Rad * 0.022f), Aa(DistO - Rad * 0.055f));
+                        Cr = Lerp(Lerp(Cr, 0.06f, BullGap), 0.34f, BullLit);
+                        Cg = Lerp(Lerp(Cg, 0.08f, BullGap), 0.94f, BullLit);
+                        Cb = Lerp(Lerp(Cb, 0.09f, BullGap), 0.46f, BullLit);
+                        const float Rim = std::clamp(1.0f - std::fabs(DialD + 0.8f) / 1.4f, 0.0f, 1.0f) * 0.18f;
+                        OutR = std::min(1.0f, Cr + Rim); OutG = std::min(1.0f, Cg + Rim); OutB = std::min(1.0f, Cb + Rim);
+                        OutA = Aa(DialD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 4u)
+                    {
+                        const float OuterD = std::hypot(Lx, Ly) - Rad * 0.96f;
+                        const float WellM  = Aa(std::hypot(Lx, Ly) - Rad * 0.80f);
+                        const float Vig    = std::clamp(std::hypot(Lx, Ly) / (Rad * 0.80f), 0.0f, 1.0f);
+                        float Cr = Lerp(0.11f, Lerp(0.04f, 0.02f, Vig * Vig), WellM);
+                        float Cg = Lerp(0.63f, Lerp(0.43f, 0.30f, Vig * Vig), WellM);
+                        float Cb = Lerp(1.00f, Lerp(0.90f, 0.72f, Vig * Vig), WellM);
+
+                        const float Bx = Lx, By = Ly + Rad * 0.04f;
+                        const float BodyD = RoundedBoxSdf(Bx, By, Rad * 0.43f, Rad * 0.33f, Rad * 0.14f);
+                        const float TailD = SegmentDist(Lx, Ly, -Rad * 0.15f, Rad * 0.20f, -Rad * 0.25f, Rad * 0.40f) - Rad * 0.065f;
+                        const float BubD  = std::min(BodyD, TailD);
+                        float CarveD = 1.0e4f;
+                        if (ParamA < 0.5f)
+                        {
+                            CarveD = std::min(
+                                SegmentDist(Bx, By, -Rad * 0.15f, 0.0f, Rad * 0.15f, 0.0f) - Rad * 0.046f,
+                                SegmentDist(Bx, By, 0.0f, -Rad * 0.15f, 0.0f, Rad * 0.15f) - Rad * 0.046f);
+                        }
+                        else
+                        {
+                            const float W1 = SegmentDist(Bx, By, -Rad * 0.16f, -Rad * 0.09f, -Rad * 0.16f, Rad * 0.09f) - Rad * 0.036f;
+                            const float W2 = SegmentDist(Bx, By,  0.0f,        -Rad * 0.16f,  0.0f,        Rad * 0.16f) - Rad * 0.036f;
+                            const float W3 = SegmentDist(Bx, By,  Rad * 0.16f, -Rad * 0.11f,  Rad * 0.16f, Rad * 0.11f) - Rad * 0.036f;
+                            CarveD = std::min({ W1, W2, W3 });
+                        }
+                        const float Bm = Aa(std::max(BubD, -CarveD));
+                        OutR = Lerp(Cr, 0.98f, Bm); OutG = Lerp(Cg, 0.99f, Bm); OutB = Lerp(Cb, 1.00f, Bm);
+                        OutA = Aa(OuterD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 5u)
+                    {
+                        const float OuterD = std::hypot(Lx, Ly) - Rad * 0.96f;
+                        const float InnerM = Aa(std::hypot(Lx, Ly) - Rad * 0.81f);
+                        const float Vig    = std::clamp(std::hypot(Lx, Ly) / (Rad * 0.81f), 0.0f, 1.0f);
+                        float Cr = Lerp(0.98f, Lerp(0.28f, 0.11f, Vig), InnerM);
+                        float Cg = Lerp(0.18f, Lerp(0.07f, 0.03f, Vig), InnerM);
+                        float Cb = Lerp(0.18f, Lerp(0.08f, 0.04f, Vig), InnerM);
+
+                        const float Tx = Lx - Rad * 0.24f, Ty = Ly - Rad * 0.24f;
+                        const float TriD = EqTriangleUpSdf(Tx, Ty, Rad * 0.27f) - Rad * 0.048f;
+                        const float CamL = std::hypot(Lx + Rad * 0.10f, Ly + Rad * 0.08f);
+                        const float SensD = std::max(
+                            std::min({ std::fabs(CamL - Rad * 0.31f) - Rad * 0.052f, CamL - Rad * 0.135f,
+                                       SegmentDist(Lx, Ly, -Rad * 0.10f, Rad * 0.23f, -Rad * 0.10f, Rad * 0.39f) - Rad * 0.042f,
+                                       SegmentDist(Lx, Ly, -Rad * 0.28f, Rad * 0.39f,  Rad * 0.06f, Rad * 0.39f) - Rad * 0.042f }),
+                            -(TriD - Rad * 0.065f));
+                        const float Sm = Aa(SensD);
+                        Cr = Lerp(Cr, 0.76f, Sm); Cg = Lerp(Cg, 0.78f, Sm); Cb = Lerp(Cb, 0.82f, Sm);
+
+                        const float BangD = std::min(
+                            SegmentDist(Tx, Ty, 0.0f, -Rad * 0.11f, 0.0f, Rad * 0.04f) - Rad * 0.028f,
+                            std::hypot(Tx, Ty - Rad * 0.125f) - Rad * 0.030f);
+                        const float Tm = Aa(std::max(TriD, -BangD));
+                        OutR = Lerp(Cr, 0.99f, Tm); OutG = Lerp(Cg, 0.99f, Tm); OutB = Lerp(Cb, 1.00f, Tm);
+                        OutA = Aa(OuterD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 6u)
+                    {
+                        const float Nx = Lx / Rad, Ny = Ly / Rad;
+                        const float PolyD = LightningPolygonSdf(Nx, Ny) * Rad - Rad * 0.022f;
+                        const float Mask  = Aa(PolyD);
+                        const float EdgeT = std::clamp((0.98f - std::hypot(Nx, Ny)) / 0.63f, 0.0f, 1.0f);
+                        const float EdgeF = EdgeT * EdgeT * (3.0f - 2.0f * EdgeT);
+                        const float Bloom = std::exp(-std::hypot(Nx - 0.04f, Ny - 0.08f) * 2.1f) * 0.38f * EdgeF;
+                        const float Split = std::clamp((Ny + Nx * 0.18f + 0.02f) * 14.0f, 0.0f, 1.0f);
+                        const float Lt    = std::clamp((Ny + 0.1f) * 0.95f, 0.0f, 1.0f);
+                        const float Br = Lerp(0.46f, Lerp(1.00f, 0.95f, Lt), Split);
+                        const float Bg = Lerp(0.34f, Lerp(0.72f, 0.48f, Lt), Split);
+                        const float Bb = Lerp(0.23f, Lerp(0.20f, 0.08f, Lt), Split);
+                        OutR = Lerp(0.95f, Br, Mask); OutG = Lerp(0.56f, Bg, Mask); OutB = Lerp(0.14f, Bb, Mask);
+                        OutA = std::clamp(std::max(Mask, Bloom), 0.0f, 1.0f) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 7u)
+                    {
+                        const float Lh = std::max(2.0f, ParamA), Rh = std::max(2.0f, ParamB);
+                        const float Nx = std::clamp((Lx + Hx) / std::max(2.0f * Hx, 1.0f), 0.0f, 1.0f);
+                        const float CurH = Lerp(Lh, Rh, Nx);
+                        const float Cr   = std::min(std::min(Lh, Rh) * 0.55f, 5.5f);
+                        const float ShiftY = std::max(Lh, Rh) - CurH;
+                        const float TrapD  = RoundedBoxSdf(Lx, Ly - ShiftY, Hx, CurH, Cr);
+                        OutR = Lerp(E.PrimaryRgba[0], E.SecondaryRgba[0], Nx);
+                        OutG = Lerp(E.PrimaryRgba[1], E.SecondaryRgba[1], Nx);
+                        OutB = Lerp(E.PrimaryRgba[2], E.SecondaryRgba[2], Nx);
+                        OutA = Aa(TrapD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 8u)
+                    {
+                        const float Cr    = Hy;
+                        const float TrackD= RoundedBoxSdf(Lx, Ly, Hx, Hy, Cr);
+                        const float Nx    = std::clamp((Lx + Hx) / std::max(2.0f * Hx, 1.0f), 0.0f, 1.0f);
+                        const float Fill01= std::clamp(ParamA, 0.04f, 0.96f);
+                        float ColR = 0.165f, ColG = 0.165f, ColB = 0.205f;
+                        if (ParamB < 0.5f)
+                        {
+                            const float Zone = (Nx >= 0.45f && Nx <= 0.94f) ? 1.0f : 0.0f;
+                            const float Strp = std::clamp((std::sin((Lx + Ly) * 1.15f) - 0.15f) / 0.40f, 0.0f, 1.0f);
+                            const float Zm   = Zone * Strp * 0.85f;
+                            ColR = Lerp(ColR, 0.32f, Zm); ColG = Lerp(ColG, 0.27f, Zm); ColB = Lerp(ColB, 0.46f, Zm);
+                            const float Kx = Lerp(-Hx + Cr, Hx - Cr, Fill01);
+                            const float Kd = std::hypot(Lx - Kx, Ly);
+                            const float Hl = std::exp(-Kd * 0.22f) * 0.55f;
+                            ColR += 0.58f * Hl; ColG += 0.46f * Hl; ColB += 0.95f * Hl;
+                            const float Cm = Aa(Kd - Cr * 0.42f);
+                            const float Rm = Aa(std::fabs(Kd - Cr * 0.68f) - 1.6f);
+                            ColR = Lerp(Lerp(ColR, 0.12f, Cm), 0.95f, Rm);
+                            ColG = Lerp(Lerp(ColG, 0.11f, Cm), 0.92f, Rm);
+                            ColB = Lerp(Lerp(ColB, 0.16f, Cm), 1.00f, Rm);
+                        }
+                        else
+                        {
+                            const float Fw = std::max(Cr, Hx * Fill01);
+                            const float Fm = Aa(RoundedBoxSdf(Lx - (-Hx + Fw), Ly, Fw, Hy, Cr));
+                            const float Gt = std::clamp(Nx / std::max(Fill01, 0.05f), 0.0f, 1.0f);
+                            const float Gr = (Gt < 0.5f) ? Lerp(0.16f, 0.18f, Gt * 2.0f) : Lerp(0.18f, 0.34f, (Gt - 0.5f) * 2.0f);
+                            const float Gg = (Gt < 0.5f) ? Lerp(0.64f, 0.86f, Gt * 2.0f) : Lerp(0.86f, 0.92f, (Gt - 0.5f) * 2.0f);
+                            const float Gb = (Gt < 0.5f) ? Lerp(0.98f, 0.78f, Gt * 2.0f) : Lerp(0.78f, 0.62f, (Gt - 0.5f) * 2.0f);
+                            ColR = Lerp(ColR, Gr, Fm); ColG = Lerp(ColG, Gg, Fm); ColB = Lerp(ColB, Gb, Fm);
+                        }
+                        OutR = std::min(1.0f, ColR); OutG = std::min(1.0f, ColG); OutB = std::min(1.0f, ColB);
+                        OutA = Aa(TrackD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 9u)
+                    {
+                        const float Nx = Lx / Rad, Ny = Ly / Rad;
+                        float MinD = 1.0e4f;
+                        if (std::fabs(Ny) <= 0.78f)
+                        {
+                            for (int K = -1; K <= 1; ++K)
+                            {
+                                const float Wx = static_cast<float>(K) * 0.42f + std::sin(Ny * 4.2f + 0.4f) * 0.11f;
+                                MinD = std::min(MinD, std::fabs(Nx - Wx) * Rad / 1.12f - Rad * 0.075f);
+                            }
+                        }
+                        else
+                        {
+                            const float Cy = std::clamp(Ny, -0.78f, 0.78f);
+                            for (int K = -1; K <= 1; ++K)
+                            {
+                                const float Wx = static_cast<float>(K) * 0.42f + std::sin(Cy * 4.2f + 0.4f) * 0.11f;
+                                MinD = std::min(MinD, std::hypot(Lx - Wx * Rad, Ly - Cy * Rad) - Rad * 0.075f);
+                            }
+                        }
+                        OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                        OutA = Aa(MinD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 10u)
+                    {
+                        const float MinD = std::min({
+                            std::fabs(std::hypot(Lx, Ly) - Rad * 0.78f) - Rad * 0.11f,
+                            SegmentDist(Lx, Ly, 0.0f, Rad * 0.08f, -Rad * 0.42f, -Rad * 0.36f) - Rad * 0.10f,
+                            std::hypot(Lx, Ly - Rad * 0.08f) - Rad * 0.16f });
+                        OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                        OutA = Aa(MinD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 11u)
+                    {
+                        const float Rx = (Lx + Ly) * 0.70710678f, Ry = (Ly - Lx) * 0.70710678f;
+                        const float MinD = std::min({
+                            std::fabs(RoundedBoxSdf(Rx, Ry, Rad * 0.56f, Rad * 0.56f, Rad * 0.18f)) - Rad * 0.095f,
+                            std::hypot(Lx, Ly) - Rad * 0.17f,
+                            std::hypot(std::fabs(Lx) - Rad * 0.72f, std::fabs(Ly)) - Rad * 0.10f,
+                            std::hypot(std::fabs(Lx), std::fabs(Ly) - Rad * 0.72f) - Rad * 0.10f });
+                        OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                        OutA = Aa(MinD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 12u)
+                    {
+                        const float ShD = std::min({
+                            SegmentDist(Lx, Ly, 0.0f, -Rad * 0.68f, 0.0f,  Rad * 0.62f) - Rad * 0.11f,
+                            SegmentDist(Lx, Ly, 0.0f, -Rad * 0.12f, -Rad * 0.64f, Rad * 0.20f) - Rad * 0.085f,
+                            SegmentDist(Lx, Ly, 0.0f, -Rad * 0.12f,  Rad * 0.64f, Rad * 0.20f) - Rad * 0.085f,
+                            SegmentDist(Lx, Ly, 0.0f,  Rad * 0.46f, -Rad * 0.30f, Rad * 0.64f) - Rad * 0.075f,
+                            SegmentDist(Lx, Ly, 0.0f,  Rad * 0.46f,  Rad * 0.30f, Rad * 0.64f) - Rad * 0.075f });
+                        OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                        OutA = Aa(ParamA > 0.5f ? ShD : (std::fabs(ShD) - Rad * 0.038f)) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 13u)
+                    {
+                        const float MinD = std::min({
+                            SegmentDist(Lx, Ly, 0.0f, -Rad * 0.72f, -Rad * 0.68f, -Rad * 0.12f) - Rad * 0.068f,
+                            SegmentDist(Lx, Ly, 0.0f, -Rad * 0.72f,  Rad * 0.68f, -Rad * 0.12f) - Rad * 0.068f,
+                            SegmentDist(Lx, Ly, -Rad * 0.68f, -Rad * 0.12f, -Rad * 0.68f, Rad * 0.68f) - Rad * 0.068f,
+                            SegmentDist(Lx, Ly,  Rad * 0.68f, -Rad * 0.12f,  Rad * 0.68f, Rad * 0.68f) - Rad * 0.068f,
+                            SegmentDist(Lx, Ly, -Rad * 0.68f,  Rad * 0.68f,  Rad * 0.68f, Rad * 0.68f) - Rad * 0.068f,
+                            SegmentDist(Lx, Ly, -Rad * 0.24f,  Rad * 0.40f,  Rad * 0.24f, Rad * 0.40f) - Rad * 0.068f });
+                        OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                        OutA = Aa(MinD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 14u)
+                    {
+                        const float BoxD = RoundedBoxSdf(Lx, Ly, Rad * 0.74f, Rad * 0.74f, Rad * 0.28f);
+                        const float Bars = std::min({
+                            SegmentDist(Lx, Ly, -Rad * 0.30f,  Rad * 0.04f, -Rad * 0.30f, Rad * 0.34f) - Rad * 0.072f,
+                            SegmentDist(Lx, Ly,  0.0f,        -Rad * 0.28f,  0.0f,        Rad * 0.34f) - Rad * 0.072f,
+                            SegmentDist(Lx, Ly,  Rad * 0.30f, -Rad * 0.08f,  Rad * 0.30f, Rad * 0.34f) - Rad * 0.072f });
+                        OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                        OutA = Aa(std::max(BoxD, -Bars)) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 15u)
+                    {
+                        const float Phx = Hx * 0.80f, Phy = Hy * 0.80f;
+                        const float PillD = RoundedBoxSdf(Lx, Ly, Phx, Phy, Phy);
+                        const float PillM = Aa(PillD);
+                        const float Bloom = std::exp(-std::max(0.0f, PillD) * 0.16f) * 0.48f;
+                        const float Ny    = Ly / std::max(Phy, 1.0f);
+                        float Or = (Ny < 0.15f) ? Lerp(0.68f, 0.48f, (Ny + 1.0f) / 1.15f) : Lerp(0.48f, 0.94f, (Ny - 0.15f) / 0.85f);
+                        float Og = (Ny < 0.15f) ? Lerp(0.52f, 0.26f, (Ny + 1.0f) / 1.15f) : Lerp(0.26f, 0.44f, (Ny - 0.15f) / 0.85f);
+                        float Ob = (Ny < 0.15f) ? Lerp(1.00f, 0.96f, (Ny + 1.0f) / 1.15f) : Lerp(0.96f, 0.56f, (Ny - 0.15f) / 0.85f);
+                        const float Rim = std::clamp(1.0f - std::fabs(PillD + 1.0f) / 1.5f, 0.0f, 1.0f) * Lerp(0.55f, 0.18f, Ny * 0.5f + 0.5f);
+                        Or += 0.85f * Rim; Og += 0.78f * Rim; Ob += 1.00f * Rim;
+                        const float MoonM = Aa(std::max(
+                            std::hypot(Lx + Phy * 0.04f, Ly) - Phy * 0.38f,
+                            -(std::hypot(Lx - Phy * 0.16f, Ly + Phy * 0.12f) - Phy * 0.33f)));
+                        Or = Lerp(Or, 1.0f, MoonM); Og = Lerp(Og, 1.0f, MoonM); Ob = Lerp(Ob, 1.0f, MoonM);
+                        const float Bt = std::clamp(Ny * 0.5f + 0.5f, 0.0f, 1.0f);
+                        OutR = std::min(1.0f, Lerp(Lerp(0.55f, 0.96f, Bt), Or, PillM));
+                        OutG = std::min(1.0f, Lerp(Lerp(0.32f, 0.46f, Bt), Og, PillM));
+                        OutB = std::min(1.0f, Lerp(Lerp(0.98f, 0.42f, Bt), Ob, PillM));
+                        OutA = std::clamp(std::max(PillM, Bloom), 0.0f, 1.0f) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 16u)
+                    {
+                        const float MinD = std::min({
+                            std::fabs(std::hypot(Lx, Ly) - Rad * 0.74f) - Rad * 0.062f,
+                            std::fabs(std::hypot(Lx, Ly + Rad * 0.16f) - Rad * 0.21f) - Rad * 0.058f,
+                            std::max(std::fabs(std::hypot(Lx, Ly - Rad * 0.68f) - Rad * 0.46f) - Rad * 0.058f, std::hypot(Lx, Ly) - Rad * 0.74f) });
+                        OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                        OutA = Aa(MinD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 17u)
+                    {
+                        float Alpha = Aa(std::hypot(Lx, Ly) - Rad * 0.095f);
+                        const float Ax = std::fabs(Lx), Ay = std::fabs(Ly);
+                        const float Pr = std::hypot(Lx, Ly);
+                        const float AngX = std::atan2(Ay, std::max(Ax, 1.0e-4f));
+                        for (int K = 1; K <= 4; ++K)
+                        {
+                            const float Wr   = Rad * (0.21f * static_cast<float>(K));
+                            const float MaxA = 0.52f + 0.04f * static_cast<float>(K);
+                            const float Ad   = (AngX <= MaxA) ? std::fabs(Pr - Wr) : std::hypot(Ax - std::cos(MaxA) * Wr, Ay - std::sin(MaxA) * Wr);
+                            Alpha = std::max(Alpha, Aa(Ad - Rad * 0.042f) * Lerp(1.0f, 0.30f, static_cast<float>(K - 1) / 3.0f));
+                        }
+                        OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                        OutA = Alpha * E.PrimaryRgba[3];
+                    }
+                }
 
                 OutA *= ScissorW;
                 if (OutA <= 1.0e-4f) continue;
@@ -780,6 +1186,21 @@ int main()
     if (Config.ActivePage != HmiPageCategory::CabinClimate)
     {
         std::cerr << "[FAIL] HMI touch command routing did not activate CabinClimate page.\n";
+        return 1;
+    }
+
+    // Verify interactive 3D Right Dashboard Widget Display touch hit-testing
+    const SpatialVector3D WidgetCenter { 0.665f, -0.465f, 1.172f };
+    const SpatialVector3D WidgetRay {
+        WidgetCenter.X - DriverEye.X,
+        WidgetCenter.Y - DriverEye.Y,
+        WidgetCenter.Z - DriverEye.Z,
+    };
+    const CockpitRayTouchResult WidgetTouch = SurfaceRegister.EvaluateTouchRayIntersection(
+        DriverEye, WidgetRay, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    if (!WidgetTouch.SurfaceHit || WidgetTouch.HitSurface != CockpitSurfaceOrdinal::DashboardWidgetDisplay)
+    {
+        std::cerr << "[FAIL] 3D Dashboard Widget Display ray-quad touch intersection failed.\n";
         return 1;
     }
 
@@ -1003,8 +1424,8 @@ int main()
         WCfg.WidgetLayout         = DashboardWidgetLayout::CircularComplications;
         WCfg.PopupLifetimeSeconds = 3.5f;
 
-        WidgetOverlay.SpawnPopup(DashboardPopupKind::FuelLowWarning, "FUEL LOW", "RESERVE 8% - 32 km RANGE - OASIS 168 m", 2.0f);
-        WidgetOverlay.SpawnPopup(DashboardPopupKind::CrewChatMessage, "CONVOY / CREW CHAT", "LEAD CAR: SECTOR 2 CLEAR - APEX OPEN", 3.8f);
+        WidgetOverlay.SpawnPopup(DashboardPopupKind::FuelLowWarning, "Fuel Reserve Low", "6.2L Left  -  32 km Range  -  Oasis 168 m", 2.0f);
+        WidgetOverlay.SpawnPopup(DashboardPopupKind::CrewChatMessage, "Convoy Crew Chat", "Lead Car: Sector 2 clear, apex line open", 3.8f);
 
         // Advance 0.6s into animation so spring pop-in has settled and countdown arcs are visibly draining
         for (int Step = 0; Step < 6; ++Step)
@@ -1047,10 +1468,10 @@ int main()
 
         // Render Bento Telemetry Cards + Active Hazard & SOS Popups
         InstrumentPrimitiveBuffer BentoBuf {};
-        BentoBuf.ConfigureSurface(1280u, 760u);
+        BentoBuf.ConfigureSurface(1280u, 720u);
         WCfg.WidgetLayout = DashboardWidgetLayout::BentoTelemetryCards;
-        WidgetOverlay.SpawnPopup(DashboardPopupKind::HazardProximityAlert, "HAZARD AHEAD", "CLOSING ON 75 m VEHICLE - CHECK LANE", 3.5f);
-        WidgetOverlay.SpawnPopup(DashboardPopupKind::EmergencySosReady, "SOS TELEMATICS", "E-CALL CRASH BEACON ARMED - 5G LOCKED", 4.5f);
+        WidgetOverlay.SpawnPopup(DashboardPopupKind::HazardProximityAlert, "Forward Hazard Alert", "Closing on 75 m vehicle - check braking", 3.5f);
+        WidgetOverlay.SpawnPopup(DashboardPopupKind::EmergencySosReady, "SOS Telematics Armed", "5G eSIM emergency beacon locked", 4.5f);
         for (int Step = 0; Step < 5; ++Step)
         {
             WidgetOverlay.EncodeSurface(BentoBuf, Typeface, WRead, WCfg);

@@ -36,6 +36,7 @@ enum class InstrumentPrimitiveCategory : uint8_t
     OscilloscopeStrip     = 9u,
     AuxiliaryCameraRegion = 10u,
     ChassisThermalZone    = 11u,
+    ComplicationMotif     = 12u,
 };
 
 enum class BoxGradientDirection : uint8_t

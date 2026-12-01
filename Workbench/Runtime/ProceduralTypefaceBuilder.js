@@ -16,6 +16,7 @@ export const PrimitiveCategory = Object.freeze({
     OscilloscopeStrip:     9,
     AuxiliaryCameraRegion: 10,
     ChassisThermalZone:    11,
+    ComplicationGlyph:     12,
 });
 
 export class InstrumentPrimitiveBuffer
@@ -203,56 +204,43 @@ function buildCharacterStrokes(rawChar)
         return { strokes, advanceRatio: adv * 1.08 };
     }
 
-    if (rawChar === "i")
+    const lower = (rawChar >= "a" && rawChar <= "z");
+    if (lower)
     {
-        line(0.50, 0.38, 0.50, 0.86);
-        appendArc(strokes, 0.50, 0.21, 0.045, 0.045, 0, 360, 6);
-        return { strokes, advanceRatio: 0.34 * 1.08 };
-    }
-    if (rawChar === "m")
-    {
-        line(0.16, 0.38, 0.16, 0.86);
-        appendArc(strokes, 0.33, 0.50, 0.17, 0.12, 180, 360, 8);
-        line(0.50, 0.50, 0.50, 0.86);
-        appendArc(strokes, 0.67, 0.50, 0.17, 0.12, 180, 360, 8);
-        line(0.84, 0.50, 0.84, 0.86);
-        return { strokes, advanceRatio: 0.68 * 1.08 };
-    }
-    if (rawChar === "k")
-    {
-        line(0.25, 0.14, 0.25, 0.86);
-        line(0.72, 0.38, 0.28, 0.64);
-        line(0.42, 0.56, 0.74, 0.86);
-        return { strokes, advanceRatio: 0.56 * 1.08 };
-    }
-    if (rawChar === "h")
-    {
-        line(0.24, 0.14, 0.24, 0.86);
-        appendArc(strokes, 0.49, 0.52, 0.25, 0.14, 180, 360, 8);
-        line(0.74, 0.52, 0.74, 0.86);
-        return { strokes, advanceRatio: 0.58 * 1.08 };
-    }
-    if (rawChar === "r")
-    {
-        line(0.28, 0.39, 0.28, 0.86);
-        appendArc(strokes, 0.50, 0.51, 0.21, 0.12, 180, 320, 7);
-        return { strokes, advanceRatio: 0.55 * 1.08 };
-    }
-    if (rawChar === "p")
-    {
-        line(0.24, 0.39, 0.24, 0.92);
-        appendArc(strokes, 0.46, 0.57, 0.22, 0.18, -135, 135, 12);
-        return { strokes, advanceRatio: 0.58 * 1.08 };
-    }
-    if (rawChar === "x")
-    {
-        line(0.24, 0.40, 0.76, 0.86);
-        line(0.76, 0.40, 0.24, 0.86);
-        return { strokes, advanceRatio: 0.52 * 1.08 };
+        let lAdv = 0.60;
+        switch (rawChar)
+        {
+            case "a": appendArc(strokes, 0.47, 0.59, 0.21, 0.18, 0, 360, 16); line(0.68, 0.40, 0.68, 0.77); lAdv = 0.63; break;
+            case "b": line(0.28, 0.16, 0.28, 0.77); appendArc(strokes, 0.49, 0.59, 0.21, 0.18, 0, 360, 16); lAdv = 0.64; break;
+            case "c": appendArc(strokes, 0.53, 0.59, 0.21, 0.18, 42, 318, 14); lAdv = 0.57; break;
+            case "d": line(0.72, 0.16, 0.72, 0.77); appendArc(strokes, 0.51, 0.59, 0.21, 0.18, 0, 360, 16); lAdv = 0.64; break;
+            case "e": appendArc(strokes, 0.50, 0.59, 0.22, 0.18, 32, 360, 15); line(0.28, 0.58, 0.72, 0.58); lAdv = 0.62; break;
+            case "f": line(0.47, 0.26, 0.47, 0.77); appendArc(strokes, 0.60, 0.26, 0.13, 0.10, 180, 330, 8); line(0.31, 0.42, 0.64, 0.42); lAdv = 0.45; break;
+            case "g": appendArc(strokes, 0.49, 0.56, 0.20, 0.16, 0, 360, 16); line(0.69, 0.40, 0.69, 0.75); appendArc(strokes, 0.49, 0.75, 0.20, 0.10, 0, 155, 10); lAdv = 0.63; break;
+            case "h": line(0.28, 0.16, 0.28, 0.77); appendArc(strokes, 0.50, 0.53, 0.22, 0.13, 180, 360, 10); line(0.72, 0.53, 0.72, 0.77); lAdv = 0.63; break;
+            case "i": line(0.50, 0.40, 0.50, 0.77); appendArc(strokes, 0.50, 0.24, 0.038, 0.038, 0, 360, 8); lAdv = 0.35; break;
+            case "j": line(0.55, 0.40, 0.55, 0.75); appendArc(strokes, 0.43, 0.75, 0.12, 0.10, 0, 155, 8); appendArc(strokes, 0.55, 0.24, 0.038, 0.038, 0, 360, 8); lAdv = 0.37; break;
+            case "k": line(0.29, 0.16, 0.29, 0.77); line(0.70, 0.41, 0.32, 0.60); line(0.45, 0.54, 0.72, 0.77); lAdv = 0.59; break;
+            case "l": line(0.50, 0.16, 0.50, 0.77); lAdv = 0.34; break;
+            case "m": line(0.16, 0.40, 0.16, 0.77); appendArc(strokes, 0.33, 0.51, 0.17, 0.11, 180, 360, 9); line(0.50, 0.51, 0.50, 0.77); appendArc(strokes, 0.67, 0.51, 0.17, 0.11, 180, 360, 9); line(0.84, 0.51, 0.84, 0.77); lAdv = 0.82; break;
+            case "n": line(0.28, 0.40, 0.28, 0.77); appendArc(strokes, 0.50, 0.53, 0.22, 0.13, 180, 360, 10); line(0.72, 0.53, 0.72, 0.77); lAdv = 0.63; break;
+            case "o": appendArc(strokes, 0.50, 0.59, 0.22, 0.18, 0, 360, 16); lAdv = 0.63; break;
+            case "p": line(0.28, 0.40, 0.28, 0.85); appendArc(strokes, 0.49, 0.57, 0.21, 0.17, 0, 360, 16); lAdv = 0.64; break;
+            case "q": line(0.72, 0.40, 0.72, 0.85); appendArc(strokes, 0.51, 0.57, 0.21, 0.17, 0, 360, 16); lAdv = 0.64; break;
+            case "r": line(0.34, 0.40, 0.34, 0.77); appendArc(strokes, 0.53, 0.51, 0.19, 0.11, 180, 315, 9); lAdv = 0.46; break;
+            case "s": appendArc(strokes, 0.50, 0.49, 0.19, 0.09, 145, 355, 10); line(0.33, 0.53, 0.67, 0.64); appendArc(strokes, 0.50, 0.68, 0.20, 0.09, -35, 170, 10); lAdv = 0.56; break;
+            case "t": line(0.48, 0.23, 0.48, 0.69); appendArc(strokes, 0.57, 0.69, 0.09, 0.08, 45, 180, 7); line(0.31, 0.41, 0.67, 0.41); lAdv = 0.45; break;
+            case "u": line(0.28, 0.40, 0.28, 0.64); appendArc(strokes, 0.50, 0.64, 0.22, 0.13, 0, 180, 10); line(0.72, 0.40, 0.72, 0.77); lAdv = 0.63; break;
+            case "v": line(0.26, 0.40, 0.50, 0.77); line(0.50, 0.77, 0.74, 0.40); lAdv = 0.57; break;
+            case "w": line(0.16, 0.40, 0.32, 0.77); line(0.32, 0.77, 0.50, 0.50); line(0.50, 0.50, 0.68, 0.77); line(0.68, 0.77, 0.84, 0.40); lAdv = 0.79; break;
+            case "x": line(0.27, 0.40, 0.73, 0.77); line(0.73, 0.40, 0.27, 0.77); lAdv = 0.56; break;
+            case "y": line(0.26, 0.40, 0.50, 0.74); line(0.74, 0.40, 0.41, 0.85); lAdv = 0.58; break;
+            case "z": line(0.28, 0.41, 0.72, 0.41); line(0.72, 0.41, 0.28, 0.77); line(0.28, 0.77, 0.72, 0.77); lAdv = 0.56; break;
+        }
+        return { strokes, advanceRatio: lAdv * 1.08 };
     }
 
-    const lower = (rawChar >= "a" && rawChar <= "z");
-    const ch = lower ? rawChar.toUpperCase() : rawChar;
+    const ch = rawChar;
 
     const L = 0.22, R = 0.78, M = 0.50, T = 0.14, B = 0.86, H = 0.50;
     let adv = 0.66;
@@ -267,9 +255,9 @@ function buildCharacterStrokes(rawChar)
             adv = 0.64;
             break;
         case "1": line(0.33, 0.27, M, T); line(M, T, M, B); line(0.30, B, 0.70, B); adv = 0.56; break;
-        case "2": appendArc(strokes, M, 0.33, 0.26, 0.19, 195, 395, 10); line(0.73, 0.43, L, B); line(L, B, R, B); break;
+        case "2": appendArc(strokes, M, 0.33, 0.25, 0.19, 195, 395, 10); line(0.73, 0.43, L, B); line(L, B, 0.74, B); adv = 0.68; break;
         case "3": appendArc(strokes, 0.48, 0.32, 0.25, 0.18, 200, 450, 10); appendArc(strokes, 0.48, 0.68, 0.27, 0.18, 270, 520, 10); break;
-        case "4": line(0.64, B, 0.64, T); line(0.64, T, 0.20, 0.62); line(0.20, 0.62, 0.80, 0.62); break;
+        case "4": line(0.64, B, 0.64, T); line(0.64, T, 0.22, 0.62); line(0.22, 0.62, 0.76, 0.62); adv = 0.68; break;
         case "5": line(0.74, T, 0.26, T); line(0.26, T, 0.24, 0.47); appendArc(strokes, 0.48, 0.65, 0.27, 0.21, 235, 505, 12); break;
         case "6": appendArc(strokes, M, 0.64, 0.26, 0.22, 0, 360, 14); appendArc(strokes, 0.52, 0.46, 0.28, 0.32, 175, 295, 8); break;
         case "7": line(L, T, R, T); line(R, T, 0.40, B); break;
@@ -301,8 +289,8 @@ function buildCharacterStrokes(rawChar)
         case "X": line(0.22, T, 0.78, B); line(0.78, T, 0.22, B); break;
         case "Y": line(0.20, T, M, 0.52); line(0.80, T, M, 0.52); line(M, 0.52, M, B); break;
         case "Z": line(0.22, T, 0.78, T); line(0.78, T, 0.22, B); line(0.22, B, 0.78, B); break;
-        case ".": appendArc(strokes, M, 0.80, 0.045, 0.045, 0, 360, 6); adv = 0.32; break;
-        case ",": appendArc(strokes, 0.52, 0.80, 0.04, 0.04, 0, 360, 6); line(0.54, 0.80, 0.44, 0.94); adv = 0.32; break;
+        case ".": appendArc(strokes, M, 0.76, 0.045, 0.045, 0, 360, 6); adv = 0.32; break;
+        case ",": appendArc(strokes, 0.52, 0.74, 0.035, 0.035, 0, 360, 6); line(0.54, 0.74, 0.45, 0.84); adv = 0.32; break;
         case "^": appendArc(strokes, 0.48, 0.25, 0.13, 0.13, 0, 360, 10); adv = 0.38; break;
         case ":": appendArc(strokes, M, 0.38, 0.04, 0.04, 0, 360, 6); appendArc(strokes, M, 0.76, 0.04, 0.04, 0, 360, 6); adv = 0.34; break;
         case "-": line(0.26, 0.52, 0.74, 0.52); adv = 0.50; break;
@@ -421,7 +409,8 @@ export class ProceduralTypefaceSheet
 
     metric(ch)
     {
-        const code = ch.charCodeAt(0);
+        let code = ch.charCodeAt(0);
+        if (code === 176) code = 94; // Map '°' (\u00B0) cleanly to geometric degree ring '^'
         return (code >= 0 && code < 128) ? this.metrics[code] : this.metrics[32];
     }
 }

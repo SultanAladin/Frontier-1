@@ -332,6 +332,17 @@ export const GaugeComponents = {
         );
     },
 
+    appendComplicationGlyph(buf, variant, cx, cy, widthPx, heightPx, primaryCol, secondaryCol = [1, 1, 1, 1], rotRad = 0.0, paramA = 0.0, paramB = 0.0, paramC = 0.0, paramD = 0.0)
+    {
+        buf.appendRaw(
+            cx, cy, 0.5 * widthPx, 0.5 * heightPx,
+            primaryCol[0], primaryCol[1], primaryCol[2], primaryCol[3],
+            secondaryCol[0], secondaryCol[1], secondaryCol[2], secondaryCol[3],
+            PrimitiveCategory.ComplicationGlyph, rotRad, variant, paramA,
+            paramB, paramC, paramD, 0.0
+        );
+    },
+
     appendInteractiveButton(buf, typeface, cx, cy, w, h, label, sublabel, active, hovered, accentCol)
     {
         const bg = active

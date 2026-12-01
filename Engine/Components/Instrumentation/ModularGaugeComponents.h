@@ -239,6 +239,21 @@ public:
         const RgbaColor&           BodyFillColor,
         const RgbaColor&           OutlineAccentColor);
 
+    static void AppendComplicationMotif(
+        InstrumentPrimitiveBuffer& Buffer,
+        uint32_t                   MotifVariant,
+        float                      CenterX,
+        float                      CenterY,
+        float                      WidthPx,
+        float                      HeightPx,
+        const RgbaColor&           PrimaryColor,
+        const RgbaColor&           SecondaryColor = { 1.0f, 1.0f, 1.0f, 1.0f },
+        float                      RotationRadians = 0.0f,
+        float                      ParamA          = 0.0f,
+        float                      ParamB          = 0.0f,
+        float                      ParamC          = 0.0f,
+        float                      ParamD          = 0.0f);
+
     static void AppendInteractiveTouchTile(
         InstrumentPrimitiveBuffer&     Buffer,
         std::vector<TouchHitRegion>&   OutHitRegions,

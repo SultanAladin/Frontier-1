@@ -75,6 +75,19 @@ export const ControlVehicleSurfaces = [
         glassTintOpacity: 0.06,
         interactiveTouch: true,
     },
+    {
+        slot: "dashboardWidgets",
+        localCenter: [0.665, -0.465, 1.172],
+        localRight:  [-0.42262, -0.90631, 0.0],
+        localUp:     [0.12689, -0.05917, 0.99015],
+        halfSizeMeters: [0.175, 0.098],
+        collimated: false,
+        focalDistanceMeters: 0.0,
+        virtualScale: 1.0,
+        luminanceGain: 1.12,
+        glassTintOpacity: 0.05,
+        interactiveTouch: true,
+    },
 ];
 
 export const DriverEyeLocal  = [-0.18, 0.34, 1.40];
