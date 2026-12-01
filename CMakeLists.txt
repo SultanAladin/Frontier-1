@@ -579,6 +579,10 @@ frontier_compile_modular_slang_shader(MaterialSpace/OpenPbrSurfaceScattering.sla
 frontier_compile_modular_slang_shader(MaterialSpace/DynamicMaterialResolve.slang                 DynamicStudioPreviewCompute     compute  DynamicMaterialResolve.comp.spv)
 frontier_compile_modular_slang_shader(GeometricRaster/FractureSurfaceResolve.slang               FractureVertexEntry             vertex   FractureSurfaceResolve.vert.spv)
 frontier_compile_modular_slang_shader(GeometricRaster/FractureSurfaceResolve.slang               FractureFragmentEntry           fragment FractureSurfaceResolve.frag.spv)
+frontier_compile_modular_slang_shader(GeometricRaster/SurfaceCanvasRasterization.slang           BlitVertexEntry                 vertex   SurfaceCanvasBlit.vert.spv)
+frontier_compile_modular_slang_shader(GeometricRaster/SurfaceCanvasRasterization.slang           BlitFragmentEntry               fragment SurfaceCanvasBlit.frag.spv)
+frontier_compile_modular_slang_shader(GeometricRaster/SurfaceCanvasRasterization.slang           SurfaceQuadVertexEntry          vertex   SurfaceCanvasRasterization.vert.spv)
+frontier_compile_modular_slang_shader(GeometricRaster/SurfaceCanvasRasterization.slang           SurfaceQuadFragmentEntry        fragment SurfaceCanvasRasterization.frag.spv)
 frontier_compile_modular_slang_shader(Visibility/DepthPyramidDownsample.slang                    DepthPyramidComputeEntry        compute  DepthPyramidDownsample.comp.spv)
 frontier_compile_modular_slang_shader(Visibility/ClusterVisibilityCull.slang                     ClusterCullComputeEntry         compute  ClusterVisibilityCull.comp.spv)
 frontier_compile_modular_slang_shader(Visibility/HardwareVisibilityRasterization.slang           VisibilityVertexEntry           vertex   HardwareVisibilityRasterization.vert.spv)
@@ -1402,6 +1406,9 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/Workspaces/UV/Solvers/UVProjectionSolvers.cpp
     Engine/Workspaces/UV/Solvers/UVIslandLayoutOperations.cpp
     Engine/Workspaces/UV/UVWorkspaceSession.cpp
+    Engine/GeometricRaster/SurfaceCanvas/TypefaceDistanceSheet.cpp
+    Engine/GeometricRaster/SurfaceCanvas/SurfaceCanvasComponents.cpp
+    Engine/GeometricRaster/SurfaceCanvas/SurfaceCanvasRasterization.cpp
 )
 if(NOT ANDROID)
     list(APPEND FRONTIER_ENGINE_SOURCES Engine/Windowing/PlatformWindowDesktop.cpp)
@@ -1865,6 +1872,15 @@ if(BUILD_TESTING)
     target_compile_definitions(PortalVehicleVerification PRIVATE "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_link_libraries(PortalVehicleVerification PRIVATE AutoSpaceProject)
     add_test(NAME PortalVehicleVerification COMMAND PortalVehicleVerification)
+
+    add_executable(SurfaceCanvasRasterizationValidation Exhibits/SurfaceCanvasRasterizationValidation.cpp)
+    target_include_directories(SurfaceCanvasRasterizationValidation PRIVATE
+        "${CMAKE_SOURCE_DIR}"
+        "${CMAKE_SOURCE_DIR}/Projects/AutoSpace")
+    target_compile_definitions(SurfaceCanvasRasterizationValidation PRIVATE "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_link_libraries(SurfaceCanvasRasterizationValidation PRIVATE AutoSpaceProject)
+    add_dependencies(SurfaceCanvasRasterizationValidation FrontierShaders)
+    add_test(NAME SurfaceCanvasRasterizationValidation COMMAND SurfaceCanvasRasterizationValidation)
 
     add_test(
         NAME AutoSpaceGameModeSmoke

@@ -155,6 +155,21 @@ public:
 
     [[nodiscard]] const SurfelGiRenderPass* QuerySurfelGiPass() const noexcept { return SurfelGiPass.get(); }
     [[nodiscard]] uint64_t QueryDisplayOutputGeneration() const noexcept { return DisplayOutputGeneration; }
+    [[nodiscard]] VkImageView QueryPrimaryDepthView() const noexcept { return PrimaryVisDepthImage2D.ViewHandle; }
+    [[nodiscard]] uint32_t QueryPrimaryDepthWidth() const noexcept { return PrimaryVisDepthImage2D.WidthPx; }
+    [[nodiscard]] uint32_t QueryPrimaryDepthHeight() const noexcept { return PrimaryVisDepthImage2D.HeightPx; }
+    [[nodiscard]] bool QueryPrimaryDepthReady() const noexcept
+    {
+        return PrimaryVisDepthImage2D.ViewHandle != VK_NULL_HANDLE && !PrimaryVisNeedsLayoutInit;
+    }
+    [[nodiscard]] float QueryPrimaryDepthNearMeters() const noexcept
+    {
+        return (PrevHiZValid && PrevHiZCamUpNearZ[3] > 1.0e-5f) ? PrevHiZCamUpNearZ[3] : 0.04f;
+    }
+    [[nodiscard]] float QueryPrimaryDepthFarMeters() const noexcept
+    {
+        return (PrevHiZValid && PrevHiZCamForwardFarZ[3] > 1.0f) ? PrevHiZCamForwardFarZ[3] : 4000.0f;
+    }
 
     // Unreal HitProxy / Blender GPU-ID style pixel-exact picking with 5x5 spiral tolerance (0.000 ms steady-state cost)
     [[nodiscard]] bool PickObjectAtPixel(

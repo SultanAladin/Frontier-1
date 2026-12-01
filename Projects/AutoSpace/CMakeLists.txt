@@ -12,7 +12,7 @@ add_library(AutoSpaceProject STATIC
     Source/Levels/Lobby2ForestStageLevel.cpp
     Source/Levels/Lobby3RacingGarageLevel.cpp
     Source/Levels/Lobby4TrainingGroundLevel.cpp
-    Source/Cockpit/VehicleCockpitInstrumentation.cpp
+    Source/Cockpit/CockpitDisplayLayout.cpp
     Source/Gameplay/LobbyLifecycle.cpp
     Source/Gameplay/AutoSpaceLifecycle.cpp
 )

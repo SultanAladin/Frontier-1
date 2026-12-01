@@ -779,7 +779,6 @@ void RegisterStudioBaseMaterials(
         M.Specular.SpecularWeight            = 0.65f;
         M.Clearcoat.CoatWeight               = 0.50f;
         M.Clearcoat.CoatRoughness            = 0.04f;
-        M.PorosityLight.DynamicDisplaySlot   = 1u;
         Reg(StudioMaterialCode::CockpitHmiDisplay, "CockpitHmiDisplay", M);
     }
     {
@@ -789,7 +788,6 @@ void RegisterStudioBaseMaterials(
         M.Specular.SpecularWeight            = 0.55f;
         M.Clearcoat.CoatWeight               = 0.45f;
         M.Clearcoat.CoatRoughness            = 0.04f;
-        M.PorosityLight.DynamicDisplaySlot   = 2u;
         Reg(StudioMaterialCode::CockpitClusterDisplay, "CockpitClusterDisplay", M);
     }
 }
@@ -2607,7 +2605,7 @@ StudioBuiltMesh BuildAssembledControlVehicleSurface(
         AppendLocalAabb( 0.19f, -0.11f, 0.99f, 0.27f, -0.03f, 1.015f, MatLeather); // Shifter grip knob
         AppendLocalAabb( 0.38f, -0.10f, 0.93f, 0.45f, -0.03f, 0.955f, MatAlloy);  // Rotary drive-mode dial
 
-        // 4. Recessed Driver Instrument Cluster Binnacle Hood & 3D Cluster Screen (DynamicDisplaySlot = 2)
+        // 4. Recessed Driver Instrument Cluster Binnacle Hood & 3D Cluster Screen
         const Axis3D ClN = NormalizeCockpitAxis({
             Layout.ClusterRightLocal.Y * Layout.ClusterUpLocal.Z - Layout.ClusterRightLocal.Z * Layout.ClusterUpLocal.Y,
             Layout.ClusterRightLocal.Z * Layout.ClusterUpLocal.X - Layout.ClusterRightLocal.X * Layout.ClusterUpLocal.Z,
@@ -2639,7 +2637,7 @@ StudioBuiltMesh BuildAssembledControlVehicleSurface(
             AppendLocalQuad(P00, P10, P11, P01, MatCluster);
         }
 
-        // 5. Floating Center-Console In-Car HMI Touchscreen (DynamicDisplaySlot = 1)
+        // 5. Floating Center-Console In-Car HMI Touchscreen
         const Axis3D HmiN = NormalizeCockpitAxis({
             Layout.HmiRightLocal.Y * Layout.HmiUpLocal.Z - Layout.HmiRightLocal.Z * Layout.HmiUpLocal.Y,
             Layout.HmiRightLocal.Z * Layout.HmiUpLocal.X - Layout.HmiRightLocal.X * Layout.HmiUpLocal.Z,
