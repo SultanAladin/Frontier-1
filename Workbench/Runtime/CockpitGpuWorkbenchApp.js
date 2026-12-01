@@ -9,6 +9,7 @@ import { InstrumentPrimitiveBuffer, ProceduralTypefaceSheet } from "./Procedural
 import { WindshieldOpticalHudEncoder, HudTouchCommand } from "../Units/WindshieldOpticalHudEncoder.js";
 import { InstrumentClusterEncoder } from "../Units/InstrumentClusterEncoder.js";
 import { CenterConsoleHmiEncoder, HmiCommand } from "../Units/CenterConsoleHmiEncoder.js";
+import { DashboardWidgetOverlayEncoder, WidgetLayoutMode, DashboardPopupKind } from "../Units/DashboardWidgetOverlayEncoder.js";
 import { AxleMounts, loadControlVehicleGeometry } from "./VehicleGeometryLoader.js";
 import { ControlVehicleSurfaces, DriverEyeLocal, buildWorldSurfaceDescriptors, intersectRayWithCockpitSurfaces, VehicleDynamicsSimulator } from "./VehicleDynamicsSimulator.js";
 
@@ -254,23 +255,31 @@ class CockpitGpuWorkbench
         this.gl = this.canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
         if (!this.gl) throw new Error("WebGL2 required");
 
-        this.typeface   = new ProceduralTypefaceSheet();
-        this.hudEncoder = new WindshieldOpticalHudEncoder();
-        this.cluEncoder = new InstrumentClusterEncoder();
-        this.hmiEncoder = new CenterConsoleHmiEncoder();
-        this.simulator  = new VehicleDynamicsSimulator();
+        this.typeface      = new ProceduralTypefaceSheet();
+        this.hudEncoder    = new WindshieldOpticalHudEncoder();
+        this.cluEncoder    = new InstrumentClusterEncoder();
+        this.hmiEncoder    = new CenterConsoleHmiEncoder();
+        this.widgetEncoder = new DashboardWidgetOverlayEncoder();
+        this.simulator     = new VehicleDynamicsSimulator();
 
-        this.hudBuffer = new InstrumentPrimitiveBuffer(1024);
-        this.cluBuffer = new InstrumentPrimitiveBuffer(1024);
-        this.hmiBuffer = new InstrumentPrimitiveBuffer(2048);
+        this.hudBuffer    = new InstrumentPrimitiveBuffer(1024);
+        this.cluBuffer    = new InstrumentPrimitiveBuffer(1024);
+        this.hmiBuffer    = new InstrumentPrimitiveBuffer(2048);
+        this.widgetBuffer = new InstrumentPrimitiveBuffer(1536);
         this.hudBuffer.configureSurface(1024, 512);
         this.cluBuffer.configureSurface(1280, 480);
         this.hmiBuffer.configureSurface(1280, 720);
+        this.widgetBuffer.configureSurface(1600, 920);
+
+        this.optionsDrawerOpen = true;
 
         this.config = {
             clusterTheme: 5,
             activePage: 1,
             driveProfile: 1,
+            widgetLayout: WidgetLayoutMode.HybridDriverDock,
+            popupLifetimeSec: 3.5,
+            hoveredWidgetPill: false,
             driverCabinCelsius: 20.5,
             passengerCabinCelsius: 21.5,
             blowerFanLevel: 4,
@@ -377,6 +386,11 @@ class CockpitGpuWorkbench
         this.bindDomControls();
         this.handleResize();
         window.addEventListener("resize", () => this.handleResize());
+
+        // Spawn 2 initial transient popups on startup so user immediately sees 1-5s animated popups count down & self-destruct
+        this.widgetEncoder.spawnPopup(DashboardPopupKind.FuelLowWarning, "FUEL LOW", "RESERVE 8% - 32 km RANGE - OASIS 168 m", 3.2);
+        this.widgetEncoder.spawnPopup(DashboardPopupKind.CrewChatMessage, "CONVOY / CREW CHAT", "LEAD CAR: SECTOR 2 CLEAR - APEX OPEN", 4.5);
+
         requestAnimationFrame(ts => this.tick(ts));
     }
 
@@ -390,6 +404,14 @@ class CockpitGpuWorkbench
             this.canvas.width  = w;
             this.canvas.height = h;
         }
+        const aspect = Math.max(0.8, Math.min(3.2, w / Math.max(1, h)));
+        this.widgetBuffer.configureSurface(Math.round(920 * aspect), 920);
+    }
+
+    toggleOptionsDrawer(forceState)
+    {
+        this.optionsDrawerOpen = (typeof forceState === "boolean") ? forceState : !this.optionsDrawerOpen;
+        this.syncUiButtons();
     }
 
     toggleFuelDrainScenario()
@@ -432,6 +454,36 @@ class CockpitGpuWorkbench
                 this.syncUiButtons();
             });
         });
+
+        document.querySelectorAll("[data-widgetui]").forEach(btn => {
+            btn.addEventListener("click", () => {
+                this.config.widgetLayout = Number(btn.dataset.widgetui);
+                this.syncUiButtons();
+            });
+        });
+
+        document.querySelectorAll("[data-spawnpopup]").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const kind = Number(btn.dataset.spawnpopup);
+                if (this.config.widgetLayout === WidgetLayoutMode.Hidden)
+                {
+                    this.config.widgetLayout = WidgetLayoutMode.TransientPopupsOnly;
+                }
+                this.widgetEncoder.spawnPopup(kind, "", "", this.config.popupLifetimeSec);
+                this.syncUiButtons();
+            });
+        });
+
+        const popupSlider = document.getElementById("SliderPopupSec");
+        const popupVal    = document.getElementById("ValPopupSec");
+        popupSlider?.addEventListener("input", () => {
+            const sec = Math.max(1.0, Math.min(5.0, parseFloat(popupSlider.value)));
+            this.config.popupLifetimeSec = sec;
+            if (popupVal) popupVal.textContent = `${sec.toFixed(1)} s`;
+        });
+
+        document.getElementById("BtnToggleOptionsDrawer")?.addEventListener("click", () => this.toggleOptionsDrawer());
+        document.getElementById("BtnCloseOptionsDrawer")?.addEventListener("click", () => this.toggleOptionsDrawer(false));
 
         // AR Windshield HUD Interactive Scenario Buttons
         document.getElementById("BtnArFuelRoute")?.addEventListener("click", () => {
@@ -487,12 +539,17 @@ class CockpitGpuWorkbench
             if (lumVal) lumVal.textContent = `${Math.round(g * 100)}%`;
         });
 
-        const dock = document.getElementById("InspectorDock");
         document.getElementById("DockToggleHeader")?.addEventListener("click", () => {
-            dock?.classList.toggle("collapsed");
+            this.toggleOptionsDrawer();
         });
 
         window.addEventListener("keydown", e => {
+            if (e.code === "Tab")
+            {
+                e.preventDefault();
+                this.toggleOptionsDrawer();
+                return;
+            }
             this.simulator.keys.add(e.code);
             if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code))
             {
@@ -509,6 +566,7 @@ class CockpitGpuWorkbench
             if (e.code === "Digit5") { this.config.clusterTheme = 4; this.syncUiButtons(); }
             if (e.code === "Digit6") { this.config.clusterTheme = 5; this.syncUiButtons(); }
             if (e.code === "Digit7") { this.config.clusterTheme = 6; this.syncUiButtons(); }
+            if (e.code === "KeyU")   { this.config.widgetLayout = (this.config.widgetLayout + 1) % 5; this.syncUiButtons(); }
             if (e.code === "KeyF")   { this.config.fuelStationRouteActive = !this.config.fuelStationRouteActive; this.syncUiButtons(); }
             if (e.code === "KeyL")   { this.config.scenarioLeadCar = !this.config.scenarioLeadCar; this.syncUiButtons(); }
             if (e.code === "KeyO")   { this.config.scenarioOncoming = !this.config.scenarioOncoming; this.syncUiButtons(); }
@@ -538,6 +596,27 @@ class CockpitGpuWorkbench
         };
 
         this.canvas.addEventListener("pointerdown", e => {
+            const rect = this.canvas.getBoundingClientRect();
+            const nx   = (e.clientX - rect.left) / Math.max(1, rect.width);
+            const ny   = (e.clientY - rect.top) / Math.max(1, rect.height);
+
+            if (this.config.widgetLayout !== WidgetLayoutMode.Hidden)
+            {
+                const wHit = this.widgetEncoder.evaluateScreenTouch(nx, ny);
+                if (wHit.hitLayoutSwitcher)
+                {
+                    this.config.widgetLayout = (this.config.widgetLayout + 1) % 4;
+                    this.syncUiButtons();
+                    return;
+                }
+                if (wHit.dismissedPopupIdx >= 0)
+                {
+                    this.widgetEncoder.dismissPopupAt(wHit.dismissedPopupIdx);
+                    this.syncUiButtons();
+                    return;
+                }
+            }
+
             const surfHit = resolvePointerHit(e.clientX, e.clientY);
             if (surfHit?.slot === "centerConsoleHmi")
             {
@@ -564,6 +643,13 @@ class CockpitGpuWorkbench
         });
 
         window.addEventListener("pointermove", e => {
+            const rect = this.canvas.getBoundingClientRect();
+            const nx   = (e.clientX - rect.left) / Math.max(1, rect.width);
+            const ny   = (e.clientY - rect.top) / Math.max(1, rect.height);
+            const wHit = (this.config.widgetLayout !== WidgetLayoutMode.Hidden)
+                ? this.widgetEncoder.evaluateScreenTouch(nx, ny)
+                : { hitLayoutSwitcher: false, dismissedPopupIdx: -1 };
+
             const surfHit = resolvePointerHit(e.clientX, e.clientY);
             this.config.hoveredCommand    = HmiCommand.None;
             this.config.hoveredHudCommand = HudTouchCommand.None;
@@ -579,7 +665,8 @@ class CockpitGpuWorkbench
             }
 
             const interactive = (this.config.hoveredCommand !== HmiCommand.None) ||
-                                (this.config.hoveredHudCommand !== HudTouchCommand.None);
+                                (this.config.hoveredHudCommand !== HudTouchCommand.None) ||
+                                wHit.hitLayoutSwitcher || (wHit.dismissedPopupIdx >= 0);
             this.canvas.classList.toggle("interactive-touch", interactive);
 
             if (this.dragging)
@@ -609,8 +696,23 @@ class CockpitGpuWorkbench
         document.querySelectorAll("[data-camera]").forEach(b => b.classList.toggle("active", Number(b.dataset.camera) === this.cameraMode));
         document.querySelectorAll("[data-cluster]").forEach(b => b.classList.toggle("active", Number(b.dataset.cluster) === this.config.clusterTheme));
         document.querySelectorAll("[data-hmipage]").forEach(b => b.classList.toggle("active", Number(b.dataset.hmipage) === this.config.activePage));
+        document.querySelectorAll("[data-widgetui]").forEach(b => b.classList.toggle("active", Number(b.dataset.widgetui) === this.config.widgetLayout));
         document.getElementById("BtnAutoLap")?.classList.toggle("active", this.simulator.autoPilot);
         document.getElementById("BtnManualDrive")?.classList.toggle("active", !this.simulator.autoPilot);
+
+        const dock       = document.getElementById("InspectorDock");
+        const toggleBtn  = document.getElementById("BtnToggleOptionsDrawer");
+        const stateBadge = document.getElementById("OptionsStateBadge");
+        dock?.classList.toggle("drawer-closed", !this.optionsDrawerOpen);
+        toggleBtn?.classList.toggle("closed", !this.optionsDrawerOpen);
+        if (stateBadge) stateBadge.textContent = this.optionsDrawerOpen ? "OPEN" : "CLOSED";
+
+        const activePopupsEl = document.getElementById("ValActivePopups");
+        if (activePopupsEl)
+        {
+            const cnt = this.widgetEncoder.activePopups.length;
+            activePopupsEl.textContent = cnt > 0 ? `${cnt} Active` : "1–5s → Destroyed";
+        }
 
         document.getElementById("BtnArFuelRoute")?.classList.toggle("active", this.config.fuelStationRouteActive);
         document.getElementById("BtnArLeadCar")?.classList.toggle("active", this.config.scenarioLeadCar);
@@ -657,6 +759,43 @@ class CockpitGpuWorkbench
             gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, primitiveBuffer.count);
             gl.bindVertexArray(null);
         }
+    }
+
+    renderScreenWidgetOverlay()
+    {
+        if (this.widgetBuffer.count <= 0) return;
+
+        const gl = this.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.CULL_FACE);
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+
+        gl.useProgram(this.primProg);
+        gl.uniform2f(gl.getUniformLocation(this.primProg, "uSurfaceSizePx"), this.widgetBuffer.widthPx, this.widgetBuffer.heightPx);
+        gl.uniform1f(gl.getUniformLocation(this.primProg, "uElapsedSeconds"), this.simulator.reading.elapsedSeconds);
+        gl.uniform1f(gl.getUniformLocation(this.primProg, "uDistanceRangePx"), ProceduralTypefaceSheet.DistanceRangePx);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
+        gl.uniform1i(gl.getUniformLocation(this.primProg, "uTypefaceSheet"), 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.waveformTex);
+        gl.uniform1i(gl.getUniformLocation(this.primProg, "uWaveformStrip"), 1);
+
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, this.auxRearFbo.tex);
+        gl.uniform1i(gl.getUniformLocation(this.primProg, "uAuxCameraFeed"), 2);
+
+        gl.bindVertexArray(this.primVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.primVbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.widgetBuffer.activeSubarray());
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.widgetBuffer.count);
+        gl.bindVertexArray(null);
+        gl.disable(gl.BLEND);
     }
 
     drawTrafficVehicle(uModelLoc, pos, yawRad)
@@ -949,6 +1088,7 @@ class CockpitGpuWorkbench
         this.hudEncoder.encodeSurface(this.hudBuffer, this.typeface, sim.reading, this.config);
         this.cluEncoder.encodeSurface(this.cluBuffer, this.typeface, sim.reading, this.config);
         this.hmiEncoder.encodeSurface(this.hmiBuffer, this.typeface, sim.reading, this.config);
+        this.widgetEncoder.encodeSurface(this.widgetBuffer, this.typeface, sim.reading, this.config);
         const encodeUs = (performance.now() - t0) * 1000.0;
         this.cpuEncodeUs = this.cpuEncodeUs * 0.9 + encodeUs * 0.1;
 
@@ -976,12 +1116,15 @@ class CockpitGpuWorkbench
             this.render3DCockpitDisplays(cam.vp, cam.eye);
         }
 
+        // Surface 4: Instanced GPU On-Screen Complications, Bento Cards & 1-5s Self-Destructing Popups
+        this.renderScreenWidgetOverlay();
+
         this.fpsAccum += 1.0 / dt;
         this.frameCount++;
         if (this.frameCount >= 12)
         {
             const avgFps   = Math.round(this.fpsAccum / this.frameCount);
-            const totalInst= this.hudBuffer.count + this.cluBuffer.count + this.hmiBuffer.count;
+            const totalInst= this.hudBuffer.count + this.cluBuffer.count + this.hmiBuffer.count + this.widgetBuffer.count;
             const totalKb  = ((totalInst * 96) / 1024.0).toFixed(1);
             this.fpsAccum  = 0;
             this.frameCount= 0;
@@ -992,7 +1135,7 @@ class CockpitGpuWorkbench
             const elMem = document.getElementById("MetricPcieUpload");
             if (elFps) elFps.textContent = `${avgFps} FPS`;
             if (elCpu) elCpu.textContent = `${Math.round(this.cpuEncodeUs)} us`;
-            if (elIns) elIns.textContent = `${totalInst} (3 draws)`;
+            if (elIns) elIns.textContent = `${totalInst} (4 draws)`;
             if (elMem) elMem.textContent = `${totalKb} KB`;
             this.syncUiButtons();
         }

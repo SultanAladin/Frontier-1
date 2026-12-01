@@ -1,6 +1,6 @@
 # 🏎️ Frontier — High-FPS GPU Vehicle Instrumentation & Cockpit HMI
 
-> **TL;DR**: Modular, animated, zero-GI-coupled GPU shader instrumentation for `ControlVehicle` covering **3 diegetic/optical vehicle displays** (Panoramic Interactive AR Windshield HUD, **7-Theme Animated RPM Cluster**, and 5-Page Touch-Interactive Center HMI Tablet) in both **Vulkan Slang + ISO C++20** (`Engine/`) and a **1:1 60+ FPS WebGL2 3D Workbench** (`index.html`).
+> **TL;DR**: Modular, animated, zero-GI-coupled GPU shader instrumentation for `ControlVehicle` covering **4 GPU vehicle display & overlay passes** (Panoramic Interactive AR Windshield HUD, **7-Theme Animated RPM Cluster**, 5-Page Touch-Interactive Center HMI Tablet, and **Switchable On-Screen Complication/Bento Widgets + `1–5s` Self-Destructing Popups**) in both **Vulkan Slang + ISO C++20** (`Engine/`) and a **1:1 60+ FPS WebGL2 3D Workbench** (`index.html`).
 
 ---
 

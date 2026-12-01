@@ -11,12 +11,19 @@
 
     <!-- Top Camera & Real-Time GPU Telemetry Bar -->
     <header class="top-bar">
-        <div class="glass-panel brand-strip">
-            <div class="brand-mark"><i class="fa-solid fa-gauge-high"></i></div>
-            <div>
-                <div class="brand-title">Frontier Vehicle Instrumentation</div>
-                <div class="brand-subtitle">1:1 C++20 / Slang AR-HUD · Cluster · HMI Shaders</div>
+        <div style="display: flex; align-items: center; gap: 10px; pointer-events: auto;">
+            <div class="glass-panel brand-strip">
+                <div class="brand-mark"><i class="fa-solid fa-gauge-high"></i></div>
+                <div>
+                    <div class="brand-title">Frontier Vehicle Instrumentation</div>
+                    <div class="brand-subtitle">4-Surface C++20 / Slang GPU Shaders</div>
+                </div>
             </div>
+            <button class="options-toggle-btn" id="BtnToggleOptionsDrawer" title="Open / Close VehicleInstrument Options Panel (Key: Tab)">
+                <i class="fa-solid fa-sliders"></i>
+                <span>VehicleInstrument Options</span>
+                <span class="state-pill" id="OptionsStateBadge">OPEN</span>
+            </button>
         </div>
 
         <nav class="glass-panel camera-bar" aria-label="Viewport Camera Presets">
@@ -50,14 +57,85 @@
         </div>
     </header>
 
-    <!-- Left Collapsible Cockpit, AR Windshield HUD & HMI Inspector Dock -->
+    <!-- Left Open/Closeable VehicleInstrument Options Drawer (HTML Chrome Only — Outside Vehicle Cluster) -->
     <aside class="glass-panel inspector-dock" id="InspectorDock">
-        <div class="dock-header" id="DockToggleHeader">
-            <span class="dock-heading"><i class="fa-solid fa-sliders"></i> Cockpit &amp; AR-HUD Controls</span>
-            <i class="fa-solid fa-chevron-down" style="color: var(--text-faint); font-size: 11px;"></i>
+        <div class="dock-header">
+            <span class="dock-heading" id="DockToggleHeader"><i class="fa-solid fa-sliders"></i> VehicleInstrument Options</span>
+            <button class="dock-close-btn" id="BtnCloseOptionsDrawer" title="Close Options Drawer (Key: Tab)">
+                <span>Close</span>
+                <i class="fa-solid fa-xmark"></i>
+            </button>
         </div>
 
         <div class="inspector-body">
+            <!-- NEW: Surface 4 — On-Screen Dashboard Widgets & 1-5s Self-Destructing Popups -->
+            <div class="section-block">
+                <div class="section-label">
+                    <span>On-Screen Widgets UI</span>
+                    <span style="color: var(--accent);">Click Pill / Key U</span>
+                </div>
+                <div class="btn-grid-5">
+                    <button class="compact-btn" data-widgetui="0" title="Watch-Ultra Circular Complications Dock">
+                        <i class="fa-solid fa-circle-nodes"></i>
+                        <span>Rings</span>
+                    </button>
+                    <button class="compact-btn" data-widgetui="1" title="Dark-Glass Bento Telemetry Cards">
+                        <i class="fa-solid fa-table-cells-large"></i>
+                        <span>Bento</span>
+                    </button>
+                    <button class="compact-btn active" data-widgetui="2" title="Hybrid Corner Complications + Bento Cards">
+                        <i class="fa-solid fa-layer-group"></i>
+                        <span>Hybrid</span>
+                    </button>
+                    <button class="compact-btn" data-widgetui="3" title="Clean Screen — Only 1-5s Animated Popups">
+                        <i class="fa-solid fa-bell"></i>
+                        <span>Popups</span>
+                    </button>
+                    <button class="compact-btn" data-widgetui="4" title="Hide All On-Screen Widgets">
+                        <i class="fa-solid fa-eye-slash"></i>
+                        <span>Off</span>
+                    </button>
+                </div>
+
+                <div class="section-label" style="margin-top: 4px;">
+                    <span>Spawn Transient Popup</span>
+                    <span id="ValActivePopups" style="color: var(--amber);">1–5s → Destroyed</span>
+                </div>
+                <div class="btn-grid-3">
+                    <button class="compact-btn" data-spawnpopup="0" title="Spawn Fuel Low Liquid-Wave Popup">
+                        <i class="fa-solid fa-gas-pump"></i>
+                        <span>Fuel Low</span>
+                    </button>
+                    <button class="compact-btn" data-spawnpopup="1" title="Spawn V2X / Crew Chat Speech Popup">
+                        <i class="fa-solid fa-comment-dots"></i>
+                        <span>Crew Chat</span>
+                    </button>
+                    <button class="compact-btn" data-spawnpopup="2" title="Spawn Forward Hazard Triangle Popup">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <span>Hazard!</span>
+                    </button>
+                    <button class="compact-btn" data-spawnpopup="3" title="Spawn Tire Pressure / Slip Popup">
+                        <i class="fa-solid fa-gauge-high"></i>
+                        <span>Tire PSI</span>
+                    </button>
+                    <button class="compact-btn" data-spawnpopup="4" title="Spawn Chamfered Crimson SOS Octagon Popup">
+                        <i class="fa-solid fa-shield-halved"></i>
+                        <span>SOS Alert</span>
+                    </button>
+                    <button class="compact-btn" data-spawnpopup="5" title="Spawn Energy &amp; Range Forecast Popup">
+                        <i class="fa-solid fa-bolt"></i>
+                        <span>Forecast</span>
+                    </button>
+                </div>
+
+                <div class="slider-row" style="margin-top: 2px;">
+                    <div class="slider-top">
+                        <span>Popup Auto-Destroy Lifetime</span>
+                        <span id="ValPopupSec">3.5 s</span>
+                    </div>
+                    <input type="range" id="SliderPopupSec" min="1.0" max="5.0" step="0.5" value="3.5">
+                </div>
+            </div>
             <!-- NEW: Interactive AR Windshield HUD Scenarios -->
             <div class="section-block">
                 <div class="section-label">
@@ -204,10 +282,10 @@
 
     <!-- Bottom Keyboard Hint & Architecture Plan Viewer Link -->
     <div class="glass-panel bottom-hint">
-        <span><span class="kbd-tag">Click</span> 3D HUD / HMI</span>
-        <span><span class="kbd-tag">F L O E X</span> AR Events</span>
+        <span><span class="kbd-tag">Tab</span> Options Open/Close</span>
+        <span><span class="kbd-tag">U</span> Widget UI</span>
         <span><span class="kbd-tag">W A S D</span> Drive</span>
-        <span><span class="kbd-tag">1 2 3</span> Cluster</span>
+        <span><span class="kbd-tag">1–7</span> Cluster</span>
         <span style="color: var(--border-hi);">|</span>
         <a class="doc-link" href="Documentation/Plans/MarkdownStudioViewer.html" target="_blank">
             <i class="fa-solid fa-book-open"></i> Architecture Plan

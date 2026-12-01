@@ -4,6 +4,7 @@
 // 🧩 Deterministic C++20 validation, 1000-tick latency benchmark & exact .slang SDF/MSDF reference PNG emitter for Vehicle Instrumentation
 
 #include "Engine/Components/Instrumentation/CenterConsoleHmiEncoder.h"
+#include "Engine/Components/Instrumentation/DashboardWidgetOverlayEncoder.h"
 #include "Engine/Components/Instrumentation/InstrumentClusterEncoder.h"
 #include "Engine/Components/Instrumentation/ModularGaugeComponents.h"
 #include "Engine/Components/Instrumentation/WindshieldOpticalHudEncoder.h"
@@ -980,6 +981,87 @@ int main()
         return 1;
     }
 
-    std::cout << "[PASS] Emitted 10 deterministic PNG renders in " << OutDir.string() << "\n";
+    // Render 10 & 11 + Popup Self-Destruction Lifecycle Proof: On-Screen Dashboard Widgets & 1-5s Transient Popups
+    {
+        InstrumentPrimitiveBuffer WidgetBuf {};
+        WidgetBuf.ConfigureSurface(1280u, 720u);
+        DashboardWidgetOverlayEncoder WidgetOverlay {};
+        WidgetOverlay.Initialize();
+
+        VehicleInstrumentReading WRead = Reading;
+        WRead.FuelFraction01    = 0.68f;
+        WRead.CoolantTempCelsius= 91.0f;
+        WRead.TurboBoostBar     = 0.92f;
+        WRead.HeadingDegrees    = 149.0f;
+        WRead.EscIntervening    = false;
+        WRead.AugmentedHud.OncomingLaneThreatActive = false;
+        WRead.AugmentedHud.AnimalCrossingActive     = false;
+        WRead.DeltaSeconds      = 0.10f;
+        WRead.ElapsedSeconds    = 1.25;
+
+        HmiInteractiveConfiguration WCfg = Config;
+        WCfg.WidgetLayout         = DashboardWidgetLayout::CircularComplications;
+        WCfg.PopupLifetimeSeconds = 3.5f;
+
+        WidgetOverlay.SpawnPopup(DashboardPopupKind::FuelLowWarning, "FUEL LOW", "RESERVE 8% - 32 km RANGE - OASIS 168 m", 2.0f);
+        WidgetOverlay.SpawnPopup(DashboardPopupKind::CrewChatMessage, "CONVOY / CREW CHAT", "LEAD CAR: SECTOR 2 CLEAR - APEX OPEN", 3.8f);
+
+        // Advance 0.6s into animation so spring pop-in has settled and countdown arcs are visibly draining
+        for (int Step = 0; Step < 6; ++Step)
+        {
+            WidgetOverlay.EncodeSurface(WidgetBuf, Typeface, WRead, WCfg);
+        }
+        if (WidgetOverlay.InspectActivePopupCount() != 2u)
+        {
+            std::cerr << "[FAIL] Expected 2 active transient popups at t=0.6s!\n";
+            return 1;
+        }
+        RasterizePrimitiveStreamReference(WidgetBuf, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.015f, 0.018f, 0.025f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "DashboardWidgetsComplicationsRender.png", WidgetBuf.QueryWidthPx(), WidgetBuf.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Advance another 1.6s (total 2.2s > 2.0s) -> FuelLowWarning MUST self-destruct, leaving CrewChatMessage (1 popup)
+        for (int Step = 0; Step < 16; ++Step)
+        {
+            WidgetOverlay.EncodeSurface(WidgetBuf, Typeface, WRead, WCfg);
+        }
+        if (WidgetOverlay.InspectActivePopupCount() != 1u)
+        {
+            std::cerr << "[FAIL] Expected FuelLowWarning to self-destruct after 2.0s!\n";
+            return 1;
+        }
+
+        // Advance another 1.8s (total 4.0s > 3.8s) -> ALL transient popups MUST be destroyed (0 active)
+        for (int Step = 0; Step < 18; ++Step)
+        {
+            WidgetOverlay.EncodeSurface(WidgetBuf, Typeface, WRead, WCfg);
+        }
+        if (WidgetOverlay.InspectActivePopupCount() != 0u)
+        {
+            std::cerr << "[FAIL] Expected all transient popups to self-destruct after 3.8s!\n";
+            return 1;
+        }
+        std::cout << "[PASS] Transient Dashboard Popup 1-5s Self-Destruction Lifecycle verified (2 -> 1 -> 0 active).\n";
+
+        // Render Bento Telemetry Cards + Active Hazard & SOS Popups
+        InstrumentPrimitiveBuffer BentoBuf {};
+        BentoBuf.ConfigureSurface(1280u, 760u);
+        WCfg.WidgetLayout = DashboardWidgetLayout::BentoTelemetryCards;
+        WidgetOverlay.SpawnPopup(DashboardPopupKind::HazardProximityAlert, "HAZARD AHEAD", "CLOSING ON 75 m VEHICLE - CHECK LANE", 3.5f);
+        WidgetOverlay.SpawnPopup(DashboardPopupKind::EmergencySosReady, "SOS TELEMATICS", "E-CALL CRASH BEACON ARMED - 5G LOCKED", 4.5f);
+        for (int Step = 0; Step < 5; ++Step)
+        {
+            WidgetOverlay.EncodeSurface(BentoBuf, Typeface, WRead, WCfg);
+        }
+        RasterizePrimitiveStreamReference(BentoBuf, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.015f, 0.018f, 0.025f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "DashboardWidgetsBentoRender.png", BentoBuf.QueryWidthPx(), BentoBuf.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+    }
+
+    std::cout << "[PASS] Emitted 12 deterministic PNG renders in " << OutDir.string() << "\n";
     return 0;
 }

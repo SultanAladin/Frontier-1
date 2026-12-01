@@ -55,6 +55,27 @@ enum class CameraViewpointSource : uint8_t
     Count         = 3u,
 };
 
+enum class DashboardWidgetLayout : uint8_t
+{
+    CircularComplications = 0u, // Watch-ultra style circular liquid/radar/thermal/V2X/compass/PSI complications
+    BentoTelemetryCards   = 1u, // Dark-glass bento forecast curve, reaction bar, 3-wedge risk & recovery cards
+    HybridDriverDock      = 2u, // Compact corner complications + top-right bento status cards + transient popups
+    TransientPopupsOnly   = 3u, // Clean viewport; only 1-5s animated self-destructing warning/fuel/chat popups
+    Hidden                = 4u, // All on-screen widgets disabled
+    Count                 = 5u,
+};
+
+enum class DashboardPopupKind : uint8_t
+{
+    FuelLowWarning        = 0u, // Amber liquid-wave fuel reserve toast (1-5s animated -> destroyed)
+    CrewChatMessage       = 1u, // Cobalt-blue V2X / crew radio speech-bubble toast (1-5s animated -> destroyed)
+    HazardProximityAlert  = 2u, // Crimson ring + warning triangle proximity toast (1-5s animated -> destroyed)
+    TirePressureWarning   = 3u, // Amber acoustic/tick fan + triangle PSI toast (1-5s animated -> destroyed)
+    EmergencySosReady     = 4u, // Chamfered double-border crimson SOS octagon toast (1-5s animated -> destroyed)
+    RangeForecastAdvisory = 5u, // Bento lightning range/energy advisory toast (1-5s animated -> destroyed)
+    Count                 = 6u,
+};
+
 enum class HmiTouchCommand : uint8_t
 {
     None                 = 0u,
@@ -163,6 +184,8 @@ struct HmiInteractiveConfiguration
     float                 SoundstageFadeY       = -0.08f;// [-1..+1]
     HmiTouchCommand       HoveredCommand        = HmiTouchCommand::None;
     HudTouchCommand       HoveredHudCommand     = HudTouchCommand::None;
+    DashboardWidgetLayout WidgetLayout          = DashboardWidgetLayout::HybridDriverDock;
+    float                 PopupLifetimeSeconds  = 3.5f;  // [1.0..5.0 s] before transient popup self-destructs
     bool                  FuelStationRouteActive= false;
     bool                  HazardAlertDismissed  = false;
     float                 TouchPulse01          = 0.0f;  // [0..1]
