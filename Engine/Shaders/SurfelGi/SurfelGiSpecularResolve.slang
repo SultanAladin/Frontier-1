@@ -3,7 +3,7 @@
 ============================================================================================================================================*/
 // Passes 5 + 6: 3D World Surfel SH1 Gather + Hi-Z GTAO (Multi-Bounce Colored AO & Bent Normals) + Optional CWBVH8 Contact Ray
 // + CWBVH8 Glossy/Clearcoat Reflections + Thin-Glass Cabin Refraction + Clip-W Temporal Stabilization
-// + Full Viewport Debug Dropdown (G-Buffer, Hi-Z GTAO Occlusion & Bent Normals, All 9 HTML Surfel Modes) + AgX Studio Neutral -> RGBA8!
+// + Full Viewport Debug Dropdown (G-Buffer, Hi-Z GTAO Occlusion & Bent Normals, All 9 Adaptive Surfel Modes) + AgX Studio Neutral -> RGBA8!
 
 #include "SurfelGiCommon.slang"
 
@@ -31,20 +31,17 @@
 [[vk::binding(21, 0)]] RWTexture2D<float4>                        outNextHistGi;
 [[vk::binding(22, 0)]] RWTexture2D<float4>                        outDisplayRgba8;
 [[vk::binding(23, 0)]] Texture2D<float4>                          tGtaoBentVis; // (WorldBentNormal.xyz, AoVisibility)
-[[vk::binding(24, 0)]] RWStructuredBuffer<float4>                 sSurfelDepthAtlas; // P2: 4x4 MSM4 radial depth atlas
+[[vk::binding(24, 0)]] StructuredBuffer<float4>                   sSurfelDepthAtlas; // P2: 4x4 MSM4 radial depth atlas (read-only!)
+[[vk::binding(25, 0)]] StructuredBuffer<uint>                     sTileLists;
+[[vk::binding(26, 0)]] Texture2D<float2>                          tFilteredSunVis;   // Tier 0 SVGF-filtered dedicated Sun visibility
 
-float3 EvaluateSecondaryLitRadiance(SurfelRayHit Hit, float3 IncomingDir)
+struct SurfelTileDispatchPush
 {
-    SurfelPbrMaterial HMat = UnpackSurfelMaterial(Materials, Hit.MatSlot, uFrame.GridAndVisMeta.z);
-    if ((HMat.Flags & kSurfelMatFlagSkyDome) != 0u)
-    {
-        return EvaluateSurfelSkyEnvironment(uFrame, IncomingDir);
-    }
-    SurfelGatherResult Gi = EvaluateWorldSurfelGi(
-        uFrame, sSurfelGeometry, sSurfelGrid, sSurfelIrrRead, sSurfelDepthAtlas,
-        Hit.WorldPos, Hit.WorldNormal, Hit.GeomNormal, Hit.InstIdx, false, false);
-    return max(HMat.Emission, Gi.TotalRadiosity);
-}
+    uint TileListOffset;
+    uint Pad0;
+};
+
+[[vk::push_constant]] SurfelTileDispatchPush uTilePush;
 
 float3 SurfelHeatmapTurbo(float TIn)
 {
@@ -210,15 +207,15 @@ float4 ApplySurfelSelectionOutline(
 groupshared float3 sTileGi[8][8];
 groupshared float  sTileDep[8][8];
 
-// P4: 8x8 Workgroup Tile Classification + Scalarized Shared-Cell LDS Surfel Prefetch (2.9 KB total LDS)
+// P4: 8x8 Workgroup Tile Classification + Scalarized Shared-Cell LDS Surfel Prefetch (2.1 KB total LDS)
 groupshared uint   sTileClassFlags;      // bit 0: any surface lane needing Surfel GI, bit 1: any lane with invalid cell
 groupshared uint   sTileMinCell;         // min clipmap CellIdx across active surface lanes
 groupshared uint   sTileMaxCell;         // max clipmap CellIdx across active surface lanes
 groupshared uint   sTileUniformStart;    // CSR start offset for uniform-cell tile
 groupshared uint   sTileUniformCount;    // CSR surfel count for uniform-cell tile
-groupshared uint   sTileSurfIdx[48];     // Coalesced LDS prefetch of up to 48 surfel IDs
-groupshared float4 sTileSurfG0[48];      // Coalesced LDS prefetch of G0 (Pos.xyz, RawRadius)
-groupshared float4 sTileSurfG1[48];      // Coalesced LDS prefetch of G1 (Norm.xyz, RayBiasError)
+groupshared uint   sTileSurfIdx[32];     // Coalesced LDS prefetch of up to 32 surfel IDs
+groupshared float4 sTileSurfG0[32];      // Coalesced LDS prefetch of G0 (Pos.xyz, RawRadius)
+groupshared float4 sTileSurfG1[32];      // Coalesced LDS prefetch of G1 (Norm.xyz, RayBiasError)
 
 // P4 Scalarized Surfel GI Gather: reads SIdx/G0/G1 from ultra-fast on-chip LDS on uniform 8x8 tiles (up to 64x fewer VRAM loads!)
 [noinline]
@@ -295,9 +292,9 @@ SurfelGatherResult EvaluateTileScalarizedSurfelGi(
             uint   SInst = MetaW >> 16u;
             float  WInst = (SInst == ReceiverInst) ? 1.0 : 0.20;
 
-            // Skip 16 MB radial depth-atlas scatter read on coplanar surfels (abs(DNormSrf) <= 0.10*RawRad) where visibility is 1.0!
+            // P2 4x4 Radial Depth Atlas visibility test (blocks light leaks across thin walls & 90-deg dividers!)
             float RadialVis = 1.0;
-            if (DistSq > (RawRad * 0.35) * (RawRad * 0.35) && abs(DNormSrf) > RawRad * 0.10)
+            if (DistSq > (RawRad * 0.35) * (RawRad * 0.35) && abs(DNormSrf) > RawRad * 0.04)
             {
                 float Dist  = sqrt(DistSq);
                 uint  Cell4 = SurfelHemiDirToCell4x4(Delta / max(Dist, 1.0e-5), SNorm);
@@ -396,19 +393,35 @@ SurfelGatherResult EvaluateTileScalarizedSurfelGi(
     return Res;
 }
 
+float3 EvaluateSecondaryLitRadiance(SurfelRayHit Hit, float3 IncomingDir)
+{
+    SurfelPbrMaterial HMat = UnpackSurfelMaterial(Materials, Hit.MatSlot, uFrame.GridAndVisMeta.z);
+    if ((HMat.Flags & kSurfelMatFlagSkyDome) != 0u)
+    {
+        return EvaluateSurfelSkyEnvironment(uFrame, IncomingDir);
+    }
+    SurfelClipmapCellRef HitCell = LocateSurfelClipmapCell(uFrame, Hit.WorldPos + Hit.GeomNormal * 0.010);
+    SurfelGatherResult Gi = EvaluateTileScalarizedSurfelGi(
+        HitCell, false, 0u, Hit.WorldPos, Hit.WorldNormal, Hit.GeomNormal, Hit.InstIdx, false);
+    return max(HMat.Emission, Gi.TotalRadiosity);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
-void ComputeEntry(uint3 Tid : SV_DispatchThreadID, uint3 Gtid : SV_GroupThreadID)
+void ComputeEntry(uint3 Gtid : SV_GroupThreadID, uint3 Gid : SV_GroupID)
 {
+    uint  PackedTile = sTileLists[uTilePush.TileListOffset + Gid.x];
+    uint2 Pix        = uint2(PackedTile & 0xFFFFu, PackedTile >> 16u) * 8u + Gtid.xy;
+
     sTileGi[Gtid.y][Gtid.x]  = float3(0.0);
     sTileDep[Gtid.y][Gtid.x] = -1.0;
 
     uint2 Dims     = uFrame.ViewportAndFrame.xy;
-    bool  InBounds = (Tid.x < Dims.x && Tid.y < Dims.y);
+    bool  InBounds = (Pix.x < Dims.x && Pix.y < Dims.y);
     bool  DoneEarly = !InBounds;
 
-    int2   Px           = int2(Tid.xy);
-    float2 Uv           = InBounds ? ((float2(Tid.xy) + float2(0.5, 0.5)) / float2(Dims)) : float2(0.0);
+    int2   Px           = int2(Pix);
+    float2 Uv           = InBounds ? ((float2(Pix) + float2(0.5, 0.5)) / float2(Dims)) : float2(0.0);
     uint   DebugChannel = uFrame.DebugAndGtaoMeta.x;
     // Map Debug Dropdown Surfel GI views (30..37) directly onto HTML Modes (1..8)
     uint   RenderMode   = (DebugChannel >= 30u && DebugChannel <= 37u)
@@ -416,7 +429,7 @@ void ComputeEntry(uint3 Tid : SV_DispatchThreadID, uint3 Gtid : SV_GroupThreadID
         : uFrame.ViewportAndFrame.w;
 
     float3 CamPos     = uFrame.CamOriginTanX.xyz;
-    float3 PrimaryDir = InBounds ? SurfelPrimaryCameraRay(uFrame, Tid.xy) : float3(0.0, 0.0, 1.0);
+    float3 PrimaryDir = InBounds ? SurfelPrimaryCameraRay(uFrame, Pix) : float3(0.0, 0.0, 1.0);
     float4 NormDep    = InBounds ? tGBufNormDep.Load(int3(Px, 0)) : float4(0.0);
 
     if (!DoneEarly && (NormDep.w <= 0.0 || NormDep.w >= 1.0e5))
@@ -553,10 +566,10 @@ void ComputeEntry(uint3 Tid : SV_DispatchThreadID, uint3 Gtid : SV_GroupThreadID
 
     if (!DoneEarly)
     {
-        // 0. Hi-Z GTAO 5-tap edge-aware spatial filter (gives clean crevice visibility + world bent normal!)
-        float4 GtaoData = (EnableHiZGtao && !IsThinGlass) ? FilterHiZGtao5Tap(Px, Dims, NormDep.w, ShadeN) : float4(ShadeN, 1.0);
-        BentWorldN = GtaoData.xyz;
-        HiZGtaoVis = GtaoData.w;
+        // 0. SVGF-denoised Hi-Z GTAO crevice visibility + world bent normal (zero raw blue-noise stipple!)
+        float4 GtaoData = (EnableHiZGtao && !IsThinGlass) ? tGtaoBentVis.Load(int3(Px, 0)) : float4(ShadeN, 1.0);
+        BentWorldN = (dot(GtaoData.xyz, GtaoData.xyz) > 1.0e-5) ? normalize(GtaoData.xyz) : ShadeN;
+        HiZGtaoVis = saturate(GtaoData.w);
 
         // Fast path for Hi-Z GTAO Bent Normal debug view (29)
         if (DebugChannel == 29u)
@@ -629,7 +642,7 @@ void ComputeEntry(uint3 Tid : SV_DispatchThreadID, uint3 Gtid : SV_GroupThreadID
         }
         GroupMemoryBarrierWithGroupSync();
 
-        LdsPrefetchCount = min(sTileUniformCount, 48u);
+        LdsPrefetchCount = min(sTileUniformCount, 32u);
         if (FlatLane < LdsPrefetchCount)
         {
             uint HeaderWords = uFrame.GridAndVisMeta.x;
@@ -657,9 +670,10 @@ void ComputeEntry(uint3 Tid : SV_DispatchThreadID, uint3 Gtid : SV_GroupThreadID
         }
 
         // 2. P3 Consume Half-Res RIS + Blue-Noise BRDF Denoised Glossy Reflections (or Direct Full-Res BVH) from Pass 4c + 4d!
-        // When GI Fast (0-Ray) mode is selected (UseSurfelCacheRefl), skip tFilteredRefl and fall through cleanly to Surfel SH1!
+        // When GI Fast (0-Ray) mode is selected (UseSurfelCacheRefl) or pixel is matte, skip tFilteredRefl and fall through to Surfel SH1!
         EffRough = (Mat.CoatWeight > 0.25) ? min(Mat.Roughness, Mat.CoatRoughness) : Mat.Roughness;
-        bool NeedReflWork = !PureGtaoDebug && !UseSurfelCacheRefl &&
+        bool IsGlossySurface = IsThinGlass || Mat.CoatWeight > 0.12 || Mat.Metalness > 0.25 || Mat.Roughness < 0.29;
+        bool NeedReflWork = !PureGtaoDebug && !UseSurfelCacheRefl && IsGlossySurface &&
                             (RenderMode == 0u || RenderMode == 5u || RenderMode == 7u || RenderMode == 4u || DebugChannel == 11u);
         if (NeedReflWork)
         {
@@ -677,9 +691,10 @@ void ComputeEntry(uint3 Tid : SV_DispatchThreadID, uint3 Gtid : SV_GroupThreadID
                 float3(16.0));
         }
 
-        // 3. Optional Full-Res CWBVH8 Contact Crevice Ray (only when Hi-Z GTAO is disabled!) + Thin-Glass Cabin Refraction
+        // 3. Optional Full-Res CWBVH8 Contact Crevice Ray + Thin-Glass Cabin Refraction
         float ContactRange  = uFrame.GiTraceKnobs.w;
-        bool  RunContactRay = EnableContactRay && ContactRange > 0.02 && !IsThinGlass && !PureGtaoDebug && !EnableHiZGtao;
+        bool  RunContactRay = EnableContactRay && ContactRange > 0.02 && !IsThinGlass && !PureGtaoDebug &&
+                              (!EnableHiZGtao || QualityTier >= 4u);
         bool  RunGlassRay   = IsThinGlass && !PureGtaoDebug;
 
         if (RunContactRay || RunGlassRay)
@@ -696,7 +711,7 @@ void ComputeEntry(uint3 Tid : SV_DispatchThreadID, uint3 Gtid : SV_GroupThreadID
 
                 if (RayPass == 0u && RunContactRay)
                 {
-                    float2 BnContact = SurfelSampleBlueNoise2D(sBlueNoise, Tid.xy, StbnPhase);
+                    float2 BnContact = SurfelSampleBlueNoise2D(sBlueNoise, Pix, StbnPhase);
                     float3 CDir = SurfelSampleCosineHemisphere(BnContact, ShadeN);
                     if (dot(CDir, GeomN) > 0.03)
                     {
@@ -853,12 +868,21 @@ void ComputeEntry(uint3 Tid : SV_DispatchThreadID, uint3 Gtid : SV_GroupThreadID
         return;
     }
 
-    // 5. Final Energy-Conserving OpenPBR + Multi-Bounce Hi-Z GTAO + Clearcoat + Thin-Glass Shading
-    float4 FiltDiff         = tFilteredDiff.Load(int3(Px, 0));
-    float4 FiltSpec         = tFilteredSpec.Load(int3(Px, 0));
-    float3 DirectIrradiance = FiltDiff.xyz;
-    float3 DirectSpecular   = FiltSpec.xyz * uFrame.QualityKnobs.z;
-    float  ScalarShadowVis  = FiltSpec.w;
+    // 5. Final Energy-Conserving OpenPBR + Tier 0 Dedicated SunVis + SVGF Local Direct + Multi-Bounce Hi-Z GTAO + Clearcoat + Thin-Glass Shading
+    float4 FiltDiff   = tFilteredDiff.Load(int3(Px, 0));
+    float4 FiltSpec   = tFilteredSpec.Load(int3(Px, 0));
+    float  SunVis     = saturate(tFilteredSunVis.Load(int3(Px, 0)).x);
+    uint   DirectMode = asuint(uFrame.SunIrradianceAndMode.w) & 3u;
+    float  FastAoMod  = (DirectMode == 2u && EnableHiZGtao) ? lerp(0.45, 1.0, ResolvedAo) : 1.0;
+
+    SurfelDirectEvalPair SunEval = EvaluateSurfelTier0Sun(uFrame, ShadeN, ViewDir, Mat, true);
+    float3 DirectIrradiance = FiltDiff.xyz * FastAoMod + SunEval.DiffuseIrradiance * SunVis;
+    float3 DirectSpecular   = (FiltSpec.xyz * FastAoMod + SunEval.SpecularRadiance * SunVis) * uFrame.QualityKnobs.z;
+    float  SunLuma          = dot(SunEval.DiffuseIrradiance, float3(0.2126, 0.7152, 0.0722));
+    float  LocLuma          = dot(FiltDiff.xyz,              float3(0.2126, 0.7152, 0.0722));
+    float  ScalarShadowVis  = (SunLuma > 1.0e-4)
+        ? ((LocLuma > 1.0e-4) ? lerp(SunVis, FiltSpec.w, LocLuma / (LocLuma + SunLuma)) : SunVis)
+        : FiltSpec.w;
 
     // DebugChannel 8 (Solar/Direct Shadow)
     if (DebugChannel == 8u)

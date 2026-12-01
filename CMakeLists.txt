@@ -498,10 +498,6 @@ frontier_compile_slang_shader(WorldClusterVisRaster.slang             ClusterVis
 frontier_compile_slang_shader(WorldClusterVisRaster.slang             ClusterVisFragmentEntry     fragment WorldClusterVisRaster.frag.spv)
 frontier_compile_slang_shader(WorldInstanceTransformCompute.slang     TransformBvhNodesEntry    compute  WorldInstanceTransformBvh.comp.spv)
 frontier_compile_slang_shader(WorldInstanceTransformCompute.slang     TransformTrianglesEntry   compute  WorldInstanceTransformTri.comp.spv)
-frontier_compile_slang_shader(VehicleInstrumentRasterization.slang    BlitVertexEntry           vertex   VehicleInstrumentBlit.vert.spv)
-frontier_compile_slang_shader(VehicleInstrumentRasterization.slang    BlitFragmentEntry         fragment VehicleInstrumentBlit.frag.spv)
-frontier_compile_slang_shader(VehicleInstrumentRasterization.slang    InstrumentVertexEntry     vertex   VehicleInstrumentRasterization.vert.spv)
-frontier_compile_slang_shader(VehicleInstrumentRasterization.slang    InstrumentFragmentEntry   fragment VehicleInstrumentRasterization.frag.spv)
 
 set(FRONTIER_GENERATED_INCLUDE_DIR "${CMAKE_BINARY_DIR}/Generated")
 file(MAKE_DIRECTORY "${FRONTIER_GENERATED_INCLUDE_DIR}")
@@ -589,14 +585,20 @@ frontier_compile_modular_slang_shader(Visibility/HardwareVisibilityRasterization
 frontier_compile_modular_slang_shader(Visibility/HardwareVisibilityRasterization.slang           VisibilityFragmentEntry         fragment HardwareVisibilityRasterization.frag.spv)
 frontier_compile_modular_slang_shader(SurfelGi/SurfelVisibilityGBuffer.slang                     ComputeEntry                    compute  SurfelVisibilityGBuffer.comp.spv)
 frontier_compile_modular_slang_shader(SurfelGi/SurfelLodTransfer.slang                           ComputeEntry                    compute  SurfelLodTransfer.comp.spv)
+frontier_compile_modular_slang_shader(SurfelGi/SurfelActiveCompact.slang                         ComputeEntry                    compute  SurfelActiveCompact.comp.spv)
+frontier_compile_modular_slang_shader(SurfelGi/SurfelActiveFinalize.slang                        ComputeEntry                    compute  SurfelActiveFinalize.comp.spv)
+frontier_compile_modular_slang_shader(SurfelGi/SurfelRadiosityCommit.slang                       ComputeEntry                    compute  SurfelRadiosityCommit.comp.spv)
 frontier_compile_modular_slang_shader(SurfelGi/SurfelRadiosityIntegrate.slang                    ComputeEntry                    compute  SurfelRadiosityIntegrate.comp.spv)
-frontier_compile_modular_slang_shader(SurfelGi/EmissiveDirectShadow.slang                        ComputeEntry                    compute  EmissiveDirectShadow.comp.spv)
-frontier_compile_modular_slang_shader(SurfelGi/SurfelRestirSpatial.slang                         ComputeEntry                    compute  SurfelRestirSpatial.comp.spv)
-frontier_compile_modular_slang_shader(SurfelGi/BlockerPenumbraFilter.slang                       ComputeEntry                    compute  BlockerPenumbraFilter.comp.spv)
+frontier_compile_modular_slang_shader(SurfelGi/SurfelDirectLighting.slang                        ComputeEntry                    compute  SurfelDirectLighting.comp.spv)
+frontier_compile_modular_slang_shader(SurfelGi/SurfelShadowTemporal.slang                        ComputeEntry                    compute  SurfelShadowTemporal.comp.spv)
+frontier_compile_modular_slang_shader(SurfelGi/SurfelSvgfAtrous.slang                            ComputeEntry                    compute  SurfelSvgfAtrous.comp.spv)
 frontier_compile_modular_slang_shader(SurfelGi/SurfelDepthPyramid.slang                          ComputeEntry                    compute  SurfelDepthPyramid.comp.spv)
 frontier_compile_modular_slang_shader(SurfelGi/SurfelHiZGtao.slang                               ComputeEntry                    compute  SurfelHiZGtao.comp.spv)
+frontier_compile_modular_slang_shader(SurfelGi/SurfelTileClassify.slang                          ClassifyEntry                   compute  SurfelTileClassify.comp.spv)
+frontier_compile_modular_slang_shader(SurfelGi/SurfelTileFinalize.slang                          ComputeEntry                    compute  SurfelTileFinalize.comp.spv)
 frontier_compile_modular_slang_shader(SurfelGi/SurfelGlossyReflections.slang                     ComputeEntry                    compute  SurfelGlossyReflections.comp.spv)
 frontier_compile_modular_slang_shader(SurfelGi/SurfelSpecularDenoise.slang                       ComputeEntry                    compute  SurfelSpecularDenoise.comp.spv)
+frontier_compile_modular_slang_shader(SurfelGi/SurfelGiMatteResolve.slang                        ComputeEntry                    compute  SurfelGiMatteResolve.comp.spv)
 frontier_compile_modular_slang_shader(SurfelGi/SurfelGiSpecularResolve.slang                     ComputeEntry                    compute  SurfelGiSpecularResolve.comp.spv)
 frontier_compile_modular_slang_shader(Visibility/MicroFaceSoftwareRasterization.slang            MicroFaceComputeEntry           compute  MicroFaceSoftwareRasterization.comp.spv)
 frontier_compile_modular_slang_shader(Visibility/AnalyticBarycentricResolve.slang                AnalyticResolveComputeEntry     compute  AnalyticBarycentricResolve.comp.spv)
@@ -1056,15 +1058,11 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/GeometricRaster/GlobalIllumination/DeterministicPathTraceSequence.cpp
     Engine/GeometricRaster/GlobalIllumination/TieredWorldRenderSequence.cpp
     Engine/GeometricRaster/GlobalIllumination/VulkanWorldRenderSequence.cpp
-    Engine/GeometricRaster/VehicleInstrument/CharacterDistanceSheet.cpp
-    Engine/GeometricRaster/VehicleInstrument/VehicleInstrumentComponents.cpp
-    Engine/GeometricRaster/VehicleInstrument/VehicleInstrumentLayout.cpp
-    Engine/GeometricRaster/VehicleInstrument/VehicleInstrumentRasterization.cpp
     Engine/GeometricRaster/SurfelGi/SurfelLatticeSampler.cpp
     Engine/GeometricRaster/SurfelGi/SurfelLodHierarchy.cpp
     Engine/GeometricRaster/SurfelGi/ToroidalSurfelClipmap.cpp
     Engine/GeometricRaster/SurfelGi/UnifiedLuminairePacker.cpp
-    Engine/GeometricRaster/SurfelGi/HtmlSurfelGiRenderPass.cpp
+    Engine/GeometricRaster/SurfelGi/SurfelGiRenderPass.cpp
     Engine/GeometricRaster/Atmosphere/CelestialEphemerisSolver.cpp
     Engine/GeometricRaster/Atmosphere/AtmosphericWindSolver.cpp
     Engine/GeometricRaster/Atmosphere/AtmosphericSkySequence.cpp
@@ -1840,14 +1838,14 @@ if(BUILD_TESTING)
     target_link_libraries(SvgfAndSphericalShadowValidation PRIVATE AutoSpaceProject)
     add_test(NAME SvgfAndSphericalShadowValidation COMMAND SvgfAndSphericalShadowValidation)
 
-    add_executable(HtmlSurfelGiValidation Exhibits/HtmlSurfelGiValidation.cpp)
-    target_include_directories(HtmlSurfelGiValidation PRIVATE
+    add_executable(SurfelGiValidation Exhibits/SurfelGiValidation.cpp)
+    target_include_directories(SurfelGiValidation PRIVATE
         "${CMAKE_SOURCE_DIR}"
         "${CMAKE_SOURCE_DIR}/Projects/AutoSpace"
         "${CMAKE_SOURCE_DIR}/ExternalPackages/stb")
-    target_compile_definitions(HtmlSurfelGiValidation PRIVATE "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\"")
-    target_link_libraries(HtmlSurfelGiValidation PRIVATE AutoSpaceProject)
-    add_test(NAME HtmlSurfelGiValidation COMMAND HtmlSurfelGiValidation)
+    target_compile_definitions(SurfelGiValidation PRIVATE "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_link_libraries(SurfelGiValidation PRIVATE AutoSpaceProject)
+    add_test(NAME SurfelGiValidation COMMAND SurfelGiValidation)
 
     if(FRONTIER_PROFILE STREQUAL "Editor")
         add_executable(ObjectPickingAndOutlineValidation Exhibits/ObjectPickingAndOutlineValidation.cpp)
@@ -1867,15 +1865,6 @@ if(BUILD_TESTING)
     target_compile_definitions(PortalVehicleVerification PRIVATE "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_link_libraries(PortalVehicleVerification PRIVATE AutoSpaceProject)
     add_test(NAME PortalVehicleVerification COMMAND PortalVehicleVerification)
-
-    add_executable(VehicleInstrumentRasterizationValidation Exhibits/VehicleInstrumentRasterizationValidation.cpp)
-    target_include_directories(VehicleInstrumentRasterizationValidation PRIVATE
-        "${CMAKE_SOURCE_DIR}"
-        "${CMAKE_SOURCE_DIR}/Projects/AutoSpace"
-        "${CMAKE_SOURCE_DIR}/ExternalPackages/stb")
-    target_compile_definitions(VehicleInstrumentRasterizationValidation PRIVATE "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\"")
-    target_link_libraries(VehicleInstrumentRasterizationValidation PRIVATE AutoSpaceProject)
-    add_test(NAME VehicleInstrumentRasterizationValidation COMMAND VehicleInstrumentRasterizationValidation)
 
     add_test(
         NAME AutoSpaceGameModeSmoke

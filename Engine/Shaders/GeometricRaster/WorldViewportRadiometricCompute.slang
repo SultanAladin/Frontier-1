@@ -29,6 +29,14 @@ struct GpuGlassSphere
     float4 OpticsSlotPacked;   // x = DielectricIOR, y = AbbeDispersion, z = MaterialSlot, w = Roughness
 };
 
+struct GpuCockpitDisplaySurface
+{
+    float4 OriginGain; // xyz = World bottom-left corner, w = LuminanceGain
+    float4 RightWidth; // xyz = Unit U-axis, w = WidthMeters
+    float4 UpHeight;   // xyz = Unit V-axis, w = HeightMeters
+    uint4  AtlasMeta;  // x = WidthPx, y = HeightPx, z = TexelOffset, w = Flags (bit0=Enabled, bit1=AdditiveOptical)
+};
+
 struct WorldViewportUniformBlock
 {
     float4 CameraOriginTanX;         // xyz = CameraOrigin, w = TanHalfFovX
@@ -65,6 +73,7 @@ struct WorldViewportUniformBlock
     float4                      PrevCameraForwardValid;           // xyz = PrevForward, w = PrevValid(0/1)
     float4                      PrevCameraRightTanY;              // xyz = PrevRight, w = PrevTanHalfFovY
     float4                      PrevCameraUpPad;                  // xyz = PrevUp, w = Reserved
+    GpuCockpitDisplaySurface    CockpitDisplays[4];               // [0]=HMI, [1]=Cluster, [2]=WindshieldHUD, [3]=OnScreenHUD
     uint4                       GiPortalCounts;                   // x=EmissiveClusters, y=Reserved, z=Surfels, w=Portals|(ClipRanges<<8)
     uint4                       SurfelStepControl;                // x=SurfelPhase, y=EmissiveTris, z=GiFeatureFlags, w=CwbvhTlasCount
 };
@@ -193,6 +202,7 @@ struct GpuPhotometricLamp64
 [[vk::binding(25, 0)]] RWStructuredBuffer<float4>                    PongIndirectIrradiance;
 [[vk::binding(26, 0)]] StructuredBuffer<uint>                        ActiveClusterBitmask;
 [[vk::image_format("r32ui")]] [[vk::binding(27, 0)]] RWTexture2D<uint> PrimaryVisImg2D;
+[[vk::binding(28, 0)]] StructuredBuffer<uint>                        CockpitDisplayAtlasRgba8;
 [[vk::binding(29, 0)]] StructuredBuffer<GpuEmissiveTriangle80>       EmissiveTriangleBuffer;
 [[vk::binding(30, 0)]] StructuredBuffer<GpuEmissiveCluster64>        EmissiveClusterBuffer;
 [[vk::binding(31, 0)]] RWStructuredBuffer<GpuSurfel96>               SurfelRadiosityBuffer;
@@ -254,6 +264,105 @@ struct GpuClusterInstance128
 [[vk::binding(50, 0)]] RWStructuredBuffer<float4>                    CurrTemporalIndirect; // xyz = CurrAccumIndirectRgb, w = CurrHistoryLen
 [[vk::binding(51, 0)]] StructuredBuffer<float4>                      PrevTemporalMoments;  // x = MeanLum, y = MeanLumSq, z = asfloat(PackOctN), w = LinearCamDist
 [[vk::binding(52, 0)]] RWStructuredBuffer<float4>                    CurrTemporalMoments;  // x = MeanLum, y = MeanLumSq, z = asfloat(PackOctN), w = LinearCamDist
+
+float4 UnpackCockpitAtlasTexelLinear(uint PackedRgba8)
+{
+    float R = float(PackedRgba8 & 0xFFu) * (1.0 / 255.0);
+    float G = float((PackedRgba8 >> 8u) & 0xFFu) * (1.0 / 255.0);
+    float B = float((PackedRgba8 >> 16u) & 0xFFu) * (1.0 / 255.0);
+    float A = float((PackedRgba8 >> 24u) & 0xFFu) * (1.0 / 255.0);
+    return float4(pow(max(R, 0.0), 2.2), pow(max(G, 0.0), 2.2), pow(max(B, 0.0), 2.2), A);
+}
+
+float4 SampleCockpitAtlasBilinear(uint WidthPx, uint HeightPx, uint TexelOffset, float2 Uv)
+{
+    if (WidthPx == 0u || HeightPx == 0u)
+    {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    float2 ClampedUv = saturate(Uv);
+    float  Fx = ClampedUv.x * float(WidthPx - 1u);
+    float  Fy = ClampedUv.y * float(HeightPx - 1u);
+    uint   X0 = uint(floor(Fx));
+    uint   Y0 = uint(floor(Fy));
+    uint   X1 = min(X0 + 1u, WidthPx - 1u);
+    uint   Y1 = min(Y0 + 1u, HeightPx - 1u);
+    float  Tx = Fx - float(X0);
+    float  Ty = Fy - float(Y0);
+
+    float4 C00 = UnpackCockpitAtlasTexelLinear(CockpitDisplayAtlasRgba8[TexelOffset + Y0 * WidthPx + X0]);
+    float4 C10 = UnpackCockpitAtlasTexelLinear(CockpitDisplayAtlasRgba8[TexelOffset + Y0 * WidthPx + X1]);
+    float4 C01 = UnpackCockpitAtlasTexelLinear(CockpitDisplayAtlasRgba8[TexelOffset + Y1 * WidthPx + X0]);
+    float4 C11 = UnpackCockpitAtlasTexelLinear(CockpitDisplayAtlasRgba8[TexelOffset + Y1 * WidthPx + X1]);
+    return lerp(lerp(C00, C10, Tx), lerp(C01, C11, Tx), Ty);
+}
+
+float3 EvaluateCockpitDisplayEmission(uint DisplaySlot, float3 HitPosWorld)
+{
+    if (DisplaySlot == 0u || DisplaySlot > 2u)
+    {
+        return float3(0.0, 0.0, 0.0);
+    }
+    GpuCockpitDisplaySurface Disp = WorldUniforms.CockpitDisplays[DisplaySlot - 1u];
+    if ((Disp.AtlasMeta.w & 1u) == 0u)
+    {
+        return float3(0.0, 0.0, 0.0);
+    }
+    float3 Rel = HitPosWorld - Disp.OriginGain.xyz;
+    float  U   = dot(Rel, Disp.RightWidth.xyz) / max(1.0e-3, Disp.RightWidth.w);
+    float  V   = dot(Rel, Disp.UpHeight.xyz) / max(1.0e-3, Disp.UpHeight.w);
+    if (U < -0.02 || U > 1.02 || V < -0.02 || V > 1.02)
+    {
+        return float3(0.0, 0.0, 0.0);
+    }
+    float4 Sampled = SampleCockpitAtlasBilinear(Disp.AtlasMeta.x, Disp.AtlasMeta.y, Disp.AtlasMeta.z, float2(U, 1.0 - V));
+    return Sampled.xyz * max(0.1, Disp.OriginGain.w);
+}
+
+float4 EvaluateOpticalWindshieldHud(float3 RayOrigin, float3 RayDir, float MaxHitDist)
+{
+    GpuCockpitDisplaySurface Disp = WorldUniforms.CockpitDisplays[2u];
+    if ((Disp.AtlasMeta.w & 1u) == 0u)
+    {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    float3 PlaneN = normalize(cross(Disp.RightWidth.xyz, Disp.UpHeight.xyz));
+    float  Denom  = dot(RayDir, PlaneN);
+    if (abs(Denom) < 1.0e-4)
+    {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    float T = dot(Disp.OriginGain.xyz - RayOrigin, PlaneN) / Denom;
+    if (T <= 0.04 || T >= MaxHitDist)
+    {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    float3 HitPos = RayOrigin + RayDir * T;
+    float3 Rel    = HitPos - Disp.OriginGain.xyz;
+    float  U      = dot(Rel, Disp.RightWidth.xyz) / max(1.0e-3, Disp.RightWidth.w);
+    float  V      = dot(Rel, Disp.UpHeight.xyz) / max(1.0e-3, Disp.UpHeight.w);
+    if (U < 0.0 || U > 1.0 || V < 0.0 || V > 1.0)
+    {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    float4 Sampled = SampleCockpitAtlasBilinear(Disp.AtlasMeta.x, Disp.AtlasMeta.y, Disp.AtlasMeta.z, float2(U, 1.0 - V));
+    return float4(Sampled.xyz * Sampled.w * max(0.1, Disp.OriginGain.w), Sampled.w);
+}
+
+float3 CompositeOnScreenHudOverlay(float3 DisplayLinear, float2 PixelUv)
+{
+    GpuCockpitDisplaySurface Disp = WorldUniforms.CockpitDisplays[3u];
+    if ((Disp.AtlasMeta.w & 1u) == 0u)
+    {
+        return DisplayLinear;
+    }
+    float4 Hud = SampleCockpitAtlasBilinear(Disp.AtlasMeta.x, Disp.AtlasMeta.y, Disp.AtlasMeta.z, PixelUv);
+    if (Hud.w <= 1.0e-4)
+    {
+        return DisplayLinear;
+    }
+    return lerp(DisplayLinear, Hud.xyz, saturate(Hud.w));
+}
 
 bool QueryClusterBitActive(uint ClusterOrdinal)
 {
@@ -1490,11 +1599,7 @@ RayHitReading TraceSceneClosestCwbvh8(float3 Origin, float3 Dir, float MinT, flo
         return Res;
     }
 
-#ifdef FRONTIER_HIGHEND_CWBVH_ONLY
-    static const uint kTlasStackMax = 16u;
-#else
     static const uint kTlasStackMax = 24u;
-#endif
     uint TlasStack[kTlasStackMax];
     TlasStack[0]  = 0u;
     uint StackPtr = 0u;
@@ -1666,11 +1771,7 @@ bool TraceSceneAnyHitCwbvh8(float3 Origin, float3 Dir, float MinT, float MaxT, u
         return false;
     }
 
-#ifdef FRONTIER_HIGHEND_CWBVH_ONLY
-    static const uint kTlasStackMax = 16u;
-#else
     static const uint kTlasStackMax = 24u;
-#endif
     uint TlasStack[kTlasStackMax];
     TlasStack[0]  = 0u;
     uint StackPtr = 0u;
@@ -3209,14 +3310,10 @@ void EvaluateStokesEmissiveDirectLightingSplit(
     float3 DiffAlb  = Mat.DiffuseAlbedoRoughness.xyz * (1.0 - Metal) * (1.0 - TransW);
 
     // Lossless Top-K irradiance-sorted shadow selection for interactive viewports:
-    // Fast CWBVH8 HighEnd shadows the Top-1 dominant emissive cluster per pixel under SVGF (zero specular sparkle,
-    // cuts emissive shadow rays 2x-4x on GTX GPUs), while standard SVGF keeps Top-2 and non-temporal keeps Top-4.
+    // Interactive temporal-SVGF modes shadow the Top-2 brightest emissives per pixel,
+    // while non-temporal HighEnd keeps Top-4.
     uint EngModeCur      = WorldUniforms.EngineShadowReflPad.x;
-#ifdef FRONTIER_HIGHEND_CWBVH_ONLY
-    uint ShadowTopLimit  = IsTemporalSvgfActive() ? 1u : 2u;
-#else
     uint ShadowTopLimit  = (EngModeCur <= 2u || IsTemporalSvgfActive()) ? 2u : 4u;
-#endif
     bool UseTopKShadow   = !DiffuseOnlyMode && (EngModeCur <= 3u) && (ClusterCnt > ShadowTopLimit);
     uint ShadowMaskBits  = 0xFFFFFFFFu;
     if (UseTopKShadow)
@@ -3312,82 +3409,39 @@ void EvaluateStokesEmissiveDirectLightingSplit(
         }
         else
         {
-            // Fast O(1) oriented-area solid-angle irradiance for non-close or unshadowed emissive clusters
-            // (eliminates O(32 clusters x 32 triangles) per-pixel Stokes contour loops across distant studio fixtures),
-            // reserving exact clipped Stokes triangle contour integration for close-range shadowed emitters!
+            // Exact Stokes clipped polygonal contour integration across cluster triangles
             uint TriStart = Cl.TriRangeMask.x;
             uint TriCount = min(32u, Cl.TriRangeMask.y);
             if (TriCount == 0u || (NdotL * Dist + BoundR) <= 0.0)
             {
                 continue;
             }
-#ifdef FRONTIER_HIGHEND_CWBVH_ONLY
-            // O(1) oriented-area solid-angle irradiance for planar emissives: zero per-triangle Sutherland-Hodgman stack spill!
+            float3 TargetAccum = float3(0.0);
+            float  WeightAccum = 0.0;
+            [loop]
+            for (uint K = 0u; K < TriCount; ++K)
             {
-                float  EmArea   = max(1.0e-4, Cl.MeanRadianceArea.w);
-                float3 EmNorm   = Cl.MeanNormalSphere.xyz;
-                float  EmNLen   = length(EmNorm);
-                float  EmFacing = (EmNLen > 0.25)
-                    ? max(0.0, dot(-LDir, EmNorm / EmNLen))
-                    : 0.55;
-                if (EmFacing <= 1.0e-4)
+                GpuEmissiveTriangle80 ET = EmissiveTriangleBuffer[TriStart + K];
+                float3 Cent = (ET.VertexAPad.xyz + ET.VertexBPad.xyz + ET.VertexCPad.xyz) * (1.0 / 3.0);
+                if (dot(SurfacePos - Cent, ET.UnitNormalPad.xyz) <= -0.02)
                 {
                     continue;
                 }
-                float HorizonFrac = saturate((Dist * NdotL + BoundR) / max(1.0e-4, 2.0 * BoundR));
-                float EffNdotL    = max(0.0, NdotL) + (1.0 - max(0.0, NdotL)) * 0.20 * HorizonFrac * (BoundR / max(Dist, BoundR));
-                float SolidAngle  = EmArea * EmFacing / (DistSq + EmArea * (1.0 / FrontierPi));
-                Irrad             = Cl.MeanRadianceArea.xyz * (SolidAngle * EffNdotL * HorizonFrac);
+                float Ff = EvaluateClippedStokesTriangleFormFactorGpu(
+                    SurfacePos, ShadingN, ET.VertexAPad.xyz, ET.VertexBPad.xyz, ET.VertexCPad.xyz);
+                if (Ff > 1.0e-5)
+                {
+                    float3 TriIrr = ET.LinearRadiance.xyz * (FrontierPi * Ff);
+                    Irrad += TriIrr;
+                    float W = dot(TriIrr, float3(0.2126, 0.7152, 0.0722));
+                    TargetAccum += Cent * W;
+                    WeightAccum += W;
+                }
             }
-#else
-            if (!IsShadowedEmitter || Dist > BoundR * 2.2)
+            if (WeightAccum > 1.0e-6)
             {
-                float  EmArea   = max(1.0e-4, Cl.MeanRadianceArea.w);
-                float3 EmNorm   = Cl.MeanNormalSphere.xyz;
-                float  EmNLen   = length(EmNorm);
-                float  EmFacing = (EmNLen > 0.25)
-                    ? max(0.0, dot(-LDir, EmNorm / EmNLen))
-                    : 0.55;
-                if (EmFacing <= 1.0e-4)
-                {
-                    continue;
-                }
-                float HorizonFrac = saturate((Dist * NdotL + BoundR) / max(1.0e-4, 2.0 * BoundR));
-                float EffNdotL    = max(0.0, NdotL) + (1.0 - max(0.0, NdotL)) * 0.20 * HorizonFrac * (BoundR / max(Dist, BoundR));
-                float SolidAngle  = EmArea * EmFacing / (DistSq + EmArea * (1.0 / FrontierPi));
-                Irrad             = Cl.MeanRadianceArea.xyz * (SolidAngle * EffNdotL * HorizonFrac);
+                VisTargetPos = TargetAccum / WeightAccum;
             }
-            else
-            {
-                uint   CloseCount  = min(12u, TriCount);
-                float3 TargetAccum = float3(0.0);
-                float  WeightAccum = 0.0;
-                [loop]
-                for (uint K = 0u; K < CloseCount; ++K)
-                {
-                    GpuEmissiveTriangle80 ET = EmissiveTriangleBuffer[TriStart + K];
-                    float3 Cent = (ET.VertexAPad.xyz + ET.VertexBPad.xyz + ET.VertexCPad.xyz) * (1.0 / 3.0);
-                    if (dot(SurfacePos - Cent, ET.UnitNormalPad.xyz) <= -0.02)
-                    {
-                        continue;
-                    }
-                    float Ff = EvaluateClippedStokesTriangleFormFactorGpu(
-                        SurfacePos, ShadingN, ET.VertexAPad.xyz, ET.VertexBPad.xyz, ET.VertexCPad.xyz);
-                    if (Ff > 1.0e-5)
-                    {
-                        float3 TriIrr = ET.LinearRadiance.xyz * (FrontierPi * Ff);
-                        Irrad += TriIrr;
-                        float W = dot(TriIrr, float3(0.2126, 0.7152, 0.0722));
-                        TargetAccum += Cent * W;
-                        WeightAccum += W;
-                    }
-                }
-                if (WeightAccum > 1.0e-6)
-                {
-                    VisTargetPos = TargetAccum / WeightAccum;
-                }
-            }
-#endif
         }
 
         if (dot(Irrad, float3(0.2126, 0.7152, 0.0722)) <= 1.0e-5)
@@ -3845,6 +3899,11 @@ void ShadePrimarySurfaceDemod(
             OutDirectBaseHdr    += (DiffAlbB * (1.0 / FrontierPi)) * WorldBSkyFill;
         }
     }
+    uint DispSlot         = uint(Mat.EmissiveRadiancePad.w + 0.5);
+    if (DispSlot > 0u)
+    {
+        OutDirectBaseHdr += EvaluateCockpitDisplayEmission(DispSlot, Hit.Position);
+    }
     OutSpecReflHdr        = float3(0.0);
     OutUnoccludedSunHdr   = float3(0.0);
     OutIndirectIrradiance = float3(0.0);
@@ -4262,6 +4321,11 @@ float3 EvaluateProgressiveViewportPath(float3 CamOrigin, float3 PrimaryDir, uint
         float3 V        = -RayD;
         float3 SafePos  = ComputeSmoothSurfaceRayOrigin(CurHit.Position, CurHit.GeomNormal, N, 0.012);
         float3 Emissive = Mat.EmissiveRadiancePad.xyz;
+        uint   DispSlot = uint(Mat.EmissiveRadiancePad.w + 0.5);
+        if (DispSlot > 0u)
+        {
+            Emissive += EvaluateCockpitDisplayEmission(DispSlot, CurHit.Position);
+        }
         if (Bounce > 0u)
         {
             Emissive = min(Emissive, float3(18.0));
@@ -4818,7 +4882,12 @@ void ComputeEntry(uint3 DispatchThreadID : SV_DispatchThreadID)
 
     if (EngineMode == 0u && DebugMode == 0u)
     {
-        float3 MatCapHdr = EvaluateMatCapSurface(PrimaryHit) + GlassGlintHdr;
+        uint MatCountM = max(1u, WorldUniforms.LightGlassMaterialDebug.z);
+        GpuWorldMaterial80 MatM = MaterialEntries[min(PrimaryHit.MaterialSlot, MatCountM - 1u)];
+        uint DispSlotM = uint(MatM.EmissiveRadiancePad.w + 0.5);
+        float3 MatCapHdr = (DispSlotM > 0u)
+            ? EvaluateCockpitDisplayEmission(DispSlotM, PrimaryHit.Position)
+            : (EvaluateMatCapSurface(PrimaryHit) + GlassGlintHdr);
         if (QueryNaniteWireframeEnabled())
         {
             MatCapHdr *= (1.0 - 0.72 * EvaluateAnalyticalWireframeAlpha(PrimaryHit, RayDir, PrimaryHit.EdgeDistMeters));
@@ -5183,6 +5252,11 @@ void HighEndBvhComputeEntry(uint3 DispatchThreadID : SV_DispatchThreadID)
 
             float3 DirectSpecOnlyHdr = GlassGlintRt;
             DirectSurfaceHdr = Mat.EmissiveRadiancePad.xyz + GlassGlintRt;
+            uint DispSlotRt  = uint(Mat.EmissiveRadiancePad.w + 0.5);
+            if (DispSlotRt > 0u)
+            {
+                DirectSurfaceHdr += EvaluateCockpitDisplayEmission(DispSlotRt, PrimaryHit.Position);
+            }
             if (dot(SunIrr, float3(1.0)) > 1.0e-5 && dot(N, SunDir) > 1.0e-5)
             {
                 float EnvSunTrans = EvaluateSolarCloudTransmittanceGpu(PrimaryHit.Position, SunDir);
@@ -5623,11 +5697,17 @@ void ViewportPathTraceEntry(uint3 DispatchThreadID : SV_DispatchThreadID)
     AccumulationHdrBuffer[PixelIdx] = float4(NextAccum, float(SampleIdx + 1u));
 
     float3 FinalHdr = NextAccum;
+    float4 HudOptPt = EvaluateOpticalWindshieldHud(CamOrigin, RayDir, 5000.0);
+    if (HudOptPt.w > 1.0e-4)
+    {
+        FinalHdr = FinalHdr * (1.0 - 0.14 * HudOptPt.w) + HudOptPt.xyz;
+    }
     if (WorldUniforms.LensFlareParams.GhostRotationTint.w > 0.5)
     {
         FinalHdr += EvaluateBakedLensFlareGpu(WorldUniforms.LensFlareParams, BakedLensFlareAtlasTexels, PixelUv);
     }
     float3 DisplayLinear = ApplyExposureAndPostProcessGpu(FinalHdr, PixelUv);
+    DisplayLinear = CompositeOnScreenHudOverlay(DisplayLinear, PixelUv);
     if (WorldUniforms.MotionBlurParams0.x > 0.5)
     {
         PongShadowAo[PixelIdx] = float4(DisplayLinear, 1.0);
@@ -5929,6 +6009,24 @@ void FinalizeDisplayOutputGpu(
     float3 FinalHdr)
 {
     float2 PixelUv = (float2(PixelXY) + float2(0.5, 0.5)) / float2(float(Width), float(Height));
+    if (DebugMode == 0u)
+    {
+        float  NdcX             = PixelUv.x * 2.0 - 1.0;
+        float  NdcY             = 1.0 - PixelUv.y * 2.0;
+        float3 CamOrigin        = WorldUniforms.CameraOriginTanX.xyz;
+        float3 RayDir           = normalize(
+            WorldUniforms.CameraForwardHeight.xyz +
+            WorldUniforms.CameraRightTanY.xyz * (NdcX * WorldUniforms.CameraOriginTanX.w) +
+            WorldUniforms.CameraUpWidth.xyz   * (NdcY * WorldUniforms.CameraRightTanY.w));
+        bool   SkyRayUnoccluded = (HitDistForClouds >= 50000.0);
+        // Optical Windshield Glass Head-Up Display (additive emissive on glass plane)
+        float4 HudOpt = EvaluateOpticalWindshieldHud(CamOrigin, RayDir, SkyRayUnoccluded ? 5000.0 : HitDistForClouds);
+        if (HudOpt.w > 1.0e-4)
+        {
+            FinalHdr = FinalHdr * (1.0 - 0.14 * HudOpt.w) + HudOpt.xyz;
+        }
+    }
+
     float3 DisplayLinear = (DebugMode != 0u) ? FinalHdr : ApplyExposureAndPostProcessGpu(FinalHdr, PixelUv);
 
     // Depth-occluded GPU silhouette selection outline (0.000 ms when inactive; works in Editor & Game).
@@ -5990,6 +6088,11 @@ void FinalizeDisplayOutputGpu(
             float3 OutlineCol   = WorldUniforms.SelectionOutlineColorWidth.xyz;
             DisplayLinear       = lerp(DisplayLinear, OutlineCol, OutlineAlpha);
         }
+    }
+
+    if (DebugMode == 0u)
+    {
+        DisplayLinear = CompositeOnScreenHudOverlay(DisplayLinear, PixelUv);
     }
 
     if (WorldUniforms.MotionBlurParams0.x > 0.5 && DebugMode == 0u)

@@ -42,9 +42,9 @@ enum class WorldRenderTier : uint8_t
 enum class WorldRenderEngine : uint8_t
 {
     MatCap                     = 0u, // [-] - Order 1: Studio MatCap Normal/Roughness Shading (Zero GI)
-    OpenPbrDirect              = 1u, // [-] - Order 1: Standalone Direct OpenPBR + LTC + .ies + Emissive Light-BVH ReSTIR-DI
-    SurfelGi                   = 2u, // [-] - Order 2: Adaptive 3D Surfel GI + Hi-Z GTAO + Emissive Light-BVH ReSTIR-DI (Zero SDF)
-    RealTimeGiHighEnd          = 3u, // [-] - Order 2: High-End CWBVH8 Real-Time GI + Temporal SVGF + ReSTIR-DI (Zero SDF)
+    OpenPbrDirect              = 1u, // [-] - Order 1: Standalone Direct OpenPBR + LTC + .ies + Deterministic Direct Shadows
+    SurfelGi                   = 2u, // [-] - Order 2: Adaptive 3D Surfel GI + Hi-Z GTAO + 4-Tier Hybrid Direct + SVGF (Zero SDF)
+    RealTimeGiHighEnd          = 3u, // [-] - Order 2: High-End CWBVH8 Real-Time GI + Temporal SVGF (Zero SDF)
     PathTracerGameRealtime     = 4u, // [-] - Order 3: Unified Deterministic Path Tracer (GameRealtime: Blue-Noise (0,m,2) + A-Trous + Reprojection)
     PathTracerSceneFinalRender = 5u, // [-] - Order 3: Unified Deterministic Path Tracer (SceneFinalRender: Exact progressive convergence)
 };
@@ -69,16 +69,24 @@ enum class SurfelReflectionMode : uint8_t
     SurfelCacheFast  = 2u, // [-] - 0-ray 3D Surfel SH1 directional specular cache (fastest low-end mode)
 };
 
+enum class SurfelDirectLightingMode : uint8_t
+{
+    HybridFourTier      = 0u, // [-] - 4-Tier Deterministic Hybrid: Dedicated Sun + Near Top-4 + CubeGridPodAtlas + StaticToroidalClipmap (default)
+    ExactDirectAll      = 1u, // [-] - Dedicated Sun + Exact Near Top-4 Local Lights (disables mid/far pod/clipmap substitution for A/B reference)
+    SunAndAnalytical    = 2u, // [-] - Dedicated Sun ray + analytical LTC/IES + baked Pods/Clipmap + GTAO micro-shadows (ultra-fast GTX mode)
+};
+
 //------------------------------------------------------------------------------------------------------------------------
 //                                                       STRUCTURES
 //------------------------------------------------------------------------------------------------------------------------
 
 struct WorldRenderConfiguration
 {
-    WorldRenderEngine                     Engine              = WorldRenderEngine::OpenPbrDirect;
-    SolarShadowAlgorithm                  ShadowAlgorithm     = SolarShadowAlgorithm::WideTreeRayQuery;
-    SpecularReflectionSource              ReflectionSource    = SpecularReflectionSource::WideTreeRaytrace;
+    WorldRenderEngine                     Engine                 = WorldRenderEngine::OpenPbrDirect;
+    SolarShadowAlgorithm                  ShadowAlgorithm        = SolarShadowAlgorithm::WideTreeRayQuery;
+    SpecularReflectionSource              ReflectionSource       = SpecularReflectionSource::WideTreeRaytrace;
     SurfelReflectionMode                  SurfelReflectionMethod = SurfelReflectionMode::GlossyHalfResRis;
+    SurfelDirectLightingMode              SurfelDirectLighting   = SurfelDirectLightingMode::HybridFourTier;
     RealTimeGiCandidate                   GiCandidate         = RealTimeGiCandidate::SurfelRadiosity;
     SurfelGiQualityTier                   SurfelGiTier        = SurfelGiQualityTier::MidDynamicHiZ;
     uint32_t                              DebugChannel           = 0u;   // [0..37] - 0=Lit, 1..16=Modular, 17..22=Nanite, 23..27=UnifiedLight, 28=HiZGtaoVis, 29=HiZGtaoBentN, 30..37=SurfelGI Modes 1..8
@@ -97,7 +105,7 @@ struct WorldRenderConfiguration
     float                                 HiZGtaoSearchRadiusM   = 0.85f; // [m]    - Hi-Z GTAO world-space search radius [0.25..3.0]
     float                                 SurfelGiIntensity      = 1.0f;  // [x]    - Surfel GI indirect bounce intensity [0..2.5]
     float                                 SurfelMaxTraceDistanceM = 18.0f; // [m]   - Surfel hemisphere BVH gather reach [4..64]
-    uint32_t                              SurfelGiRenderMode      = 0u;    // [0..8] - HTML 3D Surfel GI Diagnostic/Render Mode: 0=Full, 1=GI, 2=Shadows, 3=Direct, 4=Discs, 5=Refl, 6=Coverage, 7=Split, 8=LOD
+    uint32_t                              SurfelGiRenderMode      = 0u;    // [0..8] - Adaptive 3D Surfel GI Diagnostic/Render Mode: 0=Full, 1=GI, 2=Shadows, 3=Direct, 4=Discs, 5=Refl, 6=Coverage, 7=Split, 8=LOD
     bool                                  SurfelFreezeRadiosity   = false; // [-]    - Freeze Pass 2b surfel radiosity integration (0 ms GI compute)
     bool                                  SurfelContactRayEnabled = true;  // [-]    - Short-range CWBVH8 sub-surfel crevice contact AO ray
     float                                 SurfelContactRayRangeM  = 0.42f; // [m]    - Short-range crevice contact ray reach [0..1.5]
@@ -156,6 +164,21 @@ struct GpuViewportPickResult
     float    ReadbackMs           = 0.0f;        // [ms]  - End-to-end GPU readback latency for this click
 };
 
+struct CockpitDisplaySurfaceSpec
+{
+    bool                 Enabled          = false;                  // [-]   - Activates display surface sampling / optical composite
+    bool                 AdditiveOptical  = false;                  // [-]   - True for windshield additive optical glass HUD
+    Mathematics::Axis3D  OriginWorld      { 0.0f, 0.0f, 0.0f };     // [m]   - World bottom-left corner of display rectangle
+    Mathematics::Axis3D  RightAxisWorld   { 1.0f, 0.0f, 0.0f };     // [-]   - Unit vector from left (u=0) to right (u=1)
+    Mathematics::Axis3D  UpAxisWorld      { 0.0f, 0.0f, 1.0f };     // [-]   - Unit vector from bottom (v=0) to top (v=1)
+    float                WidthMeters      = 0.36f;                  // [m]   - Physical width along RightAxisWorld
+    float                HeightMeters     = 0.20f;                  // [m]   - Physical height along UpAxisWorld
+    float                LuminanceGain    = 1.65f;                  // [x]   - Linear HDR screen emission multiplier
+    uint32_t             WidthPx          = 0u;                     // [px]  - Texture region width in CockpitDisplayAtlasRgba8
+    uint32_t             HeightPx         = 0u;                     // [px]  - Texture region height in CockpitDisplayAtlasRgba8
+    uint32_t             TexelOffset      = 0u;                     // [idx] - Starting uint32 RGBA8 offset inside CockpitDisplayAtlasRgba8
+};
+
 struct WorldSceneSpecification
 {
     std::vector<RigidClusterInstance>                           ClusterInstances    {};
@@ -172,6 +195,11 @@ struct WorldSceneSpecification
     uint64_t                                                    DynamicLightGeneration = 1ull; // [gen] - Incremented on dynamic light edits/motion (0 static clipmap invalidation)
     Mathematics::LinearRGB                                      SkyRadiance         { 0.15f, 0.21f, 0.32f };
     WorldAtmosphereConfiguration                                Atmosphere          {};
+
+    // Live dynamic cockpit & HUD display atlas: [0]=In-Car HMI, [1]=Dashboard Cluster, [2]=Windshield Glass HUD, [3]=On-Screen Overlay HUD
+    std::array<CockpitDisplaySurfaceSpec, 4u>                   CockpitDisplays               {};
+    std::vector<uint32_t>                                       CockpitDisplayAtlasRgba8      {};
+    uint64_t                                                    CockpitDisplayAtlasGeneration = 0ull;
 
     // Exact multi-world 2D planar portals (Rectangle / Circle / Hexagon / RegularPolygon / CustomCutout)
     std::vector<World::PortalPairSpecification>                 Portals                       {};
