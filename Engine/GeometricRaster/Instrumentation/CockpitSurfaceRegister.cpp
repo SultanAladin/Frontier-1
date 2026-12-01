@@ -52,17 +52,17 @@ namespace
 
 void CockpitSurfaceRegister::ConfigureControlVehicleDefaults() noexcept
 {
-    // Surface 0: Collimated Windshield Optical HUD (parallel to ControlVehicle windshield rake)
+    // Surface 0: Collimated Panoramic AR Windshield Optical HUD (parallel to ControlVehicle windshield rake)
     {
         LocalCockpitSurfaceMount& Hud = Mounts_[0u];
         const SpatialVector3D Center  { 0.97f, 0.34f, 1.355f };
         Hud.RightAxisLocal            = { 0.0f, -1.0f, 0.0f };
         Hud.UpAxisLocal               = NormalizeVec({ -0.55470f, 0.0f, 0.83205f });
-        Hud.PhysicalWidthMeters       = 0.38f;
-        Hud.PhysicalHeightMeters      = 0.16f;
+        Hud.PhysicalWidthMeters       = 0.54f;
+        Hud.PhysicalHeightMeters      = 0.25f;
         Hud.LuminanceGain             = 1.45f;
-        Hud.CollimatedDistanceMeters  = 2.25f;
-        Hud.CollimatedSpanScale       = 1.85f;
+        Hud.CollimatedDistanceMeters  = 2.40f;
+        Hud.CollimatedSpanScale       = 2.45f;
         Hud.CollimatedOpticalCombiner = true;
         Hud.SurfaceEnabled            = true;
         Hud.OriginLocal = {
@@ -205,62 +205,135 @@ CockpitRayTouchResult CockpitSurfaceRegister::EvaluateTouchRayIntersection(
     const SpatialVector3D& VehiclePositionWorld,
     float                  VehicleYawRadians) const noexcept
 {
-    CockpitRayTouchResult Result {};
-    const uint32_t HmiIdx = static_cast<uint32_t>(CockpitSurfaceOrdinal::CenterConsoleHmi);
-    const LocalCockpitSurfaceMount& Hmi = Mounts_[HmiIdx];
-    if (!Hmi.SurfaceEnabled)
-    {
-        return Result;
-    }
+    CockpitRayTouchResult BestResult {};
+    BestResult.HitDistanceM = 1.0e9f;
 
     const float CosY = std::cos(VehicleYawRadians);
     const float SinY = std::sin(VehicleYawRadians);
-    const SpatialVector3D RelOrigin = RotateYawZUp(Hmi.OriginLocal, CosY, SinY);
-    const SpatialVector3D OriginW {
-        VehiclePositionWorld.X + RelOrigin.X,
-        VehiclePositionWorld.Y + RelOrigin.Y,
-        VehiclePositionWorld.Z + RelOrigin.Z,
-    };
-    const SpatialVector3D RightW  = RotateYawZUp(Hmi.RightAxisLocal, CosY, SinY);
-    const SpatialVector3D UpW     = RotateYawZUp(Hmi.UpAxisLocal, CosY, SinY);
-    const SpatialVector3D NormalW = NormalizeVec(CrossVec(RightW, UpW));
     const SpatialVector3D UnitRay = NormalizeVec(RayDirectionWorld);
-
-    const float Denom = DotVec(UnitRay, NormalW);
-    if (std::fabs(Denom) < 1.0e-5f)
-    {
-        return Result;
-    }
-
-    const SpatialVector3D Delta {
-        OriginW.X - RayOriginWorld.X,
-        OriginW.Y - RayOriginWorld.Y,
-        OriginW.Z - RayOriginWorld.Z,
+    const SpatialVector3D DriverEyeRel = RotateYawZUp({ -0.18f, 0.34f, 1.40f }, CosY, SinY);
+    const SpatialVector3D DriverEyeWorld {
+        VehiclePositionWorld.X + DriverEyeRel.X,
+        VehiclePositionWorld.Y + DriverEyeRel.Y,
+        VehiclePositionWorld.Z + DriverEyeRel.Z,
     };
-    const float HitT = DotVec(Delta, NormalW) / Denom;
-    if (HitT <= 0.02f)
-    {
-        return Result;
-    }
 
-    const SpatialVector3D HitRel {
-        RayOriginWorld.X + UnitRay.X * HitT - OriginW.X,
-        RayOriginWorld.Y + UnitRay.Y * HitT - OriginW.Y,
-        RayOriginWorld.Z + UnitRay.Z * HitT - OriginW.Z,
+    const std::array<CockpitSurfaceOrdinal, 2u> InteractiveSurfaces {
+        CockpitSurfaceOrdinal::CenterConsoleHmi,
+        CockpitSurfaceOrdinal::WindshieldOpticalHud,
     };
-    const float U = DotVec(HitRel, RightW) / std::max(1.0e-3f, Hmi.PhysicalWidthMeters);
-    const float VFromBottom = DotVec(HitRel, UpW) / std::max(1.0e-3f, Hmi.PhysicalHeightMeters);
-    if (U < 0.0f || U > 1.0f || VFromBottom < 0.0f || VFromBottom > 1.0f)
+
+    for (const CockpitSurfaceOrdinal Ord : InteractiveSurfaces)
     {
-        return Result;
+        const uint32_t Idx = static_cast<uint32_t>(Ord);
+        const LocalCockpitSurfaceMount& Mount = Mounts_[Idx];
+        if (!Mount.SurfaceEnabled)
+        {
+            continue;
+        }
+
+        const SpatialVector3D RelOrigin = RotateYawZUp(Mount.OriginLocal, CosY, SinY);
+        const SpatialVector3D OriginW {
+            VehiclePositionWorld.X + RelOrigin.X,
+            VehiclePositionWorld.Y + RelOrigin.Y,
+            VehiclePositionWorld.Z + RelOrigin.Z,
+        };
+        const SpatialVector3D RightW  = RotateYawZUp(Mount.RightAxisLocal, CosY, SinY);
+        const SpatialVector3D UpW     = RotateYawZUp(Mount.UpAxisLocal, CosY, SinY);
+        const SpatialVector3D NormalW = NormalizeVec(CrossVec(RightW, UpW));
+
+        const float Denom = DotVec(UnitRay, NormalW);
+        if (std::fabs(Denom) < 1.0e-5f)
+        {
+            continue;
+        }
+
+        const SpatialVector3D Delta {
+            OriginW.X - RayOriginWorld.X,
+            OriginW.Y - RayOriginWorld.Y,
+            OriginW.Z - RayOriginWorld.Z,
+        };
+        const float HitT = DotVec(Delta, NormalW) / Denom;
+        if (HitT <= 0.02f || HitT >= BestResult.HitDistanceM)
+        {
+            continue;
+        }
+
+        const SpatialVector3D HitRel {
+            RayOriginWorld.X + UnitRay.X * HitT - OriginW.X,
+            RayOriginWorld.Y + UnitRay.Y * HitT - OriginW.Y,
+            RayOriginWorld.Z + UnitRay.Z * HitT - OriginW.Z,
+        };
+        const float ApertureU = DotVec(HitRel, RightW) / std::max(1.0e-3f, Mount.PhysicalWidthMeters);
+        const float ApertureV = DotVec(HitRel, UpW) / std::max(1.0e-3f, Mount.PhysicalHeightMeters);
+        if (ApertureU < 0.0f || ApertureU > 1.0f || ApertureV < 0.0f || ApertureV > 1.0f)
+        {
+            continue;
+        }
+
+        float ResolvedU = ApertureU;
+        float ResolvedV = 1.0f - ApertureV;
+
+        if (Mount.CollimatedOpticalCombiner)
+        {
+            const SpatialVector3D ApertureCenter {
+                OriginW.X + RightW.X * (0.5f * Mount.PhysicalWidthMeters) + UpW.X * (0.5f * Mount.PhysicalHeightMeters),
+                OriginW.Y + RightW.Y * (0.5f * Mount.PhysicalWidthMeters) + UpW.Y * (0.5f * Mount.PhysicalHeightMeters),
+                OriginW.Z + RightW.Z * (0.5f * Mount.PhysicalWidthMeters) + UpW.Z * (0.5f * Mount.PhysicalHeightMeters),
+            };
+            const SpatialVector3D Sight = NormalizeVec({
+                ApertureCenter.X - DriverEyeWorld.X,
+                ApertureCenter.Y - DriverEyeWorld.Y,
+                ApertureCenter.Z - DriverEyeWorld.Z,
+            });
+            const SpatialVector3D VirtOrigin {
+                DriverEyeWorld.X + Sight.X * Mount.CollimatedDistanceMeters,
+                DriverEyeWorld.Y + Sight.Y * Mount.CollimatedDistanceMeters,
+                DriverEyeWorld.Z + Sight.Z * Mount.CollimatedDistanceMeters,
+            };
+            const SpatialVector3D VirtRight = NormalizeVec(CrossVec(Sight, { 0.0f, 0.0f, 1.0f }));
+            const SpatialVector3D VirtUp    = NormalizeVec(CrossVec(VirtRight, Sight));
+            const float VirtDenom           = DotVec(UnitRay, Sight);
+            if (std::fabs(VirtDenom) < 1.0e-5f)
+            {
+                continue;
+            }
+            const float VirtT = DotVec({
+                VirtOrigin.X - RayOriginWorld.X,
+                VirtOrigin.Y - RayOriginWorld.Y,
+                VirtOrigin.Z - RayOriginWorld.Z,
+            }, Sight) / VirtDenom;
+            if (VirtT <= 0.0f)
+            {
+                continue;
+            }
+            const SpatialVector3D VirtRel {
+                RayOriginWorld.X + UnitRay.X * VirtT - VirtOrigin.X,
+                RayOriginWorld.Y + UnitRay.Y * VirtT - VirtOrigin.Y,
+                RayOriginWorld.Z + UnitRay.Z * VirtT - VirtOrigin.Z,
+            };
+            const float VirtW = Mount.PhysicalWidthMeters * Mount.CollimatedSpanScale;
+            const float VirtH = Mount.PhysicalHeightMeters * Mount.CollimatedSpanScale;
+            ResolvedU = DotVec(VirtRel, VirtRight) / std::max(1.0e-3f, VirtW) + 0.5f;
+            ResolvedV = 0.5f - DotVec(VirtRel, VirtUp) / std::max(1.0e-3f, VirtH);
+            if (ResolvedU < 0.0f || ResolvedU > 1.0f || ResolvedV < 0.0f || ResolvedV > 1.0f)
+            {
+                continue;
+            }
+        }
+
+        BestResult.SurfaceHit   = true;
+        BestResult.HitSurface   = Ord;
+        BestResult.NormalizedU  = ResolvedU;
+        BestResult.NormalizedV  = ResolvedV;
+        BestResult.HitDistanceM = HitT;
     }
 
-    Result.SurfaceHit   = true;
-    Result.HitSurface   = CockpitSurfaceOrdinal::CenterConsoleHmi;
-    Result.NormalizedU  = U;
-    Result.NormalizedV  = 1.0f - VFromBottom;
-    Result.HitDistanceM = HitT;
-    return Result;
+    if (!BestResult.SurfaceHit)
+    {
+        BestResult.HitDistanceM = 0.0f;
+    }
+    return BestResult;
 }
 
 } // namespace Frontier::GeometricRaster::Instrumentation

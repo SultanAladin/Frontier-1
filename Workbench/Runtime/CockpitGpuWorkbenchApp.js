@@ -1,16 +1,16 @@
 /*============================================================================================================================================
                                                 COCKPITGPUWORKBENCHAPP.JS
 ============================================================================================================================================*/
-// 🧩 WebGL2 GPU Vehicle Instrumentation Workbench orchestrating 4 persistent FBOs, instanced SDF/MSDF shaders & 3D ControlVehicle cockpit
+// 🧩 WebGL2 GPU Vehicle Instrumentation Workbench orchestrating 4 persistent FBOs, instanced SDF/MSDF shaders & 3D AR ControlVehicle cockpit
 
 import { InstrumentPrimitiveVertexGlsl, InstrumentPrimitiveFragmentGlsl } from "../Shaders/InstrumentPrimitiveShaders.js";
 import { WorldGeometryVertexGlsl, WorldGeometryFragmentGlsl, CockpitSurfaceVertexGlsl, CockpitSurfaceFragmentGlsl } from "../Shaders/CockpitWorldShaders.js";
 import { InstrumentPrimitiveBuffer, ProceduralTypefaceSheet } from "./ProceduralTypefaceBuilder.js";
-import { WindshieldOpticalHudEncoder } from "../Units/WindshieldOpticalHudEncoder.js";
+import { WindshieldOpticalHudEncoder, HudTouchCommand } from "../Units/WindshieldOpticalHudEncoder.js";
 import { InstrumentClusterEncoder } from "../Units/InstrumentClusterEncoder.js";
 import { CenterConsoleHmiEncoder, HmiCommand } from "../Units/CenterConsoleHmiEncoder.js";
 import { AxleMounts, loadControlVehicleGeometry } from "./VehicleGeometryLoader.js";
-import { ControlVehicleSurfaces, DriverEyeLocal, buildWorldSurfaceDescriptors, intersectRayWithHmiSurface, VehicleDynamicsSimulator } from "./VehicleDynamicsSimulator.js";
+import { ControlVehicleSurfaces, DriverEyeLocal, buildWorldSurfaceDescriptors, intersectRayWithCockpitSurfaces, VehicleDynamicsSimulator } from "./VehicleDynamicsSimulator.js";
 
 //------------------------------------------------------------------------------------------------------------------------
 //                                           MINIMAL COLUMN-MAJOR MAT4 ALGEBRA
@@ -70,9 +70,9 @@ function mat4RotateZ(rad)
 
 function mat4Perspective(fovYRad, aspect, near, far)
 {
-    const f = 1.0 / Math.tan(0.5 * fovYRad);
+    const f  = 1.0 / Math.tan(0.5 * fovYRad);
     const nf = 1.0 / (near - far);
-    const m = new Float32Array(16);
+    const m  = new Float32Array(16);
     m[0]  = f / aspect;
     m[5]  = f;
     m[10] = (far + near) * nf;
@@ -217,13 +217,9 @@ function createStaticMeshVao(gl, interleavedFloats)
     return { vao, vertexCount: interleavedFloats.length / 10 };
 }
 
-//------------------------------------------------------------------------------------------------------------------------
-//                                        TRI-SURFACE 2D STUDIO BLIT SHADER
-//------------------------------------------------------------------------------------------------------------------------
-
 const StudioBlitVs = `#version 300 es
 precision highp float;
-uniform vec4 uRectNdc; // minX, minY, maxX, maxY
+uniform vec4 uRectNdc;
 out vec2 vUv;
 void main() {
     const vec2 kC[6] = vec2[6](vec2(0,0), vec2(1,0), vec2(1,1), vec2(0,0), vec2(1,1), vec2(0,1));
@@ -264,7 +260,7 @@ class CockpitGpuWorkbench
         this.hmiEncoder = new CenterConsoleHmiEncoder();
         this.simulator  = new VehicleDynamicsSimulator();
 
-        this.hudBuffer = new InstrumentPrimitiveBuffer(512);
+        this.hudBuffer = new InstrumentPrimitiveBuffer(1024);
         this.cluBuffer = new InstrumentPrimitiveBuffer(1024);
         this.hmiBuffer = new InstrumentPrimitiveBuffer(2048);
         this.hudBuffer.configureSurface(1024, 512);
@@ -273,8 +269,8 @@ class CockpitGpuWorkbench
 
         this.config = {
             clusterTheme: 0,
-            activePage: 1,      // Default to Dynamics + Dyno + Pacejka page for rich immediate telemetry!
-            driveProfile: 1,    // Sport (#3dd68c)
+            activePage: 1,
+            driveProfile: 1,
             driverCabinCelsius: 20.5,
             passengerCabinCelsius: 21.5,
             blowerFanLevel: 4,
@@ -291,9 +287,18 @@ class CockpitGpuWorkbench
             cabinFadeY: -0.1,
             navigationZoom: 1.0,
             hoveredCommand: HmiCommand.None,
+            hoveredHudCommand: HudTouchCommand.None,
+
+            // Augmented-Reality Windshield Scenarios
+            roadCarpetEnabled: true,
+            fuelStationRouteActive: true, // Active on launch so user sees curved road carpet into 3D Fuel Oasis!
+            scenarioLeadCar: true,        // Active on launch so user sees "75M AHEAD | VEHICLE" target lock!
+            scenarioOncoming: false,
+            scenarioAnimal: false,
+            forceOutOfFuel: false,
         };
 
-        this.cameraMode   = 0; // 0: Driver Cockpit, 1: HMI Focus, 2: HUD Collimation, 3: Exterior Chase, 4: Tri-Surface Studio
+        this.cameraMode   = 0;
         this.lookYawOff   = 0.0;
         this.lookPitchOff = 0.0;
         this.orbitYaw     = 0.58;
@@ -303,31 +308,28 @@ class CockpitGpuWorkbench
         this.curInvVP     = mat4Identity();
         this.worldSurfaces= [];
         this.studioHmiRect= { x0: 0, y0: 0, x1: 1, y1: 1 };
+        this.studioHudRect= { x0: 0, y0: 0, x1: 1, y1: 1 };
 
-        // Telemetry smoothing for top bar
-        this.fpsAccum     = 0;
-        this.frameCount   = 0;
-        this.cpuEncodeUs  = 0.0;
-        this.lastTimeMs   = performance.now();
+        this.fpsAccum    = 0;
+        this.frameCount  = 0;
+        this.cpuEncodeUs = 0.0;
+        this.lastTimeMs  = performance.now();
     }
 
     async initialize()
     {
         const gl = this.gl;
 
-        // Compile Shaders
         this.primProg    = compileProgram(gl, InstrumentPrimitiveVertexGlsl, InstrumentPrimitiveFragmentGlsl);
         this.worldProg   = compileProgram(gl, WorldGeometryVertexGlsl, WorldGeometryFragmentGlsl);
         this.surfaceProg = compileProgram(gl, CockpitSurfaceVertexGlsl, CockpitSurfaceFragmentGlsl);
         this.blitProg    = compileProgram(gl, StudioBlitVs, StudioBlitFs);
 
-        // Create 4 Persistent Offscreen Render Targets (Zero Reallocation!)
         this.auxRearFbo = createRenderTarget(gl, 512, 288, true);
         this.hudFbo     = createRenderTarget(gl, 1024, 512, false);
         this.cluFbo     = createRenderTarget(gl, 1280, 480, false);
         this.hmiFbo     = createRenderTarget(gl, 1280, 720, false);
 
-        // Upload Procedural 512x512 Typeface Texture
         this.typefaceTex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.typeface.rgba8Texels);
@@ -336,7 +338,6 @@ class CockpitGpuWorkbench
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
-        // Create 64x4 Waveform Texture
         this.waveformTex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.waveformTex);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 64, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.hmiEncoder.waveformRgba8);
@@ -345,7 +346,6 @@ class CockpitGpuWorkbench
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
-        // Instanced Primitive VAO + Dynamic Instance VBO (96 bytes = 24 floats per instance)
         this.primVao = gl.createVertexArray();
         this.primVbo = gl.createBuffer();
         gl.bindVertexArray(this.primVao);
@@ -360,7 +360,6 @@ class CockpitGpuWorkbench
         gl.bindVertexArray(null);
         this.emptyVao = gl.createVertexArray();
 
-        // Load Authentic 25,068-Triangle ControlVehicle FCT1 + Cockpit + Track Geometry
         const geom = await loadControlVehicleGeometry();
         this.meshes = {
             bodyOpaque:    createStaticMeshVao(gl, geom.bodyOpaque),
@@ -371,6 +370,8 @@ class CockpitGpuWorkbench
             steeringWheel: createStaticMeshVao(gl, geom.steeringWheel),
             trackFloor:    createStaticMeshVao(gl, geom.trackFloor),
             trackGantries: createStaticMeshVao(gl, geom.trackGantries),
+            fuelStation:   createStaticMeshVao(gl, geom.fuelStation),
+            crossingStag:  createStaticMeshVao(gl, geom.crossingStag),
         };
 
         this.bindDomControls();
@@ -391,19 +392,33 @@ class CockpitGpuWorkbench
         }
     }
 
+    toggleFuelDrainScenario()
+    {
+        if (this.simulator.reading.fuelLevel01 > 0.16)
+        {
+            this.simulator.reading.fuelLevel01 = 0.08;
+            this.config.forceOutOfFuel = true;
+            this.config.fuelStationRouteActive = true;
+        }
+        else
+        {
+            this.simulator.reading.fuelLevel01 = 0.88;
+            this.config.forceOutOfFuel = false;
+        }
+        this.syncUiButtons();
+    }
+
     bindDomControls()
     {
-        // Camera Mode Buttons
         document.querySelectorAll("[data-camera]").forEach(btn => {
             btn.addEventListener("click", () => {
-                this.cameraMode = Number(btn.dataset.camera);
-                this.lookYawOff = 0.0;
+                this.cameraMode   = Number(btn.dataset.camera);
+                this.lookYawOff   = 0.0;
                 this.lookPitchOff = 0.0;
                 this.syncUiButtons();
             });
         });
 
-        // Cluster Design Buttons
         document.querySelectorAll("[data-cluster]").forEach(btn => {
             btn.addEventListener("click", () => {
                 this.config.clusterTheme = Number(btn.dataset.cluster);
@@ -411,7 +426,6 @@ class CockpitGpuWorkbench
             });
         });
 
-        // HMI Page Buttons
         document.querySelectorAll("[data-hmipage]").forEach(btn => {
             btn.addEventListener("click", () => {
                 this.config.activePage = Number(btn.dataset.hmipage);
@@ -419,7 +433,31 @@ class CockpitGpuWorkbench
             });
         });
 
-        // Drive Mode Toggle (Auto Lap vs Manual WASD)
+        // AR Windshield HUD Interactive Scenario Buttons
+        document.getElementById("BtnArFuelRoute")?.addEventListener("click", () => {
+            this.config.fuelStationRouteActive = !this.config.fuelStationRouteActive;
+            this.syncUiButtons();
+        });
+        document.getElementById("BtnArLeadCar")?.addEventListener("click", () => {
+            this.config.scenarioLeadCar = !this.config.scenarioLeadCar;
+            this.syncUiButtons();
+        });
+        document.getElementById("BtnArOncoming")?.addEventListener("click", () => {
+            this.config.scenarioOncoming = !this.config.scenarioOncoming;
+            this.syncUiButtons();
+        });
+        document.getElementById("BtnArLowFuel")?.addEventListener("click", () => {
+            this.toggleFuelDrainScenario();
+        });
+        document.getElementById("BtnArAnimal")?.addEventListener("click", () => {
+            this.config.scenarioAnimal = !this.config.scenarioAnimal;
+            this.syncUiButtons();
+        });
+        document.getElementById("BtnArRoadCarpet")?.addEventListener("click", () => {
+            this.config.roadCarpetEnabled = !this.config.roadCarpetEnabled;
+            this.syncUiButtons();
+        });
+
         document.getElementById("BtnAutoLap")?.addEventListener("click", () => {
             this.simulator.autoPilot = true;
             this.syncUiButtons();
@@ -429,13 +467,15 @@ class CockpitGpuWorkbench
             this.syncUiButtons();
         });
 
-        // HUD Focal Depth & Luminance Sliders
         const focalSlider = document.getElementById("SliderHudFocal");
         const focalVal    = document.getElementById("ValHudFocal");
         focalSlider?.addEventListener("input", () => {
             const d = parseFloat(focalSlider.value);
+            const scale = 2.45 * (d / 2.40);
             ControlVehicleSurfaces[0].focalDistanceMeters = d;
-            ControlVehicleSurfaces[0].virtualScale = 2.35 * (d / 2.40);
+            ControlVehicleSurfaces[0].virtualScale = scale;
+            this.hudEncoder.focalDistM = d;
+            this.hudEncoder.virtScale  = scale;
             if (focalVal) focalVal.textContent = `${d.toFixed(1)} m`;
         });
 
@@ -447,13 +487,11 @@ class CockpitGpuWorkbench
             if (lumVal) lumVal.textContent = `${Math.round(g * 100)}%`;
         });
 
-        // Collapse Inspector Dock
         const dock = document.getElementById("InspectorDock");
         document.getElementById("DockToggleHeader")?.addEventListener("click", () => {
             dock?.classList.toggle("collapsed");
         });
 
-        // Keyboard Driving & Shortcuts
         window.addEventListener("keydown", e => {
             this.simulator.keys.add(e.code);
             if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code))
@@ -467,36 +505,52 @@ class CockpitGpuWorkbench
             if (e.code === "Digit1") { this.config.clusterTheme = 0; this.syncUiButtons(); }
             if (e.code === "Digit2") { this.config.clusterTheme = 1; this.syncUiButtons(); }
             if (e.code === "Digit3") { this.config.clusterTheme = 2; this.syncUiButtons(); }
+            if (e.code === "KeyF")   { this.config.fuelStationRouteActive = !this.config.fuelStationRouteActive; this.syncUiButtons(); }
+            if (e.code === "KeyL")   { this.config.scenarioLeadCar = !this.config.scenarioLeadCar; this.syncUiButtons(); }
+            if (e.code === "KeyO")   { this.config.scenarioOncoming = !this.config.scenarioOncoming; this.syncUiButtons(); }
+            if (e.code === "KeyE")   { this.toggleFuelDrainScenario(); }
+            if (e.code === "KeyX")   { this.config.scenarioAnimal = !this.config.scenarioAnimal; this.syncUiButtons(); }
         });
         window.addEventListener("keyup", e => this.simulator.keys.delete(e.code));
 
-        // Pointer Hover & Touch on 3D / 2D Center-Console HMI Surface + Camera Look Drag
-        const resolvePointerHmiUv = (clientX, clientY) => {
+        // Direct 3D / 2D Interactive Surface Ray-Casting (BOTH Center HMI & Collimated Windshield HUD!)
+        const resolvePointerHit = (clientX, clientY) => {
             const rect = this.canvas.getBoundingClientRect();
             const nx   = (clientX - rect.left) / Math.max(1, rect.width);
             const ny   = (clientY - rect.top) / Math.max(1, rect.height);
 
             if (this.cameraMode === 4)
             {
-                const r = this.studioHmiRect;
-                if (nx >= r.x0 && nx <= r.x1 && ny >= r.y0 && ny <= r.y1)
-                {
-                    return { u: (nx - r.x0) / (r.x1 - r.x0), v: (ny - r.y0) / (r.y1 - r.y0) };
-                }
+                const rh = this.studioHmiRect;
+                if (nx >= rh.x0 && nx <= rh.x1 && ny >= rh.y0 && ny <= rh.y1)
+                    return { slot: "centerConsoleHmi", u: (nx - rh.x0) / (rh.x1 - rh.x0), v: (ny - rh.y0) / (rh.y1 - rh.y0) };
+                const rw = this.studioHudRect;
+                if (nx >= rw.x0 && nx <= rw.x1 && ny >= rw.y0 && ny <= rw.y1)
+                    return { slot: "windshieldHud", u: (nx - rw.x0) / (rw.x1 - rw.x0), v: (ny - rw.y0) / (rw.y1 - rw.y0) };
                 return null;
             }
             const ray = unprojectScreenRay(nx, ny, this.curInvVP);
-            return intersectRayWithHmiSurface(ray.origin, ray.dir, this.worldSurfaces);
+            return intersectRayWithCockpitSurfaces(ray.origin, ray.dir, this.worldSurfaces);
         };
 
         this.canvas.addEventListener("pointerdown", e => {
-            const uv = resolvePointerHmiUv(e.clientX, e.clientY);
-            if (uv)
+            const surfHit = resolvePointerHit(e.clientX, e.clientY);
+            if (surfHit?.slot === "centerConsoleHmi")
             {
-                const hit = this.hmiEncoder.resolveTouch(uv.u, uv.v);
+                const hit = this.hmiEncoder.resolveTouch(surfHit.u, surfHit.v);
                 if (hit.command !== HmiCommand.None)
                 {
                     CenterConsoleHmiEncoder.applyTouchResult(hit, this.config);
+                    this.syncUiButtons();
+                    return;
+                }
+            }
+            else if (surfHit?.slot === "windshieldHud")
+            {
+                const hudCmd = this.hudEncoder.resolveTouch(surfHit.u, surfHit.v);
+                if (hudCmd !== HudTouchCommand.None)
+                {
+                    WindshieldOpticalHudEncoder.applyTouchCommand(hudCmd, this.config, this.simulator.reading);
                     this.syncUiButtons();
                     return;
                 }
@@ -506,18 +560,23 @@ class CockpitGpuWorkbench
         });
 
         window.addEventListener("pointermove", e => {
-            const uv = resolvePointerHmiUv(e.clientX, e.clientY);
-            if (uv)
+            const surfHit = resolvePointerHit(e.clientX, e.clientY);
+            this.config.hoveredCommand    = HmiCommand.None;
+            this.config.hoveredHudCommand = HudTouchCommand.None;
+
+            if (surfHit?.slot === "centerConsoleHmi")
             {
-                const hit = this.hmiEncoder.resolveTouch(uv.u, uv.v);
+                const hit = this.hmiEncoder.resolveTouch(surfHit.u, surfHit.v);
                 this.config.hoveredCommand = hit.command;
-                this.canvas.classList.toggle("interactive-touch", hit.command !== HmiCommand.None);
             }
-            else
+            else if (surfHit?.slot === "windshieldHud")
             {
-                this.config.hoveredCommand = HmiCommand.None;
-                this.canvas.classList.remove("interactive-touch");
+                this.config.hoveredHudCommand = this.hudEncoder.resolveTouch(surfHit.u, surfHit.v);
             }
+
+            const interactive = (this.config.hoveredCommand !== HmiCommand.None) ||
+                                (this.config.hoveredHudCommand !== HudTouchCommand.None);
+            this.canvas.classList.toggle("interactive-touch", interactive);
 
             if (this.dragging)
             {
@@ -526,8 +585,8 @@ class CockpitGpuWorkbench
                 this.lastMouse = [e.clientX, e.clientY];
                 if (this.cameraMode === 3)
                 {
-                    this.orbitYaw   -= dx * 0.006;
-                    this.orbitPitch  = Math.max(0.05, Math.min(1.15, this.orbitPitch + dy * 0.005));
+                    this.orbitYaw  -= dx * 0.006;
+                    this.orbitPitch = Math.max(0.05, Math.min(1.15, this.orbitPitch + dy * 0.005));
                 }
                 else if (this.cameraMode < 3)
                 {
@@ -548,6 +607,13 @@ class CockpitGpuWorkbench
         document.querySelectorAll("[data-hmipage]").forEach(b => b.classList.toggle("active", Number(b.dataset.hmipage) === this.config.activePage));
         document.getElementById("BtnAutoLap")?.classList.toggle("active", this.simulator.autoPilot);
         document.getElementById("BtnManualDrive")?.classList.toggle("active", !this.simulator.autoPilot);
+
+        document.getElementById("BtnArFuelRoute")?.classList.toggle("active", this.config.fuelStationRouteActive);
+        document.getElementById("BtnArLeadCar")?.classList.toggle("active", this.config.scenarioLeadCar);
+        document.getElementById("BtnArRoadCarpet")?.classList.toggle("active", this.config.roadCarpetEnabled);
+        document.getElementById("BtnArOncoming")?.classList.toggle("danger-active", this.config.scenarioOncoming || this.simulator.reading.arHud.oncomingThreatActive);
+        document.getElementById("BtnArLowFuel")?.classList.toggle("warn-active", this.simulator.reading.fuelLevel01 <= 0.16);
+        document.getElementById("BtnArAnimal")?.classList.toggle("warn-active", this.config.scenarioAnimal);
     }
 
     renderInstrumentFbo(targetFbo, primitiveBuffer, clearAlpha)
@@ -589,12 +655,33 @@ class CockpitGpuWorkbench
         }
     }
 
+    drawTrafficVehicle(uModelLoc, pos, yawRad)
+    {
+        const gl   = this.gl;
+        const base = mat4Multiply(mat4Translate(pos[0], pos[1], pos[2]), mat4RotateZ(yawRad));
+        gl.uniformMatrix4fv(uModelLoc, false, base);
+        gl.bindVertexArray(this.meshes.bodyOpaque.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.bodyOpaque.vertexCount);
+        gl.bindVertexArray(this.meshes.bodyCanopy.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.bodyCanopy.vertexCount);
+
+        for (const axle of AxleMounts)
+        {
+            let wm = mat4Multiply(base, mat4Translate(axle.mount[0], axle.mount[1], axle.mount[2]));
+            wm = mat4Multiply(wm, mat4RotateY(this.simulator.wheelSpin));
+            gl.uniformMatrix4fv(uModelLoc, false, wm);
+            const mesh = axle.mirror ? this.meshes.wheelRight : this.meshes.wheelLeft;
+            gl.bindVertexArray(mesh.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, mesh.vertexCount);
+        }
+    }
+
     renderWorldScene(viewProj, cameraPos, interiorView)
     {
         const gl  = this.gl;
         const sim = this.simulator;
-        const vehOrigin = [sim.posX, sim.posY, 0.0];
-        const vehModel  = mat4Multiply(mat4Translate(vehOrigin[0], vehOrigin[1], 0.0), mat4RotateZ(sim.yaw));
+        const ent = sim.worldEntities;
+        const vehModel = mat4Multiply(mat4Translate(sim.posX, sim.posY, 0.0), mat4RotateZ(sim.yaw));
 
         gl.enable(gl.DEPTH_TEST);
         gl.disable(gl.BLEND);
@@ -605,20 +692,48 @@ class CockpitGpuWorkbench
         const uModelLoc = gl.getUniformLocation(this.worldProg, "uModel");
         const uFloorLoc = gl.getUniformLocation(this.worldProg, "uIsTrackFloor");
 
-        // 1. Procedural Endless Track Floor centered at snapped X
+        // 1. Endless Track Floor & Gantries
         const snapX = Math.floor(sim.posX / 40.0) * 40.0;
         gl.uniform1i(uFloorLoc, 1);
         gl.uniformMatrix4fv(uModelLoc, false, mat4Translate(snapX, 0.0, 0.0));
         gl.bindVertexArray(this.meshes.trackFloor.vao);
         gl.drawArrays(gl.TRIANGLES, 0, this.meshes.trackFloor.vertexCount);
 
-        // 2. Track Gantries & Brake Markers
         gl.uniform1i(uFloorLoc, 0);
         gl.uniformMatrix4fv(uModelLoc, false, mat4Translate(snapX, 0.0, 0.0));
         gl.bindVertexArray(this.meshes.trackGantries.vao);
         gl.drawArrays(gl.TRIANGLES, 0, this.meshes.trackGantries.vertexCount);
 
-        // 3. ControlVehicle Opaque Body + Cockpit Interior
+        // 2. Roadside 3D Fuel Station Oasis (aligned with AR Fuel Station Exit Carpet!)
+        gl.uniformMatrix4fv(uModelLoc, false, mat4Translate(ent.fuelStationPos[0], ent.fuelStationPos[1], 0.0));
+        gl.bindVertexArray(this.meshes.fuelStation.vao);
+        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.fuelStation.vertexCount);
+
+        // 3. 3D Lead Vehicle ahead in lane (aligned with "75M AHEAD | VEHICLE" AR Target Lock!)
+        if (sim.reading.arHud.leadVehicleDetected)
+        {
+            this.drawTrafficVehicle(uModelLoc, ent.leadCarPos, 0.0);
+        }
+
+        // 4. 3D Oncoming Vehicle in opposing left lane (aligned with "ONCOMING LANE!" AR Collision Diamond!)
+        if (ent.oncomingActive)
+        {
+            this.drawTrafficVehicle(uModelLoc, ent.oncomingCarPos, Math.PI);
+        }
+
+        // 5. 3D Bounding Crossing Stag (aligned with "ANIMAL CROSSING" Bio-LiDAR Thermal Tracker!)
+        if (ent.stagActive)
+        {
+            const stagM = mat4Multiply(
+                mat4Translate(ent.stagPos[0], ent.stagPos[1], ent.stagPos[2]),
+                mat4RotateZ(Math.PI) // Facing right (-Y) across the road
+            );
+            gl.uniformMatrix4fv(uModelLoc, false, stagM);
+            gl.bindVertexArray(this.meshes.crossingStag.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.meshes.crossingStag.vertexCount);
+        }
+
+        // 6. Ego ControlVehicle Body + Cockpit Interior + Rotating Steering Wheel + 4 Wheels
         gl.uniformMatrix4fv(uModelLoc, false, vehModel);
         gl.bindVertexArray(this.meshes.bodyOpaque.vao);
         gl.drawArrays(gl.TRIANGLES, 0, this.meshes.bodyOpaque.vertexCount);
@@ -632,7 +747,6 @@ class CockpitGpuWorkbench
             gl.drawArrays(gl.TRIANGLES, 0, this.meshes.bodyCanopy.vertexCount);
         }
 
-        // 4. Rotating Flat-Bottom Steering Wheel at (0.41, 0.34, 1.02) with 18-deg column tilt
         const steerAngle = sim.reading.steeringNormalized * 3.6;
         let swModel = mat4Multiply(vehModel, mat4Translate(0.41, 0.34, 1.02));
         swModel = mat4Multiply(swModel, mat4RotateY(-18.0 * Math.PI / 180.0));
@@ -641,7 +755,6 @@ class CockpitGpuWorkbench
         gl.bindVertexArray(this.meshes.steeringWheel.vao);
         gl.drawArrays(gl.TRIANGLES, 0, this.meshes.steeringWheel.vertexCount);
 
-        // 5. Four Spinning & Front-Steered ControlVehicle Alloy Rims + Tyres
         for (const axle of AxleMounts)
         {
             let wModel = mat4Multiply(vehModel, mat4Translate(axle.mount[0], axle.mount[1], axle.mount[2]));
@@ -669,7 +782,6 @@ class CockpitGpuWorkbench
             centerConsoleHmi:  this.hmiFbo.tex,
         };
 
-        // Render opaque LCD panels first, then additive collimated Windshield HUD combiner glass!
         const ordered = [this.worldSurfaces[1], this.worldSurfaces[2], this.worldSurfaces[0]];
         for (const s of ordered)
         {
@@ -726,7 +838,6 @@ class CockpitGpuWorkbench
         gl.bindVertexArray(this.emptyVao);
 
         const drawPanel = (minX, minY, maxX, maxY, tex, bg) => {
-            // Input in screen normalized [0..1] top-left -> NDC [-1..1]
             const ndcMinX = minX * 2.0 - 1.0;
             const ndcMaxX = maxX * 2.0 - 1.0;
             const ndcMinY = 1.0 - maxY * 2.0;
@@ -739,10 +850,10 @@ class CockpitGpuWorkbench
             gl.drawArrays(gl.TRIANGLES, 0, 6);
         };
 
-        // Left Top: Windshield Optical HUD, Left Bottom: Instrument Cluster, Right: Interactive HMI Tablet
-        drawPanel(0.24, 0.09, 0.56, 0.50, this.hudFbo.tex, [0.03, 0.055, 0.085]);
+        drawPanel(0.24, 0.09, 0.56, 0.50, this.hudFbo.tex, [0.025, 0.045, 0.070]);
         drawPanel(0.24, 0.53, 0.56, 0.91, this.cluFbo.tex, [0.02, 0.024, 0.030]);
         drawPanel(0.58, 0.09, 0.985, 0.91, this.hmiFbo.tex, [0.02, 0.024, 0.030]);
+        this.studioHudRect = { x0: 0.24, y0: 0.09, x1: 0.56, y1: 0.50 };
         this.studioHmiRect = { x0: 0.58, y0: 0.09, x1: 0.985, y1: 0.91 };
         gl.bindVertexArray(null);
     }
@@ -761,46 +872,38 @@ class CockpitGpuWorkbench
 
         if (this.cameraMode === 0)
         {
-            // Wide Driver Cockpit: frames Windshield HUD + Cluster + Angled Center HMI Tablet simultaneously
-            eye = toWorld(DriverEyeLocal[0] - 0.14, DriverEyeLocal[1] - 0.06, DriverEyeLocal[2] - 0.02);
-            const dirX = Math.cos(this.lookYawOff) * Math.cos(this.lookPitchOff);
-            const dirY = Math.sin(this.lookYawOff) * Math.cos(this.lookPitchOff) - 0.14;
-            const dirZ = Math.sin(this.lookPitchOff) - 0.15;
-            look = toWorld(eye[0] - sim.posX + dirX * 2.0, eye[1] - sim.posY + dirY * 2.0, eye[2] + dirZ * 2.0);
-            // Recompute look cleanly in vehicle local frame:
-            const lx = -0.32 + Math.cos(this.lookYawOff - 0.14) * 2.2;
-            const ly =  0.28 + Math.sin(this.lookYawOff - 0.14) * 2.2;
-            const lz =  1.38 + Math.sin(this.lookPitchOff - 0.13) * 2.2;
+            // Exact Driver Eye (-0.18, 0.34, 1.40) so collimated 3D AR HUD overlays lock 1:1 onto the 3D road, cars & stag!
+            eye = toWorld(DriverEyeLocal[0], DriverEyeLocal[1], DriverEyeLocal[2]);
+            const lx = -0.18 + Math.cos(this.lookYawOff - 0.11) * 2.4;
+            const ly =  0.34 + Math.sin(this.lookYawOff - 0.11) * 2.4;
+            const lz =  1.40 + Math.sin(this.lookPitchOff - 0.10) * 2.4;
             look = toWorld(lx, ly, lz);
-            fovDeg = 58.0;
+            fovDeg = 60.0;
         }
         else if (this.cameraMode === 1)
         {
-            // HMI Touch Focus Cam: ergonomic close-up on Center HMI Tablet & Cluster
             eye  = toWorld(0.06, 0.06, 1.24);
             look = toWorld(0.66 + Math.sin(this.lookYawOff) * 0.2, -0.05 + this.lookYawOff * 0.3, 1.11 + this.lookPitchOff * 0.25);
             fovDeg = 44.0;
         }
         else if (this.cameraMode === 2)
         {
-            // HUD Optical Collimation Parallax Test: sways driver eye +/- 6.5 cm laterally & +/- 3.5 cm vertically!
             const t = sim.reading.elapsedSeconds;
             const swayY = 0.065 * Math.sin(t * 1.9);
             const swayZ = 0.032 * Math.cos(t * 1.3);
             eye  = toWorld(DriverEyeLocal[0], DriverEyeLocal[1] + swayY, DriverEyeLocal[2] + swayZ);
-            look = toWorld(4.5, DriverEyeLocal[1], 1.25);
-            fovDeg = 38.0;
+            look = toWorld(18.0, DriverEyeLocal[1], 1.10);
+            fovDeg = 42.0;
         }
         else
         {
-            // Exterior Proving-Ground Orbit / Chase Camera
             interior = false;
-            const dist = 5.4;
+            const dist = 5.6;
             const ox = Math.cos(this.orbitYaw) * Math.cos(this.orbitPitch) * dist;
             const oy = Math.sin(this.orbitYaw) * Math.cos(this.orbitPitch) * dist;
             const oz = Math.sin(this.orbitPitch) * dist + 0.65;
             eye  = [sim.posX + ox, sim.posY + oy, oz];
-            look = [sim.posX + 0.15, sim.posY, 0.88];
+            look = [sim.posX + 0.25, sim.posY, 0.88];
             fovDeg = 46.0;
         }
 
@@ -815,12 +918,10 @@ class CockpitGpuWorkbench
         const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastTimeMs) * 0.001));
         this.lastTimeMs = nowMs;
 
-        // 1. Advance Vehicle Physics & World Surface Descriptors
         this.simulator.advance(dt, this.config);
         const sim = this.simulator;
         this.worldSurfaces = buildWorldSurfaceDescriptors([sim.posX, sim.posY, 0.0], sim.yaw);
 
-        // 2. Render Live GPU Auxiliary Rear-View Camera FBO (512x288, ZERO Readback!) when Camera Page active
         if (this.config.activePage === 3)
         {
             const gl = this.gl;
@@ -835,7 +936,6 @@ class CockpitGpuWorkbench
             this.renderWorldScene(rearVP, rearEye, false);
         }
 
-        // 3. Encode All 3 Vehicle Displays into Contiguous 96-Byte GPU Instance Buffers (Timed!)
         const t0 = performance.now();
         if (this.hmiEncoder.advanceWaveformSamples(sim.reading))
         {
@@ -848,12 +948,10 @@ class CockpitGpuWorkbench
         const encodeUs = (performance.now() - t0) * 1000.0;
         this.cpuEncodeUs = this.cpuEncodeUs * 0.9 + encodeUs * 0.1;
 
-        // 4. Rasterize All 3 Persistent Offscreen Instrument FBOs via Instanced SDF/MSDF Shaders (3 Draw Calls Total!)
         this.renderInstrumentFbo(this.hudFbo, this.hudBuffer, 0.0);
         this.renderInstrumentFbo(this.cluFbo, this.cluBuffer, 1.0);
         this.renderInstrumentFbo(this.hmiFbo, this.hmiBuffer, 1.0);
 
-        // 5. Render Primary Viewport (3D World + Diegetic/Collimated Displays OR 2D Studio Grid)
         if (this.cameraMode === 4)
         {
             this.renderTriSurfaceStudioGrid();
@@ -874,7 +972,6 @@ class CockpitGpuWorkbench
             this.render3DCockpitDisplays(cam.vp, cam.eye);
         }
 
-        // 6. Update Top-Right Live Performance Telemetry Strip every 12 frames
         this.fpsAccum += 1.0 / dt;
         this.frameCount++;
         if (this.frameCount >= 12)
@@ -893,6 +990,7 @@ class CockpitGpuWorkbench
             if (elCpu) elCpu.textContent = `${Math.round(this.cpuEncodeUs)} us`;
             if (elIns) elIns.textContent = `${totalInst} (3 draws)`;
             if (elMem) elMem.textContent = `${totalKb} KB`;
+            this.syncUiButtons();
         }
 
         requestAnimationFrame(ts => this.tick(ts));

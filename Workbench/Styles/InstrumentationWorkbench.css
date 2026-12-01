@@ -41,6 +41,11 @@
 .fa-book-open::before { content: "\f518"; }
 .fa-rotate::before { content: "\f2f1"; }
 .fa-crosshairs::before { content: "\f05b"; }
+.fa-gas-pump::before { content: "\f52f"; }
+.fa-triangle-exclamation::before { content: "\f071"; }
+.fa-road::before { content: "\f018"; }
+.fa-paw::before { content: "\f1b0"; }
+.fa-car::before { content: "\f1b9"; }
 
 :root {
     --bg: #0f1114;
@@ -338,6 +343,18 @@ html, body {
     background: var(--accent-dim);
     border-color: rgba(61, 214, 140, 0.45);
     color: var(--accent);
+}
+
+.compact-btn.warn-active {
+    background: rgba(245, 185, 66, 0.16);
+    border-color: rgba(245, 185, 66, 0.52);
+    color: var(--amber);
+}
+
+.compact-btn.danger-active {
+    background: rgba(240, 106, 106, 0.18);
+    border-color: rgba(240, 106, 106, 0.56);
+    color: var(--danger);
 }
 
 .slider-row {

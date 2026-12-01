@@ -228,6 +228,62 @@ function buildTrackSceneryVerts()
     };
 }
 
+function buildFuelStationVerts()
+{
+    // Roadside Futuristic Fuel Oasis Canopy + Glowing Emerald Fascia + Dual Pump Islands (local origin on ground)
+    const v = [];
+    const darkMetal = [0.10, 0.12, 0.15, 0.30];
+    const apron     = [0.08, 0.09, 0.11, 0.65];
+    const emerald   = [0.22, 0.94, 0.66, -1.0];
+    const warmPump  = [0.98, 0.78, 0.24, -1.0];
+
+    // Pit-bay concrete apron
+    appendBox(v, 0.0, 0.0, 0.02, 11.0, 4.2, 0.02, apron);
+    // Overhead illuminated canopy roof (Z = 3.9m) + glowing fascia strips
+    appendBox(v, 0.0, 0.0, 3.90, 8.5, 3.6, 0.22, darkMetal);
+    appendBox(v, 0.0, 3.62, 3.90, 8.55, 0.05, 0.12, emerald);
+    appendBox(v, -8.52, 0.0, 3.90, 0.05, 3.62, 0.12, emerald);
+    appendBox(v,  8.52, 0.0, 3.90, 0.05, 3.62, 0.12, emerald);
+
+    // 4 Support Columns + 2 Glowing Fuel Dispensers
+    for (const sx of [-5.2, 5.2])
+    {
+        appendBox(v, sx,  1.6, 1.95, 0.22, 0.22, 1.95, darkMetal);
+        appendBox(v, sx, -1.6, 1.95, 0.22, 0.22, 1.95, darkMetal);
+        appendBox(v, sx,  0.0, 0.95, 0.45, 0.28, 0.95, darkMetal);
+        appendBox(v, sx,  0.30, 1.25, 0.32, 0.03, 0.32, warmPump);
+    }
+    return new Float32Array(v);
+}
+
+function buildCrossingStagVerts()
+{
+    // Sculpted 3D Crossing Stag/Deer (+Y forward along its crossing direction, Z up)
+    const v = [];
+    const coat   = [0.68, 0.48, 0.26, 0.45];
+    const antler = [0.94, 0.86, 0.64, -1.0];
+
+    // Torso
+    appendBox(v, 0.0, 0.0, 0.92, 0.24, 0.68, 0.24, coat);
+    // Neck & Head (+Y direction)
+    appendBox(v, 0.0, 0.62, 1.26, 0.13, 0.16, 0.30, coat, [1, 0, 0], [0, 0.92, -0.39], [0, 0.39, 0.92]);
+    appendBox(v, 0.0, 0.82, 1.52, 0.12, 0.24, 0.12, coat);
+    // Crown Antlers
+    appendBox(v, -0.18, 0.72, 1.78, 0.03, 0.04, 0.24, antler, [0.94, 0, -0.34], [0, 1, 0], [0.34, 0, 0.94]);
+    appendBox(v,  0.18, 0.72, 1.78, 0.03, 0.04, 0.24, antler, [0.94, 0,  0.34], [0, 1, 0], [-0.34, 0, 0.94]);
+    appendBox(v, -0.26, 0.80, 1.88, 0.025, 0.14, 0.025, antler);
+    appendBox(v,  0.26, 0.80, 1.88, 0.025, 0.14, 0.025, antler);
+    // 4 Slender Legs
+    for (const lx of [-0.15, 0.15])
+    {
+        for (const ly of [-0.46, 0.46])
+        {
+            appendBox(v, lx, ly, 0.44, 0.045, 0.055, 0.44, coat);
+        }
+    }
+    return new Float32Array(v);
+}
+
 function resolveBodyMaterial(family)
 {
     switch (family)
@@ -322,6 +378,8 @@ export async function loadControlVehicleGeometry()
         steeringWheel: buildSteeringWheelVerts(),
         trackFloor:    track.floorVerts,
         trackGantries: track.gantryVerts,
+        fuelStation:   buildFuelStationVerts(),
+        crossingStag:  buildCrossingStagVerts(),
         triangleTotal: body.faceCount + (rim.faceCount + tyre.faceCount) * 4,
     };
 }

@@ -182,6 +182,11 @@ function buildCharacterStrokes(rawChar)
             line(0.76, 0.56, 0.58, 0.82);
             adv = 0.66;
             break;
+        case "!":
+            line(0.50, 0.14, 0.50, 0.62);
+            appendArc(strokes, 0.50, 0.80, 0.045, 0.045, 0, 360, 6);
+            adv = 0.34;
+            break;
         default: adv = 0.34; break;
     }
 

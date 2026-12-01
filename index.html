@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Frontier — GPU Vehicle Instrumentation Workbench</title>
+    <title>Frontier — GPU Vehicle Instrumentation &amp; AR Windshield HUD Workbench</title>
     <link rel="stylesheet" href="Workbench/Styles/InstrumentationWorkbench.css">
 </head>
 <body>
@@ -15,7 +15,7 @@
             <div class="brand-mark"><i class="fa-solid fa-gauge-high"></i></div>
             <div>
                 <div class="brand-title">Frontier Vehicle Instrumentation</div>
-                <div class="brand-subtitle">Instanced 96B SDF/MSDF Shaders · Zero GI Coupling</div>
+                <div class="brand-subtitle">1:1 C++20 / Slang AR-HUD · Cluster · HMI Shaders</div>
             </div>
         </div>
 
@@ -35,29 +35,63 @@
             <div class="metric-divider"></div>
             <div class="metric-cell">
                 <span class="metric-label">CPU UI Encode</span>
-                <span class="metric-number" id="MetricCpuEncode">28 us</span>
+                <span class="metric-number" id="MetricCpuEncode">26 us</span>
             </div>
             <div class="metric-divider"></div>
             <div class="metric-cell">
                 <span class="metric-label">GPU Primitives</span>
-                <span class="metric-number" id="MetricInstances">840 (3 draws)</span>
+                <span class="metric-number" id="MetricInstances">940 (3 draws)</span>
             </div>
             <div class="metric-divider"></div>
             <div class="metric-cell">
                 <span class="metric-label">PCIe / Tick</span>
-                <span class="metric-number" id="MetricPcieUpload">78.8 KB</span>
+                <span class="metric-number" id="MetricPcieUpload">88.1 KB</span>
             </div>
         </div>
     </header>
 
-    <!-- Left Collapsible Cockpit & HMI Inspector Dock -->
+    <!-- Left Collapsible Cockpit, AR Windshield HUD & HMI Inspector Dock -->
     <aside class="glass-panel inspector-dock" id="InspectorDock">
         <div class="dock-header" id="DockToggleHeader">
-            <span class="dock-heading"><i class="fa-solid fa-sliders"></i> Cockpit Display Controls</span>
+            <span class="dock-heading"><i class="fa-solid fa-sliders"></i> Cockpit &amp; AR-HUD Controls</span>
             <i class="fa-solid fa-chevron-down" style="color: var(--text-faint); font-size: 11px;"></i>
         </div>
 
         <div class="inspector-body">
+            <!-- NEW: Interactive AR Windshield HUD Scenarios -->
+            <div class="section-block">
+                <div class="section-label">
+                    <span>Surface 1 · AR Windshield Events</span>
+                    <span style="color: var(--accent);">Click HUD / Toggle</span>
+                </div>
+                <div class="btn-grid-3">
+                    <button class="compact-btn active" id="BtnArRoadCarpet" title="Perspective Lane Carpet">
+                        <i class="fa-solid fa-road"></i>
+                        <span>Lane Path</span>
+                    </button>
+                    <button class="compact-btn active" id="BtnArFuelRoute" title="AR Fuel Station Road Carpet (Key: F)">
+                        <i class="fa-solid fa-gas-pump"></i>
+                        <span>Fuel Route</span>
+                    </button>
+                    <button class="compact-btn active" id="BtnArLeadCar" title="75m Ahead Lead Vehicle Lock (Key: L)">
+                        <i class="fa-solid fa-car"></i>
+                        <span>75m Vehicle</span>
+                    </button>
+                    <button class="compact-btn" id="BtnArOncoming" title="Wrong-Lane Oncoming Vehicle Alert (Key: O)">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <span>Oncoming!</span>
+                    </button>
+                    <button class="compact-btn" id="BtnArLowFuel" title="Interactive Low / Out-of-Fuel HUD Prompt (Key: E)">
+                        <i class="fa-solid fa-gas-pump"></i>
+                        <span>Low Fuel</span>
+                    </button>
+                    <button class="compact-btn" id="BtnArAnimal" title="Bio-LiDAR Animal Crossing Stag Alert (Key: X)">
+                        <i class="fa-solid fa-paw"></i>
+                        <span>Animal Xing</span>
+                    </button>
+                </div>
+            </div>
+
             <div class="section-block">
                 <div class="section-label">
                     <span>Surface 2 · Cluster Design</span>
@@ -110,20 +144,20 @@
 
             <div class="section-block">
                 <div class="section-label">
-                    <span>Surface 1 · Collimated HUD</span>
-                    <span style="color: var(--accent);">1024×512 Optical</span>
+                    <span>Collimated Optics</span>
+                    <span id="ValHudFocal" style="color: var(--accent);">2.4 m</span>
                 </div>
                 <div class="slider-row">
                     <div class="slider-top">
                         <span>Virtual Focal Depth</span>
-                        <span id="ValHudFocal">2.4 m</span>
+                        <span id="ValHudGain">115%</span>
                     </div>
                     <input type="range" id="SliderHudFocal" min="1.2" max="6.0" step="0.2" value="2.4">
                 </div>
                 <div class="slider-row">
                     <div class="slider-top">
                         <span>Combiner Luminance</span>
-                        <span id="ValHudGain">115%</span>
+                        <span>Gain</span>
                     </div>
                     <input type="range" id="SliderHudGain" min="0.5" max="1.8" step="0.05" value="1.15">
                 </div>
@@ -150,13 +184,13 @@
 
     <!-- Bottom Keyboard Hint & Architecture Plan Viewer Link -->
     <div class="glass-panel bottom-hint">
-        <span><span class="kbd-tag">Click</span> 3D HMI Tablet</span>
-        <span><span class="kbd-tag">Drag</span> Look / Orbit</span>
+        <span><span class="kbd-tag">Click</span> 3D HUD / HMI</span>
+        <span><span class="kbd-tag">F L O E X</span> AR Events</span>
         <span><span class="kbd-tag">W A S D</span> Drive</span>
-        <span><span class="kbd-tag">1 2 3</span> Cluster UI</span>
+        <span><span class="kbd-tag">1 2 3</span> Cluster</span>
         <span style="color: var(--border-hi);">|</span>
         <a class="doc-link" href="Documentation/Plans/MarkdownStudioViewer.html" target="_blank">
-            <i class="fa-solid fa-book-open"></i> Architecture &amp; 0.5 FPS Forensic Plan
+            <i class="fa-solid fa-book-open"></i> Architecture Plan
         </a>
     </div>
 

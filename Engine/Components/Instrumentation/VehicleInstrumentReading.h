@@ -82,6 +82,14 @@ enum class HmiTouchCommand : uint8_t
     NextMediaTrack       = 26u,
 };
 
+enum class HudTouchCommand : uint8_t
+{
+    None                   = 0u,
+    ToggleFuelStationRoute = 1u,
+    RefuelVehicleReserve   = 2u,
+    AcknowledgeHazardAlert = 3u,
+};
+
 //------------------------------------------------------------------------------------------------------------------------
 //                                                       STRUCTURES
 //------------------------------------------------------------------------------------------------------------------------
@@ -103,6 +111,27 @@ struct NavigationTurnReading
     float       LeadVehicleMeters    = 38.0f;  // [m]   - Radar lead-vehicle headway
     std::string NextStreetLabel      = "APEX CIRCUIT SECTOR 2";
     std::string EtaLabel             = "04:18 REM";
+};
+
+struct AugmentedRealityHudReading
+{
+    bool  RoadCarpetEnabled           = true;   // [-]   - Projects perspective lane guidance chevrons onto road ahead
+    float LaneCurveOffsetMeters       = 0.0f;   // [m]   - Lateral road curvature offset at 60 m horizon (+left, -right)
+    bool  FuelStationNearby           = true;   // [-]   - Fuel station detected alongside road ahead
+    float FuelStationForwardMeters    = 168.0f; // [m]   - Forward distance X to fuel station entrance
+    float FuelStationLateralMeters    = -8.2f;  // [m]   - Lateral offset Y (-right side pit/station bay)
+    bool  LeadVehicleDetected         = true;   // [-]   - Radar/vision target locked ahead in lane
+    float LeadVehicleForwardMeters    = 75.0f;  // [m]   - Forward distance X (e.g. "75 M AHEAD")
+    float LeadVehicleLateralMeters    = 0.0f;   // [m]   - Lateral offset Y in vehicle frame
+    float LeadVehicleClosingKph       = -8.0f;  // [km/h]- Relative speed (negative = closing)
+    bool  OncomingLaneThreatActive    = false;  // [-]   - Vehicle in opposing lane / wrong-way collision threat
+    float OncomingForwardMeters       = 112.0f; // [m]   - Forward distance to oncoming vehicle
+    float OncomingLateralMeters       = 2.6f;   // [m]   - Lateral offset Y of oncoming vehicle
+    float OncomingTimeToCollisionSec  = 1.9f;   // [s]   - Estimated time to collision
+    bool  AnimalCrossingActive        = false;  // [-]   - Bio-LiDAR animal detected crossing roadway ahead
+    float AnimalForwardMeters         = 54.0f;  // [m]   - Forward distance X to crossing animal
+    float AnimalLateralMeters         = 1.1f;   // [m]   - Live lateral position Y as animal crosses lane
+    float AnimalStridePhase           = 0.0f;   // [rad] - Animation phase for bounding gait & LiDAR scan
 };
 
 struct HmiInteractiveConfiguration
@@ -129,6 +158,9 @@ struct HmiInteractiveConfiguration
     float                 SoundstageBalanceX    = 0.0f;  // [-1..+1]
     float                 SoundstageFadeY       = -0.08f;// [-1..+1]
     HmiTouchCommand       HoveredCommand        = HmiTouchCommand::None;
+    HudTouchCommand       HoveredHudCommand     = HudTouchCommand::None;
+    bool                  FuelStationRouteActive= false;
+    bool                  HazardAlertDismissed  = false;
     float                 TouchPulse01          = 0.0f;  // [0..1]
 };
 
@@ -164,6 +196,7 @@ struct VehicleInstrumentReading
     float                                DeltaSeconds            = 1.0f / 60.0f; // [s]
     std::array<WheelInstrumentCorner, 4> Corners                 {};        // [0=FL, 1=FR, 2=RL, 3=RR]
     NavigationTurnReading                Navigation              {};
+    AugmentedRealityHudReading           AugmentedHud            {};
 };
 
 } // namespace Frontier::Components::Instrumentation

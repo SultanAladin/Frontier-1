@@ -332,6 +332,11 @@ void ConstructVectorCharacterStrokes(char RawChar, std::vector<StrokeSegment>& O
             Line(0.76f, 0.56f, 0.58f, 0.82f);
             OutAdvance = 0.66f;
             break;
+        case '!':
+            Line(0.50f, 0.14f, 0.50f, 0.62f);
+            AppendArcSegments(Out, 0.50f, 0.80f, 0.045f, 0.045f, 0.0f, 360.0f, 6);
+            OutAdvance = 0.34f;
+            break;
         default:
             OutAdvance = 0.34f;
             break;

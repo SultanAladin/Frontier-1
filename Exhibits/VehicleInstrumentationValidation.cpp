@@ -556,6 +556,15 @@ int main()
         Reading.Corners[1]          = { 91.0f, 355.0f, 2.41f, 0.11f, 4120.0f };
         Reading.Corners[2]          = { 96.0f, 320.0f, 2.36f, 0.16f, 3890.0f };
         Reading.Corners[3]          = { 102.0f, 330.0f, 2.40f, 0.21f, 4340.0f };
+        Reading.FuelFraction01      = 0.09f; // Trigger low-fuel interactive HUD + AR fuel route!
+        Reading.AugmentedHud.RoadCarpetEnabled        = true;
+        Reading.AugmentedHud.FuelStationNearby        = true;
+        Reading.AugmentedHud.FuelStationForwardMeters = 52.0f;
+        Reading.AugmentedHud.FuelStationLateralMeters = -5.6f;
+        Reading.AugmentedHud.LeadVehicleDetected      = true;
+        Reading.AugmentedHud.LeadVehicleForwardMeters = 75.0f;
+        Reading.AugmentedHud.LeadVehicleLateralMeters = 0.34f;
+        Config.FuelStationRouteActive                 = true;
 
         HmiEncoder.AdvanceWaveformSamples(Reading);
         HudEncoder.EncodeSurface(HudBuffer, Typeface, Reading, Config);
@@ -607,16 +616,60 @@ int main()
         return 1;
     }
 
+    // Verify interactive 3D Collimated Windshield HUD touch hit-testing & fuel command routing
+    const SpatialVector3D HudCenter { 0.97f, 0.34f, 1.355f };
+    const SpatialVector3D HudRay {
+        HudCenter.X - DriverEye.X,
+        HudCenter.Y - DriverEye.Y,
+        HudCenter.Z - DriverEye.Z,
+    };
+    const CockpitRayTouchResult HudTouch = SurfaceRegister.EvaluateTouchRayIntersection(
+        DriverEye, HudRay, { 0.0f, 0.0f, 0.0f }, 0.0f);
+    if (!HudTouch.SurfaceHit || HudTouch.HitSurface != CockpitSurfaceOrdinal::WindshieldOpticalHud)
+    {
+        std::cerr << "[FAIL] 3D Collimated Windshield HUD ray intersection failed.\n";
+        return 1;
+    }
+    const HudTouchCommand FuelHudCmd = HudEncoder.ResolveTouchCommand(188.0f / 1024.0f, 184.0f / 512.0f);
+    if (FuelHudCmd != HudTouchCommand::RefuelVehicleReserve)
+    {
+        std::cerr << "[FAIL] Interactive Windshield HUD fuel button hit-test failed.\n";
+        return 1;
+    }
+
     // 3. Emit Deterministic High-Res Reference PNG Visual Renders
     const std::filesystem::path OutDir = "Exhibits/Images/VehicleInstrumentation";
     std::vector<uint8_t> RgbaOut {};
 
-    // Render 1: Windshield Optical HUD (on deep twilight windshield backdrop)
-    Config.ActivePage           = HmiPageCategory::VehicleDynamics;
-    Config.DriveProfile         = VehicleDriveProfile::Sport;
+    // Render 1A: Interactive AR Windshield HUD (Road Carpet + Fuel Station Exit Path + 75M Lead Lock + Low-Fuel Prompt)
+    Config.ActivePage             = HmiPageCategory::VehicleDynamics;
+    Config.DriveProfile           = VehicleDriveProfile::Sport;
+    Config.FuelStationRouteActive = true;
+    Config.HoveredHudCommand      = HudTouchCommand::RefuelVehicleReserve;
+    Reading.FuelFraction01        = 0.08f;
     HudEncoder.EncodeSurface(HudBuffer, Typeface, Reading, Config);
-    RasterizePrimitiveStreamReference(HudBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.03f, 0.055f, 0.085f, 1.0f }, RgbaOut);
+    RasterizePrimitiveStreamReference(HudBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.025f, 0.045f, 0.070f, 1.0f }, RgbaOut);
     if (!WriteUncompressedRgbaPng(OutDir / "WindshieldOpticalHudRender.png", HudBuffer.QueryWidthPx(), HudBuffer.QueryHeightPx(), RgbaOut))
+    {
+        return 1;
+    }
+
+    // Render 1B: AR Windshield Hazard Alert Mode (Oncoming Lane Warning + Bio-LiDAR Animal Crossing Stag Animation!)
+    Reading.FuelFraction01                           = 0.76f;
+    Config.FuelStationRouteActive                    = false;
+    Config.HoveredHudCommand                         = HudTouchCommand::None;
+    Reading.AugmentedHud.LeadVehicleDetected         = false;
+    Reading.AugmentedHud.OncomingLaneThreatActive    = true;
+    Reading.AugmentedHud.OncomingForwardMeters       = 68.0f;
+    Reading.AugmentedHud.OncomingLateralMeters       = 3.4f;
+    Reading.AugmentedHud.OncomingTimeToCollisionSec  = 1.6f;
+    Reading.AugmentedHud.AnimalCrossingActive        = true;
+    Reading.AugmentedHud.AnimalForwardMeters         = 34.0f;
+    Reading.AugmentedHud.AnimalLateralMeters         = -1.8f;
+    Reading.AugmentedHud.AnimalStridePhase           = 0.8f;
+    HudEncoder.EncodeSurface(HudBuffer, Typeface, Reading, Config);
+    RasterizePrimitiveStreamReference(HudBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.025f, 0.045f, 0.070f, 1.0f }, RgbaOut);
+    if (!WriteUncompressedRgbaPng(OutDir / "WindshieldArHazardAlertRender.png", HudBuffer.QueryWidthPx(), HudBuffer.QueryHeightPx(), RgbaOut))
     {
         return 1;
     }
