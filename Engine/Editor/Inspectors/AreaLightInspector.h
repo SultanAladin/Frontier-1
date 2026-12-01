@@ -15,7 +15,7 @@ class AreaLightInspector
 {
 public:
     AreaLightInspector() noexcept = default;
-    [[nodiscard]] static const char* QuerySubtitle() noexcept { return "Light"; }
+    [[nodiscard]] static const char* QuerySubtitle() noexcept { return "Area light \xC2\xB7 luminous surface"; }
 
     [[nodiscard]] float Construct(
         PixelSpace& Surface, float LeftX, float TopY, float InnerWidth,

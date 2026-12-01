@@ -319,7 +319,9 @@ inline float ConstructGeometryPages(
         {
             const Rectangle2D K0 { WideX, CursorY, HalfW, 102.0f };
             ConstructGeomCard(Surface, K0);
-            Surface.FillCircle({ K0.X + 26.0f, K0.Y + 26.0f }, 10.0f, ColorRgba{ 62u, 206u, 118u, 255u });
+            const Point2D CheckDiscCenter { K0.X + 26.0f, K0.Y + 26.0f };
+            Surface.FillCircle(CheckDiscCenter, 10.0f, ColorRgba{ 62u, 206u, 118u, 255u });
+            WorkspaceAppearance::ConstructCheckSymbol(Surface, CheckDiscCenter, 9.5f, ColorRgba{ 14u, 28u, 18u, 255u }, 1.85f);
             WorkspaceAppearance::ConstructWeightedText(Surface, FontWeightClass::Regular, { K0.X + 44.0f, K0.Y + 20.0f }, 11.4f, InspectorMetrics::MutedInk, "Checks passed");
             WorkspaceAppearance::ConstructWeightedText(Surface, FontWeightClass::Regular, { K0.X + 20.0f, K0.Y + 52.0f }, 36.0f, InspectorMetrics::HeadingInk, "1");
 
@@ -336,8 +338,24 @@ inline float ConstructGeometryPages(
         {
             const Rectangle2D Card { WideX, CursorY, WideW, 242.0f };
             ConstructGeomCard(Surface, Card);
-            Surface.FillCircle({ BodyX + 12.0f, Card.Y + 32.0f }, 13.0f, ColorRgba{ 30u, 52u, 42u, 255u });
-            Surface.StrokeCircle({ BodyX + 12.0f, Card.Y + 32.0f }, 13.0f, ColorRgba{ 76u, 168u, 118u, 160u }, 1.0f);
+            const Point2D FootC { BodyX + 12.0f, Card.Y + 32.0f };
+            Surface.FillCircle(FootC, 13.0f, ColorRgba{ 30u, 52u, 42u, 255u });
+            Surface.StrokeCircle(FootC, 13.0f, ColorRgba{ 76u, 168u, 118u, 160u }, 1.0f);
+            {
+                const ColorRgba CubeInk { 104u, 214u, 148u, 255u };
+                const std::array<Point2D, 6u> Hex = {{
+                    { FootC.X,        FootC.Y - 5.6f },
+                    { FootC.X + 4.8f, FootC.Y - 2.8f },
+                    { FootC.X + 4.8f, FootC.Y + 2.8f },
+                    { FootC.X,        FootC.Y + 5.6f },
+                    { FootC.X - 4.8f, FootC.Y + 2.8f },
+                    { FootC.X - 4.8f, FootC.Y - 2.8f },
+                }};
+                Surface.StrokePolyline(Hex, CubeInk, 1.3f, true);
+                Surface.StrokeLine({ FootC.X - 4.8f, FootC.Y - 2.8f }, FootC, CubeInk, 1.2f);
+                Surface.StrokeLine({ FootC.X + 4.8f, FootC.Y - 2.8f }, FootC, CubeInk, 1.2f);
+                Surface.StrokeLine({ FootC.X,        FootC.Y + 5.6f }, FootC, CubeInk, 1.2f);
+            }
             WorkspaceAppearance::ConstructWeightedText(Surface, FontWeightClass::Regular, { BodyX + 34.0f, Card.Y + 23.0f }, 16.4f, InspectorMetrics::HeadingInk, "Footprint");
             const float WSW = WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::Regular, 10.6f, "World size");
             WorkspaceAppearance::ConstructWeightedText(Surface, FontWeightClass::Regular, { BodyX + BodyW - WSW, Card.Y + 27.0f }, 10.6f, InspectorMetrics::DimInk, "World size");
@@ -370,7 +388,7 @@ inline float ConstructGeometryPages(
                 WorkspaceAppearance::ConstructWeightedText(Surface, FontWeightClass::Regular, { T.X + 10.0f, T.Y + 30.0f }, 14.0f, InspectorMetrics::HeadingInk, DBuf);
             }
             char SurfBuf[72]{};
-            std::snprintf(SurfBuf, sizeof(SurfBuf), "Surface \xE2\x89\x88 %.2f m\xC2\xB2 \xC2\xB7 bounds include scale.", SurfM2);
+            std::snprintf(SurfBuf, sizeof(SurfBuf), "Surface ~ %.2f m\xC2\xB2 \xC2\xB7 bounds include scale.", SurfM2);
             WorkspaceAppearance::ConstructWeightedText(Surface, FontWeightClass::Regular, { BodyX, Card.Y + 210.0f }, 10.0f, InspectorMetrics::DimInk, SurfBuf);
             CursorY = Card.Bottom() + 12.0f;
         }

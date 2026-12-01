@@ -15,7 +15,7 @@ class LedLightInspector
 {
 public:
     LedLightInspector() noexcept = default;
-    [[nodiscard]] static const char* QuerySubtitle() noexcept { return "LED emitter \xC2\xB7 HTML authoring"; }
+    [[nodiscard]] static const char* QuerySubtitle() noexcept { return "LED emitter \xC2\xB7 COB package"; }
 
     [[nodiscard]] float Construct(
         PixelSpace& Surface, float LeftX, float TopY, float InnerWidth,

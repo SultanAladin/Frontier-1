@@ -15,7 +15,7 @@ class PointLightInspector
 {
 public:
     PointLightInspector() noexcept = default;
-    [[nodiscard]] static const char* QuerySubtitle() noexcept { return "Point light \xC2\xB7 HTML authoring"; }
+    [[nodiscard]] static const char* QuerySubtitle() noexcept { return "Point light \xC2\xB7 omnidirectional"; }
 
     [[nodiscard]] float Construct(
         PixelSpace& Surface, float LeftX, float TopY, float InnerWidth,

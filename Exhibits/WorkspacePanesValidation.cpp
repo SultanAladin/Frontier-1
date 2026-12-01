@@ -22,6 +22,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <vector>
 
@@ -706,6 +707,165 @@ bool GenerateWorkspacePaneExhibits(const std::filesystem::path& OutputDirectory)
         }
     }
 
+    // Batch 1 & Batch 2 1:1 HTML Parity Snapshots + Semantics
+    {
+        ThemeRepository Theme{};
+        Theme.ConfigureTheme(ThemePreset::Dark);
+        Frontier::ControlAppearance::ConfigureTheme(Theme);
+
+        // Semantics: Alt+1..5, per-workspace persistence, EffectiveDock rule
+        ViewportPanel SemVp{};
+        SemVp.ConfigureDefaultShowcaseLobbyRegistry(0u);
+        SemVp.ConfigureToolbarDockPlacement(Frontier::ToolbarDockPlacement::Bottom);
+        if (!VerifyAssertion(
+                SemVp.QueryAuthoringWorkspace() == Frontier::AuthoringWorkspaceOrdinal::Placement &&
+                SemVp.QueryEffectiveToolbarDockPlacement() == Frontier::ToolbarDockPlacement::Top &&
+                SemVp.QuerySceneLibraryEntries().size() == 4u,
+                "Object workspace defaults to Top effective dock with 4-lobby catalogue"))
+        {
+            ImGui::DestroyContext(GuiSession);
+            return false;
+        }
+
+        SemVp.ConfigureActiveToolIndex(Frontier::AuthoringWorkspaceOrdinal::Polygon, 6u);
+        SemVp.ConfigureActiveDebugIndex(Frontier::AuthoringWorkspaceOrdinal::Polygon, 1u);
+
+        Frontier::PaneInputReading Alt2Input{};
+        Alt2Input.ShortcutWorkspaceIndex = 1; // Alt+2 -> Mesh
+        Io.DisplaySize = ImVec2(1280.0f, 520.0f);
+        ImGui::NewFrame();
+        {
+            Frontier::PixelSpace Surf(ImGui::GetForegroundDrawList(), { 0.0f, 0.0f }, 1.0f);
+            SemVp.Render(Surf, { 0.0f, 0.0f, 1280.0f, 520.0f }, Alt2Input, 1.0 / 60.0, &Surf);
+        }
+        ImGui::Render();
+
+        if (!VerifyAssertion(
+                SemVp.QueryAuthoringWorkspace() == Frontier::AuthoringWorkspaceOrdinal::Polygon &&
+                SemVp.QueryEffectiveToolbarDockPlacement() == Frontier::ToolbarDockPlacement::Bottom &&
+                SemVp.QueryAuthoringSelection(Frontier::AuthoringWorkspaceOrdinal::Polygon).ActiveToolIndex == 6u &&
+                SemVp.QueryAuthoringSelection(Frontier::AuthoringWorkspaceOrdinal::Polygon).ActiveDebugIndex == 1u,
+                "Alt+2 activates Mesh workspace with Bottom glass dock and preserves tool/debug selections"))
+        {
+            ImGui::DestroyContext(GuiSession);
+            return false;
+        }
+
+        // Snapshot A: Batch 1 Band 1 + Scene Library Popover (1280x580)
+        {
+            OutlinerPanel Outliner{};
+            for (uint32_t I = 0u; I < 38u; ++I)
+            {
+                (void)Outliner.ConstructFromTemplate(I % 4u);
+            }
+            ViewportPanel Vp{};
+            Vp.AttachOutliner(&Outliner);
+            Vp.ConfigureDefaultShowcaseLobbyRegistry(0u);
+            Vp.ConfigureSceneTriangleCount(88000ull);
+            Vp.ConfigureSceneLibrarySheetOpen(true);
+
+            for (int Pass = 0; Pass < 2; ++Pass)
+            {
+                Io.DisplaySize = ImVec2(1280.0f, 580.0f);
+                ImGui::NewFrame();
+                Frontier::PixelSpace BgSurf(ImGui::GetBackgroundDrawList(), { 0.0f, 0.0f }, 1.0f);
+                Frontier::PixelSpace FgSurf(ImGui::GetForegroundDrawList(), { 0.0f, 0.0f }, 1.0f);
+                Frontier::PaneInputReading Idle{};
+                Vp.Render(BgSurf, { 0.0f, 0.0f, 1280.0f, 580.0f }, Idle, 1.0 / 60.0, &FgSurf);
+                ImGui::Render();
+            }
+            SoftwareRasterCanvas Canvas(1280, 580, RgbaColor8{ 15, 16, 18, 255 });
+            Canvas.RasterizeImGuiBatches(ImGui::GetDrawData());
+            if (!VerifyAssertion(Canvas.WritePngFile(OutputDirectory / "Batch1_Band1_And_LevelSwitcher_Cpp.png"), "Batch1_Band1_And_LevelSwitcher_Cpp.png"))
+            {
+                ImGui::DestroyContext(GuiSession);
+                return false;
+            }
+        }
+
+        // Snapshot B: Batch 2 All 5 Workspaces Stacked (1340x380)
+        {
+            const std::array<Frontier::AuthoringWorkspaceOrdinal, 5> AllKinds = {{
+                Frontier::AuthoringWorkspaceOrdinal::Placement,
+                Frontier::AuthoringWorkspaceOrdinal::Polygon,
+                Frontier::AuthoringWorkspaceOrdinal::Uv,
+                Frontier::AuthoringWorkspaceOrdinal::Paint,
+                Frontier::AuthoringWorkspaceOrdinal::Terrain,
+            }};
+            const std::array<uint32_t, 5> DemoTools  = {{ 1u, 6u, 6u, 0u, 0u }};
+            const std::array<uint32_t, 5> DemoDebugs = {{ 0u, 1u, 1u, 0u, 4u }};
+
+            std::array<ViewportPanel, 5> Rows{};
+            for (std::size_t R = 0u; R < 5u; ++R)
+            {
+                Rows[R].ConfigureAuthoringWorkspace(AllKinds[R]);
+                Rows[R].ConfigureActiveToolIndex(AllKinds[R], DemoTools[R]);
+                Rows[R].ConfigureActiveDebugIndex(AllKinds[R], DemoDebugs[R]);
+            }
+
+            for (int Pass = 0; Pass < 2; ++Pass)
+            {
+                Io.DisplaySize = ImVec2(1340.0f, 380.0f);
+                ImGui::NewFrame();
+                Frontier::PixelSpace BgSurf(ImGui::GetBackgroundDrawList(), { 0.0f, 0.0f }, 1.0f);
+                BgSurf.FillRectangle({ 0.0f, 0.0f, 1340.0f, 380.0f }, Frontier::ColorRgba{ 15u, 16u, 18u, 255u });
+                for (std::size_t R = 0u; R < 5u; ++R)
+                {
+                    const float BandTopY = 14.0f + static_cast<float>(R) * 70.0f - 52.0f;
+                    const Frontier::Rectangle2D ClipBand{ 0.0f, 14.0f + static_cast<float>(R) * 70.0f, 1340.0f, 58.0f };
+                    BgSurf.PushClip(ClipBand);
+                    Frontier::PaneInputReading Idle{};
+                    Rows[R].Render(BgSurf, { 0.0f, BandTopY, 1340.0f, 220.0f }, Idle, 1.0 / 60.0, &BgSurf);
+                    BgSurf.PopClip();
+                }
+                ImGui::Render();
+            }
+            SoftwareRasterCanvas Canvas(1340, 380, RgbaColor8{ 15, 16, 18, 255 });
+            Canvas.RasterizeImGuiBatches(ImGui::GetDrawData());
+            if (!VerifyAssertion(Canvas.WritePngFile(OutputDirectory / "Batch2_All5Workspaces_TopDock_Cpp.png"), "Batch2_All5Workspaces_TopDock_Cpp.png"))
+            {
+                ImGui::DestroyContext(GuiSession);
+                return false;
+            }
+        }
+
+        // Snapshot C: Batch 2 Bottom Glass Dock + WORKSPACES Popover (1280x520)
+        {
+            OutlinerPanel Outliner{};
+            for (uint32_t I = 0u; I < 29u; ++I)
+            {
+                (void)Outliner.ConstructFromTemplate(I % 4u);
+            }
+            ViewportPanel Vp{};
+            Vp.AttachOutliner(&Outliner);
+            Vp.ConfigureDefaultShowcaseLobbyRegistry(1u);
+            Vp.ConfigureSceneTriangleCount(64000ull);
+            Vp.ConfigureAuthoringWorkspace(Frontier::AuthoringWorkspaceOrdinal::Polygon);
+            Vp.ConfigureToolbarDockPlacement(Frontier::ToolbarDockPlacement::Bottom);
+            Vp.ConfigureActiveToolIndex(Frontier::AuthoringWorkspaceOrdinal::Polygon, 6u);
+            Vp.ConfigureActiveDebugIndex(Frontier::AuthoringWorkspaceOrdinal::Polygon, 1u);
+            Vp.ConfigureWorkspaceSheetOpen(true);
+
+            for (int Pass = 0; Pass < 2; ++Pass)
+            {
+                Io.DisplaySize = ImVec2(1280.0f, 520.0f);
+                ImGui::NewFrame();
+                Frontier::PixelSpace BgSurf(ImGui::GetBackgroundDrawList(), { 0.0f, 0.0f }, 1.0f);
+                Frontier::PixelSpace FgSurf(ImGui::GetForegroundDrawList(), { 0.0f, 0.0f }, 1.0f);
+                Frontier::PaneInputReading Idle{};
+                Vp.Render(BgSurf, { 0.0f, 0.0f, 1280.0f, 520.0f }, Idle, 1.0 / 60.0, &FgSurf);
+                ImGui::Render();
+            }
+            SoftwareRasterCanvas Canvas(1280, 520, RgbaColor8{ 15, 16, 18, 255 });
+            Canvas.RasterizeImGuiBatches(ImGui::GetDrawData());
+            if (!VerifyAssertion(Canvas.WritePngFile(OutputDirectory / "Batch2_BottomGlassDock_And_WorkspacePopover_Cpp.png"), "Batch2_BottomGlassDock_And_WorkspacePopover_Cpp.png"))
+            {
+                ImGui::DestroyContext(GuiSession);
+                return false;
+            }
+        }
+    }
+
     TypographyRepository::AssignCurrent(nullptr);
     ImGui::DestroyContext(GuiSession);
     return true;
@@ -724,7 +884,12 @@ int main()
         return 1;
     }
 
-    const std::filesystem::path OutputDirectory = ResolveRepositoryRootPath() / "Exhibits" / "Images" / "WorkspacePanes";
+    const char* EnvOutDir = std::getenv("FRONTIER_EXHIBIT_OUTPUT_DIR");
+    const std::filesystem::path OutputDirectory = (EnvOutDir != nullptr && EnvOutDir[0] != '\0')
+        ? std::filesystem::path(EnvOutDir)
+        : (ResolveRepositoryRootPath() / "Exhibits" / "Images" / "WorkspacePanes");
+    std::error_code MkEc{};
+    std::filesystem::create_directories(OutputDirectory, MkEc);
     if (!GenerateWorkspacePaneExhibits(OutputDirectory))
     {
         return 1;

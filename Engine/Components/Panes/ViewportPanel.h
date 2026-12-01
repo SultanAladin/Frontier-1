@@ -67,9 +67,58 @@ enum class ConstructModalStage : uint8_t
     Properties = 1, // [-] - Step 02: edit display name & add to scene
 };
 
+enum class AuthoringWorkspaceOrdinal : uint8_t
+{
+    Placement  = 0, // [-] - Object placement & transform authoring (Alt+1)
+    Polygon    = 1, // [-] - Mesh topology & element editing (Alt+2)
+    Uv      = 2, // [-] - UV seam, unwrap & island authoring (Alt+3)
+    Paint   = 3, // [-] - Surface & channel brush painting (Alt+4)
+    Terrain = 4, // [-] - Heightfield sculpt & biome painting (Alt+5)
+    Count   = 5, // [count] - Total authoring workspaces
+};
+
+enum class ToolbarDockPlacement : uint8_t
+{
+    Top    = 0, // [-] - Inset floating dock capsule below Band 1
+    Bottom = 1, // [-] - Translucent glass dock capsule above footer
+};
+
+enum class SceneLibrarySectionCategory : uint8_t
+{
+    ShowcaseCollection      = 0, // [-] - Studio environments ("STUDIO STAGES")
+    InteractiveCollection = 1, // [-] - Interactive simulations ("INTERACTIVE & SIMS")
+    CustomCollection      = 2, // [-] - User-created levels ("YOUR LEVELS")
+};
+
+enum class SceneLibraryAccentTone : uint8_t
+{
+    Showcase   = 0, // [-] - Teal-slate studio icon tile
+    Drivable = 1, // [-] - Blue-slate vehicle/sim icon tile
+    Scene    = 2, // [-] - Warm-earth scene icon tile
+    Custom   = 3, // [-] - Violet-slate custom level icon tile
+};
+
 //------------------------------------------------------------------------------------------------------------------------
 //                                                       STRUCTURES
 //------------------------------------------------------------------------------------------------------------------------
+
+struct AuthoringWorkspaceSelection
+{
+    uint32_t  ActiveToolIndex   = 0u;                         // [idx] - Active tool within workspace
+    uint32_t  ActiveOptionIndex = 0u;                         // [idx] - Active option dropdown choice
+    uint32_t  ActiveDebugIndex  = 0u;                         // [idx] - Active debug dropdown choice (0 = default resting)
+    ColorRgba PaintSwatchColor  = { 232u, 130u, 98u, 255u };  // [-]   - Active brush swatch colour in Paint workspace
+};
+
+struct SceneLibraryEntry
+{
+    std::string             Identifier   {};                                                // [-] - Stable level/lobby key
+    std::string             DisplayTitle {};                                                // [-] - Primary row title ("Lobby 1 · Cyclorama")
+    std::string             SubtitleText {};                                                // [-] - Secondary caption ("Photographic cyclorama · studio lighting")
+    SceneLibrarySectionCategory Section      = SceneLibrarySectionCategory::ShowcaseCollection;       // [-] - Grouped section inside Scene Library popover
+    SceneLibraryAccentTone  Accent       = SceneLibraryAccentTone::Showcase;                  // [-] - Icon tile tint preset
+    bool                    Removable    = false;                                           // [-] - True for user-created levels supporting delete
+};
 
 struct ConstructRegistryEntry
 {
@@ -83,7 +132,7 @@ struct ConstructRegistryEntry
     EnvironmentSymbolCategory Symbol         = EnvironmentSymbolCategory::None;          // [-] - Dedicated environment vector icon
     ConstructSlotCategory     FallbackIcon   = ConstructSlotCategory::GeometryVolume;    // [-] - Fallback icon when Symbol == None
     bool                      Disabled       = false;                                    // [-] - Greyed out (already added or not yet implemented)
-    std::string               BadgeText      {};                                         // [-] - Optional short pill ("Added", "1 / 6", "Soon")
+    std::string               TagText      {};                                         // [-] - Optional short pill ("Added", "1 / 6", "Soon")
     std::string               DisabledReason {};                                         // [-] - Hover tooltip explanation when Disabled == true
 };
 
@@ -216,6 +265,37 @@ public:
     [[nodiscard]] const PhysicsTelemetryReading& QueryLastPhysicsTelemetry() const noexcept { return LastPhysicsTelemetry; }
     void ConfigureProbeReadoutText(std::string_view ReadoutText);
     void ConfigureSceneTitle(std::string_view Title);
+    void ConfigureSceneEyebrowPrefix(std::string_view Prefix);
+    void ConfigureSceneTriangleCount(uint64_t TriangleCount) noexcept { SceneTriangleCount = TriangleCount; }
+    [[nodiscard]] uint64_t QuerySceneTriangleCount() const noexcept { return SceneTriangleCount; }
+    void ConfigureSceneLibraryEntries(std::vector<SceneLibraryEntry> Entries, uint32_t ActiveIndex = 0u);
+    void ConfigureDefaultShowcaseLobbyRegistry(uint32_t ActiveIndex = 0u);
+    void ConfigureActiveSceneLibraryIndex(uint32_t ActiveIndex) noexcept;
+    [[nodiscard]] uint32_t QueryActiveSceneLibraryIndex() const noexcept { return ActiveSceneLibraryIndex; }
+    [[nodiscard]] const std::vector<SceneLibraryEntry>& QuerySceneLibraryEntries() const noexcept { return SceneLibraryEntries; }
+    void ConfigureSceneLibrarySheetOpen(bool Open) noexcept { SceneLibrarySheetOpen = Open; }
+    [[nodiscard]] bool QuerySceneLibrarySheetOpen() const noexcept { return SceneLibrarySheetOpen; }
+    void ConfigureSceneLibrarySelectCallback(std::function<void(uint32_t)> Callback) { SceneLibrarySelectCallback = std::move(Callback); }
+    void ConfigureOpenProjectBrowserCallback(std::function<void()> Callback) { OpenProjectBrowserCallback = std::move(Callback); }
+
+    void ConfigureAuthoringWorkspace(AuthoringWorkspaceOrdinal Workspace) noexcept;
+    [[nodiscard]] AuthoringWorkspaceOrdinal QueryAuthoringWorkspace() const noexcept { return AuthoringWorkspace; }
+    void ConfigureToolbarDockPlacement(ToolbarDockPlacement Placement) noexcept { WorkspaceDockPlacement = Placement; }
+    [[nodiscard]] ToolbarDockPlacement QueryToolbarDockPlacement() const noexcept { return WorkspaceDockPlacement; }
+    [[nodiscard]] ToolbarDockPlacement QueryEffectiveToolbarDockPlacement() const noexcept
+    {
+        return (AuthoringWorkspace == AuthoringWorkspaceOrdinal::Placement) ? ToolbarDockPlacement::Top : WorkspaceDockPlacement;
+    }
+    void ConfigureWorkspaceSheetOpen(bool Open) noexcept { WorkspaceSheetOpen = Open; }
+    [[nodiscard]] bool QueryWorkspaceSheetOpen() const noexcept { return WorkspaceSheetOpen; }
+    void ConfigureActiveToolIndex(AuthoringWorkspaceOrdinal Workspace, uint32_t ToolIndex) noexcept;
+    void ConfigureActiveOptionIndex(AuthoringWorkspaceOrdinal Workspace, uint32_t OptionIndex) noexcept;
+    void ConfigureActiveDebugIndex(AuthoringWorkspaceOrdinal Workspace, uint32_t DebugIndex) noexcept;
+    [[nodiscard]] const AuthoringWorkspaceSelection& QueryAuthoringSelection(AuthoringWorkspaceOrdinal Workspace) const noexcept;
+    void ConfigureAuthoringToolChangedCallback(std::function<void(AuthoringWorkspaceOrdinal, uint32_t)> Callback)
+    {
+        AuthoringToolChangedCallback = std::move(Callback);
+    }
     void ConfigureExecutionMode(ViewportExecutionMode Mode, bool Paused = false) noexcept;
     void TogglePlayPause() noexcept;
     void RequestSimulationStep() noexcept { StepRequested = true; }
@@ -291,9 +371,45 @@ private:
         Rectangle2D             Bounds,
         Point2D                 GearButtonRightBottom,
         const PaneInputReading& Input);
+    void ConstructSceneLibrarySheet(
+        PixelSpace&             Overlay,
+        Rectangle2D             Bounds,
+        Rectangle2D             TriggerBounds,
+        const PaneInputReading& Input);
+    void ConstructAuthoringWorkspaceSheet(
+        PixelSpace&             Overlay,
+        Rectangle2D             Bounds,
+        Rectangle2D             TriggerBounds,
+        bool                    FlipAboveTrigger,
+        const PaneInputReading& Input);
 
     OutlinerPanel*             AttachedOutliner        = nullptr;                                 // [-]   - Bound Outliner / LayerStack
     std::string                SceneTitle              = "Scene";                                 // [-]   - Viewport identity heading
+    std::string                SceneEyebrowPrefix      {};                                        // [-]   - Optional uppercase eyebrow override ("STUDIO LOBBY")
+    uint64_t                   SceneTriangleCount      = 0ull;                                    // [tri] - Live triangle count displayed in Band 1
+    std::vector<SceneLibraryEntry> SceneLibraryEntries {};                                        // [-]   - Configured Scene Library entries (Lobbies / Levels)
+    uint32_t                   ActiveSceneLibraryIndex = 0u;                                      // [idx] - Active entry ordinal inside SceneLibraryEntries
+    bool                       SceneLibrarySheetOpen = false;                                   // [-]   - LevelSwitcher Scene Library popover open
+    int32_t                    SceneLibraryRenameIndex = -1;                                      // [idx] - Entry currently undergoing inline rename (-1 = none)
+    TextEditBuffer             SceneLibraryRenameEditor{};                                        // [-]   - Inline rename text buffer inside Scene Library
+    uint32_t                   CustomSceneCounter      = 1u;                                      // [cnt] - Monotonic ordinal for "+ New" custom levels
+    Rectangle2D                SceneLibraryTriggerBounds{};                                       // [px]  - Band 1 LevelSwitcher button bounds
+    std::function<void(uint32_t)> SceneLibrarySelectCallback {};                                        // [-]   - Callback invoked when switching scene/lobby
+    std::function<void()>      OpenProjectBrowserCallback {};                                     // [-]   - Callback invoked by "Project Browser" footer action
+
+    AuthoringWorkspaceOrdinal     AuthoringWorkspace      = AuthoringWorkspaceOrdinal::Placement;          // [-]   - Active authoring workspace (Alt+1..5)
+    ToolbarDockPlacement       WorkspaceDockPlacement  = ToolbarDockPlacement::Top;               // [-]   - User-chosen Top vs Bottom dock for focused modes
+    std::array<AuthoringWorkspaceSelection, static_cast<std::size_t>(AuthoringWorkspaceOrdinal::Count)> AuthoringSelections {};
+    bool                       WorkspaceSheetOpen    = false;                                   // [-]   - WORKSPACES picker popover open
+    bool                       WorkspaceOptionSheetOpen = false;                                   // [-]   - Active workspace Option dropdown open
+    bool                       WorkspaceDebugSheetOpen  = false;                                   // [-]   - Active workspace Debug dropdown open
+    bool                       PaintSwatchSheetOpen  = false;                                   // [-]   - Paint colour swatch popover open
+    Rectangle2D                WorkspacePickerBounds   {};                                        // [px]  - Band 2 Workspace picker capsule bounds
+    Rectangle2D                WorkspaceOptionBounds   {};                                        // [px]  - Band 2 Option capsule bounds
+    Rectangle2D                WorkspaceDebugBounds    {};                                        // [px]  - Band 2 Debug capsule bounds
+    Rectangle2D                PaintSwatchBounds       {};                                        // [px]  - Band 2 circular Paint swatch bounds
+    Rectangle2D                SettingsGearBounds   {};                                        // [px]  - Band 2 Utility Well gear button bounds
+    std::function<void(AuthoringWorkspaceOrdinal, uint32_t)> AuthoringToolChangedCallback {};              // [-]   - Optional callback when active tool changes
     ViewportExecutionMode      ExecutionMode           = ViewportExecutionMode::Edit;             // [-]   - Active Edit/Simulate/Play mode
     bool                       PlayPaused              = false;                                   // [-]   - Play session paused indicator
     bool                       StepRequested           = false;                                   // [-]   - One-shot single-tick step trigger from toolbar

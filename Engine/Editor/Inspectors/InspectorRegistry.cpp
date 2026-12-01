@@ -461,7 +461,7 @@ bool InspectorRegistry::ConstructActiveInspector(
     ScrollView.RenderIndicator(Surface, ScrollClip, ContentHeight, Cursor);
 
     Surface.PopClip();
-    InspectorPrimitives::ConstructInspectorFooter(Surface, FooterRect, ActiveSubtitle, "F11");
+    InspectorPrimitives::ConstructInspectorFooter(Surface, FooterRect, ActiveSubtitle, "Native workspace");
     InspectorPrimitives::FlushTooltipOverlay(Surface, PaneBounds);
     return true;
 }

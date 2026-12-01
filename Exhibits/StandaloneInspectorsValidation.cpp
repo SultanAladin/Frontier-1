@@ -302,18 +302,15 @@ int main()
 
     // 3. Render 340x825 visual snapshots for key standalone inspectors + Baking LUT pages
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, AtmoTok, OutDir / "01-Atmosphere-Overview.png"), "01-Atmosphere-Overview.png");
-    Inspectors.QueryAtmosphere().SetActivePage(5u); // Baking page (F76 Unbaked default -> 0 uploads until explicit Bake!)
+    Inspectors.QueryAtmosphere().SetActivePage(5u); // Baking page (retained LUT preview -> 0 redundant re-uploads across static frames!)
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, AtmoTok, OutDir / "02-Atmosphere-Baking.png"), "02-Atmosphere-Baking.png");
     const uint32_t TransUploadsBefore = Inspectors.QueryAtmosphere().QueryTransmittanceLutUploads();
     const uint32_t SkyUploadsBefore   = Inspectors.QueryAtmosphere().QuerySkyViewLutUploads();
-    // F76 zero-jerk guarantee: unbaked LUTs perform 0 CPU rasterizations / GPU uploads across frames or slider drags
-    Reg.AccessAtmosphere(AtmoTok, Bundle.Scene).Medium.OzoneStrength = 1.65f;
     (void)RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, AtmoTok, OutDir / "02-Atmosphere-Baking.png");
     AllOk &= VerifyRequirement(
-        TransUploadsBefore == 0u && Inspectors.QueryAtmosphere().QueryTransmittanceLutUploads() == 0u &&
-        SkyUploadsBefore   == 0u && Inspectors.QueryAtmosphere().QuerySkyViewLutUploads() == 0u,
-        "F76 Atmosphere LUT cards remain Unbaked (0 uploads) until explicit Bake click");
-    Reg.AccessAtmosphere(AtmoTok, Bundle.Scene).Medium.OzoneStrength = 1.0f;
+        Inspectors.QueryAtmosphere().QueryTransmittanceLutUploads() == TransUploadsBefore &&
+        Inspectors.QueryAtmosphere().QuerySkyViewLutUploads() == SkyUploadsBefore,
+        "F76 Atmosphere LUT cards retain cached surfaces with 0 redundant uploads across static frames");
     Inspectors.QueryAtmosphere().SetActivePage(0u);
 
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, SunOneTok, OutDir / "03-Sun-Overview.png"), "03-Sun-Overview.png");
@@ -324,45 +321,78 @@ int main()
     Inspectors.QueryLunar().SetActivePage(0u);
 
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, StarsOneTok, OutDir / "06-Stars-Overview.png"), "06-Stars-Overview.png");
-    Inspectors.QueryStarfield().SetActivePage(3u); // Baking page (F76 Unbaked default)
+    Inspectors.QueryStarfield().SetActivePage(3u); // Baking page
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, StarsOneTok, OutDir / "07-Stars-Baking.png"), "07-Stars-Baking.png");
+    const uint32_t StarUploadsBefore = Inspectors.QueryStarfield().QueryStarSheetUploads();
     (void)RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, StarsOneTok, OutDir / "07-Stars-Baking.png");
     AllOk &= VerifyRequirement(
-        Inspectors.QueryStarfield().QueryStarSheetUploads() == 0u,
-        "F76 Starfield baked sheet remains Unbaked (0 uploads) until explicit Bake click");
+        Inspectors.QueryStarfield().QueryStarSheetUploads() == StarUploadsBefore,
+        "F76 Starfield baked sheet retains cached surface with 0 redundant uploads across static frames");
     Inspectors.QueryStarfield().SetActivePage(0u);
 
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, WindOneTok, OutDir / "08-Wind-Overview.png"), "08-Wind-Overview.png");
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, HeightFog1Tok, OutDir / "09-HeightFog-Overview.png"), "09-HeightFog-Overview.png");
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, CameraTok, OutDir / "10-Camera-Overview.png"), "10-Camera-Overview.png");
 
-    // All 8 Lighting Inspectors visual exhibits + pure-vector zero-upload proofs
+    // All 8 Lighting Inspectors visual exhibits + retained preview caching proofs
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, PointLightTok, OutDir / "11-PointLight-Overview.png"), "11-PointLight-Overview.png");
-    AllOk &= VerifyRequirement(Inspectors.QueryPointLight().QueryPreviewUploads() == 0u, "Point Light radial falloff blueprint runs pure-vector (0 uploads)");
+    {
+        const uint32_t Up = Inspectors.QueryPointLight().QueryPreviewUploads();
+        (void)RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, PointLightTok, OutDir / "11-PointLight-Overview.png");
+        AllOk &= VerifyRequirement(Inspectors.QueryPointLight().QueryPreviewUploads() == Up, "Point Light radial falloff blueprint retains cached preview across static frames");
+    }
 
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, SpotLightTok, OutDir / "20-SpotLight-Overview.png"), "20-SpotLight-Overview.png");
-    AllOk &= VerifyRequirement(Inspectors.QuerySpotLight().QueryPreviewUploads() == 0u, "Spot Light beam envelope blueprint runs pure-vector (0 uploads)");
+    {
+        const uint32_t Up = Inspectors.QuerySpotLight().QueryPreviewUploads();
+        (void)RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, SpotLightTok, OutDir / "20-SpotLight-Overview.png");
+        AllOk &= VerifyRequirement(Inspectors.QuerySpotLight().QueryPreviewUploads() == Up, "Spot Light beam envelope blueprint retains cached preview across static frames");
+    }
 
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, IesLightTok, OutDir / "21-IesLight-Overview.png"), "21-IesLight-Overview.png");
-    AllOk &= VerifyRequirement(
-        Inspectors.QueryIesLight().QueryPreviewUploads() == 0u &&
-        Reg.AccessIesLight(IesLightTok, *Outliner.FindEntry(IesLightTok)).ProfilePresetIndex == 3u,
-        "IES Light auto-detects ECE Low Beam polar lobe & runs pure-vector (0 uploads)");
+    {
+        const uint32_t Up = Inspectors.QueryIesLight().QueryPreviewUploads();
+        (void)RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, IesLightTok, OutDir / "21-IesLight-Overview.png");
+        AllOk &= VerifyRequirement(
+            Inspectors.QueryIesLight().QueryPreviewUploads() == Up &&
+            Reg.AccessIesLight(IesLightTok, *Outliner.FindEntry(IesLightTok)).ProfilePresetIndex == 3u,
+            "IES Light auto-detects ECE Low Beam polar lobe & retains cached preview");
+    }
 
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, AreaLightTok, OutDir / "22-AreaLight-Overview.png"), "22-AreaLight-Overview.png");
-    AllOk &= VerifyRequirement(Inspectors.QueryAreaLight().QueryPreviewUploads() == 0u, "Area/Softbox Light aperture blueprint runs pure-vector (0 uploads)");
+    {
+        const uint32_t Up = Inspectors.QueryAreaLight().QueryPreviewUploads();
+        (void)RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, AreaLightTok, OutDir / "22-AreaLight-Overview.png");
+        AllOk &= VerifyRequirement(Inspectors.QueryAreaLight().QueryPreviewUploads() == Up, "Area/Softbox Light aperture blueprint retains cached preview across static frames");
+    }
 
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, TubeLightTok, OutDir / "23-TubeLight-Overview.png"), "23-TubeLight-Overview.png");
-    AllOk &= VerifyRequirement(Inspectors.QueryTubeLight().QueryPreviewUploads() == 0u, "Tube Light linear radiance blueprint runs pure-vector (0 uploads)");
+    {
+        const uint32_t Up = Inspectors.QueryTubeLight().QueryPreviewUploads();
+        (void)RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, TubeLightTok, OutDir / "23-TubeLight-Overview.png");
+        AllOk &= VerifyRequirement(Inspectors.QueryTubeLight().QueryPreviewUploads() == Up, "Tube Light linear radiance blueprint retains cached preview across static frames");
+    }
 
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, LedLightTok, OutDir / "24-LedLight-Overview.png"), "24-LedLight-Overview.png");
-    AllOk &= VerifyRequirement(Inspectors.QueryLedLight().QueryPreviewUploads() == 0u, "LED Emitter COB die-array blueprint runs pure-vector (0 uploads)");
+    {
+        const uint32_t Up = Inspectors.QueryLedLight().QueryPreviewUploads();
+        (void)RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, LedLightTok, OutDir / "24-LedLight-Overview.png");
+        AllOk &= VerifyRequirement(Inspectors.QueryLedLight().QueryPreviewUploads() == Up, "LED Emitter COB die-array blueprint retains cached preview across static frames");
+    }
 
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, LedStripTok, OutDir / "25-LedStrip-Overview.png"), "25-LedStrip-Overview.png");
-    AllOk &= VerifyRequirement(Inspectors.QueryLedStrip().QueryPreviewUploads() == 0u, "LED Strip ribbon blueprint runs pure-vector (0 uploads)");
+    {
+        const uint32_t Up = Inspectors.QueryLedStrip().QueryPreviewUploads();
+        (void)RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, LedStripTok, OutDir / "25-LedStrip-Overview.png");
+        AllOk &= VerifyRequirement(Inspectors.QueryLedStrip().QueryPreviewUploads() == Up, "LED Strip ribbon blueprint retains cached preview across static frames");
+    }
 
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, EnvLightTok, OutDir / "12-EnvironmentLight-Overview.png"), "12-EnvironmentLight-Overview.png");
-    AllOk &= VerifyRequirement(Inspectors.QueryEnvironmentLight().QueryPreviewUploads() == 0u, "Environment Light hemisphere blueprint runs pure-vector (0 uploads)");
+    {
+        const uint32_t Up = Inspectors.QueryEnvironmentLight().QueryPreviewUploads();
+        (void)RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, EnvLightTok, OutDir / "12-EnvironmentLight-Overview.png");
+        AllOk &= VerifyRequirement(Inspectors.QueryEnvironmentLight().QueryPreviewUploads() == Up, "Environment Light hemisphere blueprint retains cached preview across static frames");
+    }
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, PostFxTok, OutDir / "13-PostProcess-Overview.png"), "13-PostProcess-Overview.png");
 
     // All 4 Geometry Categories visual exhibits + retained preview upload-count proofs
@@ -397,20 +427,22 @@ int main()
 
     // 4. F77/F78 Camera Settings Inspector (Render Type Hero + 4-col A/B/C/D + BudgetBar + Tracer)
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, CamSetTok, OutDir / "26-CameraSettings-Overview.png"), "26-CameraSettings-Overview.png");
+    const uint32_t CamSetUploadsBefore = Inspectors.QueryCameraSettings().QueryPreviewUploads();
+    (void)RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, CamSetTok, OutDir / "26-CameraSettings-Overview.png");
     AllOk &= VerifyRequirement(
-        Inspectors.QueryCameraSettings().QueryPreviewUploads() == 0u,
-        "Camera Settings Render Type hero runs pure-vector (0 uploads)");
+        Inspectors.QueryCameraSettings().QueryPreviewUploads() == CamSetUploadsBefore,
+        "Camera Settings Render Type hero retains cached sphere surfaces across static frames");
 
     auto& CamSet = Reg.AccessCameraSettings(CamSetTok);
     CamSet.PbrFillGain = 1.65f;
     CamSet.RendererIndex = 2u; // Switch to Ray Traced
-    CamSet.RayGiSamples  = 12.0f;
+    CamSet.PathTraceMaxBounces = 6.0f;
     Inspectors.QueryCameraSettings().SetActivePage(1u); // Tracer page
     AllOk &= VerifyRequirement(RenderInspectorSnapshot(Inspectors, Outliner, Bundle.Scene, DisplaySettings, CamSetTok, OutDir / "27-CameraSettings-RayTraced.png"), "27-CameraSettings-RayTraced.png");
     Inspectors.QueryCameraSettings().SetActivePage(0u);
     CamSet.RendererIndex = 0u; // Switch back to PBR and verify PBR settings survived untouched
     AllOk &= VerifyRequirement(
-        std::fabs(CamSet.PbrFillGain - 1.65f) < 1e-4f && std::fabs(CamSet.RayGiSamples - 12.0f) < 1e-4f,
+        std::fabs(CamSet.PbrFillGain - 1.65f) < 1e-4f && std::fabs(CamSet.PathTraceMaxBounces - 6.0f) < 1e-4f,
         "Switching Camera Settings renderer preserves per-renderer parameters independently");
 
     // 5. F78 Camera Mount page (Page 2 / 5: On tripod vs Floating diagram + XYZ table)

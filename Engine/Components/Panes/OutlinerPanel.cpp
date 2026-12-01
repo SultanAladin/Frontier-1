@@ -1115,9 +1115,9 @@ void OutlinerPanel::Render(
     std::snprintf(
         CountCaption,
         sizeof(CountCaption),
-        "%u %s",
+        "Default Project · %u %s",
         QueryTotalCount(),
-        (QueryTotalCount() == 1u) ? "entry" : "entries");
+        (QueryTotalCount() == 1u) ? "node" : "nodes");
 
     const Rectangle2D SettingsButton{ HeadingBounds.Right() - 18.0f - 29.0f, HeadingBounds.Y + 17.0f, 29.0f, 29.0f };
     const Rectangle2D PlusButton{ SettingsButton.X - 6.0f - 29.0f, HeadingBounds.Y + 17.0f, 29.0f, 29.0f };
@@ -1529,7 +1529,7 @@ void OutlinerPanel::Render(
                 AnyRowHit = true;
             }
 
-            // Sharp unrounded (0.0f) rectangular entry box across all Outliner entries
+            // 1:1 HTML ProjectZeroEditor row surface: borderless clean rows by default, warm amber bar when selected
             if (Selected)
             {
                 Surface.FillRectangle(RowBox, WorkspaceSurfaceColors::RowSelected, 0.0f);
@@ -1538,13 +1538,7 @@ void OutlinerPanel::Render(
             }
             else if (RowHovered)
             {
-                Surface.FillRectangle(RowBox, WorkspaceSurfaceColors::RowHover, 0.0f);
-                Surface.StrokeRectangle(RowBox, ColorRgba{ 52, 52, 52, 255 }, 0.0f, 1.0f);
-            }
-            else
-            {
-                Surface.FillRectangle(RowBox, ColorRgba{ 23, 23, 23, 255 }, 0.0f);
-                Surface.StrokeRectangle(RowBox, ColorRgba{ 39, 39, 39, 255 }, 0.0f, 1.0f);
+                Surface.FillRectangle(RowBox, ColorRgba{ 28, 28, 30, 255 }, 4.0f);
             }
 
             const float IndentX = RowRect.X + 4.0f + static_cast<float>(VisRow.DepthLevel) * 13.0f;
@@ -1634,10 +1628,14 @@ void OutlinerPanel::Render(
                     RowAlpha);
             }
 
-            // Right-side visibility status indicator & eye toggle
+            // Right-side visibility status indicator (leaf/entity rows, or hidden folders) & eye toggle
+            const bool        FolderRowActive = (Entry->Category == ConstructSlotCategory::Folder);
             const Rectangle2D EyeHit{ RowRect.Right() - 24.0f, RowRect.Y + 9.5f, 18.0f, 20.0f };
             const Point2D     StatusCenter{ EyeHit.X - 11.0f, RowRect.Center().Y };
-            WorkspaceAppearance::ConstructVisibilityIndicator(Surface, StatusCenter, VisRow.EffectiveVisible, 1.0f);
+            if (!FolderRowActive || !VisRow.EffectiveVisible)
+            {
+                WorkspaceAppearance::ConstructVisibilityIndicator(Surface, StatusCenter, VisRow.EffectiveVisible, 1.0f);
+            }
 
             bool ConsumedEyeClick = false;
             if (RowHovered || Selected || !Entry->VisibilityEnabled)
@@ -1659,8 +1657,8 @@ void OutlinerPanel::Render(
                 }
             }
 
-            // Two-line row identity (title + subtitle) + optional right-side lock icon & folder count indicator
-            float RightLimitX = StatusCenter.X - 14.0f;
+            // Two-line row identity (title + subtitle) + optional right-side lock icon
+            float RightLimitX = FolderRowActive ? (EyeHit.X - 8.0f) : (StatusCenter.X - 14.0f);
             if (Entry->Locked)
             {
                 RightLimitX -= 20.0f;
@@ -1673,25 +1671,6 @@ void OutlinerPanel::Render(
                         12.0f,
                         ColorRgba{ 148, 148, 148, 255 }.ScaledAlpha(RowAlpha),
                         1.7f });
-            }
-            if (Entry->Category == ConstructSlotCategory::Folder && RightLimitX > RowRect.X + 120.0f)
-            {
-                char CountLabel[24]{};
-                std::snprintf(CountLabel, sizeof(CountLabel), "%u", VisRow.NestedEntryCount);
-                const float CountTextW = WorkspaceAppearance::MeasureWeightedTextWidth(
-                    Surface, FontWeightClass::Medium, 9.0f, CountLabel);
-                const float BoxW = std::max(20.0f, CountTextW + 10.0f);
-                RightLimitX -= (BoxW + 6.0f);
-                const Rectangle2D CountBoxRect{ RightLimitX + 2.0f, RowRect.Center().Y - 9.0f, BoxW, 18.0f };
-                Surface.FillRectangle(CountBoxRect, ColorRgba{ 32, 32, 32, 255 }, 0.0f);
-                Surface.StrokeRectangle(CountBoxRect, ColorRgba{ 50, 50, 50, 255 }, 0.0f, 1.0f);
-                WorkspaceAppearance::ConstructWeightedText(
-                    Surface,
-                    FontWeightClass::Medium,
-                    { CountBoxRect.X + (CountBoxRect.Width - CountTextW) * 0.5f, CountBoxRect.Y + 3.0f },
-                    9.0f,
-                    ColorRgba{ 196, 196, 196, 255 }.ScaledAlpha(RowAlpha),
-                    CountLabel);
             }
 
             const float IdentityX    = IconOrigin.X + 31.0f;
@@ -1708,14 +1687,14 @@ void OutlinerPanel::Render(
 
             char FolderSubBuffer[64]{};
             std::string_view SubText = Entry->Subtitle;
-            if (Entry->Category == ConstructSlotCategory::Folder)
+            if (FolderRowActive)
             {
                 std::snprintf(
                     FolderSubBuffer,
                     sizeof(FolderSubBuffer),
                     "%u %s",
                     VisRow.NestedEntryCount,
-                    (VisRow.NestedEntryCount == 1u) ? "entry" : "entries");
+                    (VisRow.NestedEntryCount == 1u) ? "item" : "items");
                 SubText = FolderSubBuffer;
             }
             WorkspaceAppearance::ConstructTruncatedText(
@@ -2016,15 +1995,25 @@ void OutlinerPanel::Render(
             DirectiveActions.push_back(Action);
         };
 
-        // Persistent strings for dynamic labels in this frame
-        std::string ShowLabelText   = "Show";
-        std::string HideLabelText   = "Hide";
-        std::string DeleteLabelText = "Delete";
+        // Persistent strings for dynamic labels in this frame (1:1 HTML 06..09 Outliner context menu)
+        std::string HeaderLabelText    = "Scene";
+        std::string ShowLabelText      = "Show";
+        std::string HideLabelText      = "Hide";
+        std::string DuplicateLabelText = "Duplicate";
+        std::string DeleteLabelText    = "Delete";
 
         if (TargetPresent)
         {
-            bool AnyHidden  = false;
-            bool AnyVisible = false;
+            HeaderLabelText = MultiSelection
+                                  ? (std::to_string(ActionTargets.size()) + " selected")
+                                  : TargetEntry->Title;
+
+            PushRow(
+                { HeaderLabelText.c_str(), "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, true },
+                OutlinerDirectiveAction::None);
+
+            bool     AnyHidden      = false;
+            bool     AnyVisible     = false;
             uint32_t DeletableCount = 0u;
             for (const OutlinerSlotToken Tok : ActionTargets)
             {
@@ -2042,10 +2031,12 @@ void OutlinerPanel::Render(
                 }
             }
 
-            if (MultiSelection)
+            if (!MultiSelection)
             {
-                ShowLabelText = "Show (" + std::to_string(ActionTargets.size()) + ")";
-                HideLabelText = "Hide (" + std::to_string(ActionTargets.size()) + ")";
+                const bool RenameLocked = TargetEntry->RemovalProtected && TargetEntry->VisibilityLocked;
+                PushRow(
+                    { "Rename", "F2", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false, RenameLocked, "Permanent entry cannot be renamed" },
+                    OutlinerDirectiveAction::None);
             }
 
             if (MultiSelection)
@@ -2072,88 +2063,72 @@ void OutlinerPanel::Render(
             }
 
             PushRow({ "Isolate", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false }, OutlinerDirectiveAction::IsolateSelection);
-            PushRow(
-                { "Focus in viewport", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false, !static_cast<bool>(FocusViewportCallback), "Viewport focus not bound" },
-                OutlinerDirectiveAction::FocusViewport);
 
-            // Section divider + Hierarchy operations (exact 1:1 HTML order)
-            if (SingleFolder)
-            {
-                const bool HasNested = CountDirectNested(TargetEntry->Token) > 0u;
-                PushRow(
-                    { "Select children", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, true, false, !HasNested, "Folder is empty" },
-                    OutlinerDirectiveAction::SelectNested);
-                PushRow(
-                    { "Move into new collection", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false },
-                    OutlinerDirectiveAction::GroupIntoCollection);
-                PushRow(
-                    { "Ungroup / dissolve", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false, true, "Not yet implemented" },
-                    OutlinerDirectiveAction::None);
-            }
-            else if (MultiSelection)
+            if (!MultiSelection)
             {
                 PushRow(
-                    { "Group into collection", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, true, false },
-                    OutlinerDirectiveAction::GroupIntoCollection);
+                    { "Inspect in workspace", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false },
+                    FocusViewportCallback ? OutlinerDirectiveAction::FocusViewport : OutlinerDirectiveAction::None);
             }
-            else
+
+            // Section divider + Hierarchy & Copy operations (exact 1:1 HTML order: 06/07/08/09)
+            const bool NestedPresent = SingleFolder ? (CountDirectNested(TargetEntry->Token) > 0u) : true;
+            PushRow(
+                { "Select children", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, true, false, SingleFolder && !NestedPresent, "Folder is empty" },
+                OutlinerDirectiveAction::SelectNested);
+
+            const bool PermanentCameraLocked = (!MultiSelection && TargetEntry->RemovalProtected && TargetEntry->VisibilityLocked);
+            if (!PermanentCameraLocked)
             {
                 PushRow(
-                    { "Move into new collection", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, true, false },
+                    { MultiSelection ? "Group into collection" : "Move into new collection", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false },
                     OutlinerDirectiveAction::GroupIntoCollection);
             }
-
-            // Unimplemented hierarchy actions kept visibly greyed out to match HTML reference 1:1
-            PushRow(
-                { "Make parent (first selected)", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false, true, "Not yet implemented" },
-                OutlinerDirectiveAction::None);
-            PushRow(
-                { "Unparent", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false, true, "Not yet implemented" },
-                OutlinerDirectiveAction::None);
-
-            // Section divider + Edit / Copy operations
-            const bool DuplicateBlocked = MultiSelection || SingleFolder || TargetEntry->DuplicateProtected;
-            const char* DuplicateTip    = MultiSelection
-                                              ? "Select a single entry to duplicate"
-                                              : (SingleFolder
-                                                     ? "Folder duplication not yet implemented"
-                                                     : (TargetEntry->DuplicateReason.empty() ? "Cannot duplicate this entry" : TargetEntry->DuplicateReason.c_str()));
-            PushRow(
-                { "Duplicate", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, true, false, DuplicateBlocked, DuplicateBlocked ? DuplicateTip : nullptr },
-                DuplicateBlocked ? OutlinerDirectiveAction::None : OutlinerDirectiveAction::DuplicateSingle);
-
-            PushRow(
-                { "Rename", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false, true, "Inline rename not yet implemented" },
-                OutlinerDirectiveAction::None);
-
-            PushRow(
-                { "Copy name(s)", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false },
-                OutlinerDirectiveAction::CopyNames);
-
-            PushRow(
-                { "Copy path", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false, true, "Asset path copy not yet implemented" },
-                OutlinerDirectiveAction::None);
-
-            // Section divider + Undo / Delete
-            PushRow(
-                { "Undo delete", "Ctrl+Z", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, true, false, !UndoAvailable, "Nothing to undo" },
-                UndoAvailable ? OutlinerDirectiveAction::UndoDelete : OutlinerDirectiveAction::None);
 
             if (MultiSelection)
             {
-                DeleteLabelText = "Delete (" + std::to_string(DeletableCount) + ")";
+                DuplicateLabelText = "Duplicate " + std::to_string(ActionTargets.size());
             }
-            const bool DeleteBlocked = (DeletableCount == 0u);
-            const char* DeleteTip    = (!MultiSelection && !TargetEntry->RemovalReason.empty())
-                                           ? TargetEntry->RemovalReason.c_str()
-                                           : "Protected entry cannot be removed";
+            const bool  DuplicateBlocked = MultiSelection || SingleFolder || TargetEntry->DuplicateProtected;
+            const char* DuplicateTip     = MultiSelection
+                                               ? "Select a single entry to duplicate"
+                                               : (SingleFolder
+                                                      ? "Folder duplication not supported"
+                                                      : (TargetEntry->DuplicateReason.empty() ? "Cannot duplicate this entry" : TargetEntry->DuplicateReason.c_str()));
             PushRow(
-                { DeleteLabelText.c_str(), "Del", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, true, false, false, DeleteBlocked, DeleteBlocked ? DeleteTip : nullptr },
+                { DuplicateLabelText.c_str(), "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false, DuplicateBlocked, DuplicateBlocked ? DuplicateTip : nullptr },
+                DuplicateBlocked ? OutlinerDirectiveAction::None : OutlinerDirectiveAction::DuplicateSingle);
+
+            PushRow(
+                { MultiSelection ? "Copy names" : "Copy name", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false },
+                OutlinerDirectiveAction::CopyNames);
+
+            // Section divider + Undo (when available) + Delete
+            if (UndoAvailable)
+            {
+                PushRow(
+                    { "Undo delete", "Ctrl+Z", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, true, false },
+                    OutlinerDirectiveAction::UndoDelete);
+            }
+
+            if (MultiSelection)
+            {
+                DeleteLabelText = "Delete " + std::to_string(DeletableCount > 0u ? DeletableCount : static_cast<uint32_t>(ActionTargets.size()));
+            }
+            const bool  DeleteBlocked = (DeletableCount == 0u);
+            const char* DeleteTip     = (!MultiSelection && !TargetEntry->RemovalReason.empty())
+                                            ? TargetEntry->RemovalReason.c_str()
+                                            : "Protected entry cannot be removed";
+            PushRow(
+                { DeleteLabelText.c_str(), "Del", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, true, !UndoAvailable, false, DeleteBlocked, DeleteBlocked ? DeleteTip : nullptr },
                 DeleteBlocked ? OutlinerDirectiveAction::None : OutlinerDirectiveAction::DeleteTargets);
         }
         else
         {
-            // Empty-area right-click directive sheet (matches 09-OutlinerContextMenuEmpty.png)
+            // Empty-area right-click directive sheet
+            PushRow(
+                { HeaderLabelText.c_str(), "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, true },
+                OutlinerDirectiveAction::None);
             PushRow({ "New Collection", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false }, OutlinerDirectiveAction::QuickNewCollection);
             PushRow({ "Add Empty", "", { 0u, 0u, 0u, 0u }, ControlIcon::Count, false, false, false, false }, OutlinerDirectiveAction::QuickAddEmpty);
             PushRow(

@@ -87,7 +87,16 @@ bool EditorLifecycle::Initialize(const EditorStartupConfiguration& Configuration
         ImGuiIO& Io = ImGui::GetIO();
         Io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 
-        if (!StartupConfig.FontRepositoryRoot.empty() && Typography.LoadRepository(StartupConfig.FontRepositoryRoot) > 0u)
+        if (TypographyRepository* Existing = TypographyRepository::QueryCurrent();
+            Existing != nullptr && Existing->QueryGroupCount() > 0u)
+        {
+            ControlCentre.AttachTypefaces(Existing);
+            if (ImFont* TabFont = Existing->QueryTabStripFont())
+            {
+                Io.FontDefault = TabFont;
+            }
+        }
+        else if (!StartupConfig.FontRepositoryRoot.empty() && Typography.LoadRepository(StartupConfig.FontRepositoryRoot) > 0u)
         {
             TypographyRepository::AssignCurrent(&Typography);
             ControlCentre.AttachTypefaces(&Typography);
@@ -340,6 +349,17 @@ bool EditorLifecycle::AttachVulkanGizmoOverlay(
 void EditorLifecycle::AssignReturnToProjectBrowserCallback(std::function<void()> Callback)
 {
     ReturnToBrowserCallback = std::move(Callback);
+    if (WorkspaceSessionPanes* Panes = Workspaces.AccessActivePanes())
+    {
+        Panes->Viewport.ConfigureOpenProjectBrowserCallback(
+            [this]()
+            {
+                if (ReturnToBrowserCallback)
+                {
+                    ReturnToBrowserCallback();
+                }
+            });
+    }
 }
 
 void EditorLifecycle::ConfigureActiveProjectTitle(std::string_view ProjectTitle)
@@ -347,7 +367,7 @@ void EditorLifecycle::ConfigureActiveProjectTitle(std::string_view ProjectTitle)
     ActiveProjectTitle = std::string(ProjectTitle);
     if (WorkspaceSessionPanes* Panes = Workspaces.AccessActivePanes())
     {
-        if (!ActiveProjectTitle.empty())
+        if (!ActiveProjectTitle.empty() && Panes->Viewport.QuerySceneLibraryEntries().empty())
         {
             const std::string Suffix = !ActiveProjectVariantTitle.empty()
                 ? ActiveProjectVariantTitle
@@ -889,10 +909,104 @@ void EditorLifecycle::PopulateWorldSceneSession(uint32_t RenderWidthPx, uint32_t
         : (ApocalypticCitySessionActive
                ? "Apocalyptic City Racing Level"
                : (BlankPlaneSkySessionActive ? "Blank Scene · Ground Plane & Sky" : "Vehicle & Clear Sky"));
-    Panes->Viewport.ConfigureSceneTitle(
-        ActiveProjectTitle.empty()
-            ? SceneSubtitle
-            : (ActiveProjectTitle + " · " + SceneSubtitle));
+
+    uint64_t TotalTriangles = 0ull;
+    if (ShowcaseBundle != nullptr)
+    {
+        for (const auto& Obj : ShowcaseBundle->Objects)
+        {
+            TotalTriangles += static_cast<uint64_t>(Obj.LocalSmoothTriangles.size());
+        }
+    }
+    Panes->Viewport.ConfigureSceneTriangleCount(TotalTriangles);
+
+    if (ActiveProjectSceneAdapter != nullptr && ActiveProjectSceneAdapter->QueryBrowserDescriptor)
+    {
+        ProjectBrowserDisplayDescriptor BrowserDesc {};
+        if (ActiveProjectSceneAdapter->QueryBrowserDescriptor(
+                StartupConfig.ProjectSpacePath,
+                StartupConfig.FontRepositoryRoot.empty()
+                    ? std::filesystem::current_path()
+                    : StartupConfig.FontRepositoryRoot.parent_path().parent_path(),
+                BrowserDesc) &&
+            !BrowserDesc.ViewTitles.empty())
+        {
+            Panes->Viewport.ConfigureDefaultShowcaseLobbyRegistry(ActiveProjectSceneVariant);
+            auto Entries = Panes->Viewport.QuerySceneLibraryEntries();
+            if (Entries.size() != BrowserDesc.ViewTitles.size())
+            {
+                Entries.clear();
+                for (std::size_t V = 0u; V < BrowserDesc.ViewTitles.size(); ++V)
+                {
+                    const bool InteractiveLobby = (V >= 3u);
+                    Entries.push_back(SceneLibraryEntry{
+                        "variant-" + std::to_string(V + 1u),
+                        BrowserDesc.ViewTitles[V],
+                        InteractiveLobby ? "Interactive simulation \xC2\xB7 live physics" : "Studio stage \xC2\xB7 calibrated lighting",
+                        InteractiveLobby ? SceneLibrarySectionCategory::InteractiveCollection : SceneLibrarySectionCategory::ShowcaseCollection,
+                        InteractiveLobby ? SceneLibraryAccentTone::Drivable : SceneLibraryAccentTone::Showcase,
+                        false,
+                    });
+                }
+            }
+            else
+            {
+                for (std::size_t V = 0u; V < BrowserDesc.ViewTitles.size(); ++V)
+                {
+                    Entries[V].DisplayTitle = BrowserDesc.ViewTitles[V];
+                }
+            }
+            Panes->Viewport.ConfigureSceneLibraryEntries(std::move(Entries), ActiveProjectSceneVariant);
+        }
+    }
+    else
+    {
+        Panes->Viewport.ConfigureSceneTitle(
+            ActiveProjectTitle.empty()
+                ? SceneSubtitle
+                : (ActiveProjectTitle + " · " + SceneSubtitle));
+    }
+
+    Panes->Viewport.ConfigureSceneLibrarySelectCallback(
+        [this, RenderWidthPx, RenderHeightPx](uint32_t VariantIdx)
+        {
+            if (ActiveProjectSceneAdapter != nullptr && VariantIdx != ActiveProjectSceneVariant)
+            {
+                OpenProjectSpaceSession(StartupConfig.ProjectSpacePath, RenderWidthPx, RenderHeightPx, VariantIdx);
+            }
+        });
+    Panes->Viewport.ConfigureOpenProjectBrowserCallback(
+        [this]()
+        {
+            if (ReturnToBrowserCallback)
+            {
+                ReturnToBrowserCallback();
+            }
+        });
+    Panes->Viewport.ConfigureAuthoringToolChangedCallback(
+        [this](AuthoringWorkspaceOrdinal Workspace, uint32_t ToolIdx)
+        {
+            if (Workspace != AuthoringWorkspaceOrdinal::Placement)
+            {
+                return;
+            }
+            if (ToolIdx == 0u)
+            {
+                WorldTransformGizmo.ConfigureHandleFilter(Editor::GizmoHandleFilter::Universal);
+            }
+            else if (ToolIdx == 1u)
+            {
+                WorldTransformGizmo.ConfigureHandleFilter(Editor::GizmoHandleFilter::TranslateOnly);
+            }
+            else if (ToolIdx == 2u)
+            {
+                WorldTransformGizmo.ConfigureHandleFilter(Editor::GizmoHandleFilter::RotateOnly);
+            }
+            else if (ToolIdx == 3u)
+            {
+                WorldTransformGizmo.ConfigureHandleFilter(Editor::GizmoHandleFilter::ScaleOnly);
+            }
+        });
 
     Panes->Viewport.ConfigureInteractionCallback(
         [this](uint32_t PaneIdx, Rectangle2D PaneBounds, const PaneInputReading& Input)
@@ -1920,21 +2034,25 @@ void EditorLifecycle::ProcessShowcaseViewportInteraction(
         if (ImGui::IsKeyPressed(ImGuiKey_W, false))
         {
             WorldTransformGizmo.ConfigureHandleFilter(Editor::GizmoHandleFilter::TranslateOnly);
+            Panes->Viewport.ConfigureActiveToolIndex(AuthoringWorkspaceOrdinal::Placement, 1u);
             GizmoOverlayOnly = true;
         }
         else if (ImGui::IsKeyPressed(ImGuiKey_E, false))
         {
             WorldTransformGizmo.ConfigureHandleFilter(Editor::GizmoHandleFilter::RotateOnly);
+            Panes->Viewport.ConfigureActiveToolIndex(AuthoringWorkspaceOrdinal::Placement, 2u);
             GizmoOverlayOnly = true;
         }
         else if (ImGui::IsKeyPressed(ImGuiKey_R, false))
         {
             WorldTransformGizmo.ConfigureHandleFilter(Editor::GizmoHandleFilter::ScaleOnly);
+            Panes->Viewport.ConfigureActiveToolIndex(AuthoringWorkspaceOrdinal::Placement, 3u);
             GizmoOverlayOnly = true;
         }
         else if (ImGui::IsKeyPressed(ImGuiKey_U, false) || ImGui::IsKeyPressed(ImGuiKey_Q, false))
         {
             WorldTransformGizmo.ConfigureHandleFilter(Editor::GizmoHandleFilter::Universal);
+            Panes->Viewport.ConfigureActiveToolIndex(AuthoringWorkspaceOrdinal::Placement, 0u);
             GizmoOverlayOnly = true;
         }
         else if (ImGui::IsKeyPressed(ImGuiKey_F, false))
@@ -3566,6 +3684,7 @@ bool EditorLifecycle::ExecuteExternalDesktopTick(double Δt)
                 switch (CurProjection)
                 {
                 case ViewportProjectionPreset::Top:
+                case ViewportProjectionPreset::Planar2D:
                     Cam.CameraOrigin = VehicleDefaultScene
                         ? Mathematics::Axis3D{ 0.10f, 0.00f, 6.20f }
                         : Mathematics::Axis3D{ 0.00f, 0.50f, 5.20f };
@@ -4223,14 +4342,14 @@ void EditorLifecycle::PresentPrimaryEditorImGui(double Δt)
                     const float FontSz         = 12.0f;
                     const float TextW          = std::max(56.0f, HudOverlay.MeasureTextWidth(FontSz, Label.c_str()));
                     const float PillW          = TextW + 22.0f;
-                    const float PillH          = 24.0f;
+                    const float CapsuleH          = 24.0f;
                     const float ClampMinX      = CanvasBounds.X + 8.0f;
                     const float ClampMaxX      = std::max(ClampMinX, CanvasBounds.Right() - PillW - 8.0f);
                     const float ClampMinY      = CanvasBounds.Y + 8.0f;
-                    const float ClampMaxY      = std::max(ClampMinY, CanvasBounds.Bottom() - PillH - 8.0f);
+                    const float ClampMaxY      = std::max(ClampMinY, CanvasBounds.Bottom() - CapsuleH - 8.0f);
                     const float PillX          = std::clamp(MouseLogical.X + 18.0f, ClampMinX, ClampMaxX);
-                    const float PillY          = std::clamp(MouseLogical.Y - PillH - 12.0f, ClampMinY, ClampMaxY);
-                    const Rectangle2D PillRect { PillX, PillY, PillW, PillH };
+                    const float CapsuleY          = std::clamp(MouseLogical.Y - CapsuleH - 12.0f, ClampMinY, ClampMaxY);
+                    const Rectangle2D PillRect { PillX, CapsuleY, PillW, CapsuleH };
 
                     ColorRgba AccentColor { 255u, 255u, 255u, 255u };
                     const auto ActiveH = WorldTransformGizmo.QueryActiveHandle();
@@ -4255,9 +4374,9 @@ void EditorLifecycle::PresentPrimaryEditorImGui(double Δt)
 
                     HudOverlay.FillRectangle(PillRect, ColorRgba{ 16u, 20u, 26u, 236u }, 6.0f);
                     HudOverlay.StrokeRectangle(PillRect, AccentColor, 6.0f, 1.5f);
-                    HudOverlay.FillRectangle(Rectangle2D{ PillX + 4.0f, PillY + 5.0f, 3.0f, PillH - 10.0f }, AccentColor, 1.5f);
+                    HudOverlay.FillRectangle(Rectangle2D{ PillX + 4.0f, CapsuleY + 5.0f, 3.0f, CapsuleH - 10.0f }, AccentColor, 1.5f);
                     HudOverlay.Text(
-                        Point2D{ PillX + 13.0f, PillY + 5.0f },
+                        Point2D{ PillX + 13.0f, CapsuleY + 5.0f },
                         FontSz,
                         ColorRgba{ 242u, 246u, 252u, 255u },
                         Label.c_str());

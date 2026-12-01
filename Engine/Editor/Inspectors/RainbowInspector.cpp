@@ -111,7 +111,7 @@ float RainbowInspector::Construct(
 
         (void)InspectorPrimitives::ConstructWrappedParagraph(
             Surface, BodyX, PrevCard.Y + 292.0f, BodyW, 11.8f, 16.5f, InspectorMetrics::MutedInk,
-            "Liquid-water optics \xC2\xB7 illustrative HTML preview, not the spectral kernel.");
+            "Liquid-water optics \xC2\xB7 analytical arc preview coupled to droplet parameters.");
 
         CursorY = PrevCard.Bottom() + InspectorMetrics::SectionGap;
 

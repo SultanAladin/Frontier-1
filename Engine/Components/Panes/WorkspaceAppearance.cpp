@@ -143,66 +143,89 @@ PaneInputReading CaptureImGuiPaneInput(Rectangle2D ScreenBounds, float ScaleFact
         return Reading;
     }
 
-    const auto& Snapshot  = Input::InputExtension::InspectActiveEditorSnapshot();
+    const auto& CurrentReading  = Input::InputExtension::InspectActiveEditorSnapshot();
     const float SafeScale = std::max(0.25f, ScaleFactor);
 
-    if (Snapshot.PointerSeeded && Snapshot.PositionX > -1.0e8f && Snapshot.PositionY > -1.0e8f)
+    if (CurrentReading.PointerSeeded && CurrentReading.PositionX > -1.0e8f && CurrentReading.PositionY > -1.0e8f)
     {
-        Reading.PrimaryPointer.X = (Snapshot.PositionX - ScreenBounds.X) / SafeScale;
-        Reading.PrimaryPointer.Y = (Snapshot.PositionY - ScreenBounds.Y) / SafeScale;
-        Reading.PointerDeltaX    = Snapshot.TickDeltaX / SafeScale;
-        Reading.PointerDeltaY    = Snapshot.TickDeltaY / SafeScale;
+        Reading.PrimaryPointer.X = (CurrentReading.PositionX - ScreenBounds.X) / SafeScale;
+        Reading.PrimaryPointer.Y = (CurrentReading.PositionY - ScreenBounds.Y) / SafeScale;
+        Reading.PointerDeltaX    = CurrentReading.TickDeltaX / SafeScale;
+        Reading.PointerDeltaY    = CurrentReading.TickDeltaY / SafeScale;
     }
 
-    const Point2D ScreenCursor{ Snapshot.PositionX, Snapshot.PositionY };
-    const bool    InsideBounds  = Snapshot.PointerSeeded && ScreenBounds.Contains(ScreenCursor);
+    const Point2D ScreenCursor{ CurrentReading.PositionX, CurrentReading.PositionY };
+    const bool    InsideBounds  = CurrentReading.PointerSeeded && ScreenBounds.Contains(ScreenCursor);
     const bool    HoveredWindow = InsideBounds && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 
     Reading.PrimaryPointer.Enabled  = HoveredWindow || InsideBounds;
-    Reading.PrimaryPointer.Down     = Snapshot.QueryButtonDown(0u);
-    Reading.PrimaryPointer.Pressed  = Snapshot.QueryButtonPressed(0u);
-    Reading.PrimaryPointer.Released = Snapshot.QueryButtonReleased(0u);
+    Reading.PrimaryPointer.Down     = CurrentReading.QueryButtonDown(0u);
+    Reading.PrimaryPointer.Pressed  = CurrentReading.QueryButtonPressed(0u);
+    Reading.PrimaryPointer.Released = CurrentReading.QueryButtonReleased(0u);
 
-    Reading.SecondaryDown     = Snapshot.QueryButtonDown(1u);
-    Reading.SecondaryPressed  = Snapshot.QueryButtonPressed(1u);
-    Reading.SecondaryReleased = Snapshot.QueryButtonReleased(1u);
-    Reading.MiddleDown        = Snapshot.QueryButtonDown(2u);
-    Reading.MiddlePressed     = Snapshot.QueryButtonPressed(2u);
-    Reading.MiddleReleased    = Snapshot.QueryButtonReleased(2u);
-    Reading.DoubleClicked     = Snapshot.QueryButtonDoubleClicked(0u);
-    Reading.WheelDeltaY       = (HoveredWindow || InsideBounds) ? Snapshot.ScrollDeltaY : 0.0f;
+    Reading.SecondaryDown     = CurrentReading.QueryButtonDown(1u);
+    Reading.SecondaryPressed  = CurrentReading.QueryButtonPressed(1u);
+    Reading.SecondaryReleased = CurrentReading.QueryButtonReleased(1u);
+    Reading.MiddleDown        = CurrentReading.QueryButtonDown(2u);
+    Reading.MiddlePressed     = CurrentReading.QueryButtonPressed(2u);
+    Reading.MiddleReleased    = CurrentReading.QueryButtonReleased(2u);
+    Reading.DoubleClicked     = CurrentReading.QueryButtonDoubleClicked(0u);
+    Reading.WheelDeltaY       = (HoveredWindow || InsideBounds) ? CurrentReading.ScrollDeltaY : 0.0f;
 
-    Reading.ShiftHeld         = Snapshot.ShiftHeld;
-    Reading.ControlHeld       = Snapshot.ControlHeld;
-    Reading.AltHeld           = Snapshot.AltHeld;
-    Reading.EnterPressed      = Snapshot.QueryKeyPressed(Input::InputLogicalKey::Enter, false) ||
-                                Snapshot.QueryKeyPressed(Input::InputLogicalKey::KeypadEnter, false);
-    Reading.EscapePressed     = Snapshot.QueryKeyPressed(Input::InputLogicalKey::Escape, false);
-    Reading.DeletePressed     = Snapshot.QueryKeyPressed(Input::InputLogicalKey::Delete, false);
-    Reading.BackspacePressed  = Snapshot.QueryKeyPressed(Input::InputLogicalKey::Backspace, true);
-    Reading.TabPressed        = Snapshot.QueryKeyPressed(Input::InputLogicalKey::Tab, false);
-    Reading.ArrowLeftPressed  = Snapshot.QueryKeyPressed(Input::InputLogicalKey::LeftArrow, true);
-    Reading.ArrowRightPressed = Snapshot.QueryKeyPressed(Input::InputLogicalKey::RightArrow, true);
-    Reading.HomePressed       = Snapshot.QueryKeyPressed(Input::InputLogicalKey::Home, false);
-    Reading.EndPressed        = Snapshot.QueryKeyPressed(Input::InputLogicalKey::End, false);
+    Reading.ShiftHeld         = CurrentReading.ShiftHeld;
+    Reading.ControlHeld       = CurrentReading.ControlHeld;
+    Reading.AltHeld           = CurrentReading.AltHeld;
+    Reading.EnterPressed      = CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Enter, false) ||
+                                CurrentReading.QueryKeyPressed(Input::InputLogicalKey::KeypadEnter, false);
+    Reading.EscapePressed     = CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Escape, false);
+    Reading.DeletePressed     = CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Delete, false);
+    Reading.BackspacePressed  = CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Backspace, true);
+    Reading.TabPressed        = CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Tab, false);
+    Reading.ArrowLeftPressed  = CurrentReading.QueryKeyPressed(Input::InputLogicalKey::LeftArrow, true);
+    Reading.ArrowRightPressed = CurrentReading.QueryKeyPressed(Input::InputLogicalKey::RightArrow, true);
+    Reading.HomePressed       = CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Home, false);
+    Reading.EndPressed        = CurrentReading.QueryKeyPressed(Input::InputLogicalKey::End, false);
 
-    Reading.ShortcutAll       = Snapshot.ControlHeld && Snapshot.QueryKeyPressed(Input::InputLogicalKey::A, false);
-    Reading.ShortcutFind      = Snapshot.ControlHeld && Snapshot.QueryKeyPressed(Input::InputLogicalKey::F, false);
-    Reading.ShortcutGroup     = Snapshot.ControlHeld && Snapshot.QueryKeyPressed(Input::InputLogicalKey::G, false);
-    Reading.ShortcutDuplicate = Snapshot.ControlHeld && Snapshot.QueryKeyPressed(Input::InputLogicalKey::D, false);
-    Reading.ShortcutLinked    = Snapshot.ControlHeld && Snapshot.QueryKeyPressed(Input::InputLogicalKey::L, false);
-    Reading.ShortcutInvert    = Snapshot.ControlHeld && Snapshot.QueryKeyPressed(Input::InputLogicalKey::I, false);
-    Reading.ShortcutUnwrap    = Snapshot.ControlHeld && !Snapshot.ShiftHeld && !Snapshot.AltHeld &&
-                                Snapshot.QueryKeyPressed(Input::InputLogicalKey::U, false);
-    Reading.ShortcutUndo      = Snapshot.ControlHeld && !Snapshot.ShiftHeld && !Snapshot.AltHeld &&
-                                Snapshot.QueryKeyPressed(Input::InputLogicalKey::Z, false);
-    Reading.ShortcutRedo      = Snapshot.ControlHeld && !Snapshot.AltHeld &&
-                                ((Snapshot.ShiftHeld && Snapshot.QueryKeyPressed(Input::InputLogicalKey::Z, false)) ||
-                                 (!Snapshot.ShiftHeld && Snapshot.QueryKeyPressed(Input::InputLogicalKey::Y, false)));
-    Reading.ToggleDiagnostics = Snapshot.QueryKeyPressed(Input::InputLogicalKey::F3, false);
+    Reading.ShortcutAll       = CurrentReading.ControlHeld && CurrentReading.QueryKeyPressed(Input::InputLogicalKey::A, false);
+    Reading.ShortcutFind      = CurrentReading.ControlHeld && CurrentReading.QueryKeyPressed(Input::InputLogicalKey::F, false);
+    Reading.ShortcutGroup     = CurrentReading.ControlHeld && CurrentReading.QueryKeyPressed(Input::InputLogicalKey::G, false);
+    Reading.ShortcutDuplicate = CurrentReading.ControlHeld && CurrentReading.QueryKeyPressed(Input::InputLogicalKey::D, false);
+    Reading.ShortcutLinked    = CurrentReading.ControlHeld && CurrentReading.QueryKeyPressed(Input::InputLogicalKey::L, false);
+    Reading.ShortcutInvert    = CurrentReading.ControlHeld && CurrentReading.QueryKeyPressed(Input::InputLogicalKey::I, false);
+    Reading.ShortcutUnwrap    = CurrentReading.ControlHeld && !CurrentReading.ShiftHeld && !CurrentReading.AltHeld &&
+                                CurrentReading.QueryKeyPressed(Input::InputLogicalKey::U, false);
+    Reading.ShortcutUndo      = CurrentReading.ControlHeld && !CurrentReading.ShiftHeld && !CurrentReading.AltHeld &&
+                                CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Z, false);
+    Reading.ShortcutRedo      = CurrentReading.ControlHeld && !CurrentReading.AltHeld &&
+                                ((CurrentReading.ShiftHeld && CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Z, false)) ||
+                                 (!CurrentReading.ShiftHeld && CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Y, false)));
+    Reading.ToggleDiagnostics = CurrentReading.QueryKeyPressed(Input::InputLogicalKey::F3, false);
+    if (CurrentReading.AltHeld && !CurrentReading.ControlHeld && !CurrentReading.ShiftHeld)
+    {
+        if (CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Digit1, false))
+        {
+            Reading.ShortcutWorkspaceIndex = 0;
+        }
+        else if (CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Digit2, false))
+        {
+            Reading.ShortcutWorkspaceIndex = 1;
+        }
+        else if (CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Digit3, false))
+        {
+            Reading.ShortcutWorkspaceIndex = 2;
+        }
+        else if (CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Digit4, false))
+        {
+            Reading.ShortcutWorkspaceIndex = 3;
+        }
+        else if (CurrentReading.QueryKeyPressed(Input::InputLogicalKey::Digit5, false))
+        {
+            Reading.ShortcutWorkspaceIndex = 4;
+        }
+    }
     Reading.KeyboardFocused   = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
-    for (const uint32_t Codepoint : Snapshot.QueryTypedCodepoints())
+    for (const uint32_t Codepoint : CurrentReading.QueryTypedCodepoints())
     {
         EncodeUtf8Codepoint(Codepoint, Reading.TypedUtf8);
     }
@@ -210,7 +233,7 @@ PaneInputReading CaptureImGuiPaneInput(Rectangle2D ScreenBounds, float ScaleFact
     const auto& Reg = AccessPointerOwnershipRegister();
     if (Reg.ActiveOwnerPane == nullptr &&
         !Reg.ExternalDragSuppression &&
-        Snapshot.PointerSeeded &&
+        CurrentReading.PointerSeeded &&
         QueryOverlayShieldContains(ScreenCursor))
     {
         SuppressPanePointerInput(Reading);
@@ -646,6 +669,8 @@ const char* QueryProjectionPresetLabel(ViewportProjectionPreset Preset) noexcept
             return "Front";
         case ViewportProjectionPreset::Right:
             return "Right";
+        case ViewportProjectionPreset::Planar2D:
+            return "2D Map";
         case ViewportProjectionPreset::Count:
             break;
     }

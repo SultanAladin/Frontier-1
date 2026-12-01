@@ -104,7 +104,8 @@ enum class ViewportProjectionPreset : uint8_t
     Top          = 2, // [-] - Top-down axial projection
     Front        = 3, // [-] - Front axial projection
     Right        = 4, // [-] - Right axial projection
-    Count        = 5, // [count] - Total projection presets
+    Planar2D     = 5, // [-] - Planar 2D overhead map projection
+    Count        = 6, // [count] - Total projection presets
 };
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -200,6 +201,7 @@ struct PaneInputReading
     bool           ShortcutUndo      = false;// [-] - Ctrl+Z undo shortcut pulse
     bool           ShortcutRedo      = false;// [-] - Ctrl+Shift+Z or Ctrl+Y redo shortcut pulse
     bool           ToggleDiagnostics = false;// [-] - F3 diagnostics shortcut pulse
+    int32_t        ShortcutWorkspaceIndex = -1; // [idx] - Alt+1..5 authoring workspace shortcut (-1 when idle)
     bool           KeyboardFocused   = false;// [-] - Owning pane/window has keyboard focus
     std::string    TypedUtf8         {};    // [-]  - UTF-8 characters typed this step
 };

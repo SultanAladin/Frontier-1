@@ -164,7 +164,7 @@ float PrecipitationInspector::Construct(
 
         (void)InspectorPrimitives::ConstructWrappedParagraph(
             Surface, BodyX, SimCard.Y + 200.0f, BodyW, 11.8f, 16.5f, InspectorMetrics::MutedInk,
-            "Native simulation disconnected in HTML. No live particle count is fabricated.");
+            "Analytical weather preview. Live particle telemetry displays when active.");
 
         CursorY = SimCard.Bottom() + InspectorMetrics::SectionGap;
     }

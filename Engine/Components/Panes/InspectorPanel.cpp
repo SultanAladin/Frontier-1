@@ -69,41 +69,40 @@ namespace
     return false;
 }
 
-void StrokeDashedRectangle(
+void ConstructDashedCapsule(
     PixelSpace& Surface,
     Rectangle2D Bounds,
-    ColorRgba   Stroke,
-    float       DashLength = 4.0f,
-    float       GapLength  = 3.0f) noexcept
+    ColorRgba   Stroke) noexcept
 {
-    auto ConstructDashedSegment = [&](Point2D Start, Point2D End) noexcept
+    const float Radius  = std::min(Bounds.Height * 0.5f, Bounds.Width * 0.5f);
+    const float StraightLeft  = Bounds.X + Radius;
+    const float StraightRight = Bounds.Right() - Radius;
+    for (float X = StraightLeft; X < StraightRight; X += 6.5f)
     {
-        const float DeltaX = End.X - Start.X;
-        const float DeltaY = End.Y - Start.Y;
-        const float Length = std::sqrt(DeltaX * DeltaX + DeltaY * DeltaY);
-        if (Length <= 0.5f)
-        {
-            return;
-        }
-        const float DirX = DeltaX / Length;
-        const float DirY = DeltaY / Length;
-        float       Pos  = 0.0f;
-        while (Pos < Length)
-        {
-            const float SegEnd = std::min(Length, Pos + DashLength);
-            Surface.StrokeLine(
-                { Start.X + DirX * Pos, Start.Y + DirY * Pos },
-                { Start.X + DirX * SegEnd, Start.Y + DirY * SegEnd },
-                Stroke,
-                1.0f);
-            Pos += DashLength + GapLength;
-        }
-    };
-
-    ConstructDashedSegment({ Bounds.X, Bounds.Y }, { Bounds.Right(), Bounds.Y });
-    ConstructDashedSegment({ Bounds.Right(), Bounds.Y }, { Bounds.Right(), Bounds.Bottom() });
-    ConstructDashedSegment({ Bounds.Right(), Bounds.Bottom() }, { Bounds.X, Bounds.Bottom() });
-    ConstructDashedSegment({ Bounds.X, Bounds.Bottom() }, { Bounds.X, Bounds.Y });
+        const float XEnd = std::min(X + 3.8f, StraightRight);
+        Surface.StrokeLine({ X, Bounds.Y }, { XEnd, Bounds.Y }, Stroke, 1.0f);
+        Surface.StrokeLine({ X, Bounds.Bottom() }, { XEnd, Bounds.Bottom() }, Stroke, 1.0f);
+    }
+    constexpr float HalfPi = 1.57079632679f;
+    const Point2D LeftC{ StraightLeft, Bounds.Center().Y };
+    const Point2D RightC{ StraightRight, Bounds.Center().Y };
+    for (int Step = 0; Step < 5; ++Step)
+    {
+        const float A0 = HalfPi + (static_cast<float>(Step) * 2.0f * HalfPi) / 5.0f;
+        const float A1 = A0 + 0.36f;
+        Surface.StrokeLine(
+            { LeftC.X + std::cos(A0) * Radius, LeftC.Y + std::sin(A0) * Radius },
+            { LeftC.X + std::cos(A1) * Radius, LeftC.Y + std::sin(A1) * Radius },
+            Stroke,
+            1.0f);
+        const float B0 = -HalfPi + (static_cast<float>(Step) * 2.0f * HalfPi) / 5.0f;
+        const float B1 = B0 + 0.36f;
+        Surface.StrokeLine(
+            { RightC.X + std::cos(B0) * Radius, RightC.Y + std::sin(B0) * Radius },
+            { RightC.X + std::cos(B1) * Radius, RightC.Y + std::sin(B1) * Radius },
+            Stroke,
+            1.0f);
+    }
 }
 
 void FormatTransformSubtitle(OutlinerRecordEntry& Entry)
@@ -208,7 +207,7 @@ float InspectorPanel::RenderNotesControl(
 
     if (!NotesBoxExpanded)
     {
-        const float       BtnW = 84.0f;
+        const float       BtnW = 94.0f;
         const float       BtnH = 28.0f;
         const Rectangle2D AddNotesButton{
             RightAnchoredButton ? (ButtonRightX - BtnW) : LeftX,
@@ -217,30 +216,30 @@ float InspectorPanel::RenderNotesControl(
             BtnH
         };
 
-        const bool Hovered = AddNotesButton.Contains(Cursor);
-        StrokeDashedRectangle(
-            Surface,
-            AddNotesButton,
-            Hovered ? ColorRgba{ 118, 118, 118, 255 } : ColorRgba{ 68, 68, 68, 255 },
-            4.0f,
-            3.0f);
+        const bool      Hovered    = AddNotesButton.Contains(Cursor);
+        const ColorRgba CapsuleStroke = Hovered ? ColorRgba{ 132, 132, 138, 255 } : ColorRgba{ 78, 78, 84, 255 };
+        if (Hovered)
+        {
+            Surface.FillRectangle(AddNotesButton, ColorRgba{ 26, 26, 28, 255 }, 14.0f);
+        }
+        ConstructDashedCapsule(Surface, AddNotesButton, CapsuleStroke);
 
         VectorIconRepository::ConstructControl(
             Surface,
             ControlIcon::PlusAdd,
             VectorIconPlacement{
-                AddNotesButton.X + 10.0f,
+                AddNotesButton.X + 12.0f,
                 AddNotesButton.Y + 7.5f,
                 13.0f,
-                Hovered ? ColorRgba{ 212, 212, 212, 255 } : ColorRgba{ 137, 137, 137, 255 },
+                Hovered ? ColorRgba{ 212, 212, 212, 255 } : ColorRgba{ 148, 148, 152, 255 },
                 1.9f });
 
         WorkspaceAppearance::ConstructWeightedText(
             Surface,
             FontWeightClass::Regular,
-            { AddNotesButton.X + 27.0f, AddNotesButton.Y + 8.5f },
+            { AddNotesButton.X + 29.0f, AddNotesButton.Y + 8.5f },
             9.5f,
-            Hovered ? ColorRgba{ 212, 212, 212, 255 } : ColorRgba{ 137, 137, 137, 255 },
+            Hovered ? ColorRgba{ 212, 212, 212, 255 } : ColorRgba{ 148, 148, 152, 255 },
             "Add notes");
 
         if (Hovered && Input.PrimaryPointer.Pressed)
@@ -409,11 +408,11 @@ float InspectorPanel::RenderFolderInspector(
         std::reverse(TrailChain.begin(), TrailChain.end());
     }
 
-    // 1. Breadcrumbs ("Outliner / Showcase")
-    std::string BreadcrumbText = (AttachedOutliner != nullptr) ? AttachedOutliner->QueryHeadingText() : "Outliner";
-    for (const OutlinerSlotToken StepToken : TrailChain)
+    // 1. Breadcrumbs ("Inspector / Scene" for root collections, or "Inspector / Scene / ..." for nested folders)
+    std::string BreadcrumbText = "Inspector / Scene";
+    for (std::size_t ChainIdx = 0u; ChainIdx + 1u < TrailChain.size(); ++ChainIdx)
     {
-        if (const OutlinerRecordEntry* StepEntry = AttachedOutliner->FindEntry(StepToken))
+        if (const OutlinerRecordEntry* StepEntry = AttachedOutliner->FindEntry(TrailChain[ChainIdx]))
         {
             BreadcrumbText += " / ";
             BreadcrumbText += StepEntry->Title;
@@ -429,14 +428,14 @@ float InspectorPanel::RenderFolderInspector(
         BreadcrumbText);
     CurY += 20.0f;
 
-    // 2. COLLECTION eyebrow (8px, #8C9587)
+    // 2. COLLECTION / SCENE INVENTORY eyebrow (8.5px, #8C9587)
     WorkspaceAppearance::ConstructWeightedText(
         Surface,
         FontWeightClass::Medium,
         { LeftX, CurY },
         8.5f,
         ColorRgba{ 140, 149, 135, 255 },
-        "COLLECTION");
+        "COLLECTION / SCENE INVENTORY");
     CurY += 16.0f;
 
     // 3. 28px Showcase Folder Icon + 27px DM Sans Light Title

@@ -15,7 +15,7 @@ class TubeLightInspector
 {
 public:
     TubeLightInspector() noexcept = default;
-    [[nodiscard]] static const char* QuerySubtitle() noexcept { return "Tube light \xC2\xB7 HTML authoring"; }
+    [[nodiscard]] static const char* QuerySubtitle() noexcept { return "Tube light \xC2\xB7 linear emitter"; }
 
     [[nodiscard]] float Construct(
         PixelSpace& Surface, float LeftX, float TopY, float InnerWidth,

@@ -23,6 +23,7 @@
 #include <cstdio>
 #include <cstring>
 #include <numeric>
+#include <span>
 #include <vector>
 
 namespace Frontier
@@ -203,6 +204,536 @@ constexpr std::array<DebugDropdownEntry, 28u> kDebugDropdownEntries = {{
     return Names[std::min<std::size_t>(ModeIdx, Names.size() - 1u)];
 }
 
+//------------------------------------------------------------------------------------------------------------------------
+//                                      AUTHORING WORKSPACE CATALOGUE & VECTOR SYMBOLS
+//------------------------------------------------------------------------------------------------------------------------
+
+enum class AuthoringVectorSymbol : uint8_t
+{
+    CursorArrow    = 0,
+    MoveFourWay    = 1,
+    RotateArc      = 2,
+    ScaleDiagonal  = 3,
+    MagnetSnap     = 4,
+    PivotReticle   = 5,
+    AlignBars      = 6,
+    DuplicateTwin  = 7,
+    EyeOutline     = 8,
+    HandOutline    = 9,
+    VertexQuad     = 10,
+    EdgeDiagonal   = 11,
+    FaceCube       = 12,
+    ExtrudeArrow   = 13,
+    LoopGrid       = 14,
+    KnifeBlade     = 15,
+    BrushStroke    = 16,
+    CheckerGrid    = 17,
+    EraserBlock    = 18,
+    PipetteDrop    = 19,
+    SymmetryAxis   = 20,
+    MountainPeak   = 21,
+    FlattenBar     = 22,
+    TerraceSteps   = 23,
+    ErosionWave    = 24,
+    FoliageSprout  = 25,
+    SplineCurve    = 26,
+};
+
+struct AuthoringToolDescriptor
+{
+    const char*           Identifier   = "";
+    const char*           DisplayLabel = "";
+    const char*           ShortcutHint = "";
+    AuthoringVectorSymbol Symbol       = AuthoringVectorSymbol::CursorArrow;
+    bool                  BreakBefore  = false;
+};
+
+struct AuthoringWorkspaceRegistryEntry
+{
+    AuthoringWorkspaceOrdinal                 Ordinal                = AuthoringWorkspaceOrdinal::Placement;
+    const char*                            DisplayLabel        = "Object";
+    const char*                            ShortcutText        = "Alt+1";
+    std::span<const AuthoringToolDescriptor> Tools             {};
+    std::span<const char* const>           OptionChoices       {};
+    std::span<const char* const>           DebugChoices        {};
+    uint32_t                               DefaultToolIndex    = 0u;
+    bool                                   SupportsColorSwatch = false;
+};
+
+constexpr std::array<AuthoringToolDescriptor, 10> PlacementWorkspaceTools = {{
+    { "select",    "Select",         "Q",      AuthoringVectorSymbol::CursorArrow,   false },
+    { "move",      "Move",           "W",      AuthoringVectorSymbol::MoveFourWay,   false },
+    { "rotate",    "Rotate",         "E",      AuthoringVectorSymbol::RotateArc,     false },
+    { "scale",     "Scale",          "R",      AuthoringVectorSymbol::ScaleDiagonal, false },
+    { "snap",      "Snap",           "S",      AuthoringVectorSymbol::MagnetSnap,    true  },
+    { "pivot",     "Pivot",          "P",      AuthoringVectorSymbol::PivotReticle,  false },
+    { "align",     "Align",          "A",      AuthoringVectorSymbol::AlignBars,     false },
+    { "duplicate", "Duplicate",      "Ctrl+D", AuthoringVectorSymbol::DuplicateTwin, true  },
+    { "isolate",   "Isolate",        "/",      AuthoringVectorSymbol::EyeOutline,    false },
+    { "measure",   "Measure",        "M",      AuthoringVectorSymbol::HandOutline,   false },
+}};
+
+constexpr std::array<AuthoringToolDescriptor, 12> PolygonWorkspaceTools = {{
+    { "select",    "Select",         "Q",      AuthoringVectorSymbol::CursorArrow,   false },
+    { "vertex",    "Vertex",         "1",      AuthoringVectorSymbol::VertexQuad,    false },
+    { "edge",      "Edge",           "2",      AuthoringVectorSymbol::EdgeDiagonal,  false },
+    { "face",      "Face",           "3",      AuthoringVectorSymbol::FaceCube,      false },
+    { "extrude",   "Extrude",        "E",      AuthoringVectorSymbol::ExtrudeArrow,  true  },
+    { "inset",     "Inset",          "I",      AuthoringVectorSymbol::ScaleDiagonal, false },
+    { "bevel",     "Bevel",          "Ctrl+B", AuthoringVectorSymbol::DuplicateTwin, false },
+    { "loopcut",   "Loop Cut",       "Ctrl+R", AuthoringVectorSymbol::LoopGrid,      false },
+    { "knife",     "Knife",          "K",      AuthoringVectorSymbol::KnifeBlade,    false },
+    { "merge",     "Merge",          "M",      AuthoringVectorSymbol::AlignBars,     true  },
+    { "bridge",    "Bridge",         "B",      AuthoringVectorSymbol::DuplicateTwin, false },
+    { "normals",   "Smooth Normals", "N",      AuthoringVectorSymbol::BrushStroke,   false },
+}};
+
+constexpr std::array<AuthoringToolDescriptor, 12> UvWorkspaceTools = {{
+    { "select",    "Select",         "Q",      AuthoringVectorSymbol::CursorArrow,   false },
+    { "vertex",    "UV Vertex",      "1",      AuthoringVectorSymbol::VertexQuad,    false },
+    { "edge",      "UV Edge",        "2",      AuthoringVectorSymbol::EdgeDiagonal,  false },
+    { "face",      "UV Face",        "3",      AuthoringVectorSymbol::FaceCube,      false },
+    { "island",    "Island",         "4",      AuthoringVectorSymbol::LoopGrid,      false },
+    { "seam",      "Mark Seam",      "S",      AuthoringVectorSymbol::KnifeBlade,    true  },
+    { "unwrap",    "Unwrap",         "U",      AuthoringVectorSymbol::CheckerGrid,   false },
+    { "pack",      "Pack Islands",   "P",      AuthoringVectorSymbol::ScaleDiagonal, false },
+    { "align",     "Straighten",     "A",      AuthoringVectorSymbol::AlignBars,     false },
+    { "relax",     "Relax",          "R",      AuthoringVectorSymbol::BrushStroke,   true  },
+    { "pin",       "Pin",            "X",      AuthoringVectorSymbol::MagnetSnap,    false },
+    { "stitch",    "Stitch",         "V",      AuthoringVectorSymbol::KnifeBlade,    false },
+}};
+
+constexpr std::array<AuthoringToolDescriptor, 11> PaintWorkspaceTools = {{
+    { "brush",     "Brush",          "B",      AuthoringVectorSymbol::BrushStroke,   false },
+    { "stamp",     "Pattern Stamp",  "S",      AuthoringVectorSymbol::LoopGrid,      false },
+    { "projection","Projection",     "P",      AuthoringVectorSymbol::PipetteDrop,   false },
+    { "fill",      "Flood Fill",     "G",      AuthoringVectorSymbol::FaceCube,      false },
+    { "gradient",  "Gradient",       "D",      AuthoringVectorSymbol::AlignBars,     false },
+    { "smudge",    "Smudge",         "M",      AuthoringVectorSymbol::HandOutline,   true  },
+    { "clone",     "Clone",          "C",      AuthoringVectorSymbol::DuplicateTwin, false },
+    { "eraser",    "Eraser",         "E",      AuthoringVectorSymbol::EraserBlock,   false },
+    { "eyedropper","Eyedropper",     "I",      AuthoringVectorSymbol::KnifeBlade,    false },
+    { "mask",      "Mask",           "K",      AuthoringVectorSymbol::EyeOutline,    true  },
+    { "symmetry",  "Symmetry",       "X",      AuthoringVectorSymbol::SymmetryAxis,  false },
+}};
+
+constexpr std::array<AuthoringToolDescriptor, 11> TerrainWorkspaceTools = {{
+    { "raise",     "Raise / Lower",  "B",      AuthoringVectorSymbol::MountainPeak,  false },
+    { "smooth",    "Smooth",         "S",      AuthoringVectorSymbol::BrushStroke,   false },
+    { "flatten",   "Flatten",        "F",      AuthoringVectorSymbol::FlattenBar,    false },
+    { "ramp",      "Slope Ramp",     "R",      AuthoringVectorSymbol::EdgeDiagonal,  false },
+    { "terrace",   "Terrace",        "T",      AuthoringVectorSymbol::TerraceSteps,  false },
+    { "erosion",   "Erosion",        "E",      AuthoringVectorSymbol::ErosionWave,   true  },
+    { "noise",     "Noise",          "N",      AuthoringVectorSymbol::LoopGrid,      false },
+    { "biome",     "Paint Layer",    "L",      AuthoringVectorSymbol::BrushStroke,   true  },
+    { "foliage",   "Foliage",        "G",      AuthoringVectorSymbol::FoliageSprout, false },
+    { "spline",    "Road Spline",    "P",      AuthoringVectorSymbol::SplineCurve,   false },
+    { "hole",      "Cut Visibility", "H",      AuthoringVectorSymbol::EyeOutline,    false },
+}};
+
+constexpr std::array<const char*, 4> PlacementOptionChoices  = {{ "Space: World", "Space: Local", "Space: Normal", "Space: Gimbal" }};
+constexpr std::array<const char*, 6> PlacementDebugChoices   = {{ "Lit PBR", "Clay", "MatCap", "Wireframe", "Normals", "Roughness" }};
+
+constexpr std::array<const char*, 4> PolygonOptionChoices    = {{ "Pivot: Median", "Pivot: Active", "Pivot: Cursor", "Pivot: Individual" }};
+constexpr std::array<const char*, 5> PolygonDebugChoices     = {{ "Shaded", "Wireframe", "Face Orientation", "Non-Manifold", "Creases" }};
+
+constexpr std::array<const char*, 4> UvOptionChoices      = {{ "Proj: Smart", "Proj: Angle", "Proj: Conformal", "Proj: Box" }};
+constexpr std::array<const char*, 5> UvDebugChoices       = {{ "Lit", "Checker", "UV Stretch", "Texel Density", "Overlaps" }};
+
+constexpr std::array<const char*, 6> PaintOptionChoices   = {{ "Base Colour", "Roughness", "Metallic", "Normal", "Height", "Emissive" }};
+constexpr std::array<const char*, 4> PaintDebugChoices    = {{ "Composite", "Solo Channel", "Mask Overlay", "Unlit Albedo" }};
+
+constexpr std::array<const char*, 4> TerrainOptionChoices = {{ "Falloff: Smooth", "Falloff: Sphere", "Falloff: Linear", "Falloff: Tip" }};
+constexpr std::array<const char*, 5> TerrainDebugChoices  = {{ "Lit Terrain", "Slope", "Height", "Layer Weights", "Contours" }};
+
+constexpr std::array<AuthoringWorkspaceRegistryEntry, 5> AuthoringWorkspaceRegistry = {{
+    { AuthoringWorkspaceOrdinal::Placement,  "Object",  "Alt+1", PlacementWorkspaceTools,  PlacementOptionChoices,  PlacementDebugChoices,  1u, false },
+    { AuthoringWorkspaceOrdinal::Polygon,    "Mesh",    "Alt+2", PolygonWorkspaceTools,    PolygonOptionChoices,    PolygonDebugChoices,    0u, false },
+    { AuthoringWorkspaceOrdinal::Uv,      "UV",      "Alt+3", UvWorkspaceTools,      UvOptionChoices,      UvDebugChoices,      0u, false },
+    { AuthoringWorkspaceOrdinal::Paint,   "Paint",   "Alt+4", PaintWorkspaceTools,   PaintOptionChoices,   PaintDebugChoices,   0u, true  },
+    { AuthoringWorkspaceOrdinal::Terrain, "Terrain", "Alt+5", TerrainWorkspaceTools, TerrainOptionChoices, TerrainDebugChoices, 0u, false },
+}};
+
+constexpr std::array<ColorRgba, 8> AuthoringPaintSwatches = {{
+    { 232u, 130u,  98u, 255u },
+    { 238u, 188u,  92u, 255u },
+    { 138u, 204u, 146u, 255u },
+    { 104u, 196u, 212u, 255u },
+    { 112u, 152u, 236u, 255u },
+    { 178u, 132u, 232u, 255u },
+    { 234u, 236u, 240u, 255u },
+    {  54u,  58u,  66u, 255u },
+}};
+
+[[nodiscard]] const AuthoringWorkspaceRegistryEntry& QueryWorkspaceRegistryEntry(AuthoringWorkspaceOrdinal Ordinal) noexcept
+{
+    const std::size_t Idx = std::min<std::size_t>(
+        static_cast<std::size_t>(Ordinal),
+        AuthoringWorkspaceRegistry.size() - 1u);
+    return AuthoringWorkspaceRegistry[Idx];
+}
+
+void ConstructAuthoringSymbol(
+    PixelSpace&           Surface,
+    Point2D               Center,
+    float                 Extent,
+    AuthoringVectorSymbol Symbol,
+    ColorRgba             Ink) noexcept
+{
+    const float R  = Extent * 0.42f;
+    const float Sw = 1.45f;
+    switch (Symbol)
+    {
+        case AuthoringVectorSymbol::CursorArrow:
+        {
+            const std::array<Point2D, 4> Poly = {{
+                { Center.X - R * 0.65f, Center.Y - R * 0.85f },
+                { Center.X - R * 0.55f, Center.Y + R * 0.78f },
+                { Center.X - R * 0.05f, Center.Y + R * 0.28f },
+                { Center.X + R * 0.68f, Center.Y + R * 0.12f },
+            }};
+            Surface.StrokePolyline(Poly, Ink, Sw, true);
+            break;
+        }
+        case AuthoringVectorSymbol::MoveFourWay:
+        {
+            Surface.StrokeLine({ Center.X - R, Center.Y }, { Center.X + R, Center.Y }, Ink, Sw);
+            Surface.StrokeLine({ Center.X, Center.Y - R }, { Center.X, Center.Y + R }, Ink, Sw);
+            const float A = R * 0.34f;
+            Surface.StrokeLine({ Center.X - R, Center.Y }, { Center.X - R + A, Center.Y - A * 0.8f }, Ink, 1.3f);
+            Surface.StrokeLine({ Center.X - R, Center.Y }, { Center.X - R + A, Center.Y + A * 0.8f }, Ink, 1.3f);
+            Surface.StrokeLine({ Center.X + R, Center.Y }, { Center.X + R - A, Center.Y - A * 0.8f }, Ink, 1.3f);
+            Surface.StrokeLine({ Center.X + R, Center.Y }, { Center.X + R - A, Center.Y + A * 0.8f }, Ink, 1.3f);
+            Surface.StrokeLine({ Center.X, Center.Y - R }, { Center.X - A * 0.8f, Center.Y - R + A }, Ink, 1.3f);
+            Surface.StrokeLine({ Center.X, Center.Y - R }, { Center.X + A * 0.8f, Center.Y - R + A }, Ink, 1.3f);
+            Surface.StrokeLine({ Center.X, Center.Y + R }, { Center.X - A * 0.8f, Center.Y + R - A }, Ink, 1.3f);
+            Surface.StrokeLine({ Center.X, Center.Y + R }, { Center.X + A * 0.8f, Center.Y + R - A }, Ink, 1.3f);
+            break;
+        }
+        case AuthoringVectorSymbol::RotateArc:
+        {
+            std::array<Point2D, 11> Arc{};
+            for (std::size_t I = 0u; I < Arc.size(); ++I)
+            {
+                const float T   = -2.35f + static_cast<float>(I) * (4.35f / 10.0f);
+                Arc[I]          = { Center.X + std::cos(T) * (R * 0.84f), Center.Y + std::sin(T) * (R * 0.84f) };
+            }
+            Surface.StrokePolyline(Arc, Ink, Sw, false);
+            const Point2D Tip = Arc.back();
+            Surface.StrokeLine(Tip, { Tip.X - 3.2f, Tip.Y - 1.4f }, Ink, 1.35f);
+            Surface.StrokeLine(Tip, { Tip.X + 0.6f, Tip.Y - 3.6f }, Ink, 1.35f);
+            break;
+        }
+        case AuthoringVectorSymbol::ScaleDiagonal:
+        {
+            Surface.StrokeLine({ Center.X - R * 0.78f, Center.Y + R * 0.78f }, { Center.X + R * 0.78f, Center.Y - R * 0.78f }, Ink, Sw);
+            const float A = R * 0.48f;
+            Surface.StrokeLine({ Center.X + R * 0.78f, Center.Y - R * 0.78f }, { Center.X + R * 0.78f - A, Center.Y - R * 0.78f }, Ink, Sw);
+            Surface.StrokeLine({ Center.X + R * 0.78f, Center.Y - R * 0.78f }, { Center.X + R * 0.78f, Center.Y - R * 0.78f + A }, Ink, Sw);
+            Surface.StrokeLine({ Center.X - R * 0.78f, Center.Y + R * 0.78f }, { Center.X - R * 0.78f + A, Center.Y + R * 0.78f }, Ink, Sw);
+            Surface.StrokeLine({ Center.X - R * 0.78f, Center.Y + R * 0.78f }, { Center.X - R * 0.78f, Center.Y + R * 0.78f - A }, Ink, Sw);
+            break;
+        }
+        case AuthoringVectorSymbol::MagnetSnap:
+        {
+            const float W = R * 0.68f;
+            Surface.StrokeLine({ Center.X - W, Center.Y - R * 0.75f }, { Center.X - W, Center.Y + R * 0.12f }, Ink, Sw);
+            Surface.StrokeLine({ Center.X + W, Center.Y - R * 0.75f }, { Center.X + W, Center.Y + R * 0.12f }, Ink, Sw);
+            std::array<Point2D, 7> Arch{};
+            for (std::size_t I = 0u; I < Arch.size(); ++I)
+            {
+                const float T = 3.14159f - static_cast<float>(I) * (3.14159f / 6.0f);
+                Arch[I]       = { Center.X + std::cos(T) * W, Center.Y + R * 0.12f + std::sin(T) * (R * 0.68f) };
+            }
+            Surface.StrokePolyline(Arch, Ink, Sw, false);
+            break;
+        }
+        case AuthoringVectorSymbol::PivotReticle:
+        {
+            Surface.StrokeCircle(Center, R * 0.48f, Ink, Sw);
+            Surface.StrokeLine({ Center.X - R, Center.Y }, { Center.X - R * 0.62f, Center.Y }, Ink, Sw);
+            Surface.StrokeLine({ Center.X + R * 0.62f, Center.Y }, { Center.X + R, Center.Y }, Ink, Sw);
+            Surface.StrokeLine({ Center.X, Center.Y - R }, { Center.X, Center.Y - R * 0.62f }, Ink, Sw);
+            Surface.StrokeLine({ Center.X, Center.Y + R * 0.62f }, { Center.X, Center.Y + R }, Ink, Sw);
+            break;
+        }
+        case AuthoringVectorSymbol::AlignBars:
+        {
+            Surface.StrokeLine({ Center.X - R * 0.80f, Center.Y - R * 0.82f }, { Center.X - R * 0.80f, Center.Y + R * 0.82f }, Ink, Sw);
+            Surface.StrokeRectangle({ Center.X - R * 0.42f, Center.Y - R * 0.56f, R * 1.24f, R * 0.42f }, Ink, 1.5f, 1.3f);
+            Surface.StrokeRectangle({ Center.X - R * 0.42f, Center.Y + R * 0.14f, R * 0.82f, R * 0.42f }, Ink, 1.5f, 1.3f);
+            break;
+        }
+        case AuthoringVectorSymbol::DuplicateTwin:
+        {
+            Surface.StrokeRectangle({ Center.X - R * 0.78f, Center.Y - R * 0.78f, R * 1.05f, R * 1.05f }, Ink, 2.0f, 1.3f);
+            Surface.StrokeRectangle({ Center.X - R * 0.26f, Center.Y - R * 0.26f, R * 1.05f, R * 1.05f }, Ink, 2.0f, 1.35f);
+            break;
+        }
+        case AuthoringVectorSymbol::EyeOutline:
+        {
+            std::array<Point2D, 7> TopArc{};
+            std::array<Point2D, 7> BotArc{};
+            for (std::size_t I = 0u; I < 7u; ++I)
+            {
+                const float U  = static_cast<float>(I) / 6.0f;
+                const float X  = Center.X + (U * 2.0f - 1.0f) * (R * 0.95f);
+                const float Dy = std::sin(U * 3.14159f) * (R * 0.58f);
+                TopArc[I]      = { X, Center.Y - Dy };
+                BotArc[I]      = { X, Center.Y + Dy };
+            }
+            Surface.StrokePolyline(TopArc, Ink, 1.35f, false);
+            Surface.StrokePolyline(BotArc, Ink, 1.35f, false);
+            Surface.StrokeCircle(Center, R * 0.24f, Ink, 1.3f);
+            break;
+        }
+        case AuthoringVectorSymbol::HandOutline:
+        {
+            Surface.StrokeRectangle({ Center.X - R * 0.58f, Center.Y - R * 0.15f, R * 1.18f, R * 0.95f }, Ink, 3.0f, 1.35f);
+            for (int Finger = -1; Finger <= 2; ++Finger)
+            {
+                const float Fx = Center.X + static_cast<float>(Finger) * (R * 0.30f) - R * 0.14f;
+                Surface.StrokeLine({ Fx, Center.Y - R * 0.15f }, { Fx, Center.Y - R * 0.78f }, Ink, 1.3f);
+            }
+            break;
+        }
+        case AuthoringVectorSymbol::VertexQuad:
+        {
+            const float S = R * 0.58f;
+            Surface.StrokeRectangle({ Center.X - S, Center.Y - S, S * 2.0f, S * 2.0f }, Ink, 0.0f, 1.15f);
+            Surface.FillCircle({ Center.X - S, Center.Y - S }, 1.8f, Ink);
+            Surface.FillCircle({ Center.X + S, Center.Y - S }, 1.8f, Ink);
+            Surface.FillCircle({ Center.X - S, Center.Y + S }, 1.8f, Ink);
+            Surface.FillCircle({ Center.X + S, Center.Y + S }, 1.8f, Ink);
+            break;
+        }
+        case AuthoringVectorSymbol::EdgeDiagonal:
+        {
+            Surface.StrokeLine({ Center.X - R * 0.72f, Center.Y + R * 0.72f }, { Center.X + R * 0.72f, Center.Y - R * 0.72f }, Ink, Sw);
+            Surface.FillCircle({ Center.X - R * 0.72f, Center.Y + R * 0.72f }, 2.0f, Ink);
+            Surface.FillCircle({ Center.X + R * 0.72f, Center.Y - R * 0.72f }, 2.0f, Ink);
+            break;
+        }
+        case AuthoringVectorSymbol::FaceCube:
+        {
+            const std::array<Point2D, 6> Hex = {{
+                { Center.X,            Center.Y - R * 0.88f },
+                { Center.X + R * 0.78f, Center.Y - R * 0.42f },
+                { Center.X + R * 0.78f, Center.Y + R * 0.44f },
+                { Center.X,            Center.Y + R * 0.88f },
+                { Center.X - R * 0.78f, Center.Y + R * 0.44f },
+                { Center.X - R * 0.78f, Center.Y - R * 0.42f },
+            }};
+            Surface.StrokePolyline(Hex, Ink, 1.35f, true);
+            Surface.StrokeLine(Center, Hex[1], Ink, 1.15f);
+            Surface.StrokeLine(Center, Hex[3], Ink, 1.15f);
+            Surface.StrokeLine(Center, Hex[5], Ink, 1.15f);
+            break;
+        }
+        case AuthoringVectorSymbol::ExtrudeArrow:
+        {
+            Surface.StrokeLine({ Center.X, Center.Y + R * 0.35f }, { Center.X, Center.Y - R * 0.82f }, Ink, Sw);
+            Surface.StrokeLine({ Center.X, Center.Y - R * 0.82f }, { Center.X - R * 0.38f, Center.Y - R * 0.42f }, Ink, Sw);
+            Surface.StrokeLine({ Center.X, Center.Y - R * 0.82f }, { Center.X + R * 0.38f, Center.Y - R * 0.42f }, Ink, Sw);
+            Surface.StrokeRectangle({ Center.X - R * 0.68f, Center.Y + R * 0.32f, R * 1.36f, R * 0.46f }, Ink, 1.5f, 1.3f);
+            break;
+        }
+        case AuthoringVectorSymbol::LoopGrid:
+        case AuthoringVectorSymbol::CheckerGrid:
+        {
+            const float G = R * 0.76f;
+            Surface.StrokeRectangle({ Center.X - G, Center.Y - G, G * 2.0f, G * 2.0f }, Ink, 2.0f, 1.3f);
+            Surface.StrokeLine({ Center.X - G * 0.33f, Center.Y - G }, { Center.X - G * 0.33f, Center.Y + G }, Ink, 1.1f);
+            Surface.StrokeLine({ Center.X + G * 0.33f, Center.Y - G }, { Center.X + G * 0.33f, Center.Y + G }, Ink, 1.1f);
+            Surface.StrokeLine({ Center.X - G, Center.Y - G * 0.33f }, { Center.X + G, Center.Y - G * 0.33f }, Ink, 1.1f);
+            Surface.StrokeLine({ Center.X - G, Center.Y + G * 0.33f }, { Center.X + G, Center.Y + G * 0.33f }, Ink, 1.1f);
+            break;
+        }
+        case AuthoringVectorSymbol::KnifeBlade:
+        case AuthoringVectorSymbol::PipetteDrop:
+        {
+            Surface.StrokeLine({ Center.X - R * 0.75f, Center.Y + R * 0.75f }, { Center.X + R * 0.68f, Center.Y - R * 0.68f }, Ink, 1.6f);
+            Surface.StrokeLine({ Center.X + R * 0.18f, Center.Y - R * 0.58f }, { Center.X + R * 0.58f, Center.Y - R * 0.18f }, Ink, 1.35f);
+            break;
+        }
+        case AuthoringVectorSymbol::BrushStroke:
+        {
+            Surface.StrokeLine({ Center.X - R * 0.22f, Center.Y + R * 0.22f }, { Center.X + R * 0.78f, Center.Y - R * 0.78f }, Ink, 1.65f);
+            Surface.StrokeCircle({ Center.X - R * 0.45f, Center.Y + R * 0.45f }, R * 0.34f, Ink, 1.35f);
+            break;
+        }
+        case AuthoringVectorSymbol::EraserBlock:
+        {
+            const std::array<Point2D, 4> Quad = {{
+                { Center.X - R * 0.78f, Center.Y + R * 0.24f },
+                { Center.X + R * 0.12f, Center.Y - R * 0.68f },
+                { Center.X + R * 0.76f, Center.Y - R * 0.04f },
+                { Center.X - R * 0.14f, Center.Y + R * 0.78f },
+            }};
+            Surface.StrokePolyline(Quad, Ink, 1.35f, true);
+            break;
+        }
+        case AuthoringVectorSymbol::SymmetryAxis:
+        {
+            Surface.StrokeLine({ Center.X, Center.Y - R * 0.88f }, { Center.X, Center.Y + R * 0.88f }, Ink, 1.3f);
+            const std::array<Point2D, 3> LeftTri = {{
+                { Center.X - R * 0.22f, Center.Y - R * 0.54f },
+                { Center.X - R * 0.82f, Center.Y + R * 0.54f },
+                { Center.X - R * 0.22f, Center.Y + R * 0.54f },
+            }};
+            const std::array<Point2D, 3> RightTri = {{
+                { Center.X + R * 0.22f, Center.Y - R * 0.54f },
+                { Center.X + R * 0.82f, Center.Y + R * 0.54f },
+                { Center.X + R * 0.22f, Center.Y + R * 0.54f },
+            }};
+            Surface.StrokePolyline(LeftTri, Ink, 1.25f, true);
+            Surface.StrokePolyline(RightTri, Ink, 1.25f, true);
+            break;
+        }
+        case AuthoringVectorSymbol::MountainPeak:
+        {
+            const std::array<Point2D, 5> Peaks = {{
+                { Center.X - R * 0.88f, Center.Y + R * 0.68f },
+                { Center.X - R * 0.24f, Center.Y - R * 0.68f },
+                { Center.X + R * 0.18f, Center.Y + R * 0.14f },
+                { Center.X + R * 0.48f, Center.Y - R * 0.34f },
+                { Center.X + R * 0.88f, Center.Y + R * 0.68f },
+            }};
+            Surface.StrokePolyline(Peaks, Ink, 1.45f, true);
+            break;
+        }
+        case AuthoringVectorSymbol::FlattenBar:
+        {
+            Surface.StrokeLine({ Center.X - R * 0.85f, Center.Y - R * 0.32f }, { Center.X + R * 0.85f, Center.Y - R * 0.32f }, Ink, 1.6f);
+            Surface.StrokeLine({ Center.X, Center.Y + R * 0.68f }, { Center.X, Center.Y - R * 0.14f }, Ink, 1.4f);
+            Surface.StrokeLine({ Center.X, Center.Y - R * 0.14f }, { Center.X - R * 0.32f, Center.Y + R * 0.18f }, Ink, 1.35f);
+            Surface.StrokeLine({ Center.X, Center.Y - R * 0.14f }, { Center.X + R * 0.32f, Center.Y + R * 0.18f }, Ink, 1.35f);
+            break;
+        }
+        case AuthoringVectorSymbol::TerraceSteps:
+        {
+            const std::array<Point2D, 6> Steps = {{
+                { Center.X - R * 0.82f, Center.Y + R * 0.68f },
+                { Center.X - R * 0.28f, Center.Y + R * 0.68f },
+                { Center.X - R * 0.28f, Center.Y + R * 0.08f },
+                { Center.X + R * 0.26f, Center.Y + R * 0.08f },
+                { Center.X + R * 0.26f, Center.Y - R * 0.56f },
+                { Center.X + R * 0.82f, Center.Y - R * 0.56f },
+            }};
+            Surface.StrokePolyline(Steps, Ink, 1.45f, false);
+            break;
+        }
+        case AuthoringVectorSymbol::ErosionWave:
+        {
+            std::array<Point2D, 9> Wave1{};
+            std::array<Point2D, 9> Wave2{};
+            for (std::size_t I = 0u; I < 9u; ++I)
+            {
+                const float U = static_cast<float>(I) / 8.0f;
+                const float X = Center.X + (U * 2.0f - 1.0f) * (R * 0.85f);
+                const float Y = std::sin(U * 6.28318f) * (R * 0.22f);
+                Wave1[I]      = { X, Center.Y - R * 0.28f + Y };
+                Wave2[I]      = { X, Center.Y + R * 0.32f + Y };
+            }
+            Surface.StrokePolyline(Wave1, Ink, 1.35f, false);
+            Surface.StrokePolyline(Wave2, Ink, 1.35f, false);
+            break;
+        }
+        case AuthoringVectorSymbol::FoliageSprout:
+        {
+            Surface.StrokeLine({ Center.X, Center.Y + R * 0.78f }, { Center.X, Center.Y - R * 0.35f }, Ink, 1.4f);
+            Surface.StrokeCircle({ Center.X - R * 0.34f, Center.Y - R * 0.22f }, R * 0.32f, Ink, 1.3f);
+            Surface.StrokeCircle({ Center.X + R * 0.34f, Center.Y - R * 0.42f }, R * 0.32f, Ink, 1.3f);
+            break;
+        }
+        case AuthoringVectorSymbol::SplineCurve:
+        {
+            std::array<Point2D, 9> Curve{};
+            for (std::size_t I = 0u; I < 9u; ++I)
+            {
+                const float U = static_cast<float>(I) / 8.0f;
+                Curve[I]      = {
+                    Center.X + (U * 2.0f - 1.0f) * (R * 0.78f),
+                    Center.Y + std::cos(U * 3.14159f) * (R * 0.62f),
+                };
+            }
+            Surface.StrokePolyline(Curve, Ink, 1.45f, false);
+            Surface.FillCircle(Curve.front(), 2.0f, Ink);
+            Surface.FillCircle(Curve.back(), 2.0f, Ink);
+            break;
+        }
+    }
+}
+
+void ConstructSmallChevron(PixelSpace& Surface, Point2D Center, bool PointUp, ColorRgba Ink) noexcept
+{
+    const float Dy = PointUp ? -1.8f : 1.8f;
+    Surface.StrokeLine({ Center.X - 3.4f, Center.Y - Dy }, { Center.X, Center.Y + Dy }, Ink, 1.35f);
+    Surface.StrokeLine({ Center.X, Center.Y + Dy }, { Center.X + 3.4f, Center.Y - Dy }, Ink, 1.35f);
+}
+
+void ConstructSettingsGearIcon(PixelSpace& Surface, Point2D Center, float Extent, ColorRgba Ink) noexcept
+{
+    const float OuterR = Extent * 0.40f;
+    const float InnerR = Extent * 0.18f;
+    Surface.StrokeCircle(Center, OuterR * 0.76f, Ink, 1.4f);
+    Surface.StrokeCircle(Center, InnerR, Ink, 1.25f);
+    for (int Tooth = 0; Tooth < 6; ++Tooth)
+    {
+        const float Angle = static_cast<float>(Tooth) * (3.14159265f / 3.0f);
+        const float C     = std::cos(Angle);
+        const float S     = std::sin(Angle);
+        Surface.StrokeLine(
+            { Center.X + C * (OuterR * 0.72f), Center.Y + S * (OuterR * 0.72f) },
+            { Center.X + C * OuterR,           Center.Y + S * OuterR },
+            Ink,
+            1.6f);
+    }
+}
+
+void ConstructDockPlacementIcon(
+    PixelSpace&          Surface,
+    Point2D              Center,
+    float                Extent,
+    ToolbarDockPlacement Placement,
+    ColorRgba            Ink) noexcept
+{
+    const float W = Extent * 0.84f;
+    const float H = Extent * 0.68f;
+    const Rectangle2D Box{ Center.X - W * 0.5f, Center.Y - H * 0.5f, W, H };
+    Surface.StrokeRectangle(Box, Ink, 2.5f, 1.35f);
+    const float BarY = (Placement == ToolbarDockPlacement::Bottom)
+        ? (Box.Bottom() - 3.2f)
+        : (Box.Y + 3.2f);
+    Surface.StrokeLine({ Box.X + 2.2f, BarY }, { Box.Right() - 2.2f, BarY }, Ink, 1.6f);
+}
+
+[[nodiscard]] std::string FormatCompactTriangleCount(uint64_t Count)
+{
+    char Buffer[32]{};
+    if (Count >= 1000000ull)
+    {
+        std::snprintf(Buffer, sizeof(Buffer), "%.1fM tris", static_cast<double>(Count) / 1000000.0);
+    }
+    else if (Count >= 1000ull)
+    {
+        const double K = static_cast<double>(Count) / 1000.0;
+        if (Count >= 10000ull)
+        {
+            std::snprintf(Buffer, sizeof(Buffer), "%.0fk tris", std::round(K));
+        }
+        else
+        {
+            std::snprintf(Buffer, sizeof(Buffer), "%.1fk tris", K);
+        }
+    }
+    else
+    {
+        std::snprintf(Buffer, sizeof(Buffer), "%llu tris", static_cast<unsigned long long>(Count));
+    }
+    return std::string(Buffer);
+}
+
 } // namespace
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -211,6 +742,7 @@ constexpr std::array<DebugDropdownEntry, 28u> kDebugDropdownEntries = {{
 
 ViewportPanel::ViewportPanel() noexcept
 {
+    AuthoringSelections[static_cast<std::size_t>(AuthoringWorkspaceOrdinal::Placement)].ActiveToolIndex = 1u;
     for (std::size_t Index = 0u; Index < IntervalHistoryMs.size(); ++Index)
     {
         const float Phase         = static_cast<float>(Index) * 0.19f;
@@ -303,6 +835,164 @@ void ViewportPanel::ClearCanvasRasterImage() noexcept
 void ViewportPanel::ConfigureSceneTitle(std::string_view Title)
 {
     SceneTitle.assign(Title.begin(), Title.end());
+}
+
+void ViewportPanel::ConfigureSceneEyebrowPrefix(std::string_view Prefix)
+{
+    SceneEyebrowPrefix.assign(Prefix.begin(), Prefix.end());
+}
+
+void ViewportPanel::ConfigureSceneLibraryEntries(std::vector<SceneLibraryEntry> Entries, uint32_t ActiveIndex)
+{
+    SceneLibraryEntries = std::move(Entries);
+    if (!SceneLibraryEntries.empty())
+    {
+        ActiveSceneLibraryIndex = std::min<uint32_t>(ActiveIndex, static_cast<uint32_t>(SceneLibraryEntries.size() - 1u));
+        SceneTitle              = SceneLibraryEntries[ActiveSceneLibraryIndex].DisplayTitle;
+    }
+    else
+    {
+        ActiveSceneLibraryIndex = 0u;
+    }
+}
+
+void ViewportPanel::ConfigureDefaultShowcaseLobbyRegistry(uint32_t ActiveIndex)
+{
+    std::vector<SceneLibraryEntry> Registry = {
+        {
+            "lobby-1",
+            "Lobby 1 \xC2\xB7 Cyclorama",
+            "Photographic cyclorama \xC2\xB7 studio lighting",
+            SceneLibrarySectionCategory::ShowcaseCollection,
+            SceneLibraryAccentTone::Showcase,
+            false,
+        },
+        {
+            "lobby-2",
+            "Lobby 2 \xC2\xB7 Forest Stage",
+            "Forest soundstage \xC2\xB7 rocks, ferns and wind",
+            SceneLibrarySectionCategory::ShowcaseCollection,
+            SceneLibraryAccentTone::Showcase,
+            false,
+        },
+        {
+            "lobby-3",
+            "Lobby 3 \xC2\xB7 Racing Garage",
+            "Racing garage \xC2\xB7 grandstands and pit equipment",
+            SceneLibrarySectionCategory::ShowcaseCollection,
+            SceneLibraryAccentTone::Showcase,
+            false,
+        },
+        {
+            "lobby-4",
+            "Lobby 4 \xC2\xB7 Training Ground",
+            "Driving practice \xC2\xB7 ramps, slalom and multi-world portal",
+            SceneLibrarySectionCategory::InteractiveCollection,
+            SceneLibraryAccentTone::Drivable,
+            false,
+        },
+    };
+    SceneEyebrowPrefix = "STUDIO LOBBY";
+    ConfigureSceneLibraryEntries(std::move(Registry), ActiveIndex);
+}
+
+void ViewportPanel::ConfigureActiveSceneLibraryIndex(uint32_t ActiveIndex) noexcept
+{
+    if (!SceneLibraryEntries.empty())
+    {
+        ActiveSceneLibraryIndex = std::min<uint32_t>(ActiveIndex, static_cast<uint32_t>(SceneLibraryEntries.size() - 1u));
+        SceneTitle              = SceneLibraryEntries[ActiveSceneLibraryIndex].DisplayTitle;
+    }
+}
+
+void ViewportPanel::ConfigureAuthoringWorkspace(AuthoringWorkspaceOrdinal Workspace) noexcept
+{
+    if (Workspace < AuthoringWorkspaceOrdinal::Count)
+    {
+        AuthoringWorkspace      = Workspace;
+        WorkspaceSheetOpen    = false;
+        WorkspaceOptionSheetOpen = false;
+        WorkspaceDebugSheetOpen  = false;
+        PaintSwatchSheetOpen  = false;
+    }
+}
+
+void ViewportPanel::ConfigureActiveToolIndex(AuthoringWorkspaceOrdinal Workspace, uint32_t ToolIndex) noexcept
+{
+    if (Workspace >= AuthoringWorkspaceOrdinal::Count)
+    {
+        return;
+    }
+    const auto& Registry = QueryWorkspaceRegistryEntry(Workspace);
+    if (!Registry.Tools.empty())
+    {
+        AuthoringSelections[static_cast<std::size_t>(Workspace)].ActiveToolIndex =
+            std::min<uint32_t>(ToolIndex, static_cast<uint32_t>(Registry.Tools.size() - 1u));
+    }
+}
+
+void ViewportPanel::ConfigureActiveOptionIndex(AuthoringWorkspaceOrdinal Workspace, uint32_t OptionIndex) noexcept
+{
+    if (Workspace >= AuthoringWorkspaceOrdinal::Count)
+    {
+        return;
+    }
+    const auto& Registry = QueryWorkspaceRegistryEntry(Workspace);
+    if (!Registry.OptionChoices.empty())
+    {
+        AuthoringSelections[static_cast<std::size_t>(Workspace)].ActiveOptionIndex =
+            std::min<uint32_t>(OptionIndex, static_cast<uint32_t>(Registry.OptionChoices.size() - 1u));
+    }
+}
+
+void ViewportPanel::ConfigureActiveDebugIndex(AuthoringWorkspaceOrdinal Workspace, uint32_t DebugIndex) noexcept
+{
+    if (Workspace >= AuthoringWorkspaceOrdinal::Count)
+    {
+        return;
+    }
+    const auto& Registry = QueryWorkspaceRegistryEntry(Workspace);
+    if (!Registry.DebugChoices.empty())
+    {
+        const uint32_t Clamped = std::min<uint32_t>(DebugIndex, static_cast<uint32_t>(Registry.DebugChoices.size() - 1u));
+        AuthoringSelections[static_cast<std::size_t>(Workspace)].ActiveDebugIndex = Clamped;
+        if (Workspace == AuthoringWorkspaceOrdinal::Placement)
+        {
+            DisplaySettings.ClusterWireframeOverlay = (Clamped == 3u);
+            if (Clamped == 0u)
+            {
+                DisplaySettings.DebugChannelIndex = 0u;
+            }
+            else if (Clamped == 1u)
+            {
+                DisplaySettings.RenderEngineIndex  = 0u;
+                DisplaySettings.MatcapChannelIndex = 0u;
+                DisplaySettings.DebugChannelIndex  = 0u;
+            }
+            else if (Clamped == 2u)
+            {
+                DisplaySettings.RenderEngineIndex  = 0u;
+                DisplaySettings.MatcapChannelIndex = 1u;
+                DisplaySettings.DebugChannelIndex  = 0u;
+            }
+            else if (Clamped == 4u)
+            {
+                DisplaySettings.DebugChannelIndex = 1u;
+            }
+            else if (Clamped == 5u)
+            {
+                DisplaySettings.DebugChannelIndex = 4u;
+            }
+        }
+    }
+}
+
+const AuthoringWorkspaceSelection& ViewportPanel::QueryAuthoringSelection(AuthoringWorkspaceOrdinal Workspace) const noexcept
+{
+    const std::size_t Idx = std::min<std::size_t>(
+        static_cast<std::size_t>(Workspace),
+        AuthoringSelections.size() - 1u);
+    return AuthoringSelections[Idx];
 }
 
 void ViewportPanel::ConfigureConstructCanvasDropCallback(ConstructCanvasDropCallback Callback)
@@ -584,9 +1274,9 @@ void ViewportPanel::RenderCanvasPane(
     }
 
     bool ProjectionChipConsumed = false;
-    if (SplitViewportEnabled || RenderedLiveSurface)
+    if (SplitViewportEnabled)
     {
-        // Active pane perimeter & top-left projection chip
+        // Active pane perimeter & top-left projection chip (shown strictly in Split View mode)
         if (SplitViewportEnabled && ActivePaneIndex == PaneIndex)
         {
             Surface.StrokeRectangle(PaneBounds.Inset(0.5f), ColorRgba{ 191, 162, 122, 115 }, 0.0f, 1.0f);
@@ -1125,7 +1815,7 @@ Rectangle2D ViewportPanel::QueryConstructDialogBounds(Rectangle2D Bounds) const 
 {
     if (!ConstructRegistry.empty())
     {
-        const float DialogW = std::min(860.0f, std::max(460.0f, Bounds.Width - 48.0f));
+        const float DialogW = std::min(880.0f, std::max(460.0f, Bounds.Width - 48.0f));
         const float DialogH = std::min(760.0f, std::max(380.0f, Bounds.Height - 48.0f));
         return {
             Bounds.Center().X - DialogW * 0.5f,
@@ -1151,110 +1841,129 @@ void ViewportPanel::RenderConstructDialog(
     // 1:1 HTML ProjectZeroEditor Construct Modal when ConstructRegistry is populated
     if (!ConstructRegistry.empty())
     {
-        // Translucent dark backdrop behind the centered 860x760 modal
-        Overlay.FillRectangle(Bounds, ColorRgba{ 8u, 8u, 8u, 152u }, 0.0f);
+        // Translucent dark backdrop behind the centered modal
+        Overlay.FillRectangle(Bounds, ColorRgba{ 8u, 8u, 10u, 158u }, 0.0f);
 
-        // Modal shell: #171717, 1px #373737, 12px radius (HtmlMeasurements.json)
-        Overlay.FillRectangle(Dialog, ColorRgba{ 23u, 23u, 23u, 255u }, 12.0f);
-        Overlay.StrokeRectangle(Dialog, ColorRgba{ 55u, 55u, 55u, 255u }, 12.0f, 1.0f);
+        // Modal shell: #171718, 1px #36363A, 12px radius (02-ConstructModalAll.png / 05-ConstructStep2Properties.png)
+        Overlay.FillRectangle(Dialog, ColorRgba{ 23u, 23u, 24u, 255u }, 12.0f);
+        Overlay.StrokeRectangle(Dialog, ColorRgba{ 54u, 54u, 58u, 255u }, 12.0f, 1.0f);
 
         Overlay.PushClip(Dialog);
 
-        // Step 01 / 02 top header bar (64px height)
-        const float HeaderH = 64.0f;
+        // 1. Top modal title bar (36px height): "Construct" + borderless CloseCross
+        const float TitleBarH = 36.0f;
+        WorkspaceAppearance::ConstructWeightedText(
+            Overlay,
+            FontWeightClass::Medium,
+            { Dialog.X + 16.0f, Dialog.Y + 11.5f },
+            11.5f,
+            ColorRgba{ 226u, 226u, 230u, 255u },
+            "Construct");
+
+        const Rectangle2D CloseBtn{ Dialog.Right() - 36.0f, Dialog.Y + 5.0f, 26.0f, 26.0f };
+        const bool        CloseHov = CloseBtn.Contains(Cursor);
+        if (CloseHov)
+        {
+            Overlay.FillRectangle(CloseBtn, ColorRgba{ 42u, 42u, 46u, 255u }, 6.0f);
+        }
+        VectorIconRepository::ConstructControl(
+            Overlay,
+            ControlIcon::CloseCross,
+            VectorIconPlacement{
+                CloseBtn.X + 6.5f,
+                CloseBtn.Y + 6.5f,
+                13.0f,
+                CloseHov ? ColorRgba{ 242u, 242u, 246u, 255u } : ColorRgba{ 176u, 176u, 182u, 255u },
+                1.75f });
+        if (CloseHov && Input.PrimaryPointer.Pressed)
+        {
+            ConstructSheetOpen = false;
+        }
         Overlay.StrokeLine(
-            { Dialog.X, Dialog.Y + HeaderH },
-            { Dialog.Right(), Dialog.Y + HeaderH },
-            ColorRgba{ 42u, 42u, 42u, 255u },
+            { Dialog.X, Dialog.Y + TitleBarH },
+            { Dialog.Right(), Dialog.Y + TitleBarH },
+            ColorRgba{ 40u, 40u, 44u, 255u },
             1.0f);
 
-        const bool InStepTwo = (ConstructStage == ConstructModalStage::Properties);
+        // 2. Sub-header band (42px height): "CONSTRUCT / FRONTIER   01 Entities > 02 Properties" ... "Ctrl+A"
+        const float SubBarY = Dialog.Y + TitleBarH;
+        const float SubBarH = 42.0f;
+        const bool  InStepTwo = (ConstructStage == ConstructModalStage::Properties);
 
-        // Breadcrumb: "01  Entities"  >  "02  Properties"
-        const Rectangle2D StepOneBtn{ Dialog.X + 20.0f, Dialog.Y + 16.0f, 118.0f, 32.0f };
+        WorkspaceAppearance::ConstructWeightedText(
+            Overlay,
+            FontWeightClass::SemiBold,
+            { Dialog.X + 18.0f, SubBarY + 14.5f },
+            11.0f,
+            ColorRgba{ 234u, 234u, 238u, 255u },
+            "CONSTRUCT / FRONTIER");
+        const float BrandW = WorkspaceAppearance::MeasureWeightedTextWidth(
+            Overlay, FontWeightClass::SemiBold, 11.0f, "CONSTRUCT / FRONTIER");
+
+        const float StepOneX = Dialog.X + 18.0f + BrandW + 22.0f;
+        const float StepOneW = WorkspaceAppearance::MeasureWeightedTextWidth(
+            Overlay, FontWeightClass::Regular, 11.0f, "01 Entities");
+        const Rectangle2D StepOneBtn{ StepOneX - 6.0f, SubBarY + 8.0f, StepOneW + 12.0f, 26.0f };
         const bool        StepOneHover = InStepTwo && StepOneBtn.Contains(Cursor);
         if (StepOneHover)
         {
-            Overlay.FillRectangle(StepOneBtn, ColorRgba{ 36u, 36u, 36u, 255u }, 8.0f);
+            Overlay.FillRectangle(StepOneBtn, ColorRgba{ 36u, 36u, 40u, 255u }, 6.0f);
         }
-        Overlay.FillRectangle(
-            { StepOneBtn.X + 4.0f, StepOneBtn.Y + 6.0f, 22.0f, 20.0f },
-            !InStepTwo ? ColorRgba{ 244u, 244u, 244u, 255u } : ColorRgba{ 44u, 44u, 44u, 255u },
-            5.0f);
         WorkspaceAppearance::ConstructWeightedText(
             Overlay,
-            FontWeightClass::Medium,
-            { StepOneBtn.X + 8.5f, StepOneBtn.Y + 9.5f },
-            10.0f,
-            !InStepTwo ? ColorRgba{ 18u, 18u, 18u, 255u } : ColorRgba{ 176u, 176u, 176u, 255u },
-            "01");
-        WorkspaceAppearance::ConstructWeightedText(
-            Overlay,
-            FontWeightClass::Medium,
-            { StepOneBtn.X + 34.0f, StepOneBtn.Y + 8.5f },
-            13.0f,
-            !InStepTwo ? ColorRgba{ 244u, 244u, 244u, 255u } : ColorRgba{ 156u, 156u, 156u, 255u },
-            "Entities");
+            !InStepTwo ? FontWeightClass::Medium : FontWeightClass::Regular,
+            { StepOneX, SubBarY + 14.5f },
+            11.0f,
+            !InStepTwo ? ColorRgba{ 242u, 242u, 246u, 255u }
+                       : (StepOneHover ? ColorRgba{ 220u, 220u, 226u, 255u } : ColorRgba{ 146u, 146u, 152u, 255u }),
+            "01 Entities");
         if (StepOneHover && Input.PrimaryPointer.Pressed)
         {
             ConstructStage              = ConstructModalStage::Entities;
             ConstructTitleEditor.Active = false;
         }
 
-        // Chevron separator
+        const float ChevX = StepOneX + StepOneW + 10.0f;
         WorkspaceAppearance::ConstructWeightedText(
             Overlay,
             FontWeightClass::Regular,
-            { StepOneBtn.Right() + 8.0f, Dialog.Y + 23.0f },
-            13.0f,
-            ColorRgba{ 86u, 86u, 86u, 255u },
+            { ChevX, SubBarY + 14.5f },
+            11.0f,
+            ColorRgba{ 98u, 98u, 104u, 255u },
             ">");
 
-        const Rectangle2D StepTwoBadge{ StepOneBtn.Right() + 28.0f, Dialog.Y + 16.0f, 132.0f, 32.0f };
-        Overlay.FillRectangle(
-            { StepTwoBadge.X + 4.0f, StepTwoBadge.Y + 6.0f, 22.0f, 20.0f },
-            InStepTwo ? ColorRgba{ 244u, 244u, 244u, 255u } : ColorRgba{ 36u, 36u, 36u, 255u },
-            5.0f);
         WorkspaceAppearance::ConstructWeightedText(
             Overlay,
-            FontWeightClass::Medium,
-            { StepTwoBadge.X + 8.5f, StepTwoBadge.Y + 9.5f },
-            10.0f,
-            InStepTwo ? ColorRgba{ 18u, 18u, 18u, 255u } : ColorRgba{ 112u, 112u, 112u, 255u },
-            "02");
-        WorkspaceAppearance::ConstructWeightedText(
-            Overlay,
-            FontWeightClass::Medium,
-            { StepTwoBadge.X + 34.0f, StepTwoBadge.Y + 8.5f },
-            13.0f,
-            InStepTwo ? ColorRgba{ 244u, 244u, 244u, 255u } : ColorRgba{ 112u, 112u, 112u, 255u },
-            "Properties");
+            InStepTwo ? FontWeightClass::Medium : FontWeightClass::Regular,
+            { ChevX + 16.0f, SubBarY + 14.5f },
+            11.0f,
+            InStepTwo ? ColorRgba{ 242u, 242u, 246u, 255u } : ColorRgba{ 126u, 126u, 132u, 255u },
+            "02 Properties");
 
-        // Close button + optional Content Browser pill
-        const Rectangle2D CloseBtn{ Dialog.Right() - 44.0f, Dialog.Y + 18.0f, 28.0f, 28.0f };
-        const bool        CloseHov = CloseBtn.Contains(Cursor);
-        Overlay.FillCircle(CloseBtn.Center(), 14.0f, CloseHov ? ColorRgba{ 48u, 48u, 48u, 255u } : ColorRgba{ 34u, 34u, 34u, 255u });
-        VectorIconRepository::ConstructControl(
+        // Right-aligned "Ctrl+A" shortcut caption (+ optional Content Browser pill)
+        const float ShortcutW = WorkspaceAppearance::MeasureWeightedTextWidth(
+            Overlay, FontWeightClass::Regular, 10.5f, "Ctrl+A");
+        const float ShortcutX = Dialog.Right() - 18.0f - ShortcutW;
+        WorkspaceAppearance::ConstructWeightedText(
             Overlay,
-            ControlIcon::CloseCross,
-            VectorIconPlacement{ CloseBtn.X + 7.5f, CloseBtn.Y + 7.5f, 13.0f, ColorRgba{ 184u, 184u, 184u, 255u }, 1.85f });
-        if (CloseHov && Input.PrimaryPointer.Pressed)
-        {
-            ConstructSheetOpen = false;
-        }
+            FontWeightClass::Regular,
+            { ShortcutX, SubBarY + 15.0f },
+            10.5f,
+            ColorRgba{ 138u, 138u, 144u, 255u },
+            "Ctrl+A");
 
         if (OpenContentBrowserCallback)
         {
-            const Rectangle2D BrowserBtn{ CloseBtn.X - 138.0f, Dialog.Y + 19.0f, 126.0f, 26.0f };
+            const Rectangle2D BrowserBtn{ ShortcutX - 134.0f, SubBarY + 8.0f, 122.0f, 26.0f };
             const bool        BrowserHov = BrowserBtn.Contains(Cursor);
-            Overlay.FillRectangle(BrowserBtn, BrowserHov ? ColorRgba{ 46u, 42u, 34u, 255u } : ColorRgba{ 32u, 32u, 34u, 255u }, 13.0f);
-            Overlay.StrokeRectangle(BrowserBtn, BrowserHov ? WorkspaceSurfaceColors::SelectionAmber : ColorRgba{ 62u, 62u, 66u, 255u }, 13.0f, 1.0f);
+            Overlay.FillRectangle(BrowserBtn, BrowserHov ? ColorRgba{ 42u, 42u, 46u, 255u } : ColorRgba{ 30u, 30u, 34u, 255u }, 13.0f);
+            Overlay.StrokeRectangle(BrowserBtn, BrowserHov ? ColorRgba{ 96u, 96u, 104u, 255u } : ColorRgba{ 56u, 56u, 62u, 255u }, 13.0f, 1.0f);
             WorkspaceAppearance::ConstructWeightedText(
                 Overlay,
                 FontWeightClass::Medium,
-                { BrowserBtn.X + 15.0f, BrowserBtn.Y + 6.5f },
-                10.5f,
-                BrowserHov ? WorkspaceSurfaceColors::SelectionAmber : ColorRgba{ 214u, 214u, 218u, 255u },
+                { BrowserBtn.X + 14.0f, BrowserBtn.Y + 6.5f },
+                10.0f,
+                BrowserHov ? ColorRgba{ 244u, 244u, 248u, 255u } : ColorRgba{ 204u, 204u, 210u, 255u },
                 "Content Browser");
             if (BrowserHov && Input.PrimaryPointer.Pressed)
             {
@@ -1263,77 +1972,40 @@ void ViewportPanel::RenderConstructDialog(
             }
         }
 
+        const float HeaderBottomY = SubBarY + SubBarH;
+        Overlay.StrokeLine(
+            { Dialog.X, HeaderBottomY },
+            { Dialog.Right(), HeaderBottomY },
+            ColorRgba{ 40u, 40u, 44u, 255u },
+            1.0f);
+
         if (!InStepTwo)
         {
-            // Step 01: 7-category left rail (138px) + Search bar + scrollable 161x116 entity grid
+            // Step 01: Full-width Search input across top + 7-category left rail + 4-column entity grid + 48px footer
             WorkspaceAppearance::ForwardInputToTextBuffer(ConstructSearchEditor, Input, Δt);
 
-            const float RailW = 138.0f;
-            Overlay.StrokeLine(
-                { Dialog.X + RailW, Dialog.Y + HeaderH },
-                { Dialog.X + RailW, Dialog.Bottom() },
-                ColorRgba{ 42u, 42u, 42u, 255u },
-                1.0f);
-
-            const std::array<std::pair<const char*, ConstructCategoryRail>, 7> Rails = {{
-                { "All",         ConstructCategoryRail::All         },
-                { "Environment", ConstructCategoryRail::Environment },
-                { "Weather",     ConstructCategoryRail::Weather     },
-                { "Cameras",     ConstructCategoryRail::Cameras     },
-                { "Geometry",    ConstructCategoryRail::Geometry    },
-                { "Lighting",    ConstructCategoryRail::Lighting    },
-                { "Vehicle",     ConstructCategoryRail::Vehicle     },
-            }};
-
-            for (std::size_t Idx = 0u; Idx < Rails.size(); ++Idx)
-            {
-                const Rectangle2D RailRow{
-                    Dialog.X + 12.0f,
-                    Dialog.Y + HeaderH + 16.0f + static_cast<float>(Idx) * 38.0f,
-                    RailW - 24.0f,
-                    32.0f,
-                };
-                const bool Active  = (ConstructRail == Rails[Idx].second);
-                const bool Hovered = RailRow.Contains(Cursor);
-                if (Active)
-                {
-                    Overlay.FillRectangle(RailRow, ColorRgba{ 244u, 244u, 244u, 255u }, 8.0f);
-                }
-                else if (Hovered)
-                {
-                    Overlay.FillRectangle(RailRow, ColorRgba{ 36u, 36u, 36u, 255u }, 8.0f);
-                }
-
-                WorkspaceAppearance::ConstructWeightedText(
-                    Overlay,
-                    Active ? FontWeightClass::Medium : FontWeightClass::Regular,
-                    { RailRow.X + 12.0f, RailRow.Y + 9.0f },
-                    11.5f,
-                    Active ? ColorRgba{ 18u, 18u, 18u, 255u } : ColorRgba{ 168u, 168u, 168u, 255u },
-                    Rails[Idx].first);
-
-                if (Hovered && Input.PrimaryPointer.Pressed)
-                {
-                    ConstructRail        = Rails[Idx].second;
-                    ConstructGridScrollY = 0.0f;
-                }
-            }
-
-            // Right content area: Search input (38px height) + Grid
-            const float ContentX = Dialog.X + RailW + 18.0f;
-            const float ContentW = std::max(180.0f, Dialog.Right() - 18.0f - ContentX);
-
-            const Rectangle2D SearchBox{ ContentX, Dialog.Y + HeaderH + 16.0f, ContentW, 38.0f };
-            Overlay.FillRectangle(SearchBox, ColorRgba{ 30u, 30u, 30u, 255u }, 10.0f);
+            const float PadX = 18.0f;
+            const Rectangle2D SearchBox{
+                Dialog.X + PadX,
+                HeaderBottomY + 14.0f,
+                std::max(200.0f, Dialog.Width - PadX * 2.0f),
+                36.0f,
+            };
+            Overlay.FillRectangle(SearchBox, ColorRgba{ 20u, 20u, 22u, 255u }, 6.0f);
             Overlay.StrokeRectangle(
                 SearchBox,
-                ConstructSearchEditor.Active ? ColorRgba{ 126u, 132u, 146u, 255u } : ColorRgba{ 52u, 52u, 52u, 255u },
-                10.0f,
+                ConstructSearchEditor.Active ? ColorRgba{ 196u, 198u, 206u, 255u } : ColorRgba{ 52u, 52u, 58u, 255u },
+                6.0f,
                 1.0f);
             VectorIconRepository::ConstructControl(
                 Overlay,
                 ControlIcon::SearchGlass,
-                VectorIconPlacement{ SearchBox.X + 12.0f, SearchBox.Y + 11.5f, 15.0f, ColorRgba{ 118u, 118u, 118u, 255u }, 1.85f });
+                VectorIconPlacement{ SearchBox.X + 11.0f, SearchBox.Y + 10.5f, 14.5f, ColorRgba{ 132u, 132u, 138u, 255u }, 1.75f });
+            Overlay.StrokeLine(
+                { SearchBox.X + 34.0f, SearchBox.Y + 5.0f },
+                { SearchBox.X + 34.0f, SearchBox.Bottom() - 5.0f },
+                ColorRgba{ 52u, 52u, 58u, 255u },
+                1.0f);
 
             if (Input.PrimaryPointer.Pressed)
             {
@@ -1358,21 +2030,70 @@ void ViewportPanel::RenderConstructDialog(
                 WorkspaceAppearance::ConstructWeightedText(
                     Overlay,
                     FontWeightClass::Regular,
-                    { SearchBox.X + 36.0f, SearchBox.Y + 12.0f },
+                    { SearchBox.X + 44.0f, SearchBox.Y + 11.0f },
                     11.5f,
-                    ColorRgba{ 110u, 110u, 110u, 255u },
-                    "Search entities...");
+                    ColorRgba{ 118u, 118u, 124u, 255u },
+                    "Search existing engine entities...");
             }
             else
             {
                 WorkspaceAppearance::ConstructTruncatedText(
                     Overlay,
                     FontWeightClass::Regular,
-                    { SearchBox.X + 36.0f, SearchBox.Y + 12.0f },
-                    SearchBox.Width - 54.0f,
+                    { SearchBox.X + 44.0f, SearchBox.Y + 11.0f },
+                    SearchBox.Width - 58.0f,
                     11.5f,
                     WorkspaceSurfaceColors::PrimaryInk,
                     SearchView);
+            }
+
+            const float FooterH  = 48.0f;
+            const float FooterY  = Dialog.Bottom() - FooterH;
+            const float BodyTopY = SearchBox.Bottom() + 14.0f;
+            const float RailW    = 148.0f;
+
+            const std::array<std::pair<const char*, ConstructCategoryRail>, 7> Rails = {{
+                { "All",         ConstructCategoryRail::All         },
+                { "Environment", ConstructCategoryRail::Environment },
+                { "Weather",     ConstructCategoryRail::Weather     },
+                { "Cameras",     ConstructCategoryRail::Cameras     },
+                { "Geometry",    ConstructCategoryRail::Geometry    },
+                { "Lighting",    ConstructCategoryRail::Lighting    },
+                { "Vehicle",     ConstructCategoryRail::Vehicle     },
+            }};
+
+            for (std::size_t Idx = 0u; Idx < Rails.size(); ++Idx)
+            {
+                const Rectangle2D RailRow{
+                    Dialog.X + PadX,
+                    BodyTopY + static_cast<float>(Idx) * 35.0f,
+                    RailW - 12.0f,
+                    30.0f,
+                };
+                const bool Active  = (ConstructRail == Rails[Idx].second);
+                const bool Hovered = RailRow.Contains(Cursor);
+                if (Active)
+                {
+                    Overlay.FillRectangle(RailRow, ColorRgba{ 48u, 48u, 52u, 255u }, 6.0f);
+                }
+                else if (Hovered)
+                {
+                    Overlay.FillRectangle(RailRow, ColorRgba{ 33u, 33u, 37u, 255u }, 6.0f);
+                }
+
+                WorkspaceAppearance::ConstructWeightedText(
+                    Overlay,
+                    Active ? FontWeightClass::Medium : FontWeightClass::Regular,
+                    { RailRow.X + 11.0f, RailRow.Y + 8.0f },
+                    11.5f,
+                    Active ? ColorRgba{ 244u, 244u, 248u, 255u } : ColorRgba{ 176u, 176u, 182u, 255u },
+                    Rails[Idx].first);
+
+                if (Hovered && Input.PrimaryPointer.Pressed)
+                {
+                    ConstructRail        = Rails[Idx].second;
+                    ConstructGridScrollY = 0.0f;
+                }
             }
 
             // Filter registry entries by active rail & search query
@@ -1393,17 +2114,21 @@ void ViewportPanel::RenderConstructDialog(
                 Filtered.push_back(&Entry);
             }
 
+            const float ContentX = Dialog.X + PadX + RailW + 6.0f;
+            const float ContentW = std::max(180.0f, Dialog.Right() - PadX - ContentX);
             const Rectangle2D GridViewport{
                 ContentX,
-                SearchBox.Bottom() + 14.0f,
+                BodyTopY,
                 ContentW,
-                std::max(80.0f, Dialog.Bottom() - 16.0f - (SearchBox.Bottom() + 14.0f)),
+                std::max(80.0f, FooterY - 10.0f - BodyTopY),
             };
 
-            const float    CellGap = 12.0f;
-            const uint32_t Columns = std::max(1u, static_cast<uint32_t>((GridViewport.Width + CellGap) / (161.0f + CellGap)));
-            const float    TileW   = std::floor((GridViewport.Width - static_cast<float>(Columns - 1u) * CellGap) / static_cast<float>(Columns));
-            const float    TileH   = 116.0f;
+            const float    CellGap = 10.0f;
+            const uint32_t Columns = (GridViewport.Width >= 560.0f)
+                                         ? 4u
+                                         : std::max(1u, static_cast<uint32_t>((GridViewport.Width + CellGap) / (150.0f + CellGap)));
+            const float    TileW    = std::floor((GridViewport.Width - static_cast<float>(Columns - 1u) * CellGap) / static_cast<float>(Columns));
+            const float    TileH    = 108.0f;
             const uint32_t RowCount = (static_cast<uint32_t>(Filtered.size()) + Columns - 1u) / Columns;
             const float    ContentH = static_cast<float>(RowCount) * TileH +
                                       static_cast<float>(RowCount > 0u ? RowCount - 1u : 0u) * CellGap;
@@ -1432,13 +2157,13 @@ void ViewportPanel::RenderConstructDialog(
                 }
 
                 const Rectangle2D Cell{ CellX, CellY, TileW, TileH };
-                const bool        Hovered = GridViewport.Contains(Cursor) && Cell.Contains(Cursor);
-                const float       TileAlpha = Entry.Disabled ? 0.38f : 1.0f;
+                const bool        Hovered   = GridViewport.Contains(Cursor) && Cell.Contains(Cursor);
+                const float       TileAlpha = Entry.Disabled ? 0.42f : 1.0f;
 
                 if (Entry.Disabled)
                 {
-                    Overlay.FillRectangle(Cell, ColorRgba{ 26u, 26u, 26u, 255u }, 10.0f);
-                    Overlay.StrokeRectangle(Cell, ColorRgba{ 40u, 40u, 40u, 255u }, 10.0f, 1.0f);
+                    Overlay.FillRectangle(Cell, ColorRgba{ 27u, 27u, 29u, 255u }, 9.0f);
+                    Overlay.StrokeRectangle(Cell, ColorRgba{ 42u, 42u, 46u, 255u }, 9.0f, 1.0f);
                     if (Hovered && !Entry.DisabledReason.empty())
                     {
                         HoveredDisabledTip = Entry.DisabledReason.c_str();
@@ -1446,17 +2171,17 @@ void ViewportPanel::RenderConstructDialog(
                 }
                 else
                 {
-                    Overlay.FillRectangle(Cell, Hovered ? ColorRgba{ 44u, 44u, 44u, 255u } : ColorRgba{ 32u, 32u, 32u, 255u }, 10.0f);
+                    Overlay.FillRectangle(Cell, Hovered ? ColorRgba{ 41u, 41u, 45u, 255u } : ColorRgba{ 32u, 32u, 35u, 255u }, 9.0f);
                     Overlay.StrokeRectangle(
                         Cell,
-                        Hovered ? ColorRgba{ 92u, 92u, 92u, 255u } : ColorRgba{ 48u, 48u, 48u, 255u },
-                        10.0f,
+                        Hovered ? ColorRgba{ 86u, 86u, 94u, 255u } : ColorRgba{ 49u, 49u, 54u, 255u },
+                        9.0f,
                         1.0f);
                 }
 
-                // Centered 46px vector icon
-                const float   IconSide = 46.0f;
-                const Point2D IconPos{ Cell.Center().X - IconSide * 0.5f, Cell.Y + 18.0f };
+                // Centered 44px vector icon in upper tile half
+                const float   IconSide = 44.0f;
+                const Point2D IconPos{ Cell.Center().X - IconSide * 0.5f, Cell.Y + 16.0f };
                 if (Entry.Symbol != EnvironmentSymbolCategory::None)
                 {
                     WorkspaceAppearance::ConstructEnvironmentSymbolIcon(Overlay, Entry.Symbol, IconPos, IconSide, TileAlpha);
@@ -1473,40 +2198,37 @@ void ViewportPanel::RenderConstructDialog(
                 }
 
                 // Optional top-right status pill ("Added", "1 / 6", "Soon")
-                if (!Entry.BadgeText.empty())
+                if (!Entry.TagText.empty())
                 {
-                    const float BadgeTextW = WorkspaceAppearance::MeasureWeightedTextWidth(Overlay, FontWeightClass::Medium, 9.0f, Entry.BadgeText);
-                    const Rectangle2D BadgeRect{
-                        Cell.Right() - BadgeTextW - 18.0f,
-                        Cell.Y + 8.0f,
-                        BadgeTextW + 10.0f,
-                        16.0f,
+                    const float TagTextW = WorkspaceAppearance::MeasureWeightedTextWidth(Overlay, FontWeightClass::Medium, 8.5f, Entry.TagText);
+                    const Rectangle2D TagRect{
+                        Cell.Right() - TagTextW - 16.0f,
+                        Cell.Y + 7.0f,
+                        TagTextW + 10.0f,
+                        15.0f,
                     };
                     Overlay.FillRectangle(
-                        BadgeRect,
-                        Entry.Disabled ? ColorRgba{ 36u, 36u, 36u, 255u } : ColorRgba{ 44u, 46u, 52u, 255u },
-                        8.0f);
+                        TagRect,
+                        Entry.Disabled ? ColorRgba{ 36u, 36u, 39u, 255u } : ColorRgba{ 43u, 45u, 51u, 255u },
+                        7.5f);
                     WorkspaceAppearance::ConstructWeightedText(
                         Overlay,
                         FontWeightClass::Medium,
-                        { BadgeRect.X + 5.0f, BadgeRect.Y + 3.0f },
-                        9.0f,
-                        Entry.Disabled ? ColorRgba{ 138u, 138u, 138u, 255u } : ColorRgba{ 196u, 206u, 224u, 255u },
-                        Entry.BadgeText);
+                        { TagRect.X + 5.0f, TagRect.Y + 2.5f },
+                        8.5f,
+                        Entry.Disabled ? ColorRgba{ 138u, 138u, 144u, 255u } : ColorRgba{ 196u, 206u, 224u, 255u },
+                        Entry.TagText);
                 }
 
-                // Centered tile title
-                const float MaxTitleW = Cell.Width - 16.0f;
-                const float TitleW    = std::min(
-                    MaxTitleW,
-                    WorkspaceAppearance::MeasureWeightedTextWidth(Overlay, FontWeightClass::Regular, 12.0f, Entry.Title));
+                // Left-aligned tile title at bottom-left (1:1 HTML 02-ConstructModalAll.png)
+                const float MaxTitleW = Cell.Width - 22.0f;
                 WorkspaceAppearance::ConstructTruncatedText(
                     Overlay,
                     FontWeightClass::Regular,
-                    { Cell.Center().X - TitleW * 0.5f, Cell.Bottom() - 28.0f },
+                    { Cell.X + 11.0f, Cell.Bottom() - 23.0f },
                     MaxTitleW,
-                    12.0f,
-                    Entry.Disabled ? ColorRgba{ 120u, 120u, 120u, 255u } : WorkspaceSurfaceColors::PrimaryInk,
+                    11.5f,
+                    Entry.Disabled ? ColorRgba{ 126u, 126u, 132u, 255u } : WorkspaceSurfaceColors::PrimaryInk,
                     Entry.Title);
 
                 if (!Entry.Disabled && Hovered && Input.PrimaryPointer.Pressed)
@@ -1515,6 +2237,46 @@ void ViewportPanel::RenderConstructDialog(
                 }
             }
             Overlay.PopClip();
+
+            // Step 01 Footer bar (48px height): entity count on left + Cancel button on right
+            Overlay.StrokeLine(
+                { Dialog.X, FooterY },
+                { Dialog.Right(), FooterY },
+                ColorRgba{ 40u, 40u, 44u, 255u },
+                1.0f);
+
+            char FooterCountBuf[96]{};
+            std::snprintf(
+                FooterCountBuf,
+                sizeof(FooterCountBuf),
+                "%zu %s · Native workspace",
+                Filtered.size(),
+                (Filtered.size() == 1u) ? "entity" : "entities");
+            WorkspaceAppearance::ConstructWeightedText(
+                Overlay,
+                FontWeightClass::Regular,
+                { Dialog.X + PadX, FooterY + 18.0f },
+                11.0f,
+                ColorRgba{ 138u, 138u, 144u, 255u },
+                FooterCountBuf);
+
+            const Rectangle2D StepOneCancelBtn{ Dialog.Right() - PadX - 72.0f, FooterY + 9.0f, 72.0f, 30.0f };
+            const bool        StepOneCancelHov = StepOneCancelBtn.Contains(Cursor);
+            Overlay.FillRectangle(StepOneCancelBtn, StepOneCancelHov ? ColorRgba{ 45u, 45u, 50u, 255u } : ColorRgba{ 35u, 35u, 39u, 255u }, 7.0f);
+            Overlay.StrokeRectangle(StepOneCancelBtn, ColorRgba{ 62u, 62u, 68u, 255u }, 7.0f, 1.0f);
+            const float CancelTextW = WorkspaceAppearance::MeasureWeightedTextWidth(
+                Overlay, FontWeightClass::Medium, 11.0f, "Cancel");
+            WorkspaceAppearance::ConstructWeightedText(
+                Overlay,
+                FontWeightClass::Medium,
+                { StepOneCancelBtn.Center().X - CancelTextW * 0.5f, StepOneCancelBtn.Y + 8.5f },
+                11.0f,
+                ColorRgba{ 232u, 232u, 236u, 255u },
+                "Cancel");
+            if (StepOneCancelHov && Input.PrimaryPointer.Pressed)
+            {
+                ConstructSheetOpen = false;
+            }
 
             // Hover tooltip for disabled Construct tiles
             if (HoveredDisabledTip != nullptr && HoveredDisabledTip[0] != '\0')
@@ -1527,20 +2289,20 @@ void ViewportPanel::RenderConstructDialog(
                     TipW,
                     24.0f,
                 };
-                Overlay.FillRectangle(TipRect, ColorRgba{ 16u, 16u, 16u, 248u }, 6.0f);
-                Overlay.StrokeRectangle(TipRect, ColorRgba{ 68u, 68u, 68u, 255u }, 6.0f, 1.0f);
+                Overlay.FillRectangle(TipRect, ColorRgba{ 16u, 16u, 18u, 248u }, 6.0f);
+                Overlay.StrokeRectangle(TipRect, ColorRgba{ 68u, 68u, 74u, 255u }, 6.0f, 1.0f);
                 WorkspaceAppearance::ConstructWeightedText(
                     Overlay,
                     FontWeightClass::Regular,
                     { TipRect.X + 9.0f, TipRect.Y + 6.5f },
                     10.0f,
-                    ColorRgba{ 196u, 196u, 196u, 255u },
+                    ColorRgba{ 196u, 196u, 202u, 255u },
                     HoveredDisabledTip);
             }
         }
         else
         {
-            // Step 02: Properties preview + editable display name + Cancel / "Add to scene +"
+            // Step 02: 1:1 HTML Properties bar ("< Entities" + icon + inline Name input) + Inspector Preview + right-grouped Cancel / Add to scene +
             WorkspaceAppearance::ForwardInputToTextBuffer(ConstructTitleEditor, Input, Δt);
 
             const ConstructRegistryEntry* SelectedEntry = nullptr;
@@ -1559,72 +2321,53 @@ void ViewportPanel::RenderConstructDialog(
             }
             else
             {
-                const float BodyPadX  = 32.0f;
-                const float BodyTopY  = Dialog.Y + HeaderH + 28.0f;
-                const float BodyW     = Dialog.Width - BodyPadX * 2.0f;
+                const float PadX = 20.0f;
 
-                // Preview header block
-                const Rectangle2D PreviewBox{ Dialog.X + BodyPadX, BodyTopY, BodyW, 108.0f };
-                Overlay.FillRectangle(PreviewBox, ColorRgba{ 30u, 30u, 30u, 255u }, 12.0f);
-                Overlay.StrokeRectangle(PreviewBox, ColorRgba{ 48u, 48u, 48u, 255u }, 12.0f, 1.0f);
+                // Top Step-02 identity row: "< Entities" pill + 22px icon + inline Name input box
+                const float IdentityRowY = HeaderBottomY + 12.0f;
+                const Rectangle2D BackBtn{ Dialog.X + PadX, IdentityRowY, 88.0f, 30.0f };
+                const bool        BackHov = BackBtn.Contains(Cursor);
+                Overlay.FillRectangle(BackBtn, BackHov ? ColorRgba{ 42u, 42u, 47u, 255u } : ColorRgba{ 32u, 32u, 36u, 255u }, 15.0f);
+                Overlay.StrokeRectangle(BackBtn, ColorRgba{ 58u, 58u, 64u, 255u }, 15.0f, 1.0f);
+                VectorIconRepository::ConstructNavigation(
+                    Overlay,
+                    NavigationIcon::ChevronLeft,
+                    VectorIconPlacement{ BackBtn.X + 11.0f, BackBtn.Y + 9.5f, 11.0f, ColorRgba{ 212u, 212u, 218u, 255u }, 1.8f });
+                WorkspaceAppearance::ConstructWeightedText(
+                    Overlay,
+                    FontWeightClass::Medium,
+                    { BackBtn.X + 27.0f, BackBtn.Y + 8.5f },
+                    11.0f,
+                    ColorRgba{ 232u, 232u, 238u, 255u },
+                    "Entities");
+                if (BackHov && Input.PrimaryPointer.Pressed)
+                {
+                    ConstructStage              = ConstructModalStage::Entities;
+                    ConstructTitleEditor.Active = false;
+                }
 
-                const Point2D PreviewIconPos{ PreviewBox.X + 24.0f, PreviewBox.Center().Y - 28.0f };
+                const Point2D SmallIconPos{ BackBtn.Right() + 12.0f, IdentityRowY + 4.0f };
                 if (SelectedEntry->Symbol != EnvironmentSymbolCategory::None)
                 {
-                    WorkspaceAppearance::ConstructEnvironmentSymbolIcon(Overlay, SelectedEntry->Symbol, PreviewIconPos, 56.0f, 1.0f);
+                    WorkspaceAppearance::ConstructEnvironmentSymbolIcon(Overlay, SelectedEntry->Symbol, SmallIconPos, 22.0f, 1.0f);
                 }
                 else
                 {
-                    WorkspaceAppearance::ConstructSlotCategoryIcon(Overlay, SelectedEntry->FallbackIcon, PreviewIconPos, 56.0f);
+                    WorkspaceAppearance::ConstructSlotCategoryIcon(Overlay, SelectedEntry->FallbackIcon, SmallIconPos, 22.0f);
                 }
 
-                WorkspaceAppearance::ConstructWeightedText(
-                    Overlay,
-                    FontWeightClass::Medium,
-                    { PreviewBox.X + 96.0f, PreviewBox.Y + 22.0f },
-                    17.0f,
-                    WorkspaceSurfaceColors::PrimaryInk,
-                    SelectedEntry->Title);
-
-                const std::string Subtitle = SelectedEntry->FolderCaption.empty()
-                                                 ? SelectedEntry->CategoryLabel
-                                                 : (SelectedEntry->CategoryLabel + "  •  Folder: " + SelectedEntry->FolderCaption);
-                WorkspaceAppearance::ConstructWeightedText(
-                    Overlay,
-                    FontWeightClass::Regular,
-                    { PreviewBox.X + 96.0f, PreviewBox.Y + 46.0f },
-                    11.0f,
-                    ColorRgba{ 148u, 152u, 160u, 255u },
-                    Subtitle);
-
-                if (!SelectedEntry->Description.empty())
-                {
-                    WorkspaceAppearance::ConstructTruncatedText(
-                        Overlay,
-                        FontWeightClass::Regular,
-                        { PreviewBox.X + 96.0f, PreviewBox.Y + 68.0f },
-                        PreviewBox.Width - 116.0f,
-                        11.0f,
-                        ColorRgba{ 176u, 176u, 176u, 255u },
-                        SelectedEntry->Description);
-                }
-
-                // Editable Name field
-                const float FieldY = PreviewBox.Bottom() + 28.0f;
-                WorkspaceAppearance::ConstructWeightedText(
-                    Overlay,
-                    FontWeightClass::Medium,
-                    { Dialog.X + BodyPadX, FieldY },
-                    11.5f,
-                    ColorRgba{ 186u, 186u, 186u, 255u },
-                    "Name");
-
-                const Rectangle2D NameBox{ Dialog.X + BodyPadX, FieldY + 22.0f, BodyW, 40.0f };
-                Overlay.FillRectangle(NameBox, ColorRgba{ 28u, 28u, 28u, 255u }, 10.0f);
+                const float NameBoxX = SmallIconPos.X + 32.0f;
+                const Rectangle2D NameBox{
+                    NameBoxX,
+                    IdentityRowY,
+                    std::max(140.0f, Dialog.Right() - PadX - NameBoxX),
+                    30.0f,
+                };
+                Overlay.FillRectangle(NameBox, ColorRgba{ 19u, 19u, 21u, 255u }, 6.0f);
                 Overlay.StrokeRectangle(
                     NameBox,
-                    ConstructTitleEditor.Active ? ColorRgba{ 138u, 144u, 158u, 255u } : ColorRgba{ 54u, 54u, 54u, 255u },
-                    10.0f,
+                    ConstructTitleEditor.Active ? ColorRgba{ 186u, 190u, 200u, 255u } : ColorRgba{ 48u, 48u, 54u, 255u },
+                    6.0f,
                     1.0f);
 
                 if (Input.PrimaryPointer.Pressed)
@@ -1645,45 +2388,175 @@ void ViewportPanel::RenderConstructDialog(
                 }
 
                 const std::string_view NameView(ConstructTitleEditor.Text, ConstructTitleEditor.Length);
+                const std::string_view ResolvedDisplayTitle =
+                    NameView.empty() ? std::string_view(SelectedEntry->Title) : NameView;
                 WorkspaceAppearance::ConstructTruncatedText(
                     Overlay,
                     FontWeightClass::Regular,
-                    { NameBox.X + 14.0f, NameBox.Y + 12.5f },
-                    NameBox.Width - 28.0f,
-                    12.5f,
+                    { NameBox.X + 12.0f, NameBox.Y + 8.5f },
+                    NameBox.Width - 24.0f,
+                    11.5f,
                     WorkspaceSurfaceColors::PrimaryInk,
-                    NameView.empty() ? std::string_view(SelectedEntry->Title) : NameView);
+                    ResolvedDisplayTitle);
 
-                // Footer action bar (66px height)
-                const float FooterY = Dialog.Bottom() - 66.0f;
+                Overlay.StrokeLine(
+                    { Dialog.X, IdentityRowY + 42.0f },
+                    { Dialog.Right(), IdentityRowY + 42.0f },
+                    ColorRgba{ 36u, 36u, 40u, 255u },
+                    1.0f);
+
+                // Inspector-style preview pane inside Step 02 (matching 05-ConstructStep2Properties.png)
+                const float FooterH    = 52.0f;
+                const float FooterY    = Dialog.Bottom() - FooterH;
+                const float PreviewTop = IdentityRowY + 58.0f;
+                const float InnerX     = Dialog.X + PadX + 2.0f;
+                const float InnerW     = std::max(180.0f, Dialog.Width - (PadX + 2.0f) * 2.0f);
+
+                const std::string Crumb = "Inspector / " + SelectedEntry->CategoryLabel;
+                WorkspaceAppearance::ConstructWeightedText(
+                    Overlay,
+                    FontWeightClass::Regular,
+                    { InnerX, PreviewTop },
+                    10.0f,
+                    ColorRgba{ 132u, 132u, 138u, 255u },
+                    Crumb);
+
+                WorkspaceAppearance::ConstructTruncatedText(
+                    Overlay,
+                    FontWeightClass::Light,
+                    { InnerX, PreviewTop + 20.0f },
+                    InnerW,
+                    24.0f,
+                    WorkspaceSurfaceColors::PrimaryInk,
+                    ResolvedDisplayTitle);
+
+                const std::string Subtitle = SelectedEntry->FolderCaption.empty()
+                                                 ? SelectedEntry->CategoryLabel
+                                                 : (SelectedEntry->CategoryLabel + " · Folder: " + SelectedEntry->FolderCaption);
+                WorkspaceAppearance::ConstructWeightedText(
+                    Overlay,
+                    FontWeightClass::Regular,
+                    { InnerX, PreviewTop + 52.0f },
+                    11.0f,
+                    ColorRgba{ 142u, 142u, 148u, 255u },
+                    Subtitle);
+
+                // Stepper preview pill ("1 Overview") matching HTML inspector shell
+                const Rectangle2D StepCapsuleTrack{ InnerX, PreviewTop + 76.0f, InnerW, 32.0f };
+                Overlay.FillRectangle(StepCapsuleTrack, ColorRgba{ 18u, 18u, 20u, 255u }, 16.0f);
+                Overlay.StrokeRectangle(StepCapsuleTrack, ColorRgba{ 42u, 42u, 46u, 255u }, 16.0f, 1.0f);
+                const Rectangle2D ActiveStepChip{ StepCapsuleTrack.X + 4.0f, StepCapsuleTrack.Y + 3.0f, 98.0f, 26.0f };
+                Overlay.FillRectangle(ActiveStepChip, ColorRgba{ 44u, 44u, 50u, 255u }, 13.0f);
+                Overlay.FillCircle({ ActiveStepChip.X + 14.0f, ActiveStepChip.Center().Y }, 8.0f, ColorRgba{ 242u, 242u, 246u, 255u });
+                WorkspaceAppearance::ConstructWeightedText(
+                    Overlay,
+                    FontWeightClass::SemiBold,
+                    { ActiveStepChip.X + 11.5f, ActiveStepChip.Y + 7.5f },
+                    9.5f,
+                    ColorRgba{ 20u, 20u, 22u, 255u },
+                    "1");
+                WorkspaceAppearance::ConstructWeightedText(
+                    Overlay,
+                    FontWeightClass::Medium,
+                    { ActiveStepChip.X + 28.0f, ActiveStepChip.Y + 7.0f },
+                    11.0f,
+                    ColorRgba{ 238u, 238u, 244u, 255u },
+                    "Overview");
+
+                // Large rounded overview preview card
+                const float PanelTopY = StepCapsuleTrack.Bottom() + 14.0f;
+                const Rectangle2D OverviewPanel{
+                    InnerX,
+                    PanelTopY,
+                    InnerW,
+                    std::max(120.0f, FooterY - 14.0f - PanelTopY),
+                };
+                Overlay.FillRectangle(OverviewPanel, ColorRgba{ 29u, 29u, 32u, 255u }, 18.0f);
+                Overlay.StrokeRectangle(OverviewPanel, ColorRgba{ 46u, 46u, 52u, 255u }, 18.0f, 1.0f);
+
+                WorkspaceAppearance::ConstructWeightedText(
+                    Overlay,
+                    FontWeightClass::Regular,
+                    { OverviewPanel.X + 18.0f, OverviewPanel.Y + 16.0f },
+                    12.0f,
+                    ColorRgba{ 218u, 218u, 224u, 255u },
+                    SelectedEntry->Title + " overview");
+
+                const Rectangle2D BannerWell{
+                    OverviewPanel.X + 18.0f,
+                    OverviewPanel.Y + 42.0f,
+                    std::max(80.0f, OverviewPanel.Width - 36.0f),
+                    std::max(72.0f, OverviewPanel.Height - 60.0f),
+                };
+                Overlay.FillRectangle(BannerWell, ColorRgba{ 21u, 24u, 31u, 255u }, 12.0f);
+                Overlay.StrokeRectangle(BannerWell, ColorRgba{ 48u, 54u, 68u, 255u }, 12.0f, 1.0f);
+
+                const Point2D BigIconPos{ BannerWell.Center().X - 32.0f, BannerWell.Center().Y - 46.0f };
+                if (SelectedEntry->Symbol != EnvironmentSymbolCategory::None)
+                {
+                    WorkspaceAppearance::ConstructEnvironmentSymbolIcon(Overlay, SelectedEntry->Symbol, BigIconPos, 64.0f, 1.0f);
+                }
+                else
+                {
+                    WorkspaceAppearance::ConstructSlotCategoryIcon(Overlay, SelectedEntry->FallbackIcon, BigIconPos, 64.0f);
+                }
+
+                if (!SelectedEntry->Description.empty())
+                {
+                    const float DescW = std::min(
+                        BannerWell.Width - 40.0f,
+                        WorkspaceAppearance::MeasureWeightedTextWidth(Overlay, FontWeightClass::Regular, 11.5f, SelectedEntry->Description));
+                    WorkspaceAppearance::ConstructTruncatedText(
+                        Overlay,
+                        FontWeightClass::Regular,
+                        { BannerWell.Center().X - DescW * 0.5f, BannerWell.Center().Y + 28.0f },
+                        BannerWell.Width - 40.0f,
+                        11.5f,
+                        ColorRgba{ 186u, 192u, 204u, 255u },
+                        SelectedEntry->Description);
+                }
+
+                // Step 02 Footer action bar (52px height): caption left + right-grouped Cancel & Add to scene +
                 Overlay.StrokeLine(
                     { Dialog.X, FooterY },
                     { Dialog.Right(), FooterY },
-                    ColorRgba{ 42u, 42u, 42u, 255u },
+                    ColorRgba{ 40u, 40u, 44u, 255u },
                     1.0f);
 
-                const Rectangle2D CancelBtn{ Dialog.X + BodyPadX, FooterY + 14.0f, 96.0f, 38.0f };
-                const bool        CancelHov = CancelBtn.Contains(Cursor);
-                Overlay.FillRectangle(CancelBtn, CancelHov ? ColorRgba{ 44u, 44u, 44u, 255u } : ColorRgba{ 32u, 32u, 32u, 255u }, 10.0f);
-                Overlay.StrokeRectangle(CancelBtn, ColorRgba{ 54u, 54u, 54u, 255u }, 10.0f, 1.0f);
+                WorkspaceAppearance::ConstructWeightedText(
+                    Overlay,
+                    FontWeightClass::Regular,
+                    { Dialog.X + PadX, FooterY + 20.0f },
+                    11.0f,
+                    ColorRgba{ 136u, 136u, 142u, 255u },
+                    "Ready to construct native entity into active scene");
+
+                const Rectangle2D AddBtn{ Dialog.Right() - PadX - 122.0f, FooterY + 10.0f, 122.0f, 32.0f };
+                const Rectangle2D CancelBtn{ AddBtn.X - 8.0f - 74.0f, FooterY + 10.0f, 74.0f, 32.0f };
+
+                const bool CancelHov = CancelBtn.Contains(Cursor);
+                Overlay.FillRectangle(CancelBtn, CancelHov ? ColorRgba{ 45u, 45u, 50u, 255u } : ColorRgba{ 35u, 35u, 39u, 255u }, 7.0f);
+                Overlay.StrokeRectangle(CancelBtn, ColorRgba{ 62u, 62u, 68u, 255u }, 7.0f, 1.0f);
+                const float CancelW = WorkspaceAppearance::MeasureWeightedTextWidth(Overlay, FontWeightClass::Medium, 11.0f, "Cancel");
                 WorkspaceAppearance::ConstructWeightedText(
                     Overlay,
                     FontWeightClass::Medium,
-                    { CancelBtn.X + 26.0f, CancelBtn.Y + 12.0f },
-                    12.0f,
-                    ColorRgba{ 212u, 212u, 212u, 255u },
+                    { CancelBtn.Center().X - CancelW * 0.5f, CancelBtn.Y + 9.5f },
+                    11.0f,
+                    ColorRgba{ 232u, 232u, 236u, 255u },
                     "Cancel");
 
-                const Rectangle2D AddBtn{ Dialog.Right() - BodyPadX - 156.0f, FooterY + 14.0f, 156.0f, 38.0f };
-                const bool        AddHov = AddBtn.Contains(Cursor);
-                Overlay.FillRectangle(AddBtn, AddHov ? ColorRgba{ 255u, 255u, 255u, 255u } : ColorRgba{ 238u, 238u, 238u, 255u }, 10.0f);
+                const bool AddHov = AddBtn.Contains(Cursor);
+                const ColorRgba AccentStroke = ControlAppearance::Colors().Accent.Faded(AddHov ? 0.85f : 0.55f).ToRgba8();
+                Overlay.FillRectangle(AddBtn, AddHov ? ColorRgba{ 50u, 52u, 58u, 255u } : ColorRgba{ 38u, 40u, 46u, 255u }, 7.0f);
+                Overlay.StrokeRectangle(AddBtn, AccentStroke, 7.0f, 1.0f);
                 WorkspaceAppearance::ConstructWeightedText(
                     Overlay,
                     FontWeightClass::Medium,
-                    { AddBtn.X + 26.0f, AddBtn.Y + 12.0f },
-                    12.0f,
-                    ColorRgba{ 18u, 18u, 18u, 255u },
-                    "Add to scene +");
+                    { AddBtn.X + 16.0f, AddBtn.Y + 9.5f },
+                    11.0f,
+                    ColorRgba{ 244u, 244u, 248u, 255u },
+                    "Add to scene   +");
 
                 if (CancelHov && Input.PrimaryPointer.Pressed)
                 {
@@ -2802,6 +3675,501 @@ void ViewportPanel::RenderSettingsSheet(
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+//                                      SCENE LIBRARY & WORKSPACE POPOVER OVERLAYS
+//------------------------------------------------------------------------------------------------------------------------
+
+void ViewportPanel::ConstructSceneLibrarySheet(
+    PixelSpace&             Overlay,
+    Rectangle2D             Bounds,
+    Rectangle2D             TriggerBounds,
+    const PaneInputReading& Input)
+{
+    const Point2D Cursor{ Input.PrimaryPointer.X, Input.PrimaryPointer.Y };
+    const float   SheetW = std::clamp(404.0f, 260.0f, std::max(260.0f, Bounds.Width - 24.0f));
+    const float   SheetX = std::clamp(TriggerBounds.X, Bounds.X + 12.0f, std::max(Bounds.X + 12.0f, Bounds.Right() - SheetW - 12.0f));
+    const float   SheetY = TriggerBounds.Bottom() + 6.0f;
+
+    std::vector<SceneLibraryEntry> EffectiveEntries = SceneLibraryEntries;
+    if (EffectiveEntries.empty())
+    {
+        EffectiveEntries.push_back(SceneLibraryEntry{
+            "default-scene",
+            SceneTitle.empty() ? "Scene" : SceneTitle,
+            "Active workspace level \xC2\xB7 studio lighting",
+            SceneLibrarySectionCategory::ShowcaseCollection,
+            SceneLibraryAccentTone::Showcase,
+            false,
+        });
+    }
+
+    auto CountSection = [&](SceneLibrarySectionCategory Ordinal) -> uint32_t
+    {
+        uint32_t Total = 0u;
+        for (const auto& Entry : EffectiveEntries)
+        {
+            if (Entry.Section == Ordinal)
+            {
+                ++Total;
+            }
+        }
+        return Total;
+    };
+
+    const uint32_t ShowcaseCount      = CountSection(SceneLibrarySectionCategory::ShowcaseCollection);
+    const uint32_t InteractiveCount = CountSection(SceneLibrarySectionCategory::InteractiveCollection);
+    const uint32_t CustomCount      = CountSection(SceneLibrarySectionCategory::CustomCollection);
+
+    float ContentH = 68.0f + 10.0f;
+    if (ShowcaseCount > 0u)
+    {
+        ContentH += 22.0f + static_cast<float>(ShowcaseCount) * 52.0f + 8.0f;
+    }
+    if (InteractiveCount > 0u)
+    {
+        ContentH += 22.0f + static_cast<float>(InteractiveCount) * 52.0f + 8.0f;
+    }
+    if (CustomCount > 0u)
+    {
+        ContentH += 22.0f + static_cast<float>(CustomCount) * 52.0f + 8.0f;
+    }
+    ContentH += 38.0f;
+
+    const float       SheetH = std::min(ContentH, std::max(220.0f, Bounds.Bottom() - SheetY - 12.0f));
+    const Rectangle2D Sheet{ SheetX, SheetY, SheetW, SheetH };
+
+    Overlay.FillRectangle(Sheet, ColorRgba{ 23u, 28u, 33u, 252u }, 15.0f);
+    Overlay.StrokeRectangle(Sheet, ColorRgba{ 72u, 83u, 92u, 255u }, 15.0f, 1.0f);
+    Overlay.PushClip(Sheet);
+
+    // Header: YOUR WORLD / LEVELS + Scene library + "+ New" button
+    WorkspaceAppearance::ConstructWeightedText(
+        Overlay,
+        FontWeightClass::SemiBold,
+        { Sheet.X + 16.0f, Sheet.Y + 13.0f },
+        8.5f,
+        ColorRgba{ 127u, 184u, 185u, 235u },
+        "YOUR WORLD / LEVELS");
+    WorkspaceAppearance::ConstructWeightedText(
+        Overlay,
+        FontWeightClass::SemiBold,
+        { Sheet.X + 16.0f, Sheet.Y + 26.0f },
+        16.0f,
+        ColorRgba{ 243u, 245u, 244u, 255u },
+        "Scene library");
+    WorkspaceAppearance::ConstructWeightedText(
+        Overlay,
+        FontWeightClass::Regular,
+        { Sheet.X + 16.0f, Sheet.Y + 47.0f },
+        10.0f,
+        ColorRgba{ 138u, 148u, 158u, 235u },
+        "Each level saves its own edits");
+
+    const Rectangle2D NewBtn{ Sheet.Right() - 16.0f - 64.0f, Sheet.Y + 20.0f, 64.0f, 28.0f };
+    const bool        NewHover = NewBtn.Contains(Cursor);
+    Overlay.FillRectangle(
+        NewBtn,
+        NewHover ? ColorRgba{ 174u, 234u, 218u, 255u } : ColorRgba{ 158u, 224u, 207u, 255u },
+        8.0f);
+    WorkspaceAppearance::ConstructWeightedText(
+        Overlay,
+        FontWeightClass::SemiBold,
+        { NewBtn.X + 13.0f, NewBtn.Y + 7.5f },
+        11.0f,
+        ColorRgba{ 18u, 35u, 34u, 255u },
+        "+ New");
+    if (NewHover && Input.PrimaryPointer.Pressed)
+    {
+        if (SceneLibraryEntries.empty())
+        {
+            SceneLibraryEntries = EffectiveEntries;
+        }
+        char TitleBuf[48]{};
+        std::snprintf(TitleBuf, sizeof(TitleBuf), "Custom Stage %u", CustomSceneCounter++);
+        SceneLibraryEntries.push_back(SceneLibraryEntry{
+            "custom-stage",
+            TitleBuf,
+            "Custom scene \xC2\xB7 local workspace edits",
+            SceneLibrarySectionCategory::CustomCollection,
+            SceneLibraryAccentTone::Custom,
+            true,
+        });
+        ActiveSceneLibraryIndex = static_cast<uint32_t>(SceneLibraryEntries.size() - 1u);
+        SceneTitle              = SceneLibraryEntries[ActiveSceneLibraryIndex].DisplayTitle;
+        Overlay.PopClip();
+        return;
+    }
+
+    Overlay.StrokeLine(
+        { Sheet.X + 14.0f, Sheet.Y + 68.0f },
+        { Sheet.Right() - 14.0f, Sheet.Y + 68.0f },
+        ColorRgba{ 255u, 255u, 255u, 18u },
+        1.0f);
+
+    float RowY = Sheet.Y + 76.0f;
+
+    auto RenderSectionGroup = [&](SceneLibrarySectionCategory Ordinal, const char* HeadingText, bool IncludeBottomRule)
+    {
+        bool AnyInGroup = false;
+        for (const auto& Entry : EffectiveEntries)
+        {
+            if (Entry.Section == Ordinal)
+            {
+                AnyInGroup = true;
+                break;
+            }
+        }
+        if (!AnyInGroup)
+        {
+            return;
+        }
+
+        WorkspaceAppearance::ConstructWeightedText(
+            Overlay,
+            FontWeightClass::SemiBold,
+            { Sheet.X + 16.0f, RowY + 3.0f },
+            9.0f,
+            ColorRgba{ 132u, 144u, 152u, 225u },
+            HeadingText);
+        RowY += 21.0f;
+
+        for (std::size_t Idx = 0u; Idx < EffectiveEntries.size(); ++Idx)
+        {
+            const auto& Entry = EffectiveEntries[Idx];
+            if (Entry.Section != Ordinal)
+            {
+                continue;
+            }
+            const bool        RowActive = (Idx == ActiveSceneLibraryIndex);
+            const Rectangle2D ChoiceRect{ Sheet.X + 10.0f, RowY, Sheet.Width - 20.0f, 48.0f };
+            const bool        ChoiceHover = ChoiceRect.Contains(Cursor);
+
+            if (RowActive)
+            {
+                Overlay.FillRectangle(ChoiceRect, ColorRgba{ 42u, 57u, 56u, 255u }, 10.0f);
+                Overlay.StrokeRectangle(ChoiceRect, ColorRgba{ 75u, 114u, 107u, 255u }, 10.0f, 1.0f);
+            }
+            else if (ChoiceHover)
+            {
+                Overlay.FillRectangle(ChoiceRect, ColorRgba{ 255u, 255u, 255u, 12u }, 10.0f);
+            }
+
+            // 34x34 rounded icon tile
+            const Rectangle2D Tile{ ChoiceRect.X + 8.0f, ChoiceRect.Y + 7.0f, 34.0f, 34.0f };
+            ColorRgba         TileBg{ 53u, 64u, 68u, 255u };
+            ColorRgba         TileInk{ 176u, 214u, 208u, 255u };
+            if (Entry.Accent == SceneLibraryAccentTone::Drivable)
+            {
+                TileBg  = { 52u, 61u, 81u, 255u };
+                TileInk = { 172u, 194u, 240u, 255u };
+            }
+            else if (Entry.Accent == SceneLibraryAccentTone::Scene)
+            {
+                TileBg  = { 73u, 62u, 53u, 255u };
+                TileInk = { 226u, 196u, 158u, 255u };
+            }
+            else if (Entry.Accent == SceneLibraryAccentTone::Custom)
+            {
+                TileBg  = { 64u, 57u, 84u, 255u };
+                TileInk = { 204u, 184u, 242u, 255u };
+            }
+            Overlay.FillRectangle(Tile, TileBg, 9.0f);
+            if (Entry.Accent == SceneLibraryAccentTone::Drivable)
+            {
+                const Point2D C = Tile.Center();
+                Overlay.StrokeRectangle({ C.X - 6.5f, C.Y - 1.0f, 13.0f, 4.5f }, TileInk, 1.5f, 1.3f);
+                Overlay.StrokeLine({ C.X - 4.5f, C.Y - 1.0f }, { C.X - 2.8f, C.Y - 4.2f }, TileInk, 1.3f);
+                Overlay.StrokeLine({ C.X - 2.8f, C.Y - 4.2f }, { C.X + 2.8f, C.Y - 4.2f }, TileInk, 1.3f);
+                Overlay.StrokeLine({ C.X + 2.8f, C.Y - 4.2f }, { C.X + 4.5f, C.Y - 1.0f }, TileInk, 1.3f);
+                Overlay.FillCircle({ C.X - 4.0f, C.Y + 4.0f }, 1.6f, TileInk);
+                Overlay.FillCircle({ C.X + 4.0f, C.Y + 4.0f }, 1.6f, TileInk);
+            }
+            else
+            {
+                ConstructAuthoringSymbol(Overlay, Tile.Center(), 15.0f, AuthoringVectorSymbol::FaceCube, TileInk);
+            }
+
+            const float TextMaxW = ChoiceRect.Width - 84.0f;
+            WorkspaceAppearance::ConstructTruncatedText(
+                Overlay,
+                FontWeightClass::SemiBold,
+                { Tile.Right() + 11.0f, ChoiceRect.Y + 8.5f },
+                TextMaxW,
+                12.0f,
+                ColorRgba{ 238u, 241u, 240u, 255u },
+                Entry.DisplayTitle);
+            WorkspaceAppearance::ConstructTruncatedText(
+                Overlay,
+                FontWeightClass::Regular,
+                { Tile.Right() + 11.0f, ChoiceRect.Y + 26.0f },
+                TextMaxW,
+                10.0f,
+                ColorRgba{ 146u, 158u, 162u, 240u },
+                Entry.SubtitleText);
+
+            bool DeleteClicked = false;
+            if (Entry.Removable && ChoiceHover && Idx < SceneLibraryEntries.size())
+            {
+                const Rectangle2D DelBtn{ ChoiceRect.Right() - 34.0f, ChoiceRect.Y + 13.0f, 22.0f, 22.0f };
+                const bool        DelHover = DelBtn.Contains(Cursor);
+                if (DelHover)
+                {
+                    Overlay.FillRectangle(DelBtn, ColorRgba{ 180u, 62u, 58u, 90u }, 6.0f);
+                }
+                const Point2D Dc = DelBtn.Center();
+                const ColorRgba DelInk = DelHover ? ColorRgba{ 248u, 132u, 128u, 255u } : ColorRgba{ 156u, 164u, 170u, 220u };
+                Overlay.StrokeLine({ Dc.X - 3.5f, Dc.Y - 3.5f }, { Dc.X + 3.5f, Dc.Y + 3.5f }, DelInk, 1.35f);
+                Overlay.StrokeLine({ Dc.X + 3.5f, Dc.Y - 3.5f }, { Dc.X - 3.5f, Dc.Y + 3.5f }, DelInk, 1.35f);
+                if (DelHover && Input.PrimaryPointer.Pressed)
+                {
+                    DeleteClicked = true;
+                    SceneLibraryEntries.erase(SceneLibraryEntries.begin() + static_cast<std::ptrdiff_t>(Idx));
+                    if (ActiveSceneLibraryIndex >= SceneLibraryEntries.size() && !SceneLibraryEntries.empty())
+                    {
+                        ActiveSceneLibraryIndex = static_cast<uint32_t>(SceneLibraryEntries.size() - 1u);
+                        SceneTitle              = SceneLibraryEntries[ActiveSceneLibraryIndex].DisplayTitle;
+                    }
+                }
+            }
+            else if (RowActive)
+            {
+                const Point2D CheckC{ ChoiceRect.Right() - 18.0f, ChoiceRect.Center().Y };
+                Overlay.StrokeLine({ CheckC.X - 4.2f, CheckC.Y + 0.2f }, { CheckC.X - 1.2f, CheckC.Y + 3.2f }, ColorRgba{ 158u, 224u, 207u, 255u }, 1.5f);
+                Overlay.StrokeLine({ CheckC.X - 1.2f, CheckC.Y + 3.2f }, { CheckC.X + 4.6f, CheckC.Y - 3.2f }, ColorRgba{ 158u, 224u, 207u, 255u }, 1.5f);
+            }
+
+            if (DeleteClicked)
+            {
+                Overlay.PopClip();
+                return;
+            }
+            if (ChoiceHover && Input.PrimaryPointer.Pressed)
+            {
+                ActiveSceneLibraryIndex = static_cast<uint32_t>(Idx);
+                SceneTitle              = Entry.DisplayTitle;
+                SceneLibrarySheetOpen = false;
+                if (SceneLibrarySelectCallback)
+                {
+                    SceneLibrarySelectCallback(ActiveSceneLibraryIndex);
+                }
+                Overlay.PopClip();
+                return;
+            }
+
+            RowY += 52.0f;
+        }
+
+        if (IncludeBottomRule)
+        {
+            Overlay.StrokeLine(
+                { Sheet.X + 14.0f, RowY + 3.0f },
+                { Sheet.Right() - 14.0f, RowY + 3.0f },
+                ColorRgba{ 255u, 255u, 255u, 16u },
+                1.0f);
+            RowY += 8.0f;
+        }
+    };
+
+    RenderSectionGroup(
+        SceneLibrarySectionCategory::ShowcaseCollection,
+        "STUDIO STAGES",
+        InteractiveCount > 0u || CustomCount > 0u);
+    RenderSectionGroup(
+        SceneLibrarySectionCategory::InteractiveCollection,
+        "INTERACTIVE & SIMS",
+        CustomCount > 0u);
+    RenderSectionGroup(
+        SceneLibrarySectionCategory::CustomCollection,
+        "YOUR LEVELS",
+        false);
+
+    // Footer: Project Browser link + PROJECT LOCAL badge
+    const float FooterTopY = Sheet.Bottom() - 36.0f;
+    Overlay.FillRectangle({ Sheet.X + 1.0f, FooterTopY, Sheet.Width - 2.0f, 35.0f }, ColorRgba{ 20u, 24u, 28u, 255u }, 14.0f);
+    Overlay.StrokeLine(
+        { Sheet.X + 14.0f, FooterTopY },
+        { Sheet.Right() - 14.0f, FooterTopY },
+        ColorRgba{ 255u, 255u, 255u, 16u },
+        1.0f);
+
+    const Rectangle2D ProjLink{ Sheet.X + 14.0f, FooterTopY + 5.0f, 132.0f, 26.0f };
+    const bool        ProjHover = ProjLink.Contains(Cursor);
+    const ColorRgba   ProjInk   = ProjHover ? ColorRgba{ 238u, 242u, 244u, 255u } : ColorRgba{ 168u, 178u, 184u, 240u };
+    WorkspaceAppearance::ConstructWeightedText(
+        Overlay,
+        FontWeightClass::Medium,
+        { ProjLink.X + 2.0f, ProjLink.Y + 6.5f },
+        10.5f,
+        ProjInk,
+        "Project Browser");
+    const float ProjLabelW = WorkspaceAppearance::MeasureWeightedTextWidth(
+        Overlay, FontWeightClass::Medium, 10.5f, "Project Browser");
+    const Point2D ArrowShaftEnd{ ProjLink.X + 2.0f + ProjLabelW + 5.5f, ProjLink.Y + 15.0f };
+    Overlay.StrokeLine(ArrowShaftEnd, { ArrowShaftEnd.X + 6.5f, ArrowShaftEnd.Y - 6.5f }, ProjInk, 1.35f);
+    Overlay.StrokeLine({ ArrowShaftEnd.X + 2.0f, ArrowShaftEnd.Y - 6.5f }, { ArrowShaftEnd.X + 6.5f, ArrowShaftEnd.Y - 6.5f }, ProjInk, 1.35f);
+    Overlay.StrokeLine({ ArrowShaftEnd.X + 6.5f, ArrowShaftEnd.Y - 2.0f }, { ArrowShaftEnd.X + 6.5f, ArrowShaftEnd.Y - 6.5f }, ProjInk, 1.35f);
+    if (ProjHover && Input.PrimaryPointer.Pressed)
+    {
+        SceneLibrarySheetOpen = false;
+        if (OpenProjectBrowserCallback)
+        {
+            OpenProjectBrowserCallback();
+        }
+    }
+
+    const char* LocalTag  = "PROJECT LOCAL";
+    const float LocalTagW = WorkspaceAppearance::MeasureWeightedTextWidth(Overlay, FontWeightClass::SemiBold, 8.5f, LocalTag);
+    WorkspaceAppearance::ConstructWeightedText(
+        Overlay,
+        FontWeightClass::SemiBold,
+        { Sheet.Right() - 16.0f - LocalTagW, FooterTopY + 13.0f },
+        8.5f,
+        ColorRgba{ 112u, 124u, 132u, 220u },
+        LocalTag);
+
+    Overlay.PopClip();
+
+    if (Input.PrimaryPointer.Pressed && !Sheet.Contains(Cursor) && !TriggerBounds.Contains(Cursor))
+    {
+        SceneLibrarySheetOpen = false;
+    }
+}
+
+void ViewportPanel::ConstructAuthoringWorkspaceSheet(
+    PixelSpace&             Overlay,
+    Rectangle2D             Bounds,
+    Rectangle2D             TriggerBounds,
+    bool                    FlipAboveTrigger,
+    const PaneInputReading& Input)
+{
+    const Point2D Cursor{ Input.PrimaryPointer.X, Input.PrimaryPointer.Y };
+    const auto&   ThemeColors = ControlAppearance::Colors();
+    const ColorRgba AccentFill   = ColorQuad::Blend(ColorQuad::FromHex(0x1B1D22u), ThemeColors.Accent, 0.24f).ToRgba8();
+    const ColorRgba AccentBorder = ThemeColors.Accent.Faded(0.52f).ToRgba8();
+    const ColorRgba AccentText   = ColorQuad::Blend(ThemeColors.Accent, ColorQuad{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.66f).ToRgba8();
+
+    constexpr float SheetW = 312.0f;
+    constexpr float SheetH = 248.0f;
+    const float SheetX = std::clamp(
+        TriggerBounds.Right() - SheetW,
+        Bounds.X + 12.0f,
+        std::max(Bounds.X + 12.0f, Bounds.Right() - SheetW - 12.0f));
+    const float SheetY = FlipAboveTrigger
+        ? std::max(Bounds.Y + 12.0f, TriggerBounds.Y - SheetH - 8.0f)
+        : std::min(Bounds.Bottom() - SheetH - 12.0f, TriggerBounds.Bottom() + 8.0f);
+    const Rectangle2D Sheet{ SheetX, SheetY, SheetW, SheetH };
+
+    Overlay.FillRectangle(Sheet, ColorRgba{ 22u, 23u, 27u, 252u }, 16.0f);
+    Overlay.StrokeRectangle(Sheet, ColorRgba{ 255u, 255u, 255u, 28u }, 16.0f, 1.0f);
+    Overlay.PushClip(Sheet);
+
+    // Header: WORKSPACES + Top | Bottom segmented switch
+    WorkspaceAppearance::ConstructWeightedText(
+        Overlay,
+        FontWeightClass::SemiBold,
+        { Sheet.X + 16.0f, Sheet.Y + 16.5f },
+        9.5f,
+        ColorRgba{ 142u, 146u, 154u, 230u },
+        "WORKSPACES");
+
+    const Rectangle2D SegWell{ Sheet.Right() - 14.0f - 104.0f, Sheet.Y + 10.0f, 104.0f, 26.0f };
+    Overlay.FillRectangle(SegWell, ColorRgba{ 11u, 12u, 15u, 255u }, 8.0f);
+    Overlay.StrokeRectangle(SegWell, ColorRgba{ 255u, 255u, 255u, 18u }, 8.0f, 1.0f);
+
+    const Rectangle2D TopSeg{ SegWell.X + 2.0f, SegWell.Y + 2.0f, 44.0f, 22.0f };
+    const Rectangle2D BotSeg{ TopSeg.Right() + 2.0f, SegWell.Y + 2.0f, 54.0f, 22.0f };
+    const bool        TopActive = (WorkspaceDockPlacement == ToolbarDockPlacement::Top);
+
+    if (TopActive)
+    {
+        Overlay.FillRectangle(TopSeg, ColorRgba{ 44u, 47u, 54u, 255u }, 6.0f);
+    }
+    else
+    {
+        Overlay.FillRectangle(BotSeg, ColorRgba{ 44u, 47u, 54u, 255u }, 6.0f);
+    }
+    WorkspaceAppearance::ConstructWeightedText(
+        Overlay,
+        FontWeightClass::Medium,
+        { TopSeg.X + 11.5f, TopSeg.Y + 4.5f },
+        10.5f,
+        TopActive ? ColorRgba{ 238u, 240u, 244u, 255u } : ColorRgba{ 148u, 152u, 160u, 235u },
+        "Top");
+    WorkspaceAppearance::ConstructWeightedText(
+        Overlay,
+        FontWeightClass::Medium,
+        { BotSeg.X + 8.5f, BotSeg.Y + 4.5f },
+        10.5f,
+        !TopActive ? ColorRgba{ 238u, 240u, 244u, 255u } : ColorRgba{ 148u, 152u, 160u, 235u },
+        "Bottom");
+
+    if (TopSeg.Contains(Cursor) && Input.PrimaryPointer.Pressed)
+    {
+        WorkspaceDockPlacement = ToolbarDockPlacement::Top;
+    }
+    else if (BotSeg.Contains(Cursor) && Input.PrimaryPointer.Pressed)
+    {
+        WorkspaceDockPlacement = ToolbarDockPlacement::Bottom;
+    }
+
+    Overlay.StrokeLine(
+        { Sheet.X + 12.0f, Sheet.Y + 44.0f },
+        { Sheet.Right() - 12.0f, Sheet.Y + 44.0f },
+        ColorRgba{ 255u, 255u, 255u, 16u },
+        1.0f);
+
+    float RowY = Sheet.Y + 52.0f;
+    for (const auto& Entry : AuthoringWorkspaceRegistry)
+    {
+        const bool        RowActive = (Entry.Ordinal == AuthoringWorkspace);
+        const Rectangle2D RowRect{ Sheet.X + 10.0f, RowY, Sheet.Width - 20.0f, 36.0f };
+        const bool        RowHover = RowRect.Contains(Cursor);
+
+        if (RowActive)
+        {
+            Overlay.FillRectangle(RowRect, AccentFill, 9.0f);
+            Overlay.StrokeRectangle(RowRect, AccentBorder, 9.0f, 1.0f);
+        }
+        else if (RowHover)
+        {
+            Overlay.FillRectangle(RowRect, ColorRgba{ 255u, 255u, 255u, 14u }, 9.0f);
+        }
+
+        WorkspaceAppearance::ConstructWeightedText(
+            Overlay,
+            RowActive ? FontWeightClass::SemiBold : FontWeightClass::Medium,
+            { RowRect.X + 12.0f, RowRect.Y + 10.0f },
+            12.0f,
+            RowActive ? AccentText : ColorRgba{ 228u, 230u, 234u, 255u },
+            Entry.DisplayLabel);
+
+        const float HintW = WorkspaceAppearance::MeasureWeightedTextWidth(Overlay, FontWeightClass::Regular, 10.5f, Entry.ShortcutText);
+        WorkspaceAppearance::ConstructWeightedText(
+            Overlay,
+            FontWeightClass::Regular,
+            { RowRect.Right() - 12.0f - HintW, RowRect.Y + 11.0f },
+            10.5f,
+            RowActive ? AccentText : ColorRgba{ 132u, 136u, 144u, 225u },
+            Entry.ShortcutText);
+
+        if (RowHover && Input.PrimaryPointer.Pressed)
+        {
+            ConfigureAuthoringWorkspace(Entry.Ordinal);
+            Overlay.PopClip();
+            return;
+        }
+
+        RowY += 38.0f;
+    }
+
+    Overlay.PopClip();
+
+    if (Input.PrimaryPointer.Pressed && !Sheet.Contains(Cursor) && !TriggerBounds.Contains(Cursor))
+    {
+        WorkspaceSheetOpen = false;
+    }
+}
+
+//------------------------------------------------------------------------------------------------------------------------
 //                                            TOP-LEVEL VIEWPORT PRESENTATION
 //------------------------------------------------------------------------------------------------------------------------
 
@@ -2817,12 +4185,29 @@ void ViewportPanel::Render(
         return;
     }
 
-    PixelSpace&   ActiveOverlay     = (OverlaySurface != nullptr) ? *OverlaySurface : Surface;
-    const Point2D Cursor            = { Input.PrimaryPointer.X, Input.PrimaryPointer.Y };
-    const bool    OverlayOpenBefore = ConstructSheetOpen || RenderSettingsSheetOpen || RenderMenuOpen || ProjectionDropdownOpen || HeaderDebugDropdownOpen;
+    PixelSpace&   ActiveOverlay = (OverlaySurface != nullptr) ? *OverlaySurface : Surface;
+    const Point2D Cursor        = { Input.PrimaryPointer.X, Input.PrimaryPointer.Y };
+    const bool    OverlayOpenBefore =
+        ConstructSheetOpen ||
+        RenderSettingsSheetOpen ||
+        RenderMenuOpen ||
+        ProjectionDropdownOpen ||
+        HeaderDebugDropdownOpen ||
+        SceneLibrarySheetOpen ||
+        WorkspaceSheetOpen ||
+        WorkspaceOptionSheetOpen ||
+        WorkspaceDebugSheetOpen ||
+        PaintSwatchSheetOpen;
 
     PushDiagnosticsSample(Δt);
     WorkspaceAppearance::ForwardInputToTextBuffer(ConstructSearchEditor, Input, Δt);
+
+    if (Input.ShortcutWorkspaceIndex >= 0 &&
+        Input.ShortcutWorkspaceIndex < static_cast<int32_t>(AuthoringWorkspaceOrdinal::Count))
+    {
+        ConfigureAuthoringWorkspace(static_cast<AuthoringWorkspaceOrdinal>(Input.ShortcutWorkspaceIndex));
+    }
+
     if (Input.ShortcutAll)
     {
         ConfigureConstructSheetOpen(!ConstructSheetOpen);
@@ -2830,341 +4215,315 @@ void ViewportPanel::Render(
     if (Input.EscapePressed)
     {
         ConstructSheetOpen           = false;
-        RenderSettingsSheetOpen            = false;
+        RenderSettingsSheetOpen      = false;
+        RenderMenuOpen               = false;
         ProjectionDropdownOpen       = false;
         HeaderDebugDropdownOpen      = false;
+        SceneLibrarySheetOpen      = false;
+        WorkspaceSheetOpen         = false;
+        WorkspaceOptionSheetOpen      = false;
+        WorkspaceDebugSheetOpen       = false;
+        PaintSwatchSheetOpen       = false;
         ConstructSearchEditor.Active = false;
     }
 
     const uint32_t ConstructedCount = (AttachedOutliner != nullptr) ? AttachedOutliner->QueryTotalCount() : 0u;
     const uint32_t VisibleCount     = (AttachedOutliner != nullptr) ? AttachedOutliner->QueryVisibleCount() : 0u;
 
+    const auto&     ThemeColors  = ControlAppearance::Colors();
+    const ColorRgba AccentFill   = ColorQuad::Blend(ColorQuad::FromHex(0x1B1D22u), ThemeColors.Accent, 0.24f).ToRgba8();
+    const ColorRgba AccentBorder = ThemeColors.Accent.Faded(0.52f).ToRgba8();
+    const ColorRgba AccentInk    = ColorQuad::Blend(ThemeColors.Accent, ColorQuad{ 1.0f, 1.0f, 1.0f, 1.0f }, 0.66f).ToRgba8();
+
     Surface.PushClip(Bounds);
     Surface.FillRectangle(Bounds, WorkspaceAppearance::QueryDockedPaneBackground());
 
-    // 1. Viewport Toolbar (.viewport-toolbar: 51px heading row + 40px secondary toolbar row)
-    const float ToolbarLeft  = Bounds.X + 12.0f;
-    const float ToolbarRight = Bounds.Right() - 12.0f;
-    const float HeadingY     = Bounds.Y;
+    //====================================================================================================================
+    // 1. BAND 1: DOCUMENT HEADER (.viewport-heading-row: 52px height, 16px horizontal padding)
+    //====================================================================================================================
+    constexpr float Band1Height = 52.0f;
+    constexpr float OuterInsetX = 16.0f;
+    const float     HeaderLeft  = Bounds.X + OuterInsetX;
+    const float     HeaderRight = Bounds.Right() - OuterInsetX;
+    const float     HeadingY    = Bounds.Y;
 
-    // 1a. Left Scene Identity (24px Showcase folder-scene icon + "Scene" / "0 constructed" + PREVIEW tag)
-    WorkspaceAppearance::ConstructShowcaseFolderIcon(Surface, { ToolbarLeft, HeadingY + 13.5f }, 24.0f, WorkspaceSurfaceColors::ShowcaseSage, 1.0f);
-    WorkspaceAppearance::ConstructWeightedText(
-        Surface,
-        FontWeightClass::Regular,
-        { ToolbarLeft + 34.0f, HeadingY + 11.0f },
-        13.0f,
-        ColorRgba{ 226, 226, 226, 255 },
-        SceneTitle);
-
-    char ConstructedCaption[64]{};
-    std::snprintf(ConstructedCaption, sizeof(ConstructedCaption), "%u constructed", ConstructedCount);
-    WorkspaceAppearance::ConstructWeightedText(
-        Surface,
-        FontWeightClass::Regular,
-        { ToolbarLeft + 34.0f, HeadingY + 28.0f },
-        9.0f,
-        WorkspaceSurfaceColors::FaintInk,
-        ConstructedCaption);
-
-    const float SceneNameW  = WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::Regular, 13.0f, SceneTitle);
-    const float SubCaptionW = WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::Regular, 9.0f, ConstructedCaption);
-    const float TagX        = ToolbarLeft + 34.0f + std::max(SceneNameW, SubCaptionW) + 12.0f;
-
-    if (TagX + 58.0f < ToolbarRight - 210.0f)
+    // 1a. Left Scene / Lobby Switcher Trigger
     {
-        const Rectangle2D PreviewTag{ TagX, HeadingY + 15.0f, 52.0f, 20.0f };
-        Surface.FillRectangle(PreviewTag, ColorRgba{ 185, 151, 86, 22 }, 5.0f);
-        Surface.StrokeRectangle(PreviewTag, ColorRgba{ 185, 151, 86, 52 }, 5.0f, 1.0f);
+        const char* Prefix = !SceneEyebrowPrefix.empty()
+            ? SceneEyebrowPrefix.c_str()
+            : (!SceneLibraryEntries.empty() ? "STUDIO LOBBY" : "SCENE");
+        char EyebrowBuf[96]{};
+        std::snprintf(EyebrowBuf, sizeof(EyebrowBuf), "%s \xC2\xB7 %u OBJECTS", Prefix, ConstructedCount);
         WorkspaceAppearance::ConstructWeightedText(
             Surface,
-            FontWeightClass::Regular,
-            { PreviewTag.X + 7.5f, PreviewTag.Y + 5.5f },
-            8.0f,
-            WorkspaceSurfaceColors::PreviewGoldInk,
-            "PREVIEW");
+            FontWeightClass::SemiBold,
+            { HeaderLeft, HeadingY + 9.0f },
+            9.0f,
+            ColorRgba{ 132u, 136u, 144u, 220u },
+            EyebrowBuf);
+
+        const std::string& EffectiveTitle = SceneTitle.empty() ? std::string("Scene") : SceneTitle;
+        const float TitleW = WorkspaceAppearance::MeasureWeightedTextWidth(
+            Surface, FontWeightClass::SemiBold, 13.0f, EffectiveTitle);
+        const float TriggerW = std::min(std::max(118.0f, 22.0f + TitleW + 22.0f), std::max(118.0f, HeaderRight - HeaderLeft - 310.0f));
+        const Rectangle2D TriggerRect{ HeaderLeft - 4.0f, HeadingY + 21.0f, TriggerW, 26.0f };
+        SceneLibraryTriggerBounds = TriggerRect;
+
+        const bool TriggerHover = (!OverlayOpenBefore || SceneLibrarySheetOpen) && TriggerRect.Contains(Cursor);
+        if (TriggerHover || SceneLibrarySheetOpen)
+        {
+            Surface.FillRectangle(TriggerRect, ColorRgba{ 255u, 255u, 255u, static_cast<uint8_t>(SceneLibrarySheetOpen ? 18u : 11u) }, 7.0f);
+        }
+
+        // Crisp 14px stroke folder icon
+        const Point2D FolderPos{ HeaderLeft, HeadingY + 27.5f };
+        const ColorRgba FolderInk{ 154u, 188u, 182u, 245u };
+        Surface.StrokeRectangle({ FolderPos.X, FolderPos.Y + 2.5f, 13.5f, 9.5f }, FolderInk, 2.0f, 1.3f);
+        Surface.StrokeLine({ FolderPos.X + 1.0f, FolderPos.Y + 2.5f }, { FolderPos.X + 5.5f, FolderPos.Y + 0.5f }, FolderInk, 1.3f);
+        Surface.StrokeLine({ FolderPos.X + 5.5f, FolderPos.Y + 0.5f }, { FolderPos.X + 7.5f, FolderPos.Y + 2.5f }, FolderInk, 1.3f);
+
+        const float TruncatedTitleW = std::max(40.0f, TriggerRect.Width - 42.0f);
+        WorkspaceAppearance::ConstructTruncatedText(
+            Surface,
+            FontWeightClass::SemiBold,
+            { HeaderLeft + 20.0f, HeadingY + 26.0f },
+            TruncatedTitleW,
+            13.0f,
+            ColorRgba{ 238u, 240u, 242u, 255u },
+            EffectiveTitle);
+
+        const float ActualDrawnW = std::min(TitleW, TruncatedTitleW);
+        ConstructSmallChevron(
+            Surface,
+            { HeaderLeft + 20.0f + ActualDrawnW + 10.0f, HeadingY + 34.0f },
+            SceneLibrarySheetOpen,
+            ColorRgba{ 152u, 158u, 166u, 235u });
+
+        if (TriggerHover && Input.PrimaryPointer.Pressed)
+        {
+            SceneLibrarySheetOpen = !SceneLibrarySheetOpen;
+            WorkspaceSheetOpen    = false;
+            WorkspaceOptionSheetOpen = false;
+            WorkspaceDebugSheetOpen  = false;
+            PaintSwatchSheetOpen  = false;
+            ProjectionDropdownOpen  = false;
+            ConstructSheetOpen      = false;
+            RenderSettingsSheetOpen = false;
+            RenderMenuOpen          = false;
+        }
     }
 
-    // 1b. Right Execution Mode Capsule Strip (Reusable ExecutionModeStrip: Edit / Simulate / Play-Pause)
+    // 1b. Right Live FPS · Tris Readout + [ Edit | Sim | Play ] Segmented Mode Well
     {
-        const float TotalW = ExecutionModeStrip::PreferredStripWidth(false);
-        const Rectangle2D StripBounds{ ToolbarRight - TotalW, HeadingY + 10.0f, TotalW, ExecutionModeStrip::RecommendedHeightPx };
+        const ExecutionModeStripReading ModeReading{
+            static_cast<ExecutionStripPhase>(ExecutionMode),
+            PlayPaused,
+            true,
+            false,
+            OverlayOpenBefore,
+            "Edit",
+            "Sim",
+            "Play",
+            "Pause",
+        };
 
-        ExecutionModeStripReading StripReading {};
-        StripReading.ActivePhase          = static_cast<ExecutionStripPhase>(ExecutionMode);
-        StripReading.PlayPaused           = PlayPaused;
-        StripReading.ShowPauseWhenPlaying = true;
-        StripReading.ShowRewindButton     = false;
-        StripReading.OverlayBlockingInput = OverlayOpenBefore;
+        constexpr float EditBtnW = 58.0f;
+        constexpr float SimBtnW  = 54.0f;
+        constexpr float PlayBtnW = 60.0f;
+        constexpr float WellW    = 6.0f + EditBtnW + 2.0f + SimBtnW + 2.0f + PlayBtnW;
+        constexpr float WellH    = 31.0f;
+        const Rectangle2D ModeWell{ HeaderRight - WellW, HeadingY + 10.5f, WellW, WellH };
 
-        ControlPointer Pointer {};
-        Pointer.X        = Input.PrimaryPointer.X;
-        Pointer.Y        = Input.PrimaryPointer.Y;
-        Pointer.Down     = Input.PrimaryPointer.Down;
-        Pointer.Pressed  = Input.PrimaryPointer.Pressed;
-        Pointer.Released = Input.PrimaryPointer.Released;
+        Surface.FillRectangle(ModeWell, ColorRgba{ 11u, 12u, 15u, 255u }, 10.0f);
+        Surface.StrokeRectangle(ModeWell, ColorRgba{ 255u, 255u, 255u, 17u }, 10.0f, 1.0f);
 
-        const ExecutionModeStripResult StripResult = ExecutionModeStrip::Construct(Surface, StripBounds, StripReading, Pointer);
-        if (StripResult.PlayToggleRequested)
+        auto RenderModeSegment = [&](Rectangle2D Seg, const char* Label, bool Active, int IconOrdinal) -> bool
+        {
+            const bool Hovered = !ModeReading.OverlayBlockingInput && Seg.Contains(Cursor);
+            if (Active)
+            {
+                Surface.FillRectangle(Seg, ColorRgba{ 44u, 47u, 54u, 255u }, 7.0f);
+                Surface.StrokeRectangle(Seg, ColorRgba{ 255u, 255u, 255u, 22u }, 7.0f, 1.0f);
+            }
+            else if (Hovered)
+            {
+                Surface.FillRectangle(Seg, ColorRgba{ 28u, 30u, 35u, 255u }, 7.0f);
+            }
+
+            const ColorRgba Ink = Active
+                ? ColorRgba{ 238u, 240u, 244u, 255u }
+                : (Hovered ? ColorRgba{ 212u, 216u, 222u, 255u } : ColorRgba{ 148u, 152u, 160u, 240u });
+
+            const Point2D Ic{ Seg.X + 13.0f, Seg.Center().Y };
+            if (IconOrdinal == 0)
+            {
+                // Pencil icon
+                Surface.StrokeLine({ Ic.X - 3.6f, Ic.Y + 3.6f }, { Ic.X + 3.4f, Ic.Y - 3.4f }, Ink, 1.45f);
+                Surface.StrokeLine({ Ic.X + 1.4f, Ic.Y - 3.8f }, { Ic.X + 3.8f, Ic.Y - 1.4f }, Ink, 1.25f);
+            }
+            else if (IconOrdinal == 1)
+            {
+                // Flask/beaker icon
+                Surface.StrokeLine({ Ic.X - 2.2f, Ic.Y - 4.0f }, { Ic.X + 2.2f, Ic.Y - 4.0f }, Ink, 1.3f);
+                Surface.StrokeLine({ Ic.X - 1.2f, Ic.Y - 4.0f }, { Ic.X - 1.2f, Ic.Y - 1.4f }, Ink, 1.25f);
+                Surface.StrokeLine({ Ic.X + 1.2f, Ic.Y - 4.0f }, { Ic.X + 1.2f, Ic.Y - 1.4f }, Ink, 1.25f);
+                Surface.StrokeLine({ Ic.X - 1.2f, Ic.Y - 1.4f }, { Ic.X - 4.0f, Ic.Y + 3.8f }, Ink, 1.25f);
+                Surface.StrokeLine({ Ic.X + 1.2f, Ic.Y - 1.4f }, { Ic.X + 4.0f, Ic.Y + 3.8f }, Ink, 1.25f);
+                Surface.StrokeLine({ Ic.X - 4.0f, Ic.Y + 3.8f }, { Ic.X + 4.0f, Ic.Y + 3.8f }, Ink, 1.3f);
+            }
+            else if (IconOrdinal == 2)
+            {
+                // Play triangle
+                const std::array<Point2D, 3> Tri = {{
+                    { Ic.X - 3.0f, Ic.Y - 4.0f },
+                    { Ic.X + 4.0f, Ic.Y },
+                    { Ic.X - 3.0f, Ic.Y + 4.0f },
+                }};
+                Surface.StrokePolyline(Tri, Ink, 1.35f, true);
+            }
+            else
+            {
+                // Pause bars
+                Surface.StrokeLine({ Ic.X - 2.2f, Ic.Y - 3.8f }, { Ic.X - 2.2f, Ic.Y + 3.8f }, Ink, 1.6f);
+                Surface.StrokeLine({ Ic.X + 2.2f, Ic.Y - 3.8f }, { Ic.X + 2.2f, Ic.Y + 3.8f }, Ink, 1.6f);
+            }
+
+            WorkspaceAppearance::ConstructWeightedText(
+                Surface,
+                Active ? FontWeightClass::SemiBold : FontWeightClass::Medium,
+                { Seg.X + 23.0f, Seg.Y + 5.5f },
+                11.0f,
+                Ink,
+                Label);
+            return Hovered && Input.PrimaryPointer.Pressed;
+        };
+
+        const Rectangle2D EditSeg{ ModeWell.X + 3.0f, ModeWell.Y + 3.0f, EditBtnW, 25.0f };
+        const Rectangle2D SimSeg{ EditSeg.Right() + 2.0f, ModeWell.Y + 3.0f, SimBtnW, 25.0f };
+        const Rectangle2D PlaySeg{ SimSeg.Right() + 2.0f, ModeWell.Y + 3.0f, PlayBtnW, 25.0f };
+
+        if (RenderModeSegment(EditSeg, "Edit", ExecutionMode == ViewportExecutionMode::Edit, 0))
+        {
+            ConfigureExecutionMode(ViewportExecutionMode::Edit, false);
+        }
+        if (RenderModeSegment(SimSeg, "Sim", ExecutionMode == ViewportExecutionMode::Simulate, 1))
+        {
+            ConfigureExecutionMode(ViewportExecutionMode::Simulate, false);
+        }
+        const bool ActivelyPlaying = (ExecutionMode == ViewportExecutionMode::Play && !PlayPaused);
+        if (RenderModeSegment(PlaySeg, ActivelyPlaying ? "Pause" : "Play", ExecutionMode == ViewportExecutionMode::Play, ActivelyPlaying ? 3 : 2))
         {
             TogglePlayPause();
         }
-        else if (StripResult.PhaseChanged)
-        {
-            ConfigureExecutionMode(static_cast<ViewportExecutionMode>(StripResult.SelectedPhase), false);
-        }
 
-        // Play/Pause/Step/Stop toolbar controls next to the execution strip while Play or Simulate is active
+        float TelemetryRightX = ModeWell.X - 14.0f;
+
+        // Play/Pause/Step/Stop runtime pills when Simulate or Play is active
         if (ExecutionMode != ViewportExecutionMode::Edit)
         {
-            float RightEdgeX = StripBounds.X - 8.0f;
-            const Rectangle2D StopBtn{ RightEdgeX - 54.0f, StripBounds.Y, 54.0f, StripBounds.Height };
-            const bool StopHover = !OverlayOpenBefore && StopBtn.Contains(Cursor);
+            const Rectangle2D StopBtn{ TelemetryRightX - 52.0f, ModeWell.Y + 2.0f, 52.0f, 27.0f };
+            const bool        StopHover = !OverlayOpenBefore && StopBtn.Contains(Cursor);
             Surface.FillRectangle(
                 StopBtn,
-                StopHover ? ColorRgba{ 165, 52, 48, 235 } : ColorRgba{ 46, 30, 32, 225 },
-                StripBounds.Height * 0.5f);
-            Surface.StrokeRectangle(StopBtn, ColorRgba{ 235, 110, 100, 110 }, StripBounds.Height * 0.5f, 1.0f);
+                StopHover ? ColorRgba{ 165u, 52u, 48u, 235u } : ColorRgba{ 46u, 30u, 32u, 225u },
+                8.0f);
+            Surface.StrokeRectangle(StopBtn, ColorRgba{ 235u, 110u, 100u, 110u }, 8.0f, 1.0f);
             WorkspaceAppearance::ConstructWeightedText(
-                Surface, FontWeightClass::Medium, { StopBtn.X + 13.0f, StopBtn.Y + 7.5f }, 11.5f,
-                ColorRgba{ 245, 228, 225, 255 }, "Stop");
+                Surface, FontWeightClass::Medium, { StopBtn.X + 13.0f, StopBtn.Y + 6.5f }, 11.0f,
+                ColorRgba{ 245u, 228u, 225u, 255u }, "Stop");
             if (StopHover && Input.PrimaryPointer.Pressed)
             {
                 ConfigureExecutionMode(ViewportExecutionMode::Edit, false);
             }
+            TelemetryRightX = StopBtn.X - 8.0f;
 
             if (PlayPaused)
             {
-                RightEdgeX = StopBtn.X - 6.0f;
-                const Rectangle2D StepBtn{ RightEdgeX - 54.0f, StripBounds.Y, 54.0f, StripBounds.Height };
-                const bool StepHover = !OverlayOpenBefore && StepBtn.Contains(Cursor);
+                const Rectangle2D StepBtn{ TelemetryRightX - 52.0f, ModeWell.Y + 2.0f, 52.0f, 27.0f };
+                const bool        StepHover = !OverlayOpenBefore && StepBtn.Contains(Cursor);
                 Surface.FillRectangle(
                     StepBtn,
-                    StepHover ? ColorRgba{ 58, 92, 138, 235 } : ColorRgba{ 30, 38, 52, 225 },
-                    StripBounds.Height * 0.5f);
-                Surface.StrokeRectangle(StepBtn, ColorRgba{ 130, 185, 245, 115 }, StripBounds.Height * 0.5f, 1.0f);
+                    StepHover ? ColorRgba{ 58u, 92u, 138u, 235u } : ColorRgba{ 30u, 38u, 52u, 225u },
+                    8.0f);
+                Surface.StrokeRectangle(StepBtn, ColorRgba{ 130u, 185u, 245u, 115u }, 8.0f, 1.0f);
                 WorkspaceAppearance::ConstructWeightedText(
-                    Surface, FontWeightClass::Medium, { StepBtn.X + 13.0f, StepBtn.Y + 7.5f }, 11.5f,
-                    ColorRgba{ 225, 238, 255, 255 }, "Step");
+                    Surface, FontWeightClass::Medium, { StepBtn.X + 13.0f, StepBtn.Y + 6.5f }, 11.0f,
+                    ColorRgba{ 225u, 238u, 255u, 255u }, "Step");
                 if (StepHover && Input.PrimaryPointer.Pressed)
                 {
                     RequestSimulationStep();
                 }
+                TelemetryRightX = StepBtn.X - 8.0f;
             }
         }
-    }
 
-    // 1c. Secondary Toolbar Row (31px capsule controls below subtle separator)
-    const float ToolbarSepY = HeadingY + 51.0f;
-    Surface.StrokeLine({ ToolbarLeft, ToolbarSepY }, { ToolbarRight, ToolbarSepY }, ColorRgba{ 255, 255, 255, 14 }, 1.0f);
-    const float ToolsRowY = ToolbarSepY + 9.0f;
-
-    // Construct Ctrl+A cream capsule button
-    const Rectangle2D ConstructBtn{ ToolbarLeft, ToolsRowY, 134.0f, 31.0f };
-    {
-        const bool Hovered = ConstructBtn.Contains(Cursor);
-        Surface.FillRectangle(
-            ConstructBtn,
-            Hovered ? ColorRgba{ 252, 252, 250, 255 } : WorkspaceSurfaceColors::ConstructCream,
-            15.5f);
-        Surface.StrokeRectangle(ConstructBtn, ColorRgba{ 238, 238, 235, 255 }, 15.5f, 1.0f);
-
-        WorkspaceAppearance::ConstructConstructIcon(
-            Surface,
-            { ConstructBtn.X + 12.0f, ConstructBtn.Y + 7.5f },
-            16.0f,
-            WorkspaceSurfaceColors::ConstructDarkInk);
-        WorkspaceAppearance::ConstructWeightedText(
-            Surface,
-            FontWeightClass::Regular,
-            { ConstructBtn.X + 34.0f, ConstructBtn.Y + 8.5f },
-            11.0f,
-            WorkspaceSurfaceColors::ConstructDarkInk,
-            "Construct");
-
-        Surface.StrokeLine(
-            { ConstructBtn.X + 91.0f, ConstructBtn.Y + 8.0f },
-            { ConstructBtn.X + 91.0f, ConstructBtn.Bottom() - 8.0f },
-            ColorRgba{ 0, 0, 0, 36 },
-            1.0f);
-        WorkspaceAppearance::ConstructWeightedText(
-            Surface,
-            FontWeightClass::Regular,
-            { ConstructBtn.X + 98.0f, ConstructBtn.Y + 10.0f },
-            9.0f,
-            ColorRgba{ 112, 112, 112, 255 },
-            "Ctrl+A");
-
-        if (Hovered && Input.PrimaryPointer.Pressed)
+        const float CurMs = (LastViewportTiming.TotalFrameMs > 0.05f)
+            ? LastViewportTiming.TotalFrameMs
+            : IntervalHistoryMs[(HistoryWriteCursor + IntervalHistoryMs.size() - 1u) % IntervalHistoryMs.size()];
+        const uint32_t LiveFps = static_cast<uint32_t>(std::clamp(std::round(1000.0f / std::max(1.0f, CurMs)), 1.0f, 999.0f));
+        const std::string TrisText = FormatCompactTriangleCount(SceneTriangleCount);
+        char FpsTrisBuf[80]{};
+        std::snprintf(FpsTrisBuf, sizeof(FpsTrisBuf), "%u FPS \xC2\xB7 %s", LiveFps, TrisText.c_str());
+        const float ReadoutW = WorkspaceAppearance::MeasureWeightedTextWidth(
+            Surface, FontWeightClass::Medium, 10.5f, FpsTrisBuf);
+        if (TelemetryRightX - ReadoutW > SceneLibraryTriggerBounds.Right() + 12.0f)
         {
-            ConfigureConstructSheetOpen(!ConstructSheetOpen);
+            WorkspaceAppearance::ConstructWeightedText(
+                Surface,
+                FontWeightClass::Medium,
+                { TelemetryRightX - ReadoutW, HeadingY + 19.5f },
+                10.5f,
+                ColorRgba{ 138u, 142u, 150u, 225u },
+                FpsTrisBuf);
         }
     }
 
-    // Focus reticle capsule icon button (39x31)
-    const Rectangle2D FocusBtn{ ConstructBtn.Right() + 6.0f, ToolsRowY, 39.0f, 31.0f };
+    //====================================================================================================================
+    // 2. COMPUTE BAND 2 FLOATING DOCK GEOMETRY & VIEWPORT CANVAS BOUNDS
+    //====================================================================================================================
+    constexpr float FooterHeight = 46.0f;
+    constexpr float DockHeight   = 48.0f;
+    const bool      ShowEditDock = (ExecutionMode == ViewportExecutionMode::Edit);
+    const ToolbarDockPlacement EffectiveDock = QueryEffectiveToolbarDockPlacement();
+
+    Rectangle2D InsetToolbarBounds{};
+    float       CanvasTopY    = HeadingY + Band1Height;
+    float       CanvasBottomY = Bounds.Bottom() - FooterHeight;
+
+    if (ShowEditDock)
     {
-        const bool Hovered = !OverlayOpenBefore && FocusBtn.Contains(Cursor);
-        Surface.FillRectangle(FocusBtn, Hovered ? ColorRgba{ 43, 43, 43, 255 } : ColorRgba{ 26, 26, 26, 255 }, 15.5f);
-        Surface.StrokeRectangle(FocusBtn, ColorRgba{ 255, 255, 255, 20 }, 15.5f, 1.0f);
-        WorkspaceAppearance::ConstructFocusIcon(
-            Surface,
-            { FocusBtn.X + 11.5f, FocusBtn.Y + 7.5f },
-            16.0f,
-            Hovered ? ColorRgba{ 222, 222, 222, 255 } : ColorRgba{ 147, 147, 147, 255 });
-        if (Hovered && Input.PrimaryPointer.Pressed)
+        if (EffectiveDock == ToolbarDockPlacement::Top)
         {
-            ViewportZoomScale = 1.0f;
-            if (OnNavigationDirective)
-            {
-                OnNavigationDirective(ViewportNavigationDirective::FitView);
-            }
-        }
-    }
-
-    // Divider
-    Surface.StrokeLine(
-        { FocusBtn.Right() + 6.0f, ToolsRowY + 6.0f },
-        { FocusBtn.Right() + 6.0f, ToolsRowY + 25.0f },
-        ColorRgba{ 255, 255, 255, 20 },
-        1.0f);
-
-    // Projection selector dropdown (Reusable Studio Controls DropdownSelector style: Perspective / Orthographic / Top / Front / Right)
-    const Rectangle2D ProjectionBtn{ FocusBtn.Right() + 13.0f, ToolsRowY, 158.0f, 31.0f };
-    {
-        const ViewportProjectionPreset ActivePreset =
-            (SplitViewportEnabled && ActivePaneIndex == 1u) ? SecondaryProjection : PrimaryProjection;
-        ControlPointer ProjPointer = Input.PrimaryPointer;
-        if (ConstructSheetOpen || RenderSettingsSheetOpen)
-        {
-            ProjPointer.Enabled = false;
-        }
-        const ControlContact ProjHit = DropdownSelector::ConstructButton(
-            Surface,
-            ProjectionBtn,
-            WorkspaceAppearance::QueryProjectionPresetLabel(ActivePreset),
-            ProjectionDropdownOpen,
-            ProjPointer,
-            1.0f,
-            ControlIcon::CameraBody);
-        if (ProjHit.Pressed)
-        {
-            ActiveProjectionAnchorBounds = ProjectionBtn;
-            ProjectionDropdownOpen       = !ProjectionDropdownOpen;
-            ConstructSheetOpen           = false;
-            RenderSettingsSheetOpen      = false;
-            DebugDropdownOpen            = false;
-        }
-    }
-
-    // Right-aligned secondary tools: Split Viewport, Diagnostics, Settings (each 39x31 capsule)
-    const Rectangle2D RenderBtn{ ToolbarRight - 92.0f, ToolsRowY, 92.0f, 31.0f };
-    const Rectangle2D DiagnosticsBtn{ RenderBtn.X - 5.0f - 39.0f, ToolsRowY, 39.0f, 31.0f };
-    RenderMenuButtonBounds = RenderBtn;
-    const Rectangle2D SplitBtn{ DiagnosticsBtn.X - 5.0f - 39.0f, ToolsRowY, 39.0f, 31.0f };
-
-    // Header Debug View Dropdown Pill (1-click access to Lit + 15 modular debug views)
-    {
-        const float DebugStartX = ProjectionBtn.Right() + 8.0f;
-        std::string HeaderDbgLabel = "Debug: ";
-        HeaderDbgLabel += QueryDebugChannelName(DisplaySettings.DebugChannelIndex);
-        const float DbgBtnW = std::clamp(
-            WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::Regular, 10.5f, HeaderDbgLabel) + 38.0f,
-            102.0f, 156.0f);
-        if (DebugStartX + DbgBtnW + 8.0f < SplitBtn.X)
-        {
-            const Rectangle2D HeaderDbgBtn{ DebugStartX, ToolsRowY, DbgBtnW, 31.0f };
-            HeaderDebugButtonBounds = HeaderDbgBtn;
-            ControlPointer DbgPtr   = Input.PrimaryPointer;
-            if (ConstructSheetOpen || RenderSettingsSheetOpen || ProjectionDropdownOpen)
-            {
-                DbgPtr.Enabled = false;
-            }
-            if (DropdownSelector::ConstructButton(
-                    Surface, HeaderDbgBtn, HeaderDbgLabel.c_str(), HeaderDebugDropdownOpen, DbgPtr).Pressed)
-            {
-                HeaderDebugDropdownOpen = !HeaderDebugDropdownOpen;
-                ProjectionDropdownOpen  = false;
-                ConstructSheetOpen      = false;
-                RenderSettingsSheetOpen       = false;
-            }
-        }
-    }
-
-    auto ConstructSecondaryToolButton = [&](Rectangle2D Btn, bool ToggledOn, auto ConstructIconFn)
-    {
-        const bool      Hovered = Btn.Contains(Cursor);
-        const ColorRgba BtnBg   = ToggledOn ? ColorRgba{ 46, 39, 30, 255 }
-                                            : (Hovered ? ColorRgba{ 43, 43, 43, 255 } : ColorRgba{ 26, 26, 26, 255 });
-        if (ToggledOn)
-        {
-            Surface.FillRectangle(Btn, BtnBg, 15.5f);
-            Surface.StrokeRectangle(Btn, ColorRgba{ 191, 162, 122, 110 }, 15.5f, 1.0f);
+            InsetToolbarBounds = {
+                HeaderLeft,
+                HeadingY + Band1Height,
+                std::max(40.0f, HeaderRight - HeaderLeft),
+                DockHeight,
+            };
+            CanvasTopY = InsetToolbarBounds.Bottom() + 10.0f;
         }
         else
         {
-            Surface.FillRectangle(Btn, BtnBg, 15.5f);
-            Surface.StrokeRectangle(Btn, ColorRgba{ 255, 255, 255, 20 }, 15.5f, 1.0f);
-        }
-        const ColorRgba Ink = ToggledOn ? ColorRgba{ 222, 193, 147, 255 }
-                                        : (Hovered ? ColorRgba{ 222, 222, 222, 255 } : ColorRgba{ 147, 147, 147, 255 });
-        ConstructIconFn(Point2D{ Btn.X + 11.5f, Btn.Y + 7.5f }, Ink, BtnBg);
-        return Hovered && Input.PrimaryPointer.Pressed;
-    };
-
-    if (ConstructSecondaryToolButton(
-            SplitBtn,
-            SplitViewportEnabled,
-            [&](Point2D Origin, ColorRgba Ink, ColorRgba BtnBg)
-            { WorkspaceAppearance::ConstructSplitViewportIcon(Surface, Origin, 16.0f, Ink, BtnBg); }))
-    {
-        ConfigureSplitViewport(!SplitViewportEnabled);
-    }
-
-    if (ConstructSecondaryToolButton(
-            DiagnosticsBtn,
-            DiagnosticsVisible,
-            [&](Point2D Origin, ColorRgba Ink, ColorRgba /*BtnBg*/)
-            { WorkspaceAppearance::ConstructDiagnosticsIcon(Surface, Origin, 16.0f, Ink); }))
-    {
-        DiagnosticsVisible = !DiagnosticsVisible;
-    }
-
-    // Dedicated Render menu button (replaces the old gear/settings sheet trigger)
-    {
-        const bool MenuActive = RenderMenuOpen || RenderSettingsSheetOpen;
-        const bool Hovered    = !OverlayOpenBefore && RenderBtn.Contains(Cursor);
-        Surface.FillRectangle(RenderBtn, MenuActive ? ColorRgba{ 46, 39, 30, 255 } : (Hovered ? ColorRgba{ 43, 43, 43, 255 } : ColorRgba{ 26, 26, 26, 255 }), 15.5f);
-        Surface.StrokeRectangle(RenderBtn, MenuActive ? ColorRgba{ 191, 162, 122, 110 } : ColorRgba{ 255, 255, 255, 20 }, 15.5f, 1.0f);
-        const char* RenderLabel = "Render";
-        const float RenderLabelW = WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::Medium, 10.5f, RenderLabel);
-        WorkspaceAppearance::ConstructWeightedText(
-            Surface, FontWeightClass::Medium,
-            { RenderBtn.Center().X - RenderLabelW * 0.5f - 5.0f, RenderBtn.Y + 9.0f }, 10.5f,
-            MenuActive ? ColorRgba{ 222, 193, 147, 255 } : ColorRgba{ 190, 190, 190, 255 }, RenderLabel);
-        WorkspaceAppearance::ConstructWeightedText(
-            Surface, FontWeightClass::Regular,
-            { RenderBtn.Center().X + RenderLabelW * 0.5f - 1.0f, RenderBtn.Y + 10.0f }, 9.0f,
-            MenuActive ? ColorRgba{ 222, 193, 147, 255 } : ColorRgba{ 150, 150, 150, 255 }, "v");
-        if (Hovered && Input.PrimaryPointer.Pressed)
-        {
-            RenderMenuOpen         = !RenderMenuOpen;
-            ProjectionDropdownOpen = false;
-            HeaderDebugDropdownOpen = false;
-            ConstructSheetOpen     = false;
+            InsetToolbarBounds = {
+                HeaderLeft,
+                Bounds.Bottom() - FooterHeight - DockHeight,
+                std::max(40.0f, HeaderRight - HeaderLeft),
+                DockHeight,
+            };
+            CanvasBottomY = InsetToolbarBounds.Y - 10.0f;
         }
     }
 
-    // 2. Viewport Canvas (.scene-image) above 46px footer
-    constexpr float   FooterHeight = 46.0f;
-    const float       CanvasTopY   = ToolsRowY + 42.0f;
     const Rectangle2D CanvasBounds{
-        ToolbarLeft,
+        HeaderLeft,
         CanvasTopY,
-         std::max(20.0f, ToolbarRight - ToolbarLeft),
-        std::max(20.0f, Bounds.Bottom() - FooterHeight - CanvasTopY)
+        std::max(20.0f, HeaderRight - HeaderLeft),
+        std::max(20.0f, CanvasBottomY - CanvasTopY),
     };
 
+    //====================================================================================================================
+    // 3. RENDER 3D VIEWPORT CANVAS & DIAGNOSTICS OVERLAY
+    //====================================================================================================================
     if (!SplitViewportEnabled)
     {
         RenderCanvasPane(Surface, CanvasBounds, PrimaryProjection, 0u, ConstructedCount, Input, OverlayOpenBefore);
@@ -3176,7 +4535,7 @@ void ViewportPanel::Render(
         const Rectangle2D LeftPane{ CanvasBounds.X, CanvasBounds.Y, HalfW, CanvasBounds.Height };
         const Rectangle2D RightPane{ LeftPane.Right() + PaneGap, CanvasBounds.Y, HalfW, CanvasBounds.Height };
 
-        Surface.FillRectangle(CanvasBounds, ColorRgba{ 38, 38, 38, 255 });
+        Surface.FillRectangle(CanvasBounds, ColorRgba{ 38u, 38u, 38u, 255u });
         RenderCanvasPane(Surface, LeftPane, PrimaryProjection, 0u, ConstructedCount, Input, OverlayOpenBefore);
         RenderCanvasPane(Surface, RightPane, SecondaryProjection, 1u, ConstructedCount, Input, OverlayOpenBefore);
     }
@@ -3186,11 +4545,520 @@ void ViewportPanel::Render(
         RenderDiagnosticsPanel(Surface, CanvasBounds, ConstructedCount, VisibleCount, Input);
     }
 
-    // 3. Viewport Footer (.viewport-footer: 46px height)
-    const Rectangle2D FooterBounds{ ToolbarLeft, Bounds.Bottom() - FooterHeight, CanvasBounds.Width, FooterHeight };
+    //====================================================================================================================
+    // 4. BAND 2: SINGLE DATA-DRIVEN FLOATING DOCK CAPSULE (.vp-tools-bar)
+    //====================================================================================================================
+    Rectangle2D ConstructControlWellBtn{};
+    Rectangle2D ProjectionCapsuleBounds{};
+    if (ShowEditDock)
     {
-        float FootX = FooterBounds.X + 4.0f;
-        const float FootY = FooterBounds.Y + 16.0f;
+        const bool CompactDock = (InsetToolbarBounds.Width <= 1180.0f);
+        const bool TightDock   = (InsetToolbarBounds.Width <= 980.0f);
+        const bool BottomDocked    = (EffectiveDock == ToolbarDockPlacement::Bottom);
+
+        Surface.FillRectangle(
+            InsetToolbarBounds,
+            BottomDocked ? ColorRgba{ 20u, 22u, 26u, 218u } : ColorRgba{ 23u, 24u, 28u, 255u },
+            16.0f);
+        Surface.StrokeRectangle(
+            InsetToolbarBounds,
+            BottomDocked ? ColorRgba{ 255u, 255u, 255u, 26u } : ColorRgba{ 255u, 255u, 255u, 20u },
+            16.0f,
+            1.0f);
+
+        Surface.PushClip(InsetToolbarBounds);
+
+        const auto& RegistryEntry = QueryWorkspaceRegistryEntry(AuthoringWorkspace);
+        auto&       Selection    = AuthoringSelections[static_cast<std::size_t>(AuthoringWorkspace)];
+        const float PadX         = TightDock ? 6.0f : (CompactDock ? 7.0f : 8.0f);
+        const float CapsuleH        = TightDock ? 28.0f : (CompactDock ? 30.0f : 32.0f);
+        const float CapsuleY        = InsetToolbarBounds.Center().Y - CapsuleH * 0.5f;
+
+        // 4a. Right Fixed Tail (laid out right-to-left so Left Flex Zone clips cleanly before it)
+        float TailRightX = InsetToolbarBounds.Right() - PadX;
+
+        // Recessed 999px Utility Well (6 borderless ghost icons)
+        const float UtilIconD = TightDock ? 25.0f : 28.0f;
+        const float UtilGap   = TightDock ? 1.0f : 2.0f;
+        const float UtilWellH = UtilIconD + 4.0f;
+        const float UtilWellW = 4.0f + 6.0f * UtilIconD + 5.0f * UtilGap;
+        const Rectangle2D ControlWell{
+            TailRightX - UtilWellW,
+            InsetToolbarBounds.Center().Y - UtilWellH * 0.5f,
+            UtilWellW,
+            UtilWellH,
+        };
+        Surface.FillRectangle(ControlWell, ColorRgba{ 9u, 10u, 13u, 172u }, UtilWellH * 0.5f);
+        Surface.StrokeRectangle(ControlWell, ColorRgba{ 255u, 255u, 255u, 19u }, UtilWellH * 0.5f, 1.0f);
+
+        auto ConstructGhostControlIcon = [&](uint32_t SlotIdx, bool ToggledOn, auto ConstructIconFn) -> Rectangle2D
+        {
+            const Rectangle2D Btn{
+                ControlWell.X + 2.0f + static_cast<float>(SlotIdx) * (UtilIconD + UtilGap),
+                ControlWell.Y + 2.0f,
+                UtilIconD,
+                UtilIconD,
+            };
+            const bool Hovered = !OverlayOpenBefore && Btn.Contains(Cursor);
+            if (ToggledOn)
+            {
+                Surface.FillRectangle(Btn, AccentFill, UtilIconD * 0.5f);
+            }
+            else if (Hovered)
+            {
+                Surface.FillRectangle(Btn, ColorRgba{ 255u, 255u, 255u, 18u }, UtilIconD * 0.5f);
+            }
+            const ColorRgba Ink = ToggledOn
+                ? AccentInk
+                : (Hovered ? ColorRgba{ 234u, 236u, 240u, 255u } : ColorRgba{ 160u, 164u, 172u, 240u });
+            ConstructIconFn(Btn, Ink);
+            return Btn;
+        };
+
+        // [0] Dock Top/Bottom toggle
+        const Rectangle2D DockUtilBtn = ConstructGhostControlIcon(
+            0u,
+            WorkspaceDockPlacement == ToolbarDockPlacement::Bottom,
+            [&](Rectangle2D Btn, ColorRgba Ink)
+            { ConstructDockPlacementIcon(Surface, Btn.Center(), 14.5f, WorkspaceDockPlacement, Ink); });
+        if (!OverlayOpenBefore && DockUtilBtn.Contains(Cursor) && Input.PrimaryPointer.Pressed)
+        {
+            WorkspaceDockPlacement = (WorkspaceDockPlacement == ToolbarDockPlacement::Top)
+                ? ToolbarDockPlacement::Bottom
+                : ToolbarDockPlacement::Top;
+        }
+
+        // [1] Construct (+ crosshair icon matching HTML .vp-utility-well)
+        ConstructControlWellBtn = ConstructGhostControlIcon(
+            1u,
+            ConstructSheetOpen,
+            [&](Rectangle2D Btn, ColorRgba Ink)
+            {
+                const Point2D C = Btn.Center();
+                Surface.StrokeLine({ C.X - 5.2f, C.Y }, { C.X + 5.2f, C.Y }, Ink, 1.5f);
+                Surface.StrokeLine({ C.X, C.Y - 5.2f }, { C.X, C.Y + 5.2f }, Ink, 1.5f);
+            });
+        if ((!OverlayOpenBefore || ConstructSheetOpen) && ConstructControlWellBtn.Contains(Cursor) && Input.PrimaryPointer.Pressed)
+        {
+            ConfigureConstructSheetOpen(!ConstructSheetOpen);
+        }
+
+        // [2] Frame Selection
+        const float UtilIconOff = (UtilIconD - 15.0f) * 0.5f;
+        const Rectangle2D FitSelectionBtn = ConstructGhostControlIcon(
+            2u,
+            false,
+            [&](Rectangle2D Btn, ColorRgba Ink)
+            { WorkspaceAppearance::ConstructFocusIcon(Surface, { Btn.X + UtilIconOff, Btn.Y + UtilIconOff }, 15.0f, Ink); });
+        if (!OverlayOpenBefore && FitSelectionBtn.Contains(Cursor) && Input.PrimaryPointer.Pressed)
+        {
+            ViewportZoomScale = 1.0f;
+            if (OnNavigationDirective)
+            {
+                OnNavigationDirective(ViewportNavigationDirective::FitView);
+            }
+        }
+
+        // [3] Split View
+        const Rectangle2D SplitUtilBtn = ConstructGhostControlIcon(
+            3u,
+            SplitViewportEnabled,
+            [&](Rectangle2D Btn, ColorRgba Ink)
+            {
+                WorkspaceAppearance::ConstructSplitViewportIcon(
+                    Surface,
+                    { Btn.X + UtilIconOff, Btn.Y + UtilIconOff },
+                    15.0f,
+                    Ink,
+                    SplitViewportEnabled ? AccentFill : ColorRgba{ 16u, 17u, 20u, 255u });
+            });
+        if (!OverlayOpenBefore && SplitUtilBtn.Contains(Cursor) && Input.PrimaryPointer.Pressed)
+        {
+            ConfigureSplitViewport(!SplitViewportEnabled);
+        }
+
+        // [4] Diagnostics
+        const Rectangle2D DiagUtilBtn = ConstructGhostControlIcon(
+            4u,
+            DiagnosticsVisible,
+            [&](Rectangle2D Btn, ColorRgba Ink)
+            { WorkspaceAppearance::ConstructDiagnosticsIcon(Surface, { Btn.X + UtilIconOff, Btn.Y + UtilIconOff }, 15.0f, Ink); });
+        if (!OverlayOpenBefore && DiagUtilBtn.Contains(Cursor) && Input.PrimaryPointer.Pressed)
+        {
+            DiagnosticsVisible = !DiagnosticsVisible;
+        }
+
+        // [5] Render Settings (opens the untouched RenderSettingsSheet)
+        SettingsGearBounds = ConstructGhostControlIcon(
+            5u,
+            RenderSettingsSheetOpen || RenderMenuOpen,
+            [&](Rectangle2D Btn, ColorRgba Ink)
+            { ConstructSettingsGearIcon(Surface, Btn.Center(), 15.0f, Ink); });
+        RenderMenuButtonBounds = SettingsGearBounds;
+        if ((!OverlayOpenBefore || RenderSettingsSheetOpen) && SettingsGearBounds.Contains(Cursor) && Input.PrimaryPointer.Pressed)
+        {
+            ConfigureRenderSettingsSheetOpen(!RenderSettingsSheetOpen);
+        }
+
+        TailRightX = ControlWell.X - 6.0f;
+
+        // Projection Capsule (Camera icon + Perspective/Ortho/Top/Front/Right/2D Map + chevron)
+        {
+            const ViewportProjectionPreset ActivePreset =
+                (SplitViewportEnabled && ActivePaneIndex == 1u) ? SecondaryProjection : PrimaryProjection;
+            const char* ProjLabel = WorkspaceAppearance::QueryProjectionPresetLabel(ActivePreset);
+            const float ProjTextW = WorkspaceAppearance::MeasureWeightedTextWidth(
+                Surface, FontWeightClass::Medium, 11.0f, ProjLabel);
+            const float ProjW = std::max(108.0f, 28.0f + ProjTextW + 24.0f);
+            ProjectionCapsuleBounds = { TailRightX - ProjW, CapsuleY, ProjW, CapsuleH };
+
+            const bool ProjHover = (!OverlayOpenBefore || ProjectionDropdownOpen) && ProjectionCapsuleBounds.Contains(Cursor);
+            Surface.FillRectangle(
+                ProjectionCapsuleBounds,
+                ProjectionDropdownOpen
+                    ? ColorRgba{ 42u, 45u, 52u, 255u }
+                    : (ProjHover ? ColorRgba{ 36u, 38u, 44u, 255u } : ColorRgba{ 30u, 32u, 37u, 255u }),
+                CapsuleH * 0.5f);
+            Surface.StrokeRectangle(
+                ProjectionCapsuleBounds,
+                ColorRgba{ 255u, 255u, 255u, static_cast<uint8_t>(ProjectionDropdownOpen ? 36u : 22u) },
+                CapsuleH * 0.5f,
+                1.0f);
+
+            // Small camera body outline
+            const Point2D CamC{ ProjectionCapsuleBounds.X + 14.5f, ProjectionCapsuleBounds.Center().Y };
+            const ColorRgba ProjInk{ 216u, 220u, 226u, 255u };
+            Surface.StrokeRectangle({ CamC.X - 4.8f, CamC.Y - 3.2f, 7.2f, 6.4f }, ProjInk, 1.5f, 1.3f);
+            const std::array<Point2D, 3> Lens = {{
+                { CamC.X + 2.4f, CamC.Y },
+                { CamC.X + 5.2f, CamC.Y - 2.4f },
+                { CamC.X + 5.2f, CamC.Y + 2.4f },
+            }};
+            Surface.StrokePolyline(Lens, ProjInk, 1.25f, true);
+
+            WorkspaceAppearance::ConstructWeightedText(
+                Surface,
+                FontWeightClass::Medium,
+                { ProjectionCapsuleBounds.X + 25.5f, ProjectionCapsuleBounds.Y + (CapsuleH - 12.0f) * 0.5f },
+                11.0f,
+                ProjInk,
+                ProjLabel);
+            ConstructSmallChevron(
+                Surface,
+                { ProjectionCapsuleBounds.Right() - 12.0f, ProjectionCapsuleBounds.Center().Y + 0.5f },
+                ProjectionDropdownOpen,
+                ColorRgba{ 152u, 156u, 164u, 235u });
+
+            if (ProjHover && Input.PrimaryPointer.Pressed)
+            {
+                ActiveProjectionAnchorBounds = ProjectionCapsuleBounds;
+                ProjectionDropdownOpen       = !ProjectionDropdownOpen;
+                WorkspaceSheetOpen         = false;
+                WorkspaceOptionSheetOpen      = false;
+                WorkspaceDebugSheetOpen       = false;
+                PaintSwatchSheetOpen       = false;
+                SceneLibrarySheetOpen      = false;
+                ConstructSheetOpen           = false;
+                RenderSettingsSheetOpen      = false;
+            }
+            TailRightX = ProjectionCapsuleBounds.X - 6.0f;
+        }
+
+        // Workspace Picker Capsule ("Object v" neutral / "Mesh v", "UV v", "Paint v", "Terrain v" theme-accented)
+        {
+            const bool  FocusedWorkspaceActive = (AuthoringWorkspace != AuthoringWorkspaceOrdinal::Placement);
+            const float WsTextW = WorkspaceAppearance::MeasureWeightedTextWidth(
+                Surface, FontWeightClass::SemiBold, 11.0f, RegistryEntry.DisplayLabel);
+            const float WsW = std::max(72.0f, 14.0f + WsTextW + 24.0f);
+            WorkspacePickerBounds = { TailRightX - WsW, CapsuleY, WsW, CapsuleH };
+
+            const bool WsHover = (!OverlayOpenBefore || WorkspaceSheetOpen) && WorkspacePickerBounds.Contains(Cursor);
+            const ColorRgba WsFill = FocusedWorkspaceActive
+                ? AccentFill
+                : (WsHover || WorkspaceSheetOpen ? ColorRgba{ 36u, 38u, 44u, 255u } : ColorRgba{ 30u, 32u, 37u, 255u });
+            const ColorRgba WsStroke = FocusedWorkspaceActive
+                ? AccentBorder
+                : ColorRgba{ 255u, 255u, 255u, static_cast<uint8_t>(WorkspaceSheetOpen ? 36u : 22u) };
+            const ColorRgba WsInk = FocusedWorkspaceActive ? AccentInk : ColorRgba{ 226u, 228u, 234u, 255u };
+
+            Surface.FillRectangle(WorkspacePickerBounds, WsFill, CapsuleH * 0.5f);
+            Surface.StrokeRectangle(WorkspacePickerBounds, WsStroke, CapsuleH * 0.5f, 1.0f);
+            WorkspaceAppearance::ConstructWeightedText(
+                Surface,
+                FocusedWorkspaceActive ? FontWeightClass::SemiBold : FontWeightClass::Medium,
+                { WorkspacePickerBounds.X + 13.0f, WorkspacePickerBounds.Y + (CapsuleH - 12.0f) * 0.5f },
+                11.0f,
+                WsInk,
+                RegistryEntry.DisplayLabel);
+            ConstructSmallChevron(
+                Surface,
+                { WorkspacePickerBounds.Right() - 12.0f, WorkspacePickerBounds.Center().Y + 0.5f },
+                WorkspaceSheetOpen,
+                FocusedWorkspaceActive ? AccentInk : ColorRgba{ 152u, 156u, 164u, 235u });
+
+            if (WsHover && Input.PrimaryPointer.Pressed)
+            {
+                WorkspaceSheetOpen    = !WorkspaceSheetOpen;
+                WorkspaceOptionSheetOpen = false;
+                WorkspaceDebugSheetOpen  = false;
+                PaintSwatchSheetOpen  = false;
+                ProjectionDropdownOpen  = false;
+                SceneLibrarySheetOpen = false;
+                ConstructSheetOpen      = false;
+                RenderSettingsSheetOpen = false;
+            }
+            TailRightX = WorkspacePickerBounds.X - 6.0f;
+        }
+
+        // Quiet neutral "Done" button when in a focused sub-workspace (Mesh / UV / Paint / Terrain)
+        if (AuthoringWorkspace != AuthoringWorkspaceOrdinal::Placement)
+        {
+            const float     DoneW = 54.0f;
+            const Rectangle2D DoneBtn{ TailRightX - DoneW, CapsuleY, DoneW, CapsuleH };
+            const bool      DoneHover = !OverlayOpenBefore && DoneBtn.Contains(Cursor);
+            Surface.FillRectangle(
+                DoneBtn,
+                DoneHover ? ColorRgba{ 255u, 255u, 255u, 22u } : ColorRgba{ 255u, 255u, 255u, 12u },
+                CapsuleH * 0.5f);
+            Surface.StrokeRectangle(DoneBtn, ColorRgba{ 255u, 255u, 255u, 24u }, CapsuleH * 0.5f, 1.0f);
+            WorkspaceAppearance::ConstructWeightedText(
+                Surface,
+                FontWeightClass::Medium,
+                { DoneBtn.X + 13.0f, DoneBtn.Y + (CapsuleH - 12.0f) * 0.5f },
+                11.0f,
+                ColorRgba{ 216u, 220u, 226u, 255u },
+                "Done");
+            if (DoneHover && Input.PrimaryPointer.Pressed)
+            {
+                ConfigureAuthoringWorkspace(AuthoringWorkspaceOrdinal::Placement);
+            }
+            TailRightX = DoneBtn.X - 8.0f;
+        }
+
+        // 4b. Left Flex Zone: Circular Tools + Sub-group Micro-dividers + Main Divider + Option + Debug + Swatch
+        const Rectangle2D LeftZoneClip{
+            InsetToolbarBounds.X + PadX,
+            InsetToolbarBounds.Y,
+            std::max(10.0f, TailRightX - (InsetToolbarBounds.X + PadX)),
+            InsetToolbarBounds.Height,
+        };
+        Surface.PushClip(LeftZoneClip);
+
+        const float ToolD   = TightDock ? 28.0f : (CompactDock ? 32.0f : 34.0f);
+        const float ToolGap = TightDock ? 2.0f : (CompactDock ? 3.0f : 4.0f);
+        const float ToolY   = InsetToolbarBounds.Center().Y - ToolD * 0.5f;
+        float       CursorX = LeftZoneClip.X;
+
+        for (uint32_t ToolIdx = 0u; ToolIdx < static_cast<uint32_t>(RegistryEntry.Tools.size()); ++ToolIdx)
+        {
+            const auto& ToolDesc = RegistryEntry.Tools[ToolIdx];
+            if (ToolDesc.BreakBefore && ToolIdx > 0u)
+            {
+                CursorX += TightDock ? 2.0f : 3.0f;
+                Surface.StrokeLine(
+                    { CursorX, InsetToolbarBounds.Center().Y - 7.5f },
+                    { CursorX, InsetToolbarBounds.Center().Y + 7.5f },
+                    ColorRgba{ 255u, 255u, 255u, 20u },
+                    1.0f);
+                CursorX += (TightDock ? 2.5f : 4.0f) + ToolGap * 0.5f;
+            }
+
+            const Rectangle2D ToolBtn{ CursorX, ToolY, ToolD, ToolD };
+            if (ToolBtn.Right() > LeftZoneClip.Right())
+            {
+                break;
+            }
+
+            const bool RowActive = (Selection.ActiveToolIndex == ToolIdx);
+            const bool Hovered  = !OverlayOpenBefore && ToolBtn.Contains(Cursor);
+
+            Surface.FillCircle(
+                ToolBtn.Center(),
+                ToolD * 0.5f,
+                RowActive
+                    ? AccentFill
+                    : (Hovered ? ColorRgba{ 38u, 40u, 46u, 255u } : ColorRgba{ 28u, 30u, 35u, 255u }));
+            Surface.StrokeCircle(
+                ToolBtn.Center(),
+                ToolD * 0.5f,
+                RowActive
+                    ? AccentBorder
+                    : ColorRgba{ 255u, 255u, 255u, static_cast<uint8_t>(Hovered ? 32u : 19u) },
+                1.0f);
+
+            ConstructAuthoringSymbol(
+                Surface,
+                ToolBtn.Center(),
+                TightDock ? 14.5f : 16.0f,
+                ToolDesc.Symbol,
+                RowActive
+                    ? AccentInk
+                    : (Hovered ? ColorRgba{ 238u, 240u, 244u, 255u } : ColorRgba{ 196u, 200u, 208u, 255u }));
+
+            if (Hovered)
+            {
+                char TipTitle[64]{};
+                std::snprintf(TipTitle, sizeof(TipTitle), "%s (%s)", ToolDesc.DisplayLabel, ToolDesc.ShortcutHint);
+                ControlAppearance::RecordHoveredTooltip(ToolBtn, OptionalTooltip::FromText(TipTitle));
+            }
+            if (Hovered && Input.PrimaryPointer.Pressed)
+            {
+                Selection.ActiveToolIndex = ToolIdx;
+                if (AuthoringToolChangedCallback)
+                {
+                    AuthoringToolChangedCallback(AuthoringWorkspace, ToolIdx);
+                }
+            }
+
+            CursorX += ToolD + ToolGap;
+        }
+
+        // Main 1x20px cluster divider before Option & Debug dropdown capsules
+        CursorX += TightDock ? 2.0f : 4.0f;
+        if (CursorX + 8.0f < LeftZoneClip.Right())
+        {
+            Surface.StrokeLine(
+                { CursorX, InsetToolbarBounds.Center().Y - 10.0f },
+                { CursorX, InsetToolbarBounds.Center().Y + 10.0f },
+                ColorRgba{ 255u, 255u, 255u, 28u },
+                1.0f);
+            CursorX += TightDock ? 5.0f : 9.0f;
+        }
+
+        // Single Option Dropdown Capsule
+        if (!RegistryEntry.OptionChoices.empty())
+        {
+            const uint32_t OptIdx = std::min<uint32_t>(
+                Selection.ActiveOptionIndex,
+                static_cast<uint32_t>(RegistryEntry.OptionChoices.size() - 1u));
+            const char* OptLabel = RegistryEntry.OptionChoices[OptIdx];
+            const float OptTextW = WorkspaceAppearance::MeasureWeightedTextWidth(
+                Surface, FontWeightClass::Medium, TightDock ? 10.5f : 11.0f, OptLabel);
+            const float OptW = std::max(TightDock ? 74.0f : 94.0f, (TightDock ? 10.0f : 13.0f) + OptTextW + (TightDock ? 20.0f : 24.0f));
+            if (CursorX + OptW <= LeftZoneClip.Right())
+            {
+                WorkspaceOptionBounds = { CursorX, CapsuleY, OptW, CapsuleH };
+                const bool OptHover = (!OverlayOpenBefore || WorkspaceOptionSheetOpen) && WorkspaceOptionBounds.Contains(Cursor);
+                Surface.FillRectangle(
+                    WorkspaceOptionBounds,
+                    WorkspaceOptionSheetOpen || OptHover ? ColorRgba{ 36u, 38u, 44u, 255u } : ColorRgba{ 30u, 32u, 37u, 255u },
+                    CapsuleH * 0.5f);
+                Surface.StrokeRectangle(
+                    WorkspaceOptionBounds,
+                    ColorRgba{ 255u, 255u, 255u, static_cast<uint8_t>(WorkspaceOptionSheetOpen ? 36u : 22u) },
+                    CapsuleH * 0.5f,
+                    1.0f);
+                WorkspaceAppearance::ConstructWeightedText(
+                    Surface,
+                    FontWeightClass::Medium,
+                    { WorkspaceOptionBounds.X + (TightDock ? 10.0f : 12.5f), WorkspaceOptionBounds.Y + (CapsuleH - 12.0f) * 0.5f },
+                    TightDock ? 10.5f : 11.0f,
+                    ColorRgba{ 222u, 224u, 230u, 255u },
+                    OptLabel);
+                ConstructSmallChevron(
+                    Surface,
+                    { WorkspaceOptionBounds.Right() - 10.5f, WorkspaceOptionBounds.Center().Y + 0.5f },
+                    WorkspaceOptionSheetOpen,
+                    ColorRgba{ 152u, 156u, 164u, 235u });
+
+                if (OptHover && Input.PrimaryPointer.Pressed)
+                {
+                    WorkspaceOptionSheetOpen = !WorkspaceOptionSheetOpen;
+                    WorkspaceDebugSheetOpen  = false;
+                    PaintSwatchSheetOpen  = false;
+                    WorkspaceSheetOpen    = false;
+                    ProjectionDropdownOpen  = false;
+                    SceneLibrarySheetOpen = false;
+                }
+                CursorX += OptW + (TightDock ? 4.0f : 6.0f);
+            }
+        }
+
+        // Single Consolidated Debug Dropdown Capsule (accented ONLY when ActiveDebugIndex != 0)
+        if (!RegistryEntry.DebugChoices.empty())
+        {
+            const uint32_t DbgIdx = std::min<uint32_t>(
+                Selection.ActiveDebugIndex,
+                static_cast<uint32_t>(RegistryEntry.DebugChoices.size() - 1u));
+            const bool  DbgNonDefault = (DbgIdx != 0u);
+            const char* DbgLabel      = RegistryEntry.DebugChoices[DbgIdx];
+            const float DbgTextW      = WorkspaceAppearance::MeasureWeightedTextWidth(
+                Surface, DbgNonDefault ? FontWeightClass::SemiBold : FontWeightClass::Medium, TightDock ? 10.5f : 11.0f, DbgLabel);
+            const float DbgW = std::max(TightDock ? 66.0f : 84.0f, (TightDock ? 10.0f : 13.0f) + DbgTextW + (TightDock ? 20.0f : 24.0f));
+            if (CursorX + DbgW <= LeftZoneClip.Right())
+            {
+                WorkspaceDebugBounds = { CursorX, CapsuleY, DbgW, CapsuleH };
+                const bool DbgHover = (!OverlayOpenBefore || WorkspaceDebugSheetOpen) && WorkspaceDebugBounds.Contains(Cursor);
+                Surface.FillRectangle(
+                    WorkspaceDebugBounds,
+                    DbgNonDefault
+                        ? AccentFill
+                        : (WorkspaceDebugSheetOpen || DbgHover ? ColorRgba{ 36u, 38u, 44u, 255u } : ColorRgba{ 30u, 32u, 37u, 255u }),
+                    CapsuleH * 0.5f);
+                Surface.StrokeRectangle(
+                    WorkspaceDebugBounds,
+                    DbgNonDefault
+                        ? AccentBorder
+                        : ColorRgba{ 255u, 255u, 255u, static_cast<uint8_t>(WorkspaceDebugSheetOpen ? 36u : 22u) },
+                    CapsuleH * 0.5f,
+                    1.0f);
+                WorkspaceAppearance::ConstructWeightedText(
+                    Surface,
+                    DbgNonDefault ? FontWeightClass::SemiBold : FontWeightClass::Medium,
+                    { WorkspaceDebugBounds.X + (TightDock ? 10.0f : 12.5f), WorkspaceDebugBounds.Y + (CapsuleH - 12.0f) * 0.5f },
+                    TightDock ? 10.5f : 11.0f,
+                    DbgNonDefault ? AccentInk : ColorRgba{ 222u, 224u, 230u, 255u },
+                    DbgLabel);
+                ConstructSmallChevron(
+                    Surface,
+                    { WorkspaceDebugBounds.Right() - 10.5f, WorkspaceDebugBounds.Center().Y + 0.5f },
+                    WorkspaceDebugSheetOpen,
+                    DbgNonDefault ? AccentInk : ColorRgba{ 152u, 156u, 164u, 235u });
+
+                if (DbgHover && Input.PrimaryPointer.Pressed)
+                {
+                    WorkspaceDebugSheetOpen  = !WorkspaceDebugSheetOpen;
+                    WorkspaceOptionSheetOpen = false;
+                    PaintSwatchSheetOpen  = false;
+                    WorkspaceSheetOpen    = false;
+                    ProjectionDropdownOpen  = false;
+                    SceneLibrarySheetOpen = false;
+                }
+                CursorX += DbgW + (TightDock ? 4.0f : 6.0f);
+            }
+        }
+
+        // Circular Paint Colour Swatch (shown exclusively in Paint workspace)
+        if (RegistryEntry.SupportsColorSwatch && CursorX + CapsuleH <= LeftZoneClip.Right())
+        {
+            PaintSwatchBounds = { CursorX, CapsuleY, CapsuleH, CapsuleH };
+            const bool SwatchHover = (!OverlayOpenBefore || PaintSwatchSheetOpen) && PaintSwatchBounds.Contains(Cursor);
+            Surface.FillCircle(PaintSwatchBounds.Center(), CapsuleH * 0.5f, Selection.PaintSwatchColor);
+            Surface.StrokeCircle(
+                PaintSwatchBounds.Center(),
+                CapsuleH * 0.5f,
+                ColorRgba{ 255u, 255u, 255u, static_cast<uint8_t>(SwatchHover || PaintSwatchSheetOpen ? 130u : 72u) },
+                2.0f);
+            if (SwatchHover && Input.PrimaryPointer.Pressed)
+            {
+                PaintSwatchSheetOpen  = !PaintSwatchSheetOpen;
+                WorkspaceOptionSheetOpen = false;
+                WorkspaceDebugSheetOpen  = false;
+                WorkspaceSheetOpen    = false;
+            }
+        }
+
+        Surface.PopClip();
+        Surface.PopClip();
+    }
+
+    //====================================================================================================================
+    // 5. VIEWPORT FOOTER (.viewport-footer: 46px height)
+    //====================================================================================================================
+    const Rectangle2D FooterBounds{ HeaderLeft, Bounds.Bottom() - FooterHeight, CanvasBounds.Width, FooterHeight };
+    {
+        float       FootX = FooterBounds.X + 2.0f;
+        const float FootY = FooterBounds.Y + 17.0f;
 
         const char* StatusWord = "READY";
         ColorRgba   StatusInk  = WorkspaceSurfaceColors::StatusGreen;
@@ -3205,45 +5073,178 @@ void ViewportPanel::Render(
             StatusInk  = PlayPaused ? WorkspaceSurfaceColors::SelectionAmber : WorkspaceSurfaceColors::StatusGreen;
         }
 
-        WorkspaceAppearance::ConstructWeightedText(Surface, FontWeightClass::Regular, { FootX, FootY }, 10.0f, StatusInk, StatusWord);
-        FootX += WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::Regular, 10.0f, StatusWord) + 8.0f;
+        WorkspaceAppearance::ConstructWeightedText(Surface, FontWeightClass::SemiBold, { FootX, FootY }, 10.0f, StatusInk, StatusWord);
+        FootX += WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::SemiBold, 10.0f, StatusWord) + 7.0f;
 
-        char TailSummary[224]{};
+        char TailSummary[256]{};
         std::snprintf(
             TailSummary,
             sizeof(TailSummary),
-            "-  CONSTRUCTED %u  -  %u visible  -  %s%s%s%s",
+            "\xC2\xB7  CONSTRUCTED %u  \xC2\xB7  %u visible  \xC2\xB7  %s%s%s%s",
             ConstructedCount,
             VisibleCount,
             QueryQualityTierName(DisplaySettings.QualityTier),
-            SplitViewportEnabled ? "  -  SPLIT VIEW" : "",
-            ProbeReadoutText.empty() ? "" : "  -  ",
+            SplitViewportEnabled ? "  \xC2\xB7  SPLIT VIEW" : "",
+            ProbeReadoutText.empty() ? "" : "  \xC2\xB7  ",
             ProbeReadoutText.c_str());
+
+        const char* RightHint = (AuthoringWorkspace != AuthoringWorkspaceOrdinal::Placement)
+            ? ((EffectiveDock == ToolbarDockPlacement::Bottom)
+                   ? "Alt+1..5 Workspaces \xC2\xB7 Bottom Glass Dock"
+                   : "Alt+1..5 Workspaces")
+            : "";
+        const float RightHintW = (RightHint[0] != '\0')
+            ? WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::Regular, 10.0f, RightHint) + 16.0f
+            : 0.0f;
+
         WorkspaceAppearance::ConstructTruncatedText(
             Surface,
             FontWeightClass::Regular,
             { FootX, FootY },
-            std::max(20.0f, FooterBounds.Right() - FootX),
+            std::max(20.0f, FooterBounds.Right() - RightHintW - FootX),
             10.0f,
-            ColorRgba{ 118, 118, 118, 255 },
+            ColorRgba{ 122u, 126u, 134u, 255u },
             TailSummary);
+
+        if (RightHintW > 0.0f && FooterBounds.Width > 420.0f)
+        {
+            WorkspaceAppearance::ConstructWeightedText(
+                Surface,
+                FontWeightClass::Regular,
+                { FooterBounds.Right() - (RightHintW - 16.0f), FootY },
+                10.0f,
+                ColorRgba{ 112u, 116u, 124u, 230u },
+                RightHint);
+        }
     }
 
     Surface.PopClip();
 
-    // 4. Projection Dropdown (DropdownSelector::ConstructOptionSheet), Construct Dialog & Settings Sheet Overlays (zero shadow)
+    //====================================================================================================================
+    // 6. FOREGROUND POPOVERS & MODAL SHEETS
+    //====================================================================================================================
+    if (SceneLibrarySheetOpen)
+    {
+        ConstructSceneLibrarySheet(ActiveOverlay, Bounds, SceneLibraryTriggerBounds, Input);
+    }
+
+    if (WorkspaceSheetOpen && ShowEditDock)
+    {
+        ConstructAuthoringWorkspaceSheet(
+            ActiveOverlay,
+            Bounds,
+            WorkspacePickerBounds,
+            EffectiveDock == ToolbarDockPlacement::Bottom,
+            Input);
+    }
+
+    if (WorkspaceOptionSheetOpen && ShowEditDock)
+    {
+        const auto& RegistryEntry = QueryWorkspaceRegistryEntry(AuthoringWorkspace);
+        if (!RegistryEntry.OptionChoices.empty())
+        {
+            auto&       Selection  = AuthoringSelections[static_cast<std::size_t>(AuthoringWorkspace)];
+            const uint32_t CurIdx  = std::min<uint32_t>(Selection.ActiveOptionIndex, static_cast<uint32_t>(RegistryEntry.OptionChoices.size() - 1u));
+            uint32_t    ChosenIdx  = CurIdx;
+            const Rectangle2D DropSheet = DropdownSelector::QuerySheetBounds(
+                ActiveOverlay, WorkspaceOptionBounds, RegistryEntry.OptionChoices.data(), static_cast<uint32_t>(RegistryEntry.OptionChoices.size()));
+            if (DropdownSelector::ConstructOptionSheet(
+                    ActiveOverlay,
+                    WorkspaceOptionBounds,
+                    RegistryEntry.OptionChoices.data(),
+                    static_cast<uint32_t>(RegistryEntry.OptionChoices.size()),
+                    CurIdx,
+                    Input.PrimaryPointer,
+                    ChosenIdx).Clicked)
+            {
+                ConfigureActiveOptionIndex(AuthoringWorkspace, ChosenIdx);
+                WorkspaceOptionSheetOpen = false;
+            }
+            else if (OverlayOpenBefore && Input.PrimaryPointer.Pressed &&
+                     !DropSheet.Contains(Cursor) && !WorkspaceOptionBounds.Contains(Cursor))
+            {
+                WorkspaceOptionSheetOpen = false;
+            }
+        }
+    }
+
+    if (WorkspaceDebugSheetOpen && ShowEditDock)
+    {
+        const auto& RegistryEntry = QueryWorkspaceRegistryEntry(AuthoringWorkspace);
+        if (!RegistryEntry.DebugChoices.empty())
+        {
+            auto&       Selection  = AuthoringSelections[static_cast<std::size_t>(AuthoringWorkspace)];
+            const uint32_t CurIdx  = std::min<uint32_t>(Selection.ActiveDebugIndex, static_cast<uint32_t>(RegistryEntry.DebugChoices.size() - 1u));
+            uint32_t    ChosenIdx  = CurIdx;
+            const Rectangle2D DropSheet = DropdownSelector::QuerySheetBounds(
+                ActiveOverlay, WorkspaceDebugBounds, RegistryEntry.DebugChoices.data(), static_cast<uint32_t>(RegistryEntry.DebugChoices.size()));
+            if (DropdownSelector::ConstructOptionSheet(
+                    ActiveOverlay,
+                    WorkspaceDebugBounds,
+                    RegistryEntry.DebugChoices.data(),
+                    static_cast<uint32_t>(RegistryEntry.DebugChoices.size()),
+                    CurIdx,
+                    Input.PrimaryPointer,
+                    ChosenIdx).Clicked)
+            {
+                ConfigureActiveDebugIndex(AuthoringWorkspace, ChosenIdx);
+                WorkspaceDebugSheetOpen = false;
+            }
+            else if (OverlayOpenBefore && Input.PrimaryPointer.Pressed &&
+                     !DropSheet.Contains(Cursor) && !WorkspaceDebugBounds.Contains(Cursor))
+            {
+                WorkspaceDebugSheetOpen = false;
+            }
+        }
+    }
+
+    if (PaintSwatchSheetOpen && ShowEditDock)
+    {
+        constexpr float SwatchBarW = 8.0f * 26.0f + 7.0f * 6.0f + 16.0f;
+        constexpr float SwatchBarH = 40.0f;
+        const float SwatchX = std::clamp(PaintSwatchBounds.X, Bounds.X + 12.0f, std::max(Bounds.X + 12.0f, Bounds.Right() - SwatchBarW - 12.0f));
+        const float SwatchY = (EffectiveDock == ToolbarDockPlacement::Bottom)
+            ? (PaintSwatchBounds.Y - SwatchBarH - 8.0f)
+            : (PaintSwatchBounds.Bottom() + 8.0f);
+        const Rectangle2D SwatchSheet{ SwatchX, SwatchY, SwatchBarW, SwatchBarH };
+        ActiveOverlay.FillRectangle(SwatchSheet, ColorRgba{ 22u, 23u, 27u, 252u }, 12.0f);
+        ActiveOverlay.StrokeRectangle(SwatchSheet, ColorRgba{ 255u, 255u, 255u, 28u }, 12.0f, 1.0f);
+        auto& Selection = AuthoringSelections[static_cast<std::size_t>(AuthoringWorkspaceOrdinal::Paint)];
+        for (std::size_t Idx = 0u; Idx < AuthoringPaintSwatches.size(); ++Idx)
+        {
+            const Point2D SwCenter{
+                SwatchSheet.X + 8.0f + 13.0f + static_cast<float>(Idx) * 32.0f,
+                SwatchSheet.Center().Y,
+            };
+            const Rectangle2D Hit{ SwCenter.X - 13.0f, SwCenter.Y - 13.0f, 26.0f, 26.0f };
+            ActiveOverlay.FillCircle(SwCenter, 11.5f, AuthoringPaintSwatches[Idx]);
+            ActiveOverlay.StrokeCircle(SwCenter, 11.5f, ColorRgba{ 255u, 255u, 255u, static_cast<uint8_t>(Hit.Contains(Cursor) ? 180u : 70u) }, 1.5f);
+            if (Hit.Contains(Cursor) && Input.PrimaryPointer.Pressed)
+            {
+                Selection.PaintSwatchColor = AuthoringPaintSwatches[Idx];
+                PaintSwatchSheetOpen     = false;
+            }
+        }
+        if (OverlayOpenBefore && Input.PrimaryPointer.Pressed &&
+            !SwatchSheet.Contains(Cursor) && !PaintSwatchBounds.Contains(Cursor))
+        {
+            PaintSwatchSheetOpen = false;
+        }
+    }
+
     if (ProjectionDropdownOpen)
     {
         const Rectangle2D ProjAnchor =
             (ActiveProjectionAnchorBounds.Width > 1.0f && ActiveProjectionAnchorBounds.Height > 1.0f)
                 ? ActiveProjectionAnchorBounds
-                : ProjectionBtn;
-        constexpr std::array<const char*, 5> ProjectionOptions = {{
+                : ProjectionCapsuleBounds;
+        constexpr std::array<const char*, 6> ProjectionOptions = {{
             "Perspective",
             "Orthographic",
             "Top",
             "Front",
             "Right",
+            "2D Map",
         }};
         const ViewportProjectionPreset Current    =
             (SplitViewportEnabled && ActivePaneIndex == 1u) ? SecondaryProjection : PrimaryProjection;
@@ -3272,78 +5273,17 @@ void ViewportPanel::Render(
             }
             ProjectionDropdownOpen = false;
         }
-        else if (OverlayOpenBefore && Input.PrimaryPointer.Pressed && !DropSheet.Contains(Cursor) && !ProjAnchor.Contains(Cursor) && !ProjectionBtn.Contains(Cursor))
+        else if (OverlayOpenBefore && Input.PrimaryPointer.Pressed &&
+                 !DropSheet.Contains(Cursor) && !ProjAnchor.Contains(Cursor) && !ProjectionCapsuleBounds.Contains(Cursor))
         {
             ProjectionDropdownOpen = false;
-        }
-    }
-
-    if (HeaderDebugDropdownOpen)
-    {
-        const auto Filtered = CollectDebugEntriesForEngine(DisplaySettings.RenderEngineIndex);
-        std::vector<const char*> HeaderDebugOptions;
-        HeaderDebugOptions.reserve(Filtered.size());
-        uint32_t CurRow = 0u;
-        for (uint32_t I = 0u; I < static_cast<uint32_t>(Filtered.size()); ++I)
-        {
-            HeaderDebugOptions.push_back(Filtered[I]->HeaderLabel);
-            if (Filtered[I]->ChannelId == DisplaySettings.DebugChannelIndex)
-            {
-                CurRow = I;
-            }
-        }
-        const Rectangle2D DropSheet = DropdownSelector::QuerySheetBounds(
-            ActiveOverlay, HeaderDebugButtonBounds, HeaderDebugOptions.data(), static_cast<uint32_t>(HeaderDebugOptions.size()));
-        uint32_t ChosenRow = CurRow;
-        if (DropdownSelector::ConstructOptionSheet(
-                ActiveOverlay, HeaderDebugButtonBounds, HeaderDebugOptions.data(),
-                static_cast<uint32_t>(HeaderDebugOptions.size()), CurRow, Input.PrimaryPointer, ChosenRow).Clicked)
-        {
-            if (!Filtered.empty())
-            {
-                DisplaySettings.DebugChannelIndex = Filtered[ChosenRow % Filtered.size()]->ChannelId;
-            }
-            HeaderDebugDropdownOpen = false;
-        }
-        else if (OverlayOpenBefore && Input.PrimaryPointer.Pressed &&
-                 !DropSheet.Contains(Cursor) && !HeaderDebugButtonBounds.Contains(Cursor))
-        {
-            HeaderDebugDropdownOpen = false;
-        }
-    }
-
-    if (RenderMenuOpen)
-    {
-        // Dedicated Render Settings menu: pick a section, the dedicated panel opens on it.
-        constexpr std::array<const char*, 5> RenderMenuOptions = {{
-            "Renderer...",
-            "Lighting & Shadows...",
-            "Path Tracing...",
-            "Nanite LOD...",
-            "Atmosphere...",
-        }};
-        const Rectangle2D MenuSheet = DropdownSelector::QuerySheetBounds(
-            ActiveOverlay, RenderMenuButtonBounds, RenderMenuOptions.data(), static_cast<uint32_t>(RenderMenuOptions.size()));
-        uint32_t ChosenIdx = RenderSettingsSection;
-        if (DropdownSelector::ConstructOptionSheet(
-                ActiveOverlay, RenderMenuButtonBounds, RenderMenuOptions.data(),
-                static_cast<uint32_t>(RenderMenuOptions.size()), RenderSettingsSection, Input.PrimaryPointer, ChosenIdx).Clicked)
-        {
-            RenderSettingsSection = ChosenIdx;
-            RenderMenuOpen        = false;
-            ConfigureRenderSettingsSheetOpen(true);
-        }
-        else if (OverlayOpenBefore && Input.PrimaryPointer.Pressed &&
-                 !MenuSheet.Contains(Cursor) && !RenderMenuButtonBounds.Contains(Cursor))
-        {
-            RenderMenuOpen = false;
         }
     }
 
     if (ConstructSheetOpen)
     {
         RenderConstructDialog(ActiveOverlay, Bounds, Input, Δt);
-        if (OverlayOpenBefore && Input.PrimaryPointer.Pressed && !ConstructBtn.Contains(Cursor) && !ConstructDragActive)
+        if (OverlayOpenBefore && Input.PrimaryPointer.Pressed && !ConstructControlWellBtn.Contains(Cursor) && !ConstructDragActive)
         {
             const Rectangle2D DialogRect = QueryConstructDialogBounds(Bounds);
             if (!DialogRect.Contains(Cursor))
@@ -3355,23 +5295,26 @@ void ViewportPanel::Render(
 
     if (RenderSettingsSheetOpen)
     {
-        RenderSettingsSheet(ActiveOverlay, Bounds, { RenderBtn.Right(), RenderBtn.Bottom() }, Input);
-        if (OverlayOpenBefore && Input.PrimaryPointer.Pressed && !RenderBtn.Contains(Cursor))
+        const Point2D GearAnchor = (SettingsGearBounds.Width > 1.0f)
+            ? Point2D{ SettingsGearBounds.Right(), SettingsGearBounds.Bottom() }
+            : Point2D{ Bounds.Right() - OuterInsetX, HeadingY + Band1Height };
+        RenderSettingsSheet(ActiveOverlay, Bounds, GearAnchor, Input);
+        if (OverlayOpenBefore && Input.PrimaryPointer.Pressed && !SettingsGearBounds.Contains(Cursor))
         {
             const float SheetW = 286.0f;
             const float SheetH = std::min(796.0f, std::max(426.0f, Bounds.Height - 22.0f));
-            const float SheetX = std::clamp(RenderBtn.Right() - SheetW, Bounds.X + 10.0f, std::max(Bounds.X + 10.0f, Bounds.Right() - SheetW - 10.0f));
-            const Rectangle2D SheetRect{ SheetX, RenderBtn.Bottom() + 6.0f, SheetW, SheetH };
-            const uint32_t    FilteredDebugCnt     = static_cast<uint32_t>(CollectDebugEntriesForEngine(DisplaySettings.RenderEngineIndex).size());
-            const Rectangle2D EngineSheetRect      = DropdownSelector::QuerySheetBounds(EngineButtonBounds, 6u);
-            const Rectangle2D ShadowSheetRect      = DropdownSelector::QuerySheetBounds(ShadowButtonBounds, 5u);
-            const Rectangle2D SurfelTierSheetRect  = DropdownSelector::QuerySheetBounds(SurfelTierButtonBounds, 3u);
-            const Rectangle2D DebugSheetRect       = DropdownSelector::QuerySheetBounds(DebugButtonBounds, std::max(1u, FilteredDebugCnt));
+            const float SheetX = std::clamp(GearAnchor.X - SheetW, Bounds.X + 10.0f, std::max(Bounds.X + 10.0f, Bounds.Right() - SheetW - 10.0f));
+            const Rectangle2D SheetRect{ SheetX, GearAnchor.Y + 6.0f, SheetW, SheetH };
+            const uint32_t    FilteredDebugCnt    = static_cast<uint32_t>(CollectDebugEntriesForEngine(DisplaySettings.RenderEngineIndex).size());
+            const Rectangle2D EngineSheetRect     = DropdownSelector::QuerySheetBounds(EngineButtonBounds, 6u);
+            const Rectangle2D ShadowSheetRect     = DropdownSelector::QuerySheetBounds(ShadowButtonBounds, 5u);
+            const Rectangle2D SurfelTierSheetRect = DropdownSelector::QuerySheetBounds(SurfelTierButtonBounds, 3u);
+            const Rectangle2D DebugSheetRect      = DropdownSelector::QuerySheetBounds(DebugButtonBounds, std::max(1u, FilteredDebugCnt));
             const bool InDropdown =
-                (EngineDropdownOpen      && EngineSheetRect.Contains(Cursor)) ||
-                (ShadowDropdownOpen      && ShadowSheetRect.Contains(Cursor)) ||
-                (SurfelTierDropdownOpen  && SurfelTierSheetRect.Contains(Cursor)) ||
-                (DebugDropdownOpen       && DebugSheetRect.Contains(Cursor));
+                (EngineDropdownOpen     && EngineSheetRect.Contains(Cursor)) ||
+                (ShadowDropdownOpen     && ShadowSheetRect.Contains(Cursor)) ||
+                (SurfelTierDropdownOpen && SurfelTierSheetRect.Contains(Cursor)) ||
+                (DebugDropdownOpen      && DebugSheetRect.Contains(Cursor));
             if (!SheetRect.Contains(Cursor) && !InDropdown)
             {
                 RenderSettingsSheetOpen = false;

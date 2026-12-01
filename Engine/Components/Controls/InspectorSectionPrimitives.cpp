@@ -913,10 +913,12 @@ float ConstructQuickSwitchSection(
     const float    BodyW     = std::max(100.0f, InnerWidth - PadX * 2.0f);
     constexpr float MinTileW = 94.0f;
     const uint32_t MaxColsByWidth = std::max(1u, static_cast<uint32_t>(std::floor((BodyW + Gap) / (MinTileW + Gap))));
-    const uint32_t Cols      = std::clamp(MaxColsByWidth, 1u, std::min<uint32_t>(4u, static_cast<uint32_t>(Switches.size())));
+    const bool     CompactRow     = (MaxColsByWidth == 1u);
+    const uint32_t Cols           = CompactRow
+                                        ? 1u
+                                        : std::clamp(MaxColsByWidth, 2u, std::max<uint32_t>(2u, std::min<uint32_t>(4u, static_cast<uint32_t>(Switches.size()))));
     const uint32_t Rows      = (static_cast<uint32_t>(Switches.size()) + Cols - 1u) / Cols;
     const float    TileW     = std::floor((BodyW - Gap * static_cast<float>(Cols - 1u)) / static_cast<float>(Cols));
-    const bool     CompactRow = (Cols == 1u);
     const float    TileH     = CompactRow ? 48.0f : std::clamp(TileW * 0.78f, 76.0f, InspectorMetrics::QuickTileHeight);
     const float    HeaderH   = 30.0f;
     const float    BoxH      = PadTop + HeaderH + static_cast<float>(Rows) * TileH + static_cast<float>(Rows > 0u ? Rows - 1u : 0u) * Gap + PadBot;
@@ -2770,9 +2772,10 @@ void ConstructInspectorFooter(
     Surface.FillRectangle(FooterBounds, ColorRgba{ 20u, 20u, 20u, 255u }, 0.0f);
     Surface.StrokeLine({ FooterBounds.X, FooterBounds.Y + 0.5f }, { FooterBounds.Right(), FooterBounds.Y + 0.5f }, ColorRgba{ 28u, 28u, 28u, 255u }, 1.0f);
     const float TextY = FooterBounds.Center().Y - 5.5f;
+    const float RW    = WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::Regular, 11.0f, RightCaption);
+    const float MaxLW = std::max(36.0f, FooterBounds.Width - 48.0f - RW);
     WorkspaceAppearance::ConstructTruncatedText(
-        Surface, FontWeightClass::Regular, { FooterBounds.X + 18.0f, TextY }, FooterBounds.Width - 110.0f, 11.0f, InspectorMetrics::DimInk, LeftCaption);
-    const float RW = WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::Regular, 11.0f, RightCaption);
+        Surface, FontWeightClass::Regular, { FooterBounds.X + 18.0f, TextY }, MaxLW, 11.0f, InspectorMetrics::DimInk, LeftCaption);
     WorkspaceAppearance::ConstructWeightedText(
         Surface, FontWeightClass::Regular, { FooterBounds.Right() - 18.0f - RW, TextY }, 11.0f, InspectorMetrics::DimInk, RightCaption);
 }
