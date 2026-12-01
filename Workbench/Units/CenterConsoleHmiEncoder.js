@@ -212,8 +212,8 @@ export class CenterConsoleHmiEncoder
             this.registerButton(buf, typeface, 100.0, 112.0 + i * 82.0, 150.0, 68.0, s[2], s[3], config.activePage === s[0], s[1], config, accent);
         }
 
-        const themeNames = ["CHRONO DIAL", "GT RIBBON", "HALO RING"];
-        this.registerButton(buf, typeface, 100.0, 524.0, 150.0, 52.0, "CLUSTER UI", themeNames[config.clusterTheme], false, HmiCommand.CycleClusterTheme, config, accent);
+        const themeNames = ["CHRONO DIAL", "GT RIBBON", "HALO RING", "SPORT G-MTR", "APEX HOCKEY"];
+        this.registerButton(buf, typeface, 100.0, 524.0, 150.0, 52.0, "CLUSTER UI", themeNames[config.clusterTheme] || "APEX HOCKEY", false, HmiCommand.CycleClusterTheme, config, accent);
         this.registerButton(buf, typeface, 100.0, 588.0, 150.0, 52.0, "GLASS HUD", config.windshieldHudEnabled ? "ACTIVE" : "HIDDEN", config.windshieldHudEnabled, HmiCommand.ToggleWindshieldHud, config, accent);
 
         // 4. Bottom Climate Dock

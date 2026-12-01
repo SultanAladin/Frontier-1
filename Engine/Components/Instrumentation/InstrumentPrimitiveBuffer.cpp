@@ -80,6 +80,131 @@ void ConstructVectorCharacterStrokes(char RawChar, std::vector<StrokeSegment>& O
         Out.push_back({ X0, Y0, X1, Y1 });
     };
 
+    // Chiseled octagonal motorsport glyphs (Codes 16..27: '0'..'9', 'R', 'N')
+    if (ByteCode >= 16u && ByteCode <= 27u)
+    {
+        OutAdvance = 0.66f;
+        switch (ByteCode)
+        {
+            case 16u: // Octagonal '0'
+                Line(0.33f, 0.14f, 0.67f, 0.14f); Line(0.67f, 0.14f, 0.77f, 0.24f);
+                Line(0.77f, 0.24f, 0.77f, 0.76f); Line(0.77f, 0.76f, 0.67f, 0.86f);
+                Line(0.67f, 0.86f, 0.33f, 0.86f); Line(0.33f, 0.86f, 0.23f, 0.76f);
+                Line(0.23f, 0.76f, 0.23f, 0.24f); Line(0.23f, 0.24f, 0.33f, 0.14f);
+                break;
+            case 17u: // Motorsport '1'
+                Line(0.33f, 0.15f, 0.54f, 0.15f);
+                Line(0.54f, 0.15f, 0.54f, 0.86f);
+                Line(0.30f, 0.86f, 0.76f, 0.86f);
+                OutAdvance = 0.62f;
+                break;
+            case 18u: // Octagonal '2'
+                Line(0.23f, 0.25f, 0.33f, 0.14f); Line(0.33f, 0.14f, 0.67f, 0.14f);
+                Line(0.67f, 0.14f, 0.77f, 0.24f); Line(0.77f, 0.24f, 0.77f, 0.43f);
+                Line(0.77f, 0.43f, 0.23f, 0.75f); Line(0.23f, 0.75f, 0.23f, 0.86f);
+                Line(0.23f, 0.86f, 0.78f, 0.86f);
+                break;
+            case 19u: // Octagonal '3'
+                Line(0.24f, 0.23f, 0.33f, 0.14f); Line(0.33f, 0.14f, 0.67f, 0.14f);
+                Line(0.67f, 0.14f, 0.77f, 0.24f); Line(0.77f, 0.24f, 0.77f, 0.42f);
+                Line(0.77f, 0.42f, 0.68f, 0.50f); Line(0.38f, 0.50f, 0.68f, 0.50f);
+                Line(0.68f, 0.50f, 0.77f, 0.58f); Line(0.77f, 0.58f, 0.77f, 0.76f);
+                Line(0.77f, 0.76f, 0.67f, 0.86f); Line(0.67f, 0.86f, 0.33f, 0.86f);
+                Line(0.33f, 0.86f, 0.24f, 0.77f);
+                break;
+            case 20u: // Motorsport '4'
+                Line(0.64f, 0.86f, 0.64f, 0.14f);
+                Line(0.64f, 0.14f, 0.21f, 0.63f);
+                Line(0.21f, 0.63f, 0.80f, 0.63f);
+                break;
+            case 21u: // Chiseled '5'
+                Line(0.76f, 0.14f, 0.23f, 0.14f); Line(0.23f, 0.14f, 0.23f, 0.47f);
+                Line(0.23f, 0.47f, 0.66f, 0.47f); Line(0.66f, 0.47f, 0.77f, 0.57f);
+                Line(0.77f, 0.57f, 0.77f, 0.75f); Line(0.77f, 0.75f, 0.66f, 0.86f);
+                Line(0.66f, 0.86f, 0.33f, 0.86f); Line(0.33f, 0.86f, 0.23f, 0.76f);
+                break;
+            case 22u: // Octagonal '6'
+                Line(0.74f, 0.23f, 0.65f, 0.14f); Line(0.65f, 0.14f, 0.34f, 0.14f);
+                Line(0.34f, 0.14f, 0.23f, 0.25f); Line(0.23f, 0.25f, 0.23f, 0.75f);
+                Line(0.23f, 0.75f, 0.34f, 0.86f); Line(0.34f, 0.86f, 0.66f, 0.86f);
+                Line(0.66f, 0.86f, 0.77f, 0.75f); Line(0.77f, 0.75f, 0.77f, 0.57f);
+                Line(0.77f, 0.57f, 0.66f, 0.48f); Line(0.66f, 0.48f, 0.23f, 0.48f);
+                break;
+            case 23u: // Motorsport '7'
+                Line(0.23f, 0.22f, 0.23f, 0.14f);
+                Line(0.23f, 0.14f, 0.78f, 0.14f);
+                Line(0.78f, 0.14f, 0.42f, 0.86f);
+                OutAdvance = 0.64f;
+                break;
+            case 24u: // Octagonal '8'
+                Line(0.34f, 0.14f, 0.66f, 0.14f); Line(0.66f, 0.14f, 0.75f, 0.23f);
+                Line(0.75f, 0.23f, 0.75f, 0.41f); Line(0.75f, 0.41f, 0.66f, 0.50f);
+                Line(0.66f, 0.50f, 0.34f, 0.50f); Line(0.34f, 0.50f, 0.25f, 0.41f);
+                Line(0.25f, 0.41f, 0.25f, 0.23f); Line(0.25f, 0.23f, 0.34f, 0.14f);
+                Line(0.66f, 0.50f, 0.77f, 0.60f); Line(0.77f, 0.60f, 0.77f, 0.76f);
+                Line(0.77f, 0.76f, 0.66f, 0.86f); Line(0.66f, 0.86f, 0.34f, 0.86f);
+                Line(0.34f, 0.86f, 0.23f, 0.76f); Line(0.23f, 0.76f, 0.23f, 0.60f);
+                Line(0.23f, 0.60f, 0.34f, 0.50f);
+                break;
+            case 25u: // Octagonal '9'
+                Line(0.77f, 0.50f, 0.34f, 0.50f); Line(0.34f, 0.50f, 0.23f, 0.40f);
+                Line(0.23f, 0.40f, 0.23f, 0.24f); Line(0.23f, 0.24f, 0.34f, 0.14f);
+                Line(0.34f, 0.14f, 0.66f, 0.14f); Line(0.66f, 0.14f, 0.77f, 0.24f);
+                Line(0.77f, 0.24f, 0.77f, 0.75f); Line(0.77f, 0.75f, 0.66f, 0.86f);
+                Line(0.66f, 0.86f, 0.34f, 0.86f); Line(0.34f, 0.86f, 0.25f, 0.77f);
+                break;
+            case 26u: // Octagonal 'R'
+                Line(0.24f, 0.86f, 0.24f, 0.14f); Line(0.24f, 0.14f, 0.65f, 0.14f);
+                Line(0.65f, 0.14f, 0.76f, 0.24f); Line(0.76f, 0.24f, 0.76f, 0.42f);
+                Line(0.76f, 0.42f, 0.65f, 0.52f); Line(0.65f, 0.52f, 0.24f, 0.52f);
+                Line(0.54f, 0.52f, 0.77f, 0.86f);
+                break;
+            case 27u: // Octagonal 'N'
+                Line(0.23f, 0.86f, 0.23f, 0.14f);
+                Line(0.23f, 0.14f, 0.77f, 0.86f);
+                Line(0.77f, 0.86f, 0.77f, 0.14f);
+                break;
+            default:
+                break;
+        }
+        return;
+    }
+
+    // Dedicated crisp lowercase automotive unit characters ('i', 'm', 'k', 'h')
+    if (RawChar == 'i')
+    {
+        Line(0.50f, 0.38f, 0.50f, 0.86f);
+        AppendArcSegments(Out, 0.50f, 0.21f, 0.045f, 0.045f, 0.0f, 360.0f, 6);
+        OutAdvance = 0.34f;
+        return;
+    }
+    if (RawChar == 'm')
+    {
+        Line(0.16f, 0.38f, 0.16f, 0.86f);
+        AppendArcSegments(Out, 0.33f, 0.50f, 0.17f, 0.12f, 180.0f, 360.0f, 8);
+        Line(0.50f, 0.50f, 0.50f, 0.86f);
+        AppendArcSegments(Out, 0.67f, 0.50f, 0.17f, 0.12f, 180.0f, 360.0f, 8);
+        Line(0.84f, 0.50f, 0.84f, 0.86f);
+        OutAdvance = 0.68f;
+        return;
+    }
+    if (RawChar == 'k')
+    {
+        Line(0.25f, 0.14f, 0.25f, 0.86f);
+        Line(0.72f, 0.38f, 0.28f, 0.64f);
+        Line(0.42f, 0.56f, 0.74f, 0.86f);
+        OutAdvance = 0.56f;
+        return;
+    }
+    if (RawChar == 'h')
+    {
+        Line(0.24f, 0.14f, 0.24f, 0.86f);
+        AppendArcSegments(Out, 0.49f, 0.52f, 0.25f, 0.14f, 180.0f, 360.0f, 8);
+        Line(0.74f, 0.52f, 0.74f, 0.86f);
+        OutAdvance = 0.58f;
+        return;
+    }
+
     switch (Upper)
     {
         case '0':
@@ -87,7 +212,6 @@ void ConstructVectorCharacterStrokes(char RawChar, std::vector<StrokeSegment>& O
             AppendArcSegments(Out, 0.50f, 0.66f, 0.27f, 0.20f, 0.0f, 180.0f, 10);
             Line(0.23f, 0.34f, 0.23f, 0.66f);
             Line(0.77f, 0.34f, 0.77f, 0.66f);
-            Line(0.32f, 0.68f, 0.68f, 0.32f);
             OutAdvance = 0.64f;
             break;
         case '1':
@@ -279,6 +403,15 @@ void ConstructVectorCharacterStrokes(char RawChar, std::vector<StrokeSegment>& O
             AppendArcSegments(Out, 0.50f, 0.83f, 0.04f, 0.04f, 0.0f, 360.0f, 6);
             OutAdvance = 0.32f;
             break;
+        case ',':
+            AppendArcSegments(Out, 0.52f, 0.80f, 0.04f, 0.04f, 0.0f, 360.0f, 6);
+            Line(0.54f, 0.80f, 0.44f, 0.94f);
+            OutAdvance = 0.32f;
+            break;
+        case '^':
+            AppendArcSegments(Out, 0.48f, 0.25f, 0.13f, 0.13f, 0.0f, 360.0f, 10);
+            OutAdvance = 0.38f;
+            break;
         case ':':
             AppendArcSegments(Out, 0.50f, 0.38f, 0.04f, 0.04f, 0.0f, 360.0f, 6);
             AppendArcSegments(Out, 0.50f, 0.76f, 0.04f, 0.04f, 0.0f, 360.0f, 6);
@@ -375,13 +508,12 @@ void ProceduralTypefaceSheet::InitializeGeometricTypeface()
     Rgba8Texels_.assign(static_cast<std::size_t>(SheetWidthPx) * SheetHeightPx * 4u, 0u);
     std::vector<StrokeSegment> Strokes {};
 
-    for (uint32_t Code = 32u; Code < 127u; ++Code)
+    auto RasterizeCharacterSlot = [&](uint32_t Code, uint32_t Ordinal)
     {
-        const uint32_t Ordinal = Code - 32u;
-        const uint32_t Col     = Ordinal % GridCols;
-        const uint32_t Row     = Ordinal / GridCols;
-        const uint32_t BaseX   = 4u + Col * CellPx;
-        const uint32_t BaseY   = 4u + Row * CellPx;
+        const uint32_t Col   = Ordinal % GridCols;
+        const uint32_t Row   = Ordinal / GridCols;
+        const uint32_t BaseX = 4u + Col * GridCols * 0u + Col * CellPx;
+        const uint32_t BaseY = 4u + Row * CellPx;
 
         float Advance = 0.34f;
         ConstructVectorCharacterStrokes(static_cast<char>(Code), Strokes, Advance);
@@ -396,7 +528,7 @@ void ProceduralTypefaceSheet::InitializeGeometricTypeface()
 
         if (Strokes.empty())
         {
-            continue;
+            return;
         }
 
         for (uint32_t Py = 0u; Py < CellPx; ++Py)
@@ -411,9 +543,9 @@ void ProceduralTypefaceSheet::InitializeGeometricTypeface()
                     MinDistNorm = std::min(MinDistNorm, PointToSegmentDistance(NormX, NormY, Seg));
                 }
 
-                const float SignedNorm = StrokeHalfWidthNorm - MinDistNorm;
-                const float SignedPx   = SignedNorm * static_cast<float>(CellPx - 6u);
-                const float Encoded    = std::clamp(0.5f + SignedPx / DistanceRangePx, 0.0f, 1.0f);
+                const float SignedNorm  = StrokeHalfWidthNorm - MinDistNorm;
+                const float SignedPx    = SignedNorm * static_cast<float>(CellPx - 6u);
+                const float Encoded     = std::clamp(0.5f + SignedPx / DistanceRangePx, 0.0f, 1.0f);
                 const uint8_t Quantized = static_cast<uint8_t>(std::lround(Encoded * 255.0f));
 
                 const std::size_t TexelIdx =
@@ -424,6 +556,15 @@ void ProceduralTypefaceSheet::InitializeGeometricTypeface()
                 Rgba8Texels_[TexelIdx + 3u] = 255u;
             }
         }
+    };
+
+    for (uint32_t Code = 32u; Code < 127u; ++Code)
+    {
+        RasterizeCharacterSlot(Code, Code - 32u);
+    }
+    for (uint32_t Code = 16u; Code <= 27u; ++Code)
+    {
+        RasterizeCharacterSlot(Code, 96u + (Code - 16u));
     }
 
     Initialized_ = true;

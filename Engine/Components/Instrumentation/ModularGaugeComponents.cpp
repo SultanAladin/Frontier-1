@@ -42,6 +42,8 @@ void ModularGaugeComponents::AppendRoundedPanel(
     Entry.ShapeParameters0[3] = Parameters.BorderThicknessPx;
     Entry.ShapeParameters1[0] = static_cast<float>(Parameters.Gradient);
     Entry.ShapeParameters1[1] = Parameters.HaloRadiusPx;
+    Entry.ShapeParameters1[2] = Parameters.DotMatrixPitchPx;
+    Entry.ShapeParameters1[3] = Parameters.ChamferCorners ? 1.0f : 0.0f;
     Buffer.AppendEntry(Entry);
 }
 
@@ -185,7 +187,8 @@ float ModularGaugeComponents::MeasureCharacterRunWidth(
     const ProceduralTypefaceSheet& Typeface,
     std::string_view               Text,
     float                          CapHeightPx,
-    float                          LetterSpacingPx) noexcept
+    float                          LetterSpacingPx,
+    float                          HorizontalScale) noexcept
 {
     if (Text.empty())
     {
@@ -195,7 +198,7 @@ float ModularGaugeComponents::MeasureCharacterRunWidth(
     for (std::size_t Idx = 0u; Idx < Text.size(); ++Idx)
     {
         const CharacterCellMetric& Metric = Typeface.QueryCharacterMetric(Text[Idx]);
-        TotalWidth += Metric.AdvanceRatio * CapHeightPx;
+        TotalWidth += Metric.AdvanceRatio * CapHeightPx * HorizontalScale;
         if (Idx + 1u < Text.size())
         {
             TotalWidth += LetterSpacingPx;
@@ -216,14 +219,15 @@ void ModularGaugeComponents::AppendCharacterRun(
     float                          LetterSpacingPx,
     float                          WeightBias,
     float                          HaloStrength,
-    const RgbaColor&               HaloColor)
+    const RgbaColor&               HaloColor,
+    float                          HorizontalScale)
 {
     if (Text.empty())
     {
         return;
     }
 
-    const float RunWidth = MeasureCharacterRunWidth(Typeface, Text, CapHeightPx, LetterSpacingPx);
+    const float RunWidth = MeasureCharacterRunWidth(Typeface, Text, CapHeightPx, LetterSpacingPx, HorizontalScale);
     float CursorX = AnchorX;
     if (Alignment == TextHorizontalAlign::Center)
     {
@@ -234,18 +238,19 @@ void ModularGaugeComponents::AppendCharacterRun(
         CursorX -= RunWidth;
     }
 
-    const float QuadSizePx = CapHeightPx * 1.18f;
+    const float QuadHeightPx = CapHeightPx * 1.18f;
+    const float QuadWidthPx  = QuadHeightPx * HorizontalScale;
     for (char CharacterCode : Text)
     {
         const CharacterCellMetric& Metric = Typeface.QueryCharacterMetric(CharacterCode);
-        const float AdvancePx = Metric.AdvanceRatio * CapHeightPx;
+        const float AdvancePx = Metric.AdvanceRatio * CapHeightPx * HorizontalScale;
         if (Metric.Populated)
         {
             InstrumentPrimitiveEntry Entry {};
             Entry.BoundsCenterHalf[0] = CursorX + 0.5f * AdvancePx;
             Entry.BoundsCenterHalf[1] = CenterY;
-            Entry.BoundsCenterHalf[2] = 0.5f * QuadSizePx;
-            Entry.BoundsCenterHalf[3] = 0.5f * QuadSizePx;
+            Entry.BoundsCenterHalf[2] = 0.5f * QuadWidthPx;
+            Entry.BoundsCenterHalf[3] = 0.5f * QuadHeightPx;
             AssignRgba(Entry.PrimaryRgba, PrimaryColor);
             AssignRgba(Entry.SecondaryRgba, HaloColor);
             Entry.ShapeParameters0[0] = static_cast<float>(InstrumentPrimitiveCategory::MsdfCharacter);

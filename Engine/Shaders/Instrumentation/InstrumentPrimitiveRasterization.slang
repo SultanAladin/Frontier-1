@@ -262,12 +262,28 @@ float4 FragmentEntry(InstrumentVertexOutput In) : SV_Target0
 
     if (CategoryCode == 0u)
     {
-        // 0: RoundedBox (fill + gradient + border + optional outer luminance halo)
-        float CornerRadius  = Entry.ShapeParameters0.z;
-        float BorderWidth   = Entry.ShapeParameters0.w;
-        float GradientMode  = Entry.ShapeParameters1.x;
-        float HaloRadiusPx  = Entry.ShapeParameters1.y;
-        float SignedDist    = EvaluateRoundedBoxDistance(LocalPos, HalfExtent, CornerRadius);
+        // 0: RoundedBox (fill + gradient + border + halo + optional 45-deg chamfer & LED dot-matrix interior)
+        float CornerRadius   = Entry.ShapeParameters0.z;
+        float BorderWidth    = Entry.ShapeParameters0.w;
+        float GradientMode   = Entry.ShapeParameters1.x;
+        float HaloRadiusPx   = Entry.ShapeParameters1.y;
+        float DotMatrixPitch = Entry.ShapeParameters1.z;
+        float ChamferMode    = Entry.ShapeParameters1.w;
+
+        float SignedDist = 0.0;
+        if (ChamferMode >= 0.5)
+        {
+            float  ClampedChamfer = min(CornerRadius, min(HalfExtent.x, HalfExtent.y));
+            float2 AbsPos         = abs(LocalPos);
+            float  BoxDist        = max(AbsPos.x - HalfExtent.x, AbsPos.y - HalfExtent.y);
+            float  BevelDist      = ((AbsPos.x - HalfExtent.x) + (AbsPos.y - HalfExtent.y) + ClampedChamfer) * 0.70710678;
+            SignedDist            = (ClampedChamfer > 0.01) ? max(BoxDist, BevelDist) : BoxDist;
+        }
+        else
+        {
+            SignedDist = EvaluateRoundedBoxDistance(LocalPos, HalfExtent, CornerRadius);
+        }
+
         float AaWidth       = max(fwidth(SignedDist), 0.75);
         float OuterOpacity  = saturate(0.5 - SignedDist / AaWidth);
 
@@ -285,15 +301,25 @@ float4 FragmentEntry(InstrumentVertexOutput In) : SV_Target0
             GradientFactor = saturate(length(LocalPos / max(HalfExtent, float2(1.0, 1.0))));
         }
 
-        float4 FillColor = (BorderWidth > 0.05)
+        float4 InteriorColor = (BorderWidth > 0.05)
             ? Entry.PrimaryRgba
             : lerp(Entry.PrimaryRgba, Entry.SecondaryRgba, GradientFactor);
 
+        if (DotMatrixPitch > 1.25)
+        {
+            float2 GridCell = frac((In.SurfacePixelPos + float2(512.0, 512.0)) / DotMatrixPitch) - float2(0.5, 0.5);
+            float  DotDist  = length(GridCell) * DotMatrixPitch - (DotMatrixPitch * 0.28);
+            float  DotMask  = saturate(0.5 - DotDist / 0.80);
+            float4 BaseDark = float4(InteriorColor.rgb * 0.14, InteriorColor.a * 0.92);
+            InteriorColor   = lerp(BaseDark, InteriorColor, DotMask);
+        }
+
+        float4 FillColor = InteriorColor;
         if (BorderWidth > 0.05)
         {
             float InnerDist   = SignedDist + BorderWidth;
             float BorderMix   = saturate(0.5 + InnerDist / AaWidth);
-            FillColor         = lerp(Entry.PrimaryRgba, Entry.SecondaryRgba, BorderMix);
+            FillColor         = lerp(InteriorColor, Entry.SecondaryRgba, BorderMix);
         }
 
         float HaloOpacity = 0.0;

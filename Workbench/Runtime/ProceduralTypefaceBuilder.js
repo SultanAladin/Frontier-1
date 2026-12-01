@@ -120,6 +120,119 @@ function buildCharacterStrokes(rawChar)
 {
     const strokes = [];
     const line = (ax, ay, bx, by) => strokes.push([ax, ay, bx, by]);
+    const code = rawChar.charCodeAt(0);
+
+    if (code >= 16 && code <= 27)
+    {
+        let adv = 0.66;
+        switch (code)
+        {
+            case 16: // Octagonal '0'
+                line(0.33, 0.14, 0.67, 0.14); line(0.67, 0.14, 0.77, 0.24);
+                line(0.77, 0.24, 0.77, 0.76); line(0.77, 0.76, 0.67, 0.86);
+                line(0.67, 0.86, 0.33, 0.86); line(0.33, 0.86, 0.23, 0.76);
+                line(0.23, 0.76, 0.23, 0.24); line(0.23, 0.24, 0.33, 0.14);
+                break;
+            case 17: // Motorsport '1'
+                line(0.33, 0.15, 0.54, 0.15); line(0.54, 0.15, 0.54, 0.86);
+                line(0.30, 0.86, 0.76, 0.86); adv = 0.62;
+                break;
+            case 18: // Octagonal '2'
+                line(0.23, 0.25, 0.33, 0.14); line(0.33, 0.14, 0.67, 0.14);
+                line(0.67, 0.14, 0.77, 0.24); line(0.77, 0.24, 0.77, 0.43);
+                line(0.77, 0.43, 0.23, 0.75); line(0.23, 0.75, 0.23, 0.86);
+                line(0.23, 0.86, 0.78, 0.86);
+                break;
+            case 19: // Octagonal '3'
+                line(0.24, 0.23, 0.33, 0.14); line(0.33, 0.14, 0.67, 0.14);
+                line(0.67, 0.14, 0.77, 0.24); line(0.77, 0.24, 0.77, 0.42);
+                line(0.77, 0.42, 0.68, 0.50); line(0.38, 0.50, 0.68, 0.50);
+                line(0.68, 0.50, 0.77, 0.58); line(0.77, 0.58, 0.77, 0.76);
+                line(0.77, 0.76, 0.67, 0.86); line(0.67, 0.86, 0.33, 0.86);
+                line(0.33, 0.86, 0.24, 0.77);
+                break;
+            case 20: // Motorsport '4'
+                line(0.64, 0.86, 0.64, 0.14); line(0.64, 0.14, 0.21, 0.63);
+                line(0.21, 0.63, 0.80, 0.63);
+                break;
+            case 21: // Chiseled '5'
+                line(0.76, 0.14, 0.23, 0.14); line(0.23, 0.14, 0.23, 0.47);
+                line(0.23, 0.47, 0.66, 0.47); line(0.66, 0.47, 0.77, 0.57);
+                line(0.77, 0.57, 0.77, 0.75); line(0.77, 0.75, 0.66, 0.86);
+                line(0.66, 0.86, 0.33, 0.86); line(0.33, 0.86, 0.23, 0.76);
+                break;
+            case 22: // Octagonal '6'
+                line(0.74, 0.23, 0.65, 0.14); line(0.65, 0.14, 0.34, 0.14);
+                line(0.34, 0.14, 0.23, 0.25); line(0.23, 0.25, 0.23, 0.75);
+                line(0.23, 0.75, 0.34, 0.86); line(0.34, 0.86, 0.66, 0.86);
+                line(0.66, 0.86, 0.77, 0.75); line(0.77, 0.75, 0.77, 0.57);
+                line(0.77, 0.57, 0.66, 0.48); line(0.66, 0.48, 0.23, 0.48);
+                break;
+            case 23: // Motorsport '7'
+                line(0.23, 0.22, 0.23, 0.14); line(0.23, 0.14, 0.78, 0.14);
+                line(0.78, 0.14, 0.42, 0.86); adv = 0.64;
+                break;
+            case 24: // Octagonal '8'
+                line(0.34, 0.14, 0.66, 0.14); line(0.66, 0.14, 0.75, 0.23);
+                line(0.75, 0.23, 0.75, 0.41); line(0.75, 0.41, 0.66, 0.50);
+                line(0.66, 0.50, 0.34, 0.50); line(0.34, 0.50, 0.25, 0.41);
+                line(0.25, 0.41, 0.25, 0.23); line(0.25, 0.23, 0.34, 0.14);
+                line(0.66, 0.50, 0.77, 0.60); line(0.77, 0.60, 0.77, 0.76);
+                line(0.77, 0.76, 0.66, 0.86); line(0.66, 0.86, 0.34, 0.86);
+                line(0.34, 0.86, 0.23, 0.76); line(0.23, 0.76, 0.23, 0.60);
+                line(0.23, 0.60, 0.34, 0.50);
+                break;
+            case 25: // Octagonal '9'
+                line(0.77, 0.50, 0.34, 0.50); line(0.34, 0.50, 0.23, 0.40);
+                line(0.23, 0.40, 0.23, 0.24); line(0.23, 0.24, 0.34, 0.14);
+                line(0.34, 0.14, 0.66, 0.14); line(0.66, 0.14, 0.77, 0.24);
+                line(0.77, 0.24, 0.77, 0.75); line(0.77, 0.75, 0.66, 0.86);
+                line(0.66, 0.86, 0.34, 0.86); line(0.34, 0.86, 0.25, 0.77);
+                break;
+            case 26: // Octagonal 'R'
+                line(0.24, 0.86, 0.24, 0.14); line(0.24, 0.14, 0.65, 0.14);
+                line(0.65, 0.14, 0.76, 0.24); line(0.76, 0.24, 0.76, 0.42);
+                line(0.76, 0.42, 0.65, 0.52); line(0.65, 0.52, 0.24, 0.52);
+                line(0.54, 0.52, 0.77, 0.86);
+                break;
+            case 27: // Octagonal 'N'
+                line(0.23, 0.86, 0.23, 0.14); line(0.23, 0.14, 0.77, 0.86);
+                line(0.77, 0.86, 0.77, 0.14);
+                break;
+        }
+        return { strokes, advanceRatio: adv * 1.08 };
+    }
+
+    if (rawChar === "i")
+    {
+        line(0.50, 0.38, 0.50, 0.86);
+        appendArc(strokes, 0.50, 0.21, 0.045, 0.045, 0, 360, 6);
+        return { strokes, advanceRatio: 0.34 * 1.08 };
+    }
+    if (rawChar === "m")
+    {
+        line(0.16, 0.38, 0.16, 0.86);
+        appendArc(strokes, 0.33, 0.50, 0.17, 0.12, 180, 360, 8);
+        line(0.50, 0.50, 0.50, 0.86);
+        appendArc(strokes, 0.67, 0.50, 0.17, 0.12, 180, 360, 8);
+        line(0.84, 0.50, 0.84, 0.86);
+        return { strokes, advanceRatio: 0.68 * 1.08 };
+    }
+    if (rawChar === "k")
+    {
+        line(0.25, 0.14, 0.25, 0.86);
+        line(0.72, 0.38, 0.28, 0.64);
+        line(0.42, 0.56, 0.74, 0.86);
+        return { strokes, advanceRatio: 0.56 * 1.08 };
+    }
+    if (rawChar === "h")
+    {
+        line(0.24, 0.14, 0.24, 0.86);
+        appendArc(strokes, 0.49, 0.52, 0.25, 0.14, 180, 360, 8);
+        line(0.74, 0.52, 0.74, 0.86);
+        return { strokes, advanceRatio: 0.58 * 1.08 };
+    }
+
     const lower = (rawChar >= "a" && rawChar <= "z");
     const ch = lower ? rawChar.toUpperCase() : rawChar;
 
@@ -128,7 +241,13 @@ function buildCharacterStrokes(rawChar)
 
     switch (ch)
     {
-        case "0": appendArc(strokes, M, H, 0.27, 0.36, 0, 360, 16); line(0.33, 0.72, 0.67, 0.28); break;
+        case "0":
+            appendArc(strokes, M, 0.34, 0.27, 0.20, 180, 360, 10);
+            appendArc(strokes, M, 0.66, 0.27, 0.20, 0, 180, 10);
+            line(0.23, 0.34, 0.23, 0.66);
+            line(0.77, 0.34, 0.77, 0.66);
+            adv = 0.64;
+            break;
         case "1": line(0.33, 0.27, M, T); line(M, T, M, B); line(0.30, B, 0.70, B); adv = 0.56; break;
         case "2": appendArc(strokes, M, 0.33, 0.26, 0.19, 195, 395, 10); line(0.73, 0.43, L, B); line(L, B, R, B); break;
         case "3": appendArc(strokes, 0.48, 0.32, 0.25, 0.18, 200, 450, 10); appendArc(strokes, 0.48, 0.68, 0.27, 0.18, 270, 520, 10); break;
@@ -165,6 +284,8 @@ function buildCharacterStrokes(rawChar)
         case "Y": line(0.20, T, M, 0.52); line(0.80, T, M, 0.52); line(M, 0.52, M, B); break;
         case "Z": line(0.22, T, 0.78, T); line(0.78, T, 0.22, B); line(0.22, B, 0.78, B); break;
         case ".": appendArc(strokes, M, 0.80, 0.045, 0.045, 0, 360, 6); adv = 0.32; break;
+        case ",": appendArc(strokes, 0.52, 0.80, 0.04, 0.04, 0, 360, 6); line(0.54, 0.80, 0.44, 0.94); adv = 0.32; break;
+        case "^": appendArc(strokes, 0.48, 0.25, 0.13, 0.13, 0, 360, 10); adv = 0.38; break;
         case ":": appendArc(strokes, M, 0.38, 0.04, 0.04, 0, 360, 6); appendArc(strokes, M, 0.76, 0.04, 0.04, 0, 360, 6); adv = 0.34; break;
         case "-": line(0.26, 0.52, 0.74, 0.52); adv = 0.50; break;
         case "+": line(0.24, 0.50, 0.76, 0.50); line(0.50, 0.24, 0.50, 0.76); adv = 0.58; break;
@@ -227,9 +348,7 @@ export class ProceduralTypefaceSheet
         const strokeHw = 0.058;
         const W        = 512;
 
-        for (let code = 32; code < 127; code++)
-        {
-            const ord   = code - 32;
+        const rasterizeSlot = (code, ord) => {
             const col   = ord % gridCols;
             const row   = Math.floor(ord / gridCols);
             const baseX = 4 + col * cellPx;
@@ -245,7 +364,7 @@ export class ProceduralTypefaceSheet
                 populated: strokes.length > 0,
             };
 
-            if (strokes.length === 0) continue;
+            if (strokes.length === 0) return;
 
             for (let py = 0; py < cellPx; py++)
             {
@@ -270,6 +389,15 @@ export class ProceduralTypefaceSheet
                     this.rgba8Texels[idx + 3] = 255;
                 }
             }
+        };
+
+        for (let code = 32; code < 127; code++)
+        {
+            rasterizeSlot(code, code - 32);
+        }
+        for (let code = 16; code <= 27; code++)
+        {
+            rasterizeSlot(code, 96 + (code - 16));
         }
     }
 

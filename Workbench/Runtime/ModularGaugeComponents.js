@@ -88,7 +88,7 @@ export const GaugeComponents = {
             pCol[0], pCol[1], pCol[2], pCol[3],
             sCol[0], sCol[1], sCol[2], sCol[3],
             PrimitiveCategory.RoundedBox, p.rotationRad || 0.0, p.cornerRadiusPx ?? 10.0, p.borderThicknessPx ?? 0.0,
-            p.gradientMode ?? 0.0, p.haloRadiusPx ?? 0.0, 0.0, 0.0
+            p.gradientMode ?? 0.0, p.haloRadiusPx ?? 0.0, p.dotMatrixPitchPx ?? 0.0, p.chamferCorners ? 1.0 : 0.0
         );
     },
 
@@ -198,36 +198,37 @@ export const GaugeComponents = {
         );
     },
 
-    measureTextWidth(typeface, text, capHeightPx, spacingPx = 0.0)
+    measureTextWidth(typeface, text, capHeightPx, spacingPx = 0.0, horizontalScale = 1.0)
     {
         if (!text || text.length === 0) return 0.0;
         let w = 0.0;
         for (let i = 0; i < text.length; i++)
         {
-            w += typeface.metric(text[i]).advanceRatio * capHeightPx;
+            w += typeface.metric(text[i]).advanceRatio * capHeightPx * horizontalScale;
             if (i + 1 < text.length) w += spacingPx;
         }
         return w;
     },
 
-    appendText(buf, typeface, text, anchorX, centerY, capHeightPx, primaryCol, align = "left", spacingPx = 0.0, weightBias = 0.0, haloStrength = 0.0, haloCol = [0, 0, 0, 0])
+    appendText(buf, typeface, text, anchorX, centerY, capHeightPx, primaryCol, align = "left", spacingPx = 0.0, weightBias = 0.0, haloStrength = 0.0, haloCol = [0, 0, 0, 0], horizontalScale = 1.0)
     {
         if (!text || text.length === 0) return;
-        const runW = this.measureTextWidth(typeface, text, capHeightPx, spacingPx);
+        const runW = this.measureTextWidth(typeface, text, capHeightPx, spacingPx, horizontalScale);
         let curX = anchorX;
         if (align === "center") curX -= 0.5 * runW;
         else if (align === "right") curX -= runW;
 
         const cellScale = capHeightPx / 0.72;
-        const quadHalf  = 0.5 * cellScale;
+        const quadHalfY = 0.5 * cellScale;
+        const quadHalfX = quadHalfY * horizontalScale;
         for (let i = 0; i < text.length; i++)
         {
             const m   = typeface.metric(text[i]);
-            const adv = m.advanceRatio * capHeightPx;
+            const adv = m.advanceRatio * capHeightPx * horizontalScale;
             if (m.populated)
             {
                 buf.appendRaw(
-                    curX + 0.5 * adv, centerY, quadHalf, quadHalf,
+                    curX + 0.5 * adv, centerY, quadHalfX, quadHalfY,
                     primaryCol[0], primaryCol[1], primaryCol[2], primaryCol[3],
                     haloCol[0], haloCol[1], haloCol[2], haloCol[3],
                     PrimitiveCategory.MsdfCharacter, 0.0, m.uvMinX, m.uvMinY,

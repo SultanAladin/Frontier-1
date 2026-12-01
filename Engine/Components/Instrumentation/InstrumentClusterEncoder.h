@@ -1,7 +1,7 @@
 /*============================================================================================================================================
                                                     INSTRUMENTCLUSTERENCODER.H
 ============================================================================================================================================*/
-// 🧩 Modular GPU primitive encoder for Surface 2: Digital Instrument Cluster with 3 switchable animated RPM gauge designs
+// 🧩 Modular GPU primitive encoder for Surface 2: Digital Instrument Cluster with 5 switchable animated RPM gauge designs
 
 #pragma once
 
@@ -60,12 +60,35 @@ private:
         float                              SmoothedBoostBar,
         bool                               RedlineFlashActive);
 
-    DampedScalarMotion SmoothedRpm_       {};
-    DampedScalarMotion SmoothedSpeedKph_  {};
-    DampedScalarMotion SmoothedBoostBar_  {};
-    DampedScalarMotion GearScalePulse_    {};
-    PeakHoldIndicator  PeakRpmTracker_    {};
-    int32_t            PreviousGear_      = 1;
+    void EncodeSportChronoGForce(
+        InstrumentPrimitiveBuffer&         OutBuffer,
+        const ProceduralTypefaceSheet&     Typeface,
+        const VehicleInstrumentReading&    Reading,
+        const HmiInteractiveConfiguration& Configuration,
+        float                              SmoothedRpm,
+        float                              SmoothedSpeedKph,
+        float                              SmoothedLateralG,
+        float                              SmoothedLongitudinalG,
+        float                              PeakCombinedG);
+
+    void EncodeApexHockeyRibbon(
+        InstrumentPrimitiveBuffer&         OutBuffer,
+        const ProceduralTypefaceSheet&     Typeface,
+        const VehicleInstrumentReading&    Reading,
+        const HmiInteractiveConfiguration& Configuration,
+        float                              SmoothedRpm,
+        float                              SmoothedSpeedKph,
+        bool                               RedlineFlashActive);
+
+    DampedScalarMotion SmoothedRpm_           {};
+    DampedScalarMotion SmoothedSpeedKph_      {};
+    DampedScalarMotion SmoothedBoostBar_      {};
+    DampedScalarMotion SmoothedLateralG_      {};
+    DampedScalarMotion SmoothedLongitudinalG_ {};
+    DampedScalarMotion GearScalePulse_        {};
+    PeakHoldIndicator  PeakRpmTracker_        {};
+    PeakHoldIndicator  PeakCombinedGTracker_  {};
+    int32_t            PreviousGear_          = 1;
 };
 
 } // namespace Frontier::Components::Instrumentation

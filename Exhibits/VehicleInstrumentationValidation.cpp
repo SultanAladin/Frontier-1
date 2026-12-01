@@ -255,25 +255,55 @@ void RasterizePrimitiveStreamReference(
 
                 if (Cat == 0u)
                 {
-                    const float Sd      = RoundedBoxSdf(Lx, Ly, Hx, Hy, E.ShapeParameters0[2]);
+                    float Sd = 0.0f;
+                    if (E.ShapeParameters1[3] >= 0.5f)
+                    {
+                        const float Ch   = std::min(E.ShapeParameters0[2], std::min(Hx, Hy));
+                        const float Ax   = std::fabs(Lx);
+                        const float Ay   = std::fabs(Ly);
+                        const float BoxD = std::max(Ax - Hx, Ay - Hy);
+                        const float BevD = ((Ax - Hx) + (Ay - Hy) + Ch) * 0.70710678f;
+                        Sd = (Ch > 0.01f) ? std::max(BoxD, BevD) : BoxD;
+                    }
+                    else
+                    {
+                        Sd = RoundedBoxSdf(Lx, Ly, Hx, Hy, E.ShapeParameters0[2]);
+                    }
                     const float OuterOp = std::clamp(0.5f - Sd, 0.0f, 1.0f);
                     float GradT = 0.0f;
                     if (E.ShapeParameters1[0] > 0.5f && E.ShapeParameters1[0] < 1.5f)
                         GradT = std::clamp((Ly + Hy) / std::max(2.0f * Hy, 1.0f), 0.0f, 1.0f);
+                    else if (E.ShapeParameters1[0] >= 1.5f && E.ShapeParameters1[0] < 2.5f)
+                        GradT = std::clamp((Lx + Hx) / std::max(2.0f * Hx, 1.0f), 0.0f, 1.0f);
                     else if (E.ShapeParameters1[0] >= 2.5f)
                         GradT = std::clamp(std::hypot(Lx / std::max(Hx, 1.0f), Ly / std::max(Hy, 1.0f)), 0.0f, 1.0f);
 
-                    float Fr = E.PrimaryRgba[0] + (E.SecondaryRgba[0] - E.PrimaryRgba[0]) * GradT;
-                    float Fg = E.PrimaryRgba[1] + (E.SecondaryRgba[1] - E.PrimaryRgba[1]) * GradT;
-                    float Fb = E.PrimaryRgba[2] + (E.SecondaryRgba[2] - E.PrimaryRgba[2]) * GradT;
-                    float Fa = E.PrimaryRgba[3] + (E.SecondaryRgba[3] - E.PrimaryRgba[3]) * GradT;
+                    float Ir = (E.ShapeParameters0[3] > 0.05f) ? E.PrimaryRgba[0] : (E.PrimaryRgba[0] + (E.SecondaryRgba[0] - E.PrimaryRgba[0]) * GradT);
+                    float Ig = (E.ShapeParameters0[3] > 0.05f) ? E.PrimaryRgba[1] : (E.PrimaryRgba[1] + (E.SecondaryRgba[1] - E.PrimaryRgba[1]) * GradT);
+                    float Ib = (E.ShapeParameters0[3] > 0.05f) ? E.PrimaryRgba[2] : (E.PrimaryRgba[2] + (E.SecondaryRgba[2] - E.PrimaryRgba[2]) * GradT);
+                    float Ia = (E.ShapeParameters0[3] > 0.05f) ? E.PrimaryRgba[3] : (E.PrimaryRgba[3] + (E.SecondaryRgba[3] - E.PrimaryRgba[3]) * GradT);
+
+                    if (E.ShapeParameters1[2] > 1.25f)
+                    {
+                        const float Pitch = E.ShapeParameters1[2];
+                        const float Gx = std::fmod(SurfX + 512.0f, Pitch) / Pitch - 0.5f;
+                        const float Gy = std::fmod(SurfY + 512.0f, Pitch) / Pitch - 0.5f;
+                        const float Dd = std::hypot(Gx, Gy) * Pitch - (Pitch * 0.28f);
+                        const float Dm = std::clamp(0.5f - Dd / 0.80f, 0.0f, 1.0f);
+                        Ir = (Ir * 0.14f) + (Ir - Ir * 0.14f) * Dm;
+                        Ig = (Ig * 0.14f) + (Ig - Ig * 0.14f) * Dm;
+                        Ib = (Ib * 0.14f) + (Ib - Ib * 0.14f) * Dm;
+                        Ia = (Ia * 0.92f) + (Ia - Ia * 0.92f) * Dm;
+                    }
+
+                    float Fr = Ir, Fg = Ig, Fb = Ib, Fa = Ia;
                     if (E.ShapeParameters0[3] > 0.05f)
                     {
                         const float Bm = std::clamp(0.5f + (Sd + E.ShapeParameters0[3]), 0.0f, 1.0f);
-                        Fr = E.PrimaryRgba[0] + (E.SecondaryRgba[0] - E.PrimaryRgba[0]) * Bm;
-                        Fg = E.PrimaryRgba[1] + (E.SecondaryRgba[1] - E.PrimaryRgba[1]) * Bm;
-                        Fb = E.PrimaryRgba[2] + (E.SecondaryRgba[2] - E.PrimaryRgba[2]) * Bm;
-                        Fa = E.PrimaryRgba[3] + (E.SecondaryRgba[3] - E.PrimaryRgba[3]) * Bm;
+                        Fr = Ir + (E.SecondaryRgba[0] - Ir) * Bm;
+                        Fg = Ig + (E.SecondaryRgba[1] - Ig) * Bm;
+                        Fb = Ib + (E.SecondaryRgba[2] - Ib) * Bm;
+                        Fa = Ia + (E.SecondaryRgba[3] - Ia) * Bm;
                     }
                     const float Halo = (E.ShapeParameters1[1] > 0.25f && Sd > 0.0f)
                         ? std::exp(-Sd / std::max(E.ShapeParameters1[1] * 0.45f, 0.5f)) * 0.35f * E.PrimaryRgba[3]
@@ -396,7 +426,7 @@ void RasterizePrimitiveStreamReference(
                     const float Sv = E.ShapeParameters0[3] + (E.ShapeParameters1[1] - E.ShapeParameters0[3]) * Qv;
                     const float Sample = SampleBilinearRed01(
                         SheetTexels, ProceduralTypefaceSheet::SheetWidthPx, ProceduralTypefaceSheet::SheetHeightPx, Su, Sv);
-                    const float ScaleRatio = (2.0f * Hx) / 36.0f;
+                    const float ScaleRatio = (2.0f * std::min(Hx, Hy)) / 36.0f;
                     const float PxDist = (Sample - 0.5f + E.ShapeParameters1[2]) * ProceduralTypefaceSheet::DistanceRangePx * std::max(ScaleRatio, 0.65f);
                     const float Op = std::clamp(PxDist + 0.5f, 0.0f, 1.0f);
                     OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
@@ -703,7 +733,61 @@ int main()
         return 1;
     }
 
-    // Render 5: Center-Console HMI Tablet (Vehicle Dynamics + Dyno + Chassis Thermal Page)
+    // Render 5: Cluster Theme 3 (Sport Chrono & G-Meter Cluster — matching reference 1)
+    {
+        InstrumentClusterEncoder FreshSportCluster {};
+        FreshSportCluster.Initialize();
+        VehicleInstrumentReading SportRead = Reading;
+        SportRead.SpeedKph           = 0.0f;
+        SportRead.EngineRpm          = 750.0f;
+        SportRead.ActiveGear         = 0;
+        SportRead.FuelFraction01     = 0.62f;
+        SportRead.CoolantTempCelsius = 90.0f;
+        SportRead.LateralG           = 0.0f;
+        SportRead.LongitudinalG      = 0.0f;
+        SportRead.DeltaSeconds       = 0.05f;
+        HmiInteractiveConfiguration SportCfg = Config;
+        SportCfg.ClusterTheme = ClusterDesignTheme::SportChronoGForce;
+        SportCfg.DriveProfile = VehicleDriveProfile::Sport;
+        for (int Warm = 0; Warm < 24; ++Warm)
+        {
+            FreshSportCluster.EncodeSurface(ClusterBuffer, Typeface, SportRead, SportCfg);
+        }
+        RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.03f, 0.035f, 0.045f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "ClusterSportGForceRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+    }
+
+    // Render 6: Cluster Theme 4 (Apex Hockey-Stick Ribbon Cluster — matching reference 2)
+    {
+        InstrumentClusterEncoder FreshHockeyCluster {};
+        FreshHockeyCluster.Initialize();
+        VehicleInstrumentReading HockeyRead = Reading;
+        HockeyRead.EngineRpm          = 5150.0f;
+        HockeyRead.SpeedKph           = 110.0f / 0.621371f;
+        HockeyRead.ActiveGear         = 5;
+        HockeyRead.FuelFraction01     = 0.56f;
+        HockeyRead.EstimatedRangeKm   = 173.0f / 0.621371f;
+        HockeyRead.CoolantTempCelsius = (200.0f - 32.0f) / 1.8f;
+        HockeyRead.OdometerKm         = 248.7f / 0.621371f;
+        HockeyRead.DeltaSeconds       = 0.05f;
+        HmiInteractiveConfiguration HockeyCfg = Config;
+        HockeyCfg.ClusterTheme = ClusterDesignTheme::ApexHockeyRibbon;
+        HockeyCfg.DriveProfile = VehicleDriveProfile::Sport;
+        for (int Warm = 0; Warm < 24; ++Warm)
+        {
+            FreshHockeyCluster.EncodeSurface(ClusterBuffer, Typeface, HockeyRead, HockeyCfg);
+        }
+        RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.01f, 0.01f, 0.014f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "ClusterApexHockeyRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+    }
+
+    // Render 7: Center-Console HMI Tablet (Vehicle Dynamics + Dyno + Chassis Thermal Page)
     Config.ActivePage   = HmiPageCategory::VehicleDynamics;
     Config.DriveProfile = VehicleDriveProfile::Sport;
     HmiEncoder.EncodeSurface(HmiBuffer, Typeface, Reading, Config);
@@ -713,6 +797,6 @@ int main()
         return 1;
     }
 
-    std::cout << "[PASS] Emitted 5 deterministic PNG renders in " << OutDir.string() << "\n";
+    std::cout << "[PASS] Emitted 8 deterministic PNG renders in " << OutDir.string() << "\n";
     return 0;
 }

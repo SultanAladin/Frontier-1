@@ -34,6 +34,8 @@ namespace
         case ClusterDesignTheme::ChronoDualDial:            return "CHRONO DIAL";
         case ClusterDesignTheme::HorizontalRibbonTach:      return "GT RIBBON";
         case ClusterDesignTheme::MinimalistPerformanceHalo: return "HALO RING";
+        case ClusterDesignTheme::SportChronoGForce:         return "SPORT G-MTR";
+        case ClusterDesignTheme::ApexHockeyRibbon:          return "APEX HOCKEY";
         default:                                            return "CHRONO DIAL";
     }
 }

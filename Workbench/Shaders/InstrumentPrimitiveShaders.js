@@ -195,7 +195,19 @@ void main()
 
     if (cat == 0)
     {
-        float sd = roundedBoxSdf(vLocalPx, vHalfExtentPx, vShapeParams0.z);
+        float sd;
+        if (vShapeParams1.w >= 0.5)
+        {
+            float ch = min(vShapeParams0.z, min(vHalfExtentPx.x, vHalfExtentPx.y));
+            vec2 ap = abs(vLocalPx);
+            float boxD = max(ap.x - vHalfExtentPx.x, ap.y - vHalfExtentPx.y);
+            float bevD = ((ap.x - vHalfExtentPx.x) + (ap.y - vHalfExtentPx.y) + ch) * 0.70710678;
+            sd = (ch > 0.01) ? max(boxD, bevD) : boxD;
+        }
+        else
+        {
+            sd = roundedBoxSdf(vLocalPx, vHalfExtentPx, vShapeParams0.z);
+        }
         float outerOp = aaOpacity(sd);
         float gradT = 0.0;
         if (vShapeParams1.x > 0.5 && vShapeParams1.x < 1.5)
@@ -205,11 +217,22 @@ void main()
         else if (vShapeParams1.x >= 2.5)
             gradT = clamp(length(vLocalPx / max(vHalfExtentPx, vec2(1.0))), 0.0, 1.0);
 
-        vec4 fillCol = mix(vPrimaryRgba, vSecondaryRgba, gradT);
+        vec4 interiorCol = (vShapeParams0.w > 0.05) ? vPrimaryRgba : mix(vPrimaryRgba, vSecondaryRgba, gradT);
+        if (vShapeParams1.z > 1.25)
+        {
+            float pitch = vShapeParams1.z;
+            vec2 gridCell = fract((vSurfacePx + vec2(512.0)) / pitch) - vec2(0.5);
+            float dotDist = length(gridCell) * pitch - (pitch * 0.28);
+            float dotMask = clamp(0.5 - dotDist / 0.80, 0.0, 1.0);
+            vec4 baseDark = vec4(interiorCol.rgb * 0.14, interiorCol.a * 0.92);
+            interiorCol = mix(baseDark, interiorCol, dotMask);
+        }
+
+        vec4 fillCol = interiorCol;
         if (vShapeParams0.w > 0.05)
         {
             float bm = clamp(0.5 + (sd + vShapeParams0.w) / max(fwidth(sd), 0.75), 0.0, 1.0);
-            fillCol = mix(vPrimaryRgba, vSecondaryRgba, bm);
+            fillCol = mix(interiorCol, vSecondaryRgba, bm);
         }
         float halo = 0.0;
         if (vShapeParams1.y > 0.25 && sd > 0.0)

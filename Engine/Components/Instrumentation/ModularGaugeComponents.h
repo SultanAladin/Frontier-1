@@ -49,6 +49,8 @@ struct PanelBoxParameters
     float                BorderThicknessPx = 0.0f;
     float                RotationRadians   = 0.0f;
     float                HaloRadiusPx      = 0.0f;
+    float                DotMatrixPitchPx  = 0.0f;
+    bool                 ChamferCorners    = false;
     BoxGradientDirection Gradient          = BoxGradientDirection::SolidFill;
     RgbaColor            PrimaryColor      {};
     RgbaColor            SecondaryColor    {};
@@ -149,7 +151,8 @@ public:
         const ProceduralTypefaceSheet& Typeface,
         std::string_view               Text,
         float                          CapHeightPx,
-        float                          LetterSpacingPx = 1.0f) noexcept;
+        float                          LetterSpacingPx = 1.0f,
+        float                          HorizontalScale = 1.0f) noexcept;
 
     static void AppendCharacterRun(
         InstrumentPrimitiveBuffer&     Buffer,
@@ -163,7 +166,8 @@ public:
         float                          LetterSpacingPx = 1.0f,
         float                          WeightBias      = 0.0f,
         float                          HaloStrength    = 0.0f,
-        const RgbaColor&               HaloColor       = { 0.0f, 0.8f, 1.0f, 1.0f });
+        const RgbaColor&               HaloColor       = { 0.0f, 0.8f, 1.0f, 1.0f },
+        float                          HorizontalScale = 1.0f);
 
     static void AppendRollingSpeedReadout(
         InstrumentPrimitiveBuffer&     Buffer,
