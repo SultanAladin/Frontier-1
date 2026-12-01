@@ -23,7 +23,9 @@ enum class ClusterDesignTheme : uint8_t
     MinimalistPerformanceHalo = 2u, // Dual luminous concentric halo rings + clean tabular EV/hybrid performance layout
     SportChronoGForce         = 3u, // Single concentric sport dial + curved fuel/temp flanks + dedicated right G-Meter
     ApexHockeyRibbon          = 4u, // Curved-to-horizontal dot-matrix hockey-stick RPM bar + octagonal gear & mode drum
-    Count                     = 5u,
+    LuxuryFiligreeMedallion   = 5u, // Haute-horlogerie 18k champagne-gold & midnight mandala guilloche medallion
+    CobaltDualDialShowcase    = 6u, // Electric cobalt-blue dual dials + swept cyan radar fans & center GT wireframe
+    Count                     = 7u,
 };
 
 enum class HmiPageCategory : uint8_t

@@ -70,6 +70,110 @@ float EvaluateSegmentDistance(float2 LocalPoint, float2 EndpointA, float2 Endpoi
     return length(PointVec - SegmentVec * Projection);
 }
 
+float EvaluateMandalaFiligreeLineMask(float2 LocalPos, float InnerRadius, float OuterRadius, out float OutDiamondPipMask)
+{
+    OutDiamondPipMask = 0.0;
+    float SpanR = max(OuterRadius - InnerRadius, 1.0);
+    float Rad   = length(LocalPos);
+    float Ur    = saturate((Rad - InnerRadius) / SpanR);
+    float Theta = atan2(LocalPos.y, LocalPos.x);
+    const float TwoPi  = 6.28318530718;
+    const float HalfPi = 1.57079632679;
+
+    // 1. Concentric horological structural rings
+    float RingDist = min(
+        min(abs(Ur - 0.018), abs(Ur - 0.048)),
+        min(min(abs(Ur - 0.258), abs(Ur - 0.288)), abs(Ur - 0.982))) * SpanR;
+    float LineMask = saturate(1.15 - RingDist);
+
+    // 2. Inner Band (Ur in [0.048, 0.258]): 28 paired spiral Ionic volute scrolls
+    if (Ur > 0.048 && Ur < 0.258)
+    {
+        float ScrollCoord = (Theta + HalfPi) * (28.0 / TwoPi);
+        float ScrollIdx   = floor(ScrollCoord);
+        float Su          = ( ScrollCoord - ScrollIdx ) - 0.5;
+        float Sv          = (Ur - 0.153) / 0.105;
+        float Chiral      = (fmod(abs(ScrollIdx), 2.0) < 1.0) ? 1.0 : -1.0;
+
+        float2 EyeVec = float2(Su * 1.65, Sv * 0.88 + 0.08);
+        float  Rho    = length(EyeVec);
+        float  Phi    = atan2(EyeVec.y, EyeVec.x * Chiral);
+        float  Coil   = abs(frac(Rho * 2.35 - Phi / TwoPi) - 0.5) * 2.0;
+        float  CoilPx = (1.0 - Coil) * 3.4;
+        float  ScrollMask = saturate(1.10 - CoilPx) * smoothstep(1.18, 0.82, Rho);
+
+        // Delicate divider & keystone stem between mirrored scroll pairs
+        float StemPx = abs(abs(Su) - 0.48) * (Rad * TwoPi / 28.0);
+        LineMask = max(LineMask, max(ScrollMask, saturate(0.95 - StemPx) * 0.75));
+    }
+
+    // 3. Outer Band (Ur in [0.288, 0.982]): 14-fold Gothic lotus arches, palmettes & sunburst ribs
+    float SectorCoord = (Theta + HalfPi) * (14.0 / TwoPi) + 0.5;
+    float As          = abs(frac(SectorCoord) - 0.5) * 2.0; // 0 = Major Lotus Apex, 1 = Secondary Valley
+    float SectorWidthPx = max(Rad * (TwoPi / 14.0) * 0.5, 4.0);
+
+    if (Ur >= 0.288 && Ur <= 0.982)
+    {
+        float ArchOuter = 0.915 - 0.627 * pow(max(As, 1.0e-4), 0.88);
+        float ArchMid   = 0.815 - 0.527 * pow(max(As, 1.0e-4), 0.88);
+        float ArchInner = 0.665 - 0.377 * pow(max(As, 1.0e-4), 0.90);
+
+        float DOuter = abs(Ur - ArchOuter) * SpanR * 0.72;
+        float DMid   = abs(Ur - ArchMid)   * SpanR * 0.72;
+        float DInner = abs(Ur - ArchInner) * SpanR * 0.72;
+        float ArchStroke = saturate(1.15 - min(DOuter, min(DMid, DInner)));
+
+        // Ladder guilloche cross-rungs between ArchMid and ArchOuter
+        if (Ur < ArchOuter && Ur > ArchMid)
+        {
+            float RungWave = abs(frac((Ur + As * 0.35) * 24.0) - 0.5) * 2.0;
+            ArchStroke = max(ArchStroke, saturate((RungWave - 0.66) * 3.0) * 0.78);
+        }
+
+        // Twin palmette heart finial inside upper major arch vault
+        if (Ur < ArchMid && Ur > ArchInner && As < 0.42)
+        {
+            float2 HeartP = float2((As - 0.14) * 3.2, (Ur - (ArchInner + 0.07)) * 9.5);
+            float  HeartR = abs(length(HeartP) - 0.42) * 5.2;
+            ArchStroke = max(ArchStroke, saturate(1.10 - HeartR) * 0.90);
+        }
+
+        // Inner ribbed lotus core + central spine
+        if (Ur < ArchInner)
+        {
+            float SpinePx  = As * SectorWidthPx;
+            float RibWave  = abs(frac((Ur - As * 0.22) * 30.0) - 0.5) * 2.0;
+            ArchStroke = max(ArchStroke, saturate(0.95 - SpinePx) * 0.85);
+            ArchStroke = max(ArchStroke, saturate((RibWave - 0.68) * 3.2) * 0.72);
+        }
+
+        // Secondary interleaved spire peaking at As = 1.0 + radial sunburst rays
+        float Bs       = 1.0 - As;
+        float SpireOut = 0.835 - 0.547 * pow(max(Bs, 1.0e-4), 0.90);
+        float SpireIn  = 0.725 - 0.437 * pow(max(Bs, 1.0e-4), 0.90);
+        if (Ur > ArchOuter)
+        {
+            float DSpire = min(abs(Ur - SpireOut), abs(Ur - SpireIn)) * SpanR * 0.74;
+            ArchStroke   = max(ArchStroke, saturate(1.10 - DSpire));
+
+            float RayWave = abs(frac(As * 7.0) - 0.5) * 2.0;
+            float ValleySpine = Bs * SectorWidthPx;
+            ArchStroke = max(ArchStroke, saturate(0.95 - ValleySpine) * step(Ur, SpireOut));
+            ArchStroke = max(ArchStroke, saturate((RayWave - 0.68) * 3.0) * 0.68);
+        }
+
+        LineMask = max(LineMask, ArchStroke);
+    }
+
+    // 4. Outer Rim Golden Diamond Index Pips at each of the 14 major lotus tips
+    float PipDx = As * SectorWidthPx;
+    float PipDy = abs(Ur - 0.942) * SpanR;
+    float DiamondSdf = (PipDx + PipDy * 0.85) - 3.4;
+    OutDiamondPipMask = saturate(0.85 - DiamondSdf);
+
+    return saturate(LineMask);
+}
+
 float EvaluateSweptArcDistance(
     float2 LocalPoint,
     float  InnerRadius,
@@ -336,7 +440,8 @@ float4 FragmentEntry(InstrumentVertexOutput In) : SV_Target0
     }
     else if (CategoryCode == 1u)
     {
-        // 1: SweptCircularArc (analytical polar ring sector + angular color ramp + halo)
+        // 1: SweptCircularArc (analytical polar ring sector + angular color ramp + halo + optional horological filigree)
+        float FiligreeMode  = Entry.ShapeParameters0.y;
         float InnerRadius   = Entry.ShapeParameters0.z;
         float OuterRadius   = Entry.ShapeParameters0.w;
         float StartAngleRad = Entry.ShapeParameters1.x;
@@ -351,13 +456,44 @@ float4 FragmentEntry(InstrumentVertexOutput In) : SV_Target0
         float CoreOpacity  = saturate(0.5 - SignedDist / AaWidth);
         float4 ArcColor    = lerp(Entry.PrimaryRgba, Entry.SecondaryRgba, ArcProgress);
 
-        float HaloOpacity  = 0.0;
-        if (HaloRadiusPx > 0.25 && SignedDist > 0.0)
+        if (FiligreeMode >= 0.5)
         {
-            HaloOpacity = exp(-SignedDist / max(HaloRadiusPx * 0.42, 0.5)) * 0.42 * ArcColor.a;
+            float DiamondPip = 0.0;
+            float Filigree   = EvaluateMandalaFiligreeLineMask(LocalPos, InnerRadius, OuterRadius, DiamondPip);
+            if (FiligreeMode < 1.5)
+            {
+                // Unlit midnight-sapphire embossed guilloche + warm bronze-gold rim diamond pips
+                float EndFade    = smoothstep(0.0, 0.13, min(ArcProgress, 1.0 - ArcProgress));
+                float3 BaseDark  = float3(0.032, 0.038, 0.056);
+                float3 LineTint  = lerp(Entry.PrimaryRgba.rgb, Entry.SecondaryRgba.rgb, Filigree);
+                float3 PipGold   = float3(0.74, 0.59, 0.38);
+                float3 MixedRgb  = lerp(BaseDark, LineTint, Filigree * 0.92);
+                MixedRgb         = lerp(MixedRgb, PipGold, DiamondPip * 0.90);
+                ResolvedRgba     = float4(MixedRgb, CoreOpacity * EndFade * Entry.PrimaryRgba.a);
+            }
+            else
+            {
+                // Lit 18k champagne-gold guilloche brightening toward the diamond-white needle
+                float StartFade  = smoothstep(0.0, 0.16, ArcProgress * max(abs(SweepAngleRad) / 4.468, 0.20));
+                float NeedleGlow = pow(ArcProgress, 2.2);
+                float3 DarkVoid  = float3(0.045, 0.036, 0.030) + float3(0.10, 0.07, 0.04) * NeedleGlow;
+                float3 GoldStroke= lerp(Entry.PrimaryRgba.rgb, Entry.SecondaryRgba.rgb, saturate(0.25 + 0.75 * NeedleGlow));
+                float3 PipBright = float3(1.0, 0.95, 0.84);
+                float3 MixedRgb  = lerp(DarkVoid, GoldStroke, Filigree);
+                MixedRgb         = lerp(MixedRgb, PipBright, DiamondPip);
+                ResolvedRgba     = float4(MixedRgb, CoreOpacity * StartFade * Entry.PrimaryRgba.a);
+            }
         }
-        float CombinedAlpha = saturate(ArcColor.a * CoreOpacity + HaloOpacity);
-        ResolvedRgba = float4(ArcColor.rgb, CombinedAlpha);
+        else
+        {
+            float HaloOpacity = 0.0;
+            if (HaloRadiusPx > 0.25 && SignedDist > 0.0)
+            {
+                HaloOpacity = exp(-SignedDist / max(HaloRadiusPx * 0.42, 0.5)) * 0.42 * ArcColor.a;
+            }
+            float CombinedAlpha = saturate(ArcColor.a * CoreOpacity + HaloOpacity);
+            ResolvedRgba = float4(ArcColor.rgb, CombinedAlpha);
+        }
     }
     else if (CategoryCode == 2u)
     {

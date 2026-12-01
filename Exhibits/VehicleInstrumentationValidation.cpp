@@ -313,6 +313,7 @@ void RasterizePrimitiveStreamReference(
                 }
                 else if (Cat == 1u)
                 {
+                    const float FiligreeMode = E.ShapeParameters0[1];
                     const float InR   = E.ShapeParameters0[2];
                     const float OutRad= E.ShapeParameters0[3];
                     const float MeanR = 0.5f * (InR + OutRad);
@@ -335,14 +336,149 @@ void RasterizePrimitiveStreamReference(
                             SegmentDist(Lx, Ly, std::cos(Eb) * InR, std::sin(Eb) * InR, std::cos(Eb) * OutRad, std::sin(Eb) * OutRad)) - 0.5f;
                     }
                     const float Core = std::clamp(0.5f - Sd, 0.0f, 1.0f);
-                    const float Halo = (E.ShapeParameters1[2] > 0.25f && Sd > 0.0f)
-                        ? std::exp(-Sd / std::max(E.ShapeParameters1[2] * 0.42f, 0.5f)) * 0.38f
-                        : 0.0f;
-                    OutR = E.PrimaryRgba[0] + (E.SecondaryRgba[0] - E.PrimaryRgba[0]) * Prog;
-                    OutG = E.PrimaryRgba[1] + (E.SecondaryRgba[1] - E.PrimaryRgba[1]) * Prog;
-                    OutB = E.PrimaryRgba[2] + (E.SecondaryRgba[2] - E.PrimaryRgba[2]) * Prog;
-                    const float BaseA = E.PrimaryRgba[3] + (E.SecondaryRgba[3] - E.PrimaryRgba[3]) * Prog;
-                    OutA = std::clamp(BaseA * Core + Halo * BaseA, 0.0f, 1.0f);
+                    if (FiligreeMode >= 0.5f)
+                    {
+                        const float SpanR = std::max(OutRad - InR, 1.0f);
+                        const float Rad   = std::hypot(Lx, Ly);
+                        const float Ur    = std::clamp((Rad - InR) / SpanR, 0.0f, 1.0f);
+                        const float Theta = std::atan2(Ly, Lx);
+                        constexpr float HalfPi = 1.57079632679f;
+                        constexpr float TwoPi  = 6.28318530718f;
+
+                        const float RingDist = std::min({
+                            std::fabs(Ur - 0.018f), std::fabs(Ur - 0.048f),
+                            std::fabs(Ur - 0.258f), std::fabs(Ur - 0.288f), std::fabs(Ur - 0.982f) }) * SpanR;
+                        float LineMask = std::clamp(1.15f - RingDist, 0.0f, 1.0f);
+
+                        if (Ur > 0.048f && Ur < 0.258f)
+                        {
+                            const float ScrollCoord = (Theta + HalfPi) * (28.0f / TwoPi);
+                            const float ScrollIdx   = std::floor(ScrollCoord);
+                            const float Su          = (ScrollCoord - ScrollIdx) - 0.5f;
+                            const float Sv          = (Ur - 0.153f) / 0.105f;
+                            const float Chiral      = (std::fmod(std::fabs(ScrollIdx), 2.0f) < 1.0f) ? 1.0f : -1.0f;
+                            const float Ex          = Su * 1.65f;
+                            const float Ey          = Sv * 0.88f + 0.08f;
+                            const float Rho         = std::hypot(Ex, Ey);
+                            const float Phi         = std::atan2(Ey, Ex * Chiral);
+                            const float RawWave     = Rho * 2.35f - Phi / TwoPi;
+                            const float Coil        = std::fabs((RawWave - std::floor(RawWave)) - 0.5f) * 2.0f;
+                            const float CoilPx      = (1.0f - Coil) * 3.4f;
+                            const float SmoothFade  = std::clamp((1.18f - Rho) / 0.36f, 0.0f, 1.0f);
+                            const float SMask       = std::clamp(1.10f - CoilPx, 0.0f, 1.0f) * SmoothFade;
+                            const float StemPx      = std::fabs(std::fabs(Su) - 0.48f) * (Rad * TwoPi / 28.0f);
+                            LineMask = std::max(LineMask, std::max(SMask, std::clamp(0.95f - StemPx, 0.0f, 1.0f) * 0.75f));
+                        }
+
+                        const float SectorCoord   = (Theta + HalfPi) * (14.0f / TwoPi) + 0.5f;
+                        const float SectorFrac    = SectorCoord - std::floor(SectorCoord);
+                        const float AsVal         = std::fabs(SectorFrac - 0.5f) * 2.0f;
+                        const float SectorWidthPx = std::max(Rad * (TwoPi / 14.0f) * 0.5f, 4.0f);
+
+                        if (Ur >= 0.288f && Ur <= 0.982f)
+                        {
+                            const float ArchOuter = 0.915f - 0.627f * std::pow(std::max(AsVal, 1.0e-4f), 0.88f);
+                            const float ArchMid   = 0.815f - 0.527f * std::pow(std::max(AsVal, 1.0e-4f), 0.88f);
+                            const float ArchInner = 0.665f - 0.377f * std::pow(std::max(AsVal, 1.0e-4f), 0.90f);
+                            const float DOuter    = std::fabs(Ur - ArchOuter) * SpanR * 0.72f;
+                            const float DMid      = std::fabs(Ur - ArchMid)   * SpanR * 0.72f;
+                            const float DInner    = std::fabs(Ur - ArchInner) * SpanR * 0.72f;
+                            float AStroke = std::clamp(1.15f - std::min({ DOuter, DMid, DInner }), 0.0f, 1.0f);
+
+                            if (Ur < ArchOuter && Ur > ArchMid)
+                            {
+                                const float Rw = (Ur + AsVal * 0.35f) * 24.0f;
+                                const float RungWave = std::fabs((Rw - std::floor(Rw)) - 0.5f) * 2.0f;
+                                AStroke = std::max(AStroke, std::clamp((RungWave - 0.66f) * 3.0f, 0.0f, 1.0f) * 0.78f);
+                            }
+                            if (Ur < ArchMid && Ur > ArchInner && AsVal < 0.42f)
+                            {
+                                const float Hx = (AsVal - 0.14f) * 3.2f;
+                                const float Hy = (Ur - (ArchInner + 0.07f)) * 9.5f;
+                                const float Hr = std::fabs(std::hypot(Hx, Hy) - 0.42f) * 5.2f;
+                                AStroke = std::max(AStroke, std::clamp(1.10f - Hr, 0.0f, 1.0f) * 0.90f);
+                            }
+                            if (Ur < ArchInner)
+                            {
+                                const float SpinePx = AsVal * SectorWidthPx;
+                                const float Rw2 = (Ur - AsVal * 0.22f) * 30.0f;
+                                const float RibWave = std::fabs((Rw2 - std::floor(Rw2)) - 0.5f) * 2.0f;
+                                AStroke = std::max(AStroke, std::clamp(0.95f - SpinePx, 0.0f, 1.0f) * 0.85f);
+                                AStroke = std::max(AStroke, std::clamp((RibWave - 0.68f) * 3.2f, 0.0f, 1.0f) * 0.72f);
+                            }
+
+                            const float Bs       = 1.0f - AsVal;
+                            const float SpireOut = 0.835f - 0.547f * std::pow(std::max(Bs, 1.0e-4f), 0.90f);
+                            const float SpireIn  = 0.725f - 0.437f * std::pow(std::max(Bs, 1.0e-4f), 0.90f);
+                            if (Ur > ArchOuter)
+                            {
+                                const float DSpire = std::min(std::fabs(Ur - SpireOut), std::fabs(Ur - SpireIn)) * SpanR * 0.74f;
+                                AStroke = std::max(AStroke, std::clamp(1.10f - DSpire, 0.0f, 1.0f));
+                                const float Rw3 = AsVal * 7.0f;
+                                const float RayWave = std::fabs((Rw3 - std::floor(Rw3)) - 0.5f) * 2.0f;
+                                const float ValSpine = Bs * SectorWidthPx;
+                                if (Ur <= SpireOut)
+                                {
+                                    AStroke = std::max(AStroke, std::clamp(0.95f - ValSpine, 0.0f, 1.0f));
+                                }
+                                AStroke = std::max(AStroke, std::clamp((RayWave - 0.68f) * 3.0f, 0.0f, 1.0f) * 0.68f);
+                            }
+                            LineMask = std::max(LineMask, AStroke);
+                        }
+
+                        const float PipDx = AsVal * SectorWidthPx;
+                        const float PipDy = std::fabs(Ur - 0.942f) * SpanR;
+                        const float DiamondPip = std::clamp(0.85f - ((PipDx + PipDy * 0.85f) - 3.4f), 0.0f, 1.0f);
+
+                        if (FiligreeMode < 1.5f)
+                        {
+                            const float EdgeT   = std::clamp(std::min(Prog, 1.0f - Prog) / 0.13f, 0.0f, 1.0f);
+                            const float EndFade = EdgeT * EdgeT * (3.0f - 2.0f * EdgeT);
+                            const float Lr = E.PrimaryRgba[0] + (E.SecondaryRgba[0] - E.PrimaryRgba[0]) * LineMask;
+                            const float Lg = E.PrimaryRgba[1] + (E.SecondaryRgba[1] - E.PrimaryRgba[1]) * LineMask;
+                            const float Lb = E.PrimaryRgba[2] + (E.SecondaryRgba[2] - E.PrimaryRgba[2]) * LineMask;
+                            float Mr = 0.032f + (Lr - 0.032f) * (LineMask * 0.92f);
+                            float Mg = 0.038f + (Lg - 0.038f) * (LineMask * 0.92f);
+                            float Mb = 0.056f + (Lb - 0.056f) * (LineMask * 0.92f);
+                            Mr += (0.74f - Mr) * (DiamondPip * 0.90f);
+                            Mg += (0.59f - Mg) * (DiamondPip * 0.90f);
+                            Mb += (0.38f - Mb) * (DiamondPip * 0.90f);
+                            OutR = Mr; OutG = Mg; OutB = Mb;
+                            OutA = Core * EndFade * E.PrimaryRgba[3];
+                        }
+                        else
+                        {
+                            const float StartT    = std::clamp((Prog * std::max(AbsSw / 4.468f, 0.20f)) / 0.16f, 0.0f, 1.0f);
+                            const float StartFade = StartT * StartT * (3.0f - 2.0f * StartT);
+                            const float NGlow     = std::pow(Prog, 2.2f);
+                            const float GoldMix   = std::clamp(0.25f + 0.75f * NGlow, 0.0f, 1.0f);
+                            const float Gr = E.PrimaryRgba[0] + (E.SecondaryRgba[0] - E.PrimaryRgba[0]) * GoldMix;
+                            const float Gg = E.PrimaryRgba[1] + (E.SecondaryRgba[1] - E.PrimaryRgba[1]) * GoldMix;
+                            const float Gb = E.PrimaryRgba[2] + (E.SecondaryRgba[2] - E.PrimaryRgba[2]) * GoldMix;
+                            const float Vr = 0.045f + 0.10f * NGlow;
+                            const float Vg = 0.036f + 0.07f * NGlow;
+                            const float Vb = 0.030f + 0.04f * NGlow;
+                            float Mr = Vr + (Gr - Vr) * LineMask;
+                            float Mg = Vg + (Gg - Vg) * LineMask;
+                            float Mb = Vb + (Gb - Vb) * LineMask;
+                            Mr += (1.00f - Mr) * DiamondPip;
+                            Mg += (0.95f - Mg) * DiamondPip;
+                            Mb += (0.84f - Mb) * DiamondPip;
+                            OutR = Mr; OutG = Mg; OutB = Mb;
+                            OutA = Core * StartFade * E.PrimaryRgba[3];
+                        }
+                    }
+                    else
+                    {
+                        const float Halo = (E.ShapeParameters1[2] > 0.25f && Sd > 0.0f)
+                            ? std::exp(-Sd / std::max(E.ShapeParameters1[2] * 0.42f, 0.5f)) * 0.38f
+                            : 0.0f;
+                        OutR = E.PrimaryRgba[0] + (E.SecondaryRgba[0] - E.PrimaryRgba[0]) * Prog;
+                        OutG = E.PrimaryRgba[1] + (E.SecondaryRgba[1] - E.PrimaryRgba[1]) * Prog;
+                        OutB = E.PrimaryRgba[2] + (E.SecondaryRgba[2] - E.PrimaryRgba[2]) * Prog;
+                        const float BaseA = E.PrimaryRgba[3] + (E.SecondaryRgba[3] - E.PrimaryRgba[3]) * Prog;
+                        OutA = std::clamp(BaseA * Core + Halo * BaseA, 0.0f, 1.0f);
+                    }
                 }
                 else if (Cat == 2u)
                 {
@@ -787,7 +923,54 @@ int main()
         }
     }
 
-    // Render 7: Center-Console HMI Tablet (Vehicle Dynamics + Dyno + Chassis Thermal Page)
+    // Render 7: Instrument Cluster Theme 5 — LuxuryFiligreeMedallion (98 km/h)
+    {
+        InstrumentClusterEncoder FreshMandalaCluster {};
+        FreshMandalaCluster.Initialize();
+        VehicleInstrumentReading MandalaRead = Reading;
+        MandalaRead.EngineRpm    = 3100.0f;
+        MandalaRead.SpeedKph     = 98.0f;
+        MandalaRead.DeltaSeconds = 0.05f;
+        HmiInteractiveConfiguration MandalaCfg = Config;
+        MandalaCfg.ClusterTheme = ClusterDesignTheme::LuxuryFiligreeMedallion;
+        for (int Warm = 0; Warm < 24; ++Warm)
+        {
+            FreshMandalaCluster.EncodeSurface(ClusterBuffer, Typeface, MandalaRead, MandalaCfg);
+        }
+        RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.012f, 0.010f, 0.014f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "ClusterLuxuryFiligreeRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+    }
+
+    // Render 8: Instrument Cluster Theme 6 — CobaltDualDialShowcase (69 Km/h, 3.5 x 1000rmp, 15874 Km)
+    {
+        InstrumentClusterEncoder FreshCobaltCluster {};
+        FreshCobaltCluster.Initialize();
+        VehicleInstrumentReading CobaltRead = Reading;
+        CobaltRead.EngineRpm          = 3500.0f;
+        CobaltRead.SpeedKph           = 69.0f;
+        CobaltRead.ActiveGear         = 4;
+        CobaltRead.FuelFraction01     = 0.80f;
+        CobaltRead.CoolantTempCelsius = 92.0f;
+        CobaltRead.OdometerKm         = 15874.0f;
+        CobaltRead.EscIntervening     = false;
+        CobaltRead.DeltaSeconds       = 0.05f;
+        HmiInteractiveConfiguration CobaltCfg = Config;
+        CobaltCfg.ClusterTheme = ClusterDesignTheme::CobaltDualDialShowcase;
+        for (int Warm = 0; Warm < 24; ++Warm)
+        {
+            FreshCobaltCluster.EncodeSurface(ClusterBuffer, Typeface, CobaltRead, CobaltCfg);
+        }
+        RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.018f, 0.028f, 0.044f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "ClusterCobaltDualDialRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+    }
+
+    // Render 9: Center-Console HMI Tablet (Vehicle Dynamics + Dyno + Chassis Thermal Page)
     Config.ActivePage   = HmiPageCategory::VehicleDynamics;
     Config.DriveProfile = VehicleDriveProfile::Sport;
     HmiEncoder.EncodeSurface(HmiBuffer, Typeface, Reading, Config);
@@ -797,6 +980,6 @@ int main()
         return 1;
     }
 
-    std::cout << "[PASS] Emitted 8 deterministic PNG renders in " << OutDir.string() << "\n";
+    std::cout << "[PASS] Emitted 10 deterministic PNG renders in " << OutDir.string() << "\n";
     return 0;
 }

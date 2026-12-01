@@ -65,6 +65,7 @@ struct RadialArcParameters
     float     StartAngleRad    = 0.0f;
     float     SweepAngleRad    = 3.14159f;
     float     HaloRadiusPx     = 0.0f;
+    float     FiligreeMode     = 0.0f; // 0 = solid arc, 1 = unlit horological mandala, 2 = lit gold mandala
     bool      RoundCapsEnabled = true;
     RgbaColor StartColor       {};
     RgbaColor EndColor         {};

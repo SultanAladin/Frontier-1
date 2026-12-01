@@ -268,7 +268,7 @@ class CockpitGpuWorkbench
         this.hmiBuffer.configureSurface(1280, 720);
 
         this.config = {
-            clusterTheme: 0,
+            clusterTheme: 5,
             activePage: 1,
             driveProfile: 1,
             driverCabinCelsius: 20.5,
@@ -507,6 +507,8 @@ class CockpitGpuWorkbench
             if (e.code === "Digit3") { this.config.clusterTheme = 2; this.syncUiButtons(); }
             if (e.code === "Digit4") { this.config.clusterTheme = 3; this.syncUiButtons(); }
             if (e.code === "Digit5") { this.config.clusterTheme = 4; this.syncUiButtons(); }
+            if (e.code === "Digit6") { this.config.clusterTheme = 5; this.syncUiButtons(); }
+            if (e.code === "Digit7") { this.config.clusterTheme = 6; this.syncUiButtons(); }
             if (e.code === "KeyF")   { this.config.fuelStationRouteActive = !this.config.fuelStationRouteActive; this.syncUiButtons(); }
             if (e.code === "KeyL")   { this.config.scenarioLeadCar = !this.config.scenarioLeadCar; this.syncUiButtons(); }
             if (e.code === "KeyO")   { this.config.scenarioOncoming = !this.config.scenarioOncoming; this.syncUiButtons(); }

@@ -101,7 +101,7 @@ export const GaugeComponents = {
             p.centerX, p.centerY, bound, bound,
             c0[0], c0[1], c0[2], c0[3],
             c1[0], c1[1], c1[2], c1[3],
-            PrimitiveCategory.SweptCircularArc, 0.0, p.innerRadiusPx, p.outerRadiusPx,
+            PrimitiveCategory.SweptCircularArc, p.filigreeMode || 0.0, p.innerRadiusPx, p.outerRadiusPx,
             p.startAngleRad, p.sweepAngleRad, p.haloRadiusPx || 0.0, 0.0
         );
     },

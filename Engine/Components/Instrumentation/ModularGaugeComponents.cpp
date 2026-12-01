@@ -60,7 +60,7 @@ void ModularGaugeComponents::AppendRadialArc(
     AssignRgba(Entry.PrimaryRgba, Parameters.StartColor);
     AssignRgba(Entry.SecondaryRgba, Parameters.EndColor);
     Entry.ShapeParameters0[0] = static_cast<float>(InstrumentPrimitiveCategory::SweptCircularArc);
-    Entry.ShapeParameters0[1] = 0.0f;
+    Entry.ShapeParameters0[1] = Parameters.FiligreeMode;
     Entry.ShapeParameters0[2] = Parameters.InnerRadiusPx;
     Entry.ShapeParameters0[3] = Parameters.OuterRadiusPx;
     Entry.ShapeParameters1[0] = Parameters.StartAngleRad;

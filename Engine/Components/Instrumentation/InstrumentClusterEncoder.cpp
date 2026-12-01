@@ -451,6 +451,16 @@ void InstrumentClusterEncoder::EncodeSurface(
             SmoothedRpm, SmoothedSpeed, RedlineFlash);
         return;
     }
+    if (Configuration.ClusterTheme == ClusterDesignTheme::LuxuryFiligreeMedallion)
+    {
+        EncodeLuxuryFiligreeMedallion(OutBuffer, Typeface, SmoothedRpm, SmoothedSpeed);
+        return;
+    }
+    if (Configuration.ClusterTheme == ClusterDesignTheme::CobaltDualDialShowcase)
+    {
+        EncodeCobaltDualDialShowcase(OutBuffer, Typeface, Reading, SmoothedRpm, SmoothedSpeed);
+        return;
+    }
 
     // Cluster deep OLED binnacle background + subtle ambient accent top sheen
     const RgbaColor ProfileAccent = ResolveDriveProfileAccent(Configuration.DriveProfile);
@@ -1894,6 +1904,600 @@ void InstrumentClusterEncoder::EncodeApexHockeyRibbon(
         OutBuffer, Typeface, "mi",
         1224.0f, 447.0f, 21.0f,
         { 0.74f, 0.77f, 0.82f, 0.94f }, TextHorizontalAlign::Right, 0.8f, -0.008f, 0.0f, {}, 0.96f);
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+//             THEME 5: LUXURY FILIGREE MEDALLION (18K CHAMPAGNE-GOLD & MIDNIGHT HOROLOGICAL MANDALA)
+//------------------------------------------------------------------------------------------------------------------------
+
+void InstrumentClusterEncoder::EncodeLuxuryFiligreeMedallion(
+    InstrumentPrimitiveBuffer&     OutBuffer,
+    const ProceduralTypefaceSheet& Typeface,
+    float                          SmoothedRpm,
+    float                          SmoothedSpeedKph)
+{
+    const float WidthF  = static_cast<float>(OutBuffer.QueryWidthPx());
+    const float HeightF = static_cast<float>(OutBuffer.QueryHeightPx());
+    constexpr float DegToRad = PiConst / 180.0f;
+
+    // 1. Deep Obsidian-Espresso Leather Canvas + Top-Left Warm Golden Leather Spotlight
+    PanelBoxParameters Backdrop {};
+    Backdrop.CenterX        = 0.5f * WidthF;
+    Backdrop.CenterY        = 0.5f * HeightF;
+    Backdrop.WidthPx        = WidthF;
+    Backdrop.HeightPx       = HeightF;
+    Backdrop.CornerRadiusPx = 18.0f;
+    Backdrop.Gradient       = BoxGradientDirection::VerticalLinear;
+    Backdrop.PrimaryColor   = { 0.042f, 0.038f, 0.046f, 1.0f };
+    Backdrop.SecondaryColor = { 0.014f, 0.013f, 0.016f, 1.0f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Backdrop);
+
+    // Smooth warm golden ambient spotlight sheen on upper-left leather quadrant
+    PanelBoxParameters LeatherSpotlight {};
+    LeatherSpotlight.CenterX        = 460.0f;
+    LeatherSpotlight.CenterY        = 48.0f;
+    LeatherSpotlight.WidthPx        = 580.0f;
+    LeatherSpotlight.HeightPx       = 380.0f;
+    LeatherSpotlight.CornerRadiusPx = 190.0f;
+    LeatherSpotlight.Gradient       = BoxGradientDirection::RadialCenter;
+    LeatherSpotlight.PrimaryColor   = { 0.18f, 0.14f, 0.09f, 0.38f };
+    LeatherSpotlight.SecondaryColor = { 0.02f, 0.02f, 0.02f, 0.0f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, LeatherSpotlight);
+
+    const float DialCx    = 640.0f;
+    const float DialCy    = 264.0f;
+    const float InnerR    = 110.0f;
+    const float OuterR    = 216.0f;
+    const float StartRad  = 142.0f * DegToRad;
+    const float FullSweep = 256.0f * DegToRad;
+
+    // 2. Recessed Watch-Case Bezel Shadow (tapered above the bottom velvet fade)
+    RadialArcParameters CaseBezel {};
+    CaseBezel.CenterX          = DialCx;
+    CaseBezel.CenterY          = DialCy;
+    CaseBezel.InnerRadiusPx    = OuterR + 1.0f;
+    CaseBezel.OuterRadiusPx    = OuterR + 5.5f;
+    CaseBezel.StartAngleRad    = 156.0f * DegToRad;
+    CaseBezel.SweepAngleRad    = 228.0f * DegToRad;
+    CaseBezel.RoundCapsEnabled = true;
+    CaseBezel.StartColor       = { 0.09f, 0.09f, 0.11f, 0.78f };
+    CaseBezel.EndColor         = { 0.07f, 0.07f, 0.09f, 0.78f };
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, CaseBezel);
+
+    // 3. Full 256-deg Unlit Midnight-Sapphire Embossed Mandala Guilloche + Golden Diamond Pips
+    RadialArcParameters UnlitMandala {};
+    UnlitMandala.CenterX          = DialCx;
+    UnlitMandala.CenterY          = DialCy;
+    UnlitMandala.InnerRadiusPx    = InnerR;
+    UnlitMandala.OuterRadiusPx    = OuterR;
+    UnlitMandala.StartAngleRad    = StartRad;
+    UnlitMandala.SweepAngleRad    = FullSweep;
+    UnlitMandala.FiligreeMode     = 1.0f;
+    UnlitMandala.RoundCapsEnabled = false;
+    UnlitMandala.StartColor       = { 0.14f, 0.17f, 0.25f, 0.98f };
+    UnlitMandala.EndColor         = { 0.20f, 0.24f, 0.35f, 0.98f };
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, UnlitMandala);
+
+    // 4. Illuminated 18k Champagne-Gold Mandala Guilloche Swept up to Active Needle
+    const float SpeedSweep01 = SmoothedSpeedKph / 240.0f;
+    const float RpmIdleSweep = (SmoothedSpeedKph < 4.0f)
+        ? ((SmoothedRpm - 750.0f) / 7200.0f)
+        : 0.0f;
+    const float ActiveFrac   = std::clamp(std::max(SpeedSweep01, RpmIdleSweep), 0.015f, 1.0f);
+    const float ActiveSweep  = FullSweep * ActiveFrac;
+    const float NeedleRad    = StartRad + ActiveSweep;
+
+    RadialArcParameters LitMandala {};
+    LitMandala.CenterX          = DialCx;
+    LitMandala.CenterY          = DialCy;
+    LitMandala.InnerRadiusPx    = InnerR;
+    LitMandala.OuterRadiusPx    = OuterR;
+    LitMandala.StartAngleRad    = StartRad;
+    LitMandala.SweepAngleRad    = ActiveSweep;
+    LitMandala.FiligreeMode     = 2.0f;
+    LitMandala.RoundCapsEnabled = false;
+    LitMandala.StartColor       = { 0.66f, 0.52f, 0.35f, 1.0f };
+    LitMandala.EndColor         = { 1.00f, 0.90f, 0.74f, 1.0f };
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, LitMandala);
+
+    // 5. Outer Champagne-to-Diamond-White Rim Arc meeting the Outer Tip of the Jeweler's Needle
+    RadialArcParameters LitOuterRim {};
+    LitOuterRim.CenterX          = DialCx;
+    LitOuterRim.CenterY          = DialCy;
+    LitOuterRim.InnerRadiusPx    = OuterR + 1.5f;
+    LitOuterRim.OuterRadiusPx    = OuterR + 4.5f;
+    LitOuterRim.StartAngleRad    = StartRad + 10.0f * DegToRad;
+    LitOuterRim.SweepAngleRad    = std::max(0.02f, ActiveSweep - 10.0f * DegToRad);
+    LitOuterRim.HaloRadiusPx     = 5.5f;
+    LitOuterRim.RoundCapsEnabled = false;
+    LitOuterRim.StartColor       = { 0.52f, 0.41f, 0.27f, 0.45f };
+    LitOuterRim.EndColor         = { 1.00f, 0.99f, 0.96f, 1.00f };
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, LitOuterRim);
+
+    // 6. Central Velvet-Black Pool + Slender Inward-Piercing Diamond-White Needle
+    PanelBoxParameters VelvetCenter {};
+    VelvetCenter.CenterX        = DialCx;
+    VelvetCenter.CenterY        = DialCy;
+    VelvetCenter.WidthPx        = InnerR * 2.0f + 2.0f;
+    VelvetCenter.HeightPx       = InnerR * 2.0f + 2.0f;
+    VelvetCenter.CornerRadiusPx = InnerR + 1.0f;
+    VelvetCenter.Gradient       = BoxGradientDirection::RadialCenter;
+    VelvetCenter.PrimaryColor   = { 0.035f, 0.030f, 0.032f, 1.0f };
+    VelvetCenter.SecondaryColor = { 0.012f, 0.010f, 0.014f, 1.0f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, VelvetCenter);
+
+    AppendStraightBar(
+        OutBuffer,
+        DialCx + std::cos(NeedleRad) * (InnerR - 16.0f),
+        DialCy + std::sin(NeedleRad) * (InnerR - 16.0f),
+        DialCx + std::cos(NeedleRad) * (OuterR + 4.2f),
+        DialCy + std::sin(NeedleRad) * (OuterR + 4.2f),
+        3.2f, { 1.00f, 0.99f, 0.96f, 1.0f }, 1.2f, 7.0f);
+
+    // 7. Ultra-Slender Hairline Champagne-Ivory Speed Numerals & Muted Bronze km/h
+    char SpeedDigits[16] {};
+    std::snprintf(SpeedDigits, sizeof(SpeedDigits), "%d", std::max(0, static_cast<int>(std::lround(SmoothedSpeedKph))));
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, SpeedDigits,
+        DialCx, DialCy - 18.0f, 88.0f, { 0.94f, 0.88f, 0.78f, 0.98f },
+        TextHorizontalAlign::Center, 7.5f, -0.175f, 0.08f, { 0.88f, 0.72f, 0.48f, 0.35f }, 0.93f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "km/h",
+        DialCx, DialCy + 52.0f, 16.5f, { 0.52f, 0.44f, 0.34f, 0.92f },
+        TextHorizontalAlign::Center, 2.8f, -0.075f, 0.0f, {}, 0.96f);
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+//         THEME 6: COBALT DUAL-DIAL SHOWCASE (ELECTRIC BLUE RADAR FANS + CENTER GT WIREFRAME SILHOUETTE)
+//------------------------------------------------------------------------------------------------------------------------
+
+void InstrumentClusterEncoder::EncodeCobaltDualDialShowcase(
+    InstrumentPrimitiveBuffer&         OutBuffer,
+    const ProceduralTypefaceSheet&     Typeface,
+    const VehicleInstrumentReading&    Reading,
+    float                              SmoothedRpm,
+    float                              SmoothedSpeedKph)
+{
+    const float WidthF  = static_cast<float>(OutBuffer.QueryWidthPx());
+    const float HeightF = static_cast<float>(OutBuffer.QueryHeightPx());
+    constexpr float DegToRad = PiConst / 180.0f;
+
+    // 1. Dark Chamfered Cockpit Binnacle + Deep Midnight-Cobalt Interior
+    PanelBoxParameters OuterShell {};
+    OuterShell.CenterX        = 0.5f * WidthF;
+    OuterShell.CenterY        = 0.5f * HeightF;
+    OuterShell.WidthPx        = WidthF;
+    OuterShell.HeightPx       = HeightF;
+    OuterShell.CornerRadiusPx = 16.0f;
+    OuterShell.PrimaryColor   = { 0.024f, 0.034f, 0.050f, 1.0f };
+    OuterShell.SecondaryColor = OuterShell.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, OuterShell);
+
+    PanelBoxParameters Binnacle {};
+    Binnacle.CenterX           = 0.5f * WidthF;
+    Binnacle.CenterY           = 0.5f * HeightF;
+    Binnacle.WidthPx           = WidthF - 24.0f;
+    Binnacle.HeightPx          = HeightF - 20.0f;
+    Binnacle.CornerRadiusPx    = 68.0f;
+    Binnacle.BorderThicknessPx = 2.0f;
+    Binnacle.ChamferCorners    = true;
+    Binnacle.Gradient          = BoxGradientDirection::VerticalLinear;
+    Binnacle.PrimaryColor      = { 0.042f, 0.068f, 0.102f, 0.98f };
+    Binnacle.SecondaryColor    = { 0.11f, 0.17f, 0.25f, 0.90f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Binnacle);
+
+    // 2. Top Status Strip: Emerald Turn Arrows + Date / Time / Ambient Temperature
+    const RgbaColor TurnLit  { 0.14f, 0.92f, 0.52f, 1.0f };
+    const RgbaColor TurnIdle { 0.16f, 0.30f, 0.30f, 0.78f };
+    const bool LeftOn  = true; // Reference displays left turn indicator illuminated
+    const bool RightOn = Reading.EscIntervening;
+
+    AppendStraightBar(OutBuffer, 424.0f, 28.0f, 437.0f, 28.0f, 6.0f, LeftOn ? TurnLit : TurnIdle, 1.0f);
+    ModularGaugeComponents::AppendChevronSignal(OutBuffer, 421.0f, 28.0f, 7.5f, 2.4f, 4.8f, PiConst, LeftOn ? 5.0f : 0.0f, LeftOn ? TurnLit : TurnIdle);
+
+    AppendStraightBar(OutBuffer, 843.0f, 28.0f, 856.0f, 28.0f, 2.0f, RightOn ? TurnLit : TurnIdle, 0.8f);
+    ModularGaugeComponents::AppendChevronSignal(OutBuffer, 859.0f, 28.0f, 7.5f, 1.8f, 4.8f, 0.0f, RightOn ? 5.0f : 0.0f, RightOn ? TurnLit : TurnIdle);
+
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "2018.01.31    12:36       16^C",
+        640.0f, 28.0f, 13.0f, { 0.58f, 0.68f, 0.78f, 0.94f },
+        TextHorizontalAlign::Center, 0.9f, -0.008f, 0.0f, {}, 0.92f);
+    // Tiny vector weather cloud icon right before 16^C
+    ModularGaugeComponents::AppendQuadraticBezier(OutBuffer, 696.0f, 31.0f, 703.0f, 21.0f, 711.0f, 31.0f, 1.1f, { 0.58f, 0.68f, 0.78f, 0.9f }, { 0.58f, 0.68f, 0.78f, 0.9f });
+    AppendStraightBar(OutBuffer, 696.0f, 31.5f, 711.0f, 31.5f, 1.4f, { 0.58f, 0.68f, 0.78f, 0.9f }, 0.5f);
+
+    // 3. Shared Dual-Dial Geometry Parameters
+    const float LeftCx    = 258.0f;
+    const float RightCx   = 1022.0f;
+    const float DialCy    = 246.0f;
+    const float StartRad  = 140.0f * DegToRad;
+    const float FullSweep = 260.0f * DegToRad;
+    const RgbaColor CobaltNeon   { 0.08f, 0.52f, 1.00f, 1.0f };
+    const RgbaColor CyanElectric { 0.16f, 0.88f, 1.00f, 1.0f };
+    const RgbaColor CrimsonNeon  { 0.90f, 0.15f, 0.30f, 1.0f };
+
+    auto EncodeCobaltDialShell = [&](float Cx, float ActiveFrac01, bool RedlineTail)
+    {
+        // Recessed dark metallic outer bezel + dial background
+        PanelBoxParameters DialDisc {};
+        DialDisc.CenterX           = Cx;
+        DialDisc.CenterY           = DialCy;
+        DialDisc.WidthPx           = 354.0f;
+        DialDisc.HeightPx          = 354.0f;
+        DialDisc.CornerRadiusPx    = 177.0f;
+        DialDisc.BorderThicknessPx = 4.0f;
+        DialDisc.Gradient          = BoxGradientDirection::RadialCenter;
+        DialDisc.PrimaryColor      = { 0.055f, 0.088f, 0.132f, 0.98f };
+        DialDisc.SecondaryColor    = { 0.12f, 0.17f, 0.24f, 0.92f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, DialDisc);
+
+        // Swept Cyan-Blue Radar Fan Sector (0 -> Active Value)
+        if (ActiveFrac01 > 0.008f)
+        {
+            RadialArcParameters RadarFan {};
+            RadarFan.CenterX          = Cx;
+            RadarFan.CenterY          = DialCy;
+            RadarFan.InnerRadiusPx    = 74.0f;
+            RadarFan.OuterRadiusPx    = 162.0f;
+            RadarFan.StartAngleRad    = StartRad;
+            RadarFan.SweepAngleRad    = FullSweep * ActiveFrac01;
+            RadarFan.RoundCapsEnabled = false;
+            RadarFan.StartColor       = { 0.04f, 0.28f, 0.78f, 0.34f };
+            RadarFan.EndColor         = (RedlineTail && ActiveFrac01 > 0.78f)
+                ? RgbaColor{ 0.92f, 0.20f, 0.36f, 0.68f }
+                : RgbaColor{ 0.14f, 0.84f, 1.00f, 0.68f };
+            ModularGaugeComponents::AppendRadialArc(OutBuffer, RadarFan);
+        }
+
+        // Intense Electric Cobalt-Blue Neon Ring (with Crimson Redline Sector on Tachometer)
+        RadialArcParameters BlueNeon {};
+        BlueNeon.CenterX          = Cx;
+        BlueNeon.CenterY          = DialCy;
+        BlueNeon.InnerRadiusPx    = 162.0f;
+        BlueNeon.OuterRadiusPx    = 167.5f;
+        BlueNeon.StartAngleRad    = StartRad;
+        BlueNeon.SweepAngleRad    = RedlineTail ? (FullSweep * 0.73f) : FullSweep;
+        BlueNeon.HaloRadiusPx     = 14.0f;
+        BlueNeon.RoundCapsEnabled = false;
+        BlueNeon.StartColor       = CobaltNeon;
+        BlueNeon.EndColor         = { 0.14f, 0.66f, 1.00f, 1.0f };
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, BlueNeon);
+
+        if (RedlineTail)
+        {
+            RadialArcParameters RedNeon = BlueNeon;
+            RedNeon.StartAngleRad = StartRad + FullSweep * 0.73f;
+            RedNeon.SweepAngleRad = FullSweep * 0.27f;
+            RedNeon.StartColor    = { 0.62f, 0.22f, 0.58f, 1.0f };
+            RedNeon.EndColor      = CrimsonNeon;
+            ModularGaugeComponents::AppendRadialArc(OutBuffer, RedNeon);
+        }
+
+        // Crisp Bright White Outer Rim Progress Arc (0 -> Needle)
+        if (ActiveFrac01 > 0.008f)
+        {
+            RadialArcParameters WhiteOuter {};
+            WhiteOuter.CenterX          = Cx;
+            WhiteOuter.CenterY          = DialCy;
+            WhiteOuter.InnerRadiusPx    = 175.0f;
+            WhiteOuter.OuterRadiusPx    = 177.8f;
+            WhiteOuter.StartAngleRad    = StartRad;
+            WhiteOuter.SweepAngleRad    = FullSweep * ActiveFrac01;
+            WhiteOuter.HaloRadiusPx     = 3.5f;
+            WhiteOuter.RoundCapsEnabled = false;
+            WhiteOuter.StartColor       = { 0.88f, 0.96f, 1.00f, 0.92f };
+            WhiteOuter.EndColor         = { 1.00f, 1.00f, 1.00f, 1.00f };
+            ModularGaugeComponents::AppendRadialArc(OutBuffer, WhiteOuter);
+        }
+
+        // Polar Tick Ring (46 ticks = 9 intervals * 5 + 1)
+        PolarTickRingParameters Ticks {};
+        Ticks.CenterX          = Cx;
+        Ticks.CenterY          = DialCy;
+        Ticks.MajorInnerRadius = 148.0f;
+        Ticks.OuterRadius      = 160.5f;
+        Ticks.StartAngleRad    = StartRad;
+        Ticks.SweepAngleRad    = FullSweep;
+        Ticks.TotalTickCount   = 46u;
+        Ticks.MajorTickStride  = 5u;
+        Ticks.MajorHalfWidthPx = 1.45f;
+        Ticks.RedlineStartFrac = RedlineTail ? 0.74f : 1.0f;
+        Ticks.NormalColor      = { 0.16f, 0.58f, 1.00f, 0.95f };
+        Ticks.RedlineColor     = RedlineTail ? CrimsonNeon : Ticks.NormalColor;
+        ModularGaugeComponents::AppendPolarTickRing(OutBuffer, Ticks);
+
+        // Sharp White-Cyan Needle extending from Inner Hub to Outer Rim
+        const float NeedleAngle = StartRad + FullSweep * ActiveFrac01;
+        AppendStraightBar(
+            OutBuffer,
+            Cx + std::cos(NeedleAngle) * 73.0f, DialCy + std::sin(NeedleAngle) * 73.0f,
+            Cx + std::cos(NeedleAngle) * 176.5f, DialCy + std::sin(NeedleAngle) * 176.5f,
+            2.8f, { 0.95f, 0.99f, 1.00f, 1.0f }, 1.0f, 6.5f);
+
+        // Recessed Dark Center Boss
+        PanelBoxParameters CenterBoss {};
+        CenterBoss.CenterX           = Cx;
+        CenterBoss.CenterY           = DialCy;
+        CenterBoss.WidthPx           = 148.0f;
+        CenterBoss.HeightPx          = 148.0f;
+        CenterBoss.CornerRadiusPx    = 74.0f;
+        CenterBoss.BorderThicknessPx = 6.0f;
+        CenterBoss.PrimaryColor      = { 0.038f, 0.062f, 0.095f, 1.0f };
+        CenterBoss.SecondaryColor    = { 0.068f, 0.105f, 0.155f, 0.96f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, CenterBoss);
+    };
+
+    // 4. Left Speedometer (0 .. 180 Km/h)
+    const float SpeedFrac = std::clamp(SmoothedSpeedKph / 180.0f, 0.0f, 1.0f);
+    EncodeCobaltDialShell(LeftCx, SpeedFrac, false);
+
+    for (int Idx = 0; Idx <= 9; ++Idx)
+    {
+        const int   SpeedMark = Idx * 20;
+        const float Frac      = static_cast<float>(Idx) / 9.0f;
+        const float Ang       = StartRad + FullSweep * Frac;
+        const bool  Lit       = (static_cast<float>(SpeedMark) <= SmoothedSpeedKph + 1.5f);
+        char MarkBuf[8] {};
+        std::snprintf(MarkBuf, sizeof(MarkBuf), "%d", SpeedMark);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, MarkBuf,
+            LeftCx + std::cos(Ang) * 126.0f, DialCy + std::sin(Ang) * 126.0f, 15.5f,
+            Lit ? RgbaColor{ 0.96f, 0.99f, 1.0f, 1.0f } : RgbaColor{ 0.27f, 0.34f, 0.43f, 0.90f },
+            TextHorizontalAlign::Center, 0.4f, Lit ? 0.02f : 0.0f, 0.0f, {}, 0.88f);
+    }
+
+    char SpdCenterBuf[16] {};
+    std::snprintf(SpdCenterBuf, sizeof(SpdCenterBuf), "%d", std::max(0, static_cast<int>(std::lround(SmoothedSpeedKph))));
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, SpdCenterBuf, LeftCx, DialCy - 10.0f, 38.0f,
+        { 0.99f, 1.0f, 1.0f, 1.0f }, TextHorizontalAlign::Center, 1.0f, 0.035f, 0.0f, {}, 0.90f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Km/h", LeftCx, DialCy + 23.0f, 14.5f,
+        { 0.82f, 0.90f, 0.97f, 0.94f }, TextHorizontalAlign::Center, 0.8f, 0.0f, 0.0f, {}, 0.90f);
+
+    char OdoKmBuf[24] {};
+    std::snprintf(OdoKmBuf, sizeof(OdoKmBuf), "%d Km", std::max(0, static_cast<int>(std::lround(Reading.OdometerKm))));
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, OdoKmBuf, LeftCx, DialCy + 137.0f, 13.5f,
+        CyanElectric, TextHorizontalAlign::Center, 0.6f, 0.01f, 0.0f, {}, 0.88f);
+    AppendStraightBar(OutBuffer, LeftCx - 48.0f, DialCy + 153.0f, LeftCx + 48.0f, DialCy + 153.0f, 1.6f, { 0.12f, 0.68f, 0.96f, 0.82f }, 0.6f, 4.0f);
+
+    // Outer Bottom-Left 4-Segment Curved Fuel Bar + Cyan Fuel Pump Icon
+    const float FuelRatio = std::clamp(Reading.FuelFraction01, 0.0f, 1.0f);
+    for (int Seg = 0; Seg < 4; ++Seg)
+    {
+        // Bottom-most segment is Seg=0 (118 deg) climbing up-left to Seg=3 (150 deg)
+        const float A0  = (126.0f + static_cast<float>(Seg) * 8.2f) * DegToRad;
+        const bool  Lit = (FuelRatio * 4.0f > static_cast<float>(Seg) + 0.15f);
+        RadialArcParameters FSeg {};
+        FSeg.CenterX          = LeftCx;
+        FSeg.CenterY          = DialCy;
+        FSeg.InnerRadiusPx    = 189.0f;
+        FSeg.OuterRadiusPx    = 196.0f;
+        FSeg.StartAngleRad    = A0;
+        FSeg.SweepAngleRad    = 6.4f * DegToRad;
+        FSeg.HaloRadiusPx     = Lit ? 4.0f : 0.0f;
+        FSeg.RoundCapsEnabled = false;
+        FSeg.StartColor       = Lit ? RgbaColor{ 0.24f, 0.86f, 0.74f, 0.98f } : RgbaColor{ 0.12f, 0.20f, 0.26f, 0.85f };
+        FSeg.EndColor         = FSeg.StartColor;
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, FSeg);
+    }
+    AppendFuelDispenserIcon(OutBuffer, 198.0f, 438.0f, 0.72f, { 0.22f, 0.78f, 0.92f, 0.95f }, { 0.04f, 0.07f, 0.10f, 1.0f }, false);
+
+    // 5. Right Tachometer (0 .. 9 x 1000rmp)
+    const float RpmThousands = std::clamp(SmoothedRpm / 1000.0f, 0.0f, 9.0f);
+    const float RpmFrac      = RpmThousands / 9.0f;
+    EncodeCobaltDialShell(RightCx, RpmFrac, true);
+
+    for (int Idx = 0; Idx <= 9; ++Idx)
+    {
+        const float Frac = static_cast<float>(Idx) / 9.0f;
+        const float Ang  = StartRad + FullSweep * Frac;
+        const bool  Red  = (Idx >= 7);
+        const bool  Lit  = (static_cast<float>(Idx) <= RpmThousands + 0.08f);
+        RgbaColor NumCol = Red
+            ? CrimsonNeon
+            : (Lit ? RgbaColor{ 0.96f, 0.99f, 1.0f, 1.0f } : RgbaColor{ 0.27f, 0.34f, 0.43f, 0.90f });
+        char MarkBuf[4] = { static_cast<char>('0' + Idx), '\0' };
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, MarkBuf,
+            RightCx + std::cos(Ang) * 126.0f, DialCy + std::sin(Ang) * 126.0f, 16.0f,
+            NumCol, TextHorizontalAlign::Center, 0.0f, (Lit || Red) ? 0.02f : 0.0f, 0.0f, {}, 0.90f);
+    }
+
+    char RpmCenterBuf[16] {};
+    std::snprintf(RpmCenterBuf, sizeof(RpmCenterBuf), "%0.1f", RpmThousands);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, RpmCenterBuf, RightCx, DialCy - 10.0f, 38.0f,
+        { 0.99f, 1.0f, 1.0f, 1.0f }, TextHorizontalAlign::Center, 1.0f, 0.035f, 0.0f, {}, 0.90f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "x 1000rmp", RightCx, DialCy + 23.0f, 13.5f,
+        { 0.82f, 0.90f, 0.97f, 0.94f }, TextHorizontalAlign::Center, 0.6f, 0.0f, 0.0f, {}, 0.88f);
+
+    // Bottom Curved PRND Selector Arc inside Right Tachometer
+    const char* PrndLabels[4] = { "P", "R", "N", "D" };
+    const int ActivePrnd = (Reading.ActiveGear < 0) ? 1 : ((Reading.ActiveGear == 0) ? 2 : 3);
+    for (int Slot = 0; Slot < 4; ++Slot)
+    {
+        const float SlotCenterDeg = 115.5f - static_cast<float>(Slot) * 17.0f;
+        const float SlotStartRad  = (SlotCenterDeg - 7.0f) * DegToRad;
+        const float SlotMidRad    = SlotCenterDeg * DegToRad;
+        const bool  Selected      = (Slot == ActivePrnd);
+
+        RadialArcParameters GSlot {};
+        GSlot.CenterX          = RightCx;
+        GSlot.CenterY          = DialCy;
+        GSlot.InnerRadiusPx    = 148.0f;
+        GSlot.OuterRadiusPx    = 155.5f;
+        GSlot.StartAngleRad    = SlotStartRad;
+        GSlot.SweepAngleRad    = 14.0f * DegToRad;
+        GSlot.HaloRadiusPx     = Selected ? 5.0f : 0.0f;
+        GSlot.RoundCapsEnabled = false;
+        GSlot.StartColor       = Selected ? CyanElectric : RgbaColor{ 0.14f, 0.22f, 0.30f, 0.88f };
+        GSlot.EndColor         = GSlot.StartColor;
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, GSlot);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, PrndLabels[Slot],
+            RightCx + std::cos(SlotMidRad) * 133.0f, DialCy + std::sin(SlotMidRad) * 133.0f, 12.5f,
+            Selected ? CyanElectric : RgbaColor{ 0.28f, 0.36f, 0.46f, 0.88f },
+            TextHorizontalAlign::Center, 0.0f, Selected ? 0.025f : 0.0f, 0.0f, {}, 0.88f);
+    }
+
+    // Outer Bottom-Right 4-Segment Curved Coolant Bar + Cyan Coolant Thermometer Icon
+    const float CoolantFrac = std::clamp((Reading.CoolantTempCelsius - 40.0f) / 80.0f, 0.0f, 1.0f);
+    for (int Seg = 0; Seg < 4; ++Seg)
+    {
+        const float A0  = (54.0f - static_cast<float>(Seg + 1) * 8.2f) * DegToRad;
+        const bool  Lit = (CoolantFrac * 4.0f > static_cast<float>(Seg) + 0.15f);
+        RadialArcParameters CSeg {};
+        CSeg.CenterX          = RightCx;
+        CSeg.CenterY          = DialCy;
+        CSeg.InnerRadiusPx    = 189.0f;
+        CSeg.OuterRadiusPx    = 196.0f;
+        CSeg.StartAngleRad    = A0;
+        CSeg.SweepAngleRad    = 6.4f * DegToRad;
+        CSeg.HaloRadiusPx     = Lit ? 4.0f : 0.0f;
+        CSeg.RoundCapsEnabled = false;
+        CSeg.StartColor       = Lit ? RgbaColor{ 0.22f, 0.82f, 0.66f, 0.98f } : RgbaColor{ 0.12f, 0.20f, 0.26f, 0.85f };
+        CSeg.EndColor         = CSeg.StartColor;
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, CSeg);
+    }
+    AppendCoolantThermometerIcon(OutBuffer, 1082.0f, 438.0f, 0.72f, { 0.22f, 0.78f, 0.92f, 0.95f });
+
+    // 6. Center Showcase: Perspective Lane Rays + Cyan-Hologram Front GT Coupe + Blazing Xenon Flares
+    const float CarCx = 640.0f;
+    const float CarCy = 250.0f;
+    const RgbaColor HoloCyan    { 0.22f, 0.76f, 0.98f, 0.92f };
+    const RgbaColor HoloSoft    { 0.12f, 0.44f, 0.72f, 0.68f };
+    const RgbaColor RoadLineCol { 0.08f, 0.26f, 0.46f, 0.55f };
+
+    // Converging perspective road lines & sweeping bottom cyan arch
+    AppendStraightBar(OutBuffer, CarCx - 146.0f, 384.0f, CarCx - 66.0f, 268.0f, 2.0f, RoadLineCol, 0.8f);
+    AppendStraightBar(OutBuffer, CarCx + 146.0f, 384.0f, CarCx + 66.0f, 268.0f, 2.0f, RoadLineCol, 0.8f);
+    ModularGaugeComponents::AppendQuadraticBezier(
+        OutBuffer, 444.0f, 418.0f, 640.0f, 392.0f, 836.0f, 418.0f, 1.2f,
+        { 0.08f, 0.34f, 0.58f, 0.25f }, { 0.16f, 0.62f, 0.92f, 0.55f });
+
+    // Ground contact shadow + left/right front tyres
+    PanelBoxParameters CarShadow {};
+    CarShadow.CenterX        = CarCx;
+    CarShadow.CenterY        = CarCy + 42.0f;
+    CarShadow.WidthPx        = 196.0f;
+    CarShadow.HeightPx       = 22.0f;
+    CarShadow.CornerRadiusPx = 11.0f;
+    CarShadow.Gradient       = BoxGradientDirection::RadialCenter;
+    CarShadow.PrimaryColor   = { 0.02f, 0.04f, 0.07f, 0.90f };
+    CarShadow.SecondaryColor = { 0.04f, 0.10f, 0.18f, 0.0f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, CarShadow);
+
+    for (float Side : { -1.0f, 1.0f })
+    {
+        PanelBoxParameters Tyre {};
+        Tyre.CenterX           = CarCx + Side * 74.0f;
+        Tyre.CenterY           = CarCy + 28.0f;
+        Tyre.WidthPx           = 22.0f;
+        Tyre.HeightPx          = 30.0f;
+        Tyre.CornerRadiusPx    = 5.0f;
+        Tyre.BorderThicknessPx = 1.4f;
+        Tyre.PrimaryColor      = { 0.04f, 0.07f, 0.11f, 0.96f };
+        Tyre.SecondaryColor    = HoloSoft;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Tyre);
+    }
+
+    // Main lower sculpted bumper & wide fender body shell
+    PanelBoxParameters LowerBody {};
+    LowerBody.CenterX           = CarCx;
+    LowerBody.CenterY           = CarCy + 14.0f;
+    LowerBody.WidthPx           = 172.0f;
+    LowerBody.HeightPx          = 46.0f;
+    LowerBody.CornerRadiusPx    = 14.0f;
+    LowerBody.BorderThicknessPx = 1.8f;
+    LowerBody.Gradient          = BoxGradientDirection::VerticalLinear;
+    LowerBody.PrimaryColor      = { 0.07f, 0.16f, 0.28f, 0.94f };
+    LowerBody.SecondaryColor    = HoloCyan;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, LowerBody);
+
+    // Greenhouse roofline, A-pillars, hood power-dome creases, fender arches & side mirrors
+    ModularGaugeComponents::AppendQuadraticBezier(
+        OutBuffer, CarCx - 64.0f, CarCy - 8.0f, CarCx, CarCy - 46.0f, CarCx + 64.0f, CarCy - 8.0f, 1.6f, HoloCyan, HoloCyan);
+    ModularGaugeComponents::AppendQuadraticBezier(
+        OutBuffer, CarCx - 54.0f, CarCy - 8.0f, CarCx, CarCy - 36.0f, CarCx + 54.0f, CarCy - 8.0f, 1.1f, HoloSoft, HoloSoft);
+    // Muscular front fender flares over the headlights
+    ModularGaugeComponents::AppendQuadraticBezier(
+        OutBuffer, CarCx - 86.0f, CarCy + 8.0f, CarCx - 74.0f, CarCy - 11.0f, CarCx - 44.0f, CarCy - 6.0f, 1.4f, HoloCyan, HoloSoft);
+    ModularGaugeComponents::AppendQuadraticBezier(
+        OutBuffer, CarCx + 44.0f, CarCy - 6.0f, CarCx + 74.0f, CarCy - 11.0f, CarCx + 86.0f, CarCy + 8.0f, 1.4f, HoloSoft, HoloCyan);
+    // Hood power-dome lines converging to the hexagonal grille
+    AppendStraightBar(OutBuffer, CarCx - 48.0f, CarCy - 7.0f, CarCx - 30.0f, CarCy + 5.0f, 1.2f, HoloSoft, 0.5f);
+    AppendStraightBar(OutBuffer, CarCx + 48.0f, CarCy - 7.0f, CarCx + 30.0f, CarCy + 5.0f, 1.2f, HoloSoft, 0.5f);
+    AppendStraightBar(OutBuffer, CarCx - 74.0f, CarCy - 6.0f, CarCx + 74.0f, CarCy - 6.0f, 1.4f, HoloCyan, 0.6f);
+
+    // Side mirrors
+    AppendStraightBar(OutBuffer, CarCx - 80.0f, CarCy - 13.0f, CarCx - 64.0f, CarCy - 10.0f, 4.0f, HoloCyan, 2.0f);
+    AppendStraightBar(OutBuffer, CarCx + 64.0f, CarCy - 10.0f, CarCx + 80.0f, CarCy - 13.0f, 4.0f, HoloCyan, 2.0f);
+
+    // Hexagonal Single-Frame 4-Slat Front Grille + Lower Side Air Intakes + Splitter
+    PanelBoxParameters Grille {};
+    Grille.CenterX           = CarCx;
+    Grille.CenterY           = CarCy + 19.0f;
+    Grille.WidthPx           = 68.0f;
+    Grille.HeightPx          = 25.0f;
+    Grille.CornerRadiusPx    = 6.0f;
+    Grille.BorderThicknessPx = 1.6f;
+    Grille.ChamferCorners    = true;
+    Grille.PrimaryColor      = { 0.03f, 0.07f, 0.12f, 0.96f };
+    Grille.SecondaryColor    = HoloCyan;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Grille);
+    for (int Slat = -1; Slat <= 1; ++Slat)
+    {
+        const float Sy = CarCy + 19.0f + static_cast<float>(Slat) * 6.0f;
+        AppendStraightBar(OutBuffer, CarCx - 28.0f, Sy, CarCx + 28.0f, Sy, 1.1f, HoloSoft, 0.4f);
+    }
+    for (float Side : { -1.0f, 1.0f })
+    {
+        PanelBoxParameters Intake {};
+        Intake.CenterX           = CarCx + Side * 60.0f;
+        Intake.CenterY           = CarCy + 24.0f;
+        Intake.WidthPx           = 32.0f;
+        Intake.HeightPx          = 13.0f;
+        Intake.CornerRadiusPx    = 4.0f;
+        Intake.BorderThicknessPx = 1.2f;
+        Intake.ChamferCorners    = true;
+        Intake.PrimaryColor      = { 0.03f, 0.06f, 0.10f, 0.92f };
+        Intake.SecondaryColor    = HoloSoft;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Intake);
+    }
+    AppendStraightBar(OutBuffer, CarCx - 78.0f, CarCy + 36.0f, CarCx + 78.0f, CarCy + 36.0f, 1.8f, HoloCyan, 0.8f);
+
+    // Blazing Xenon Headlight Projectors + Squinting DRL Eyebrows + Anamorphic Cyan Lens Flares
+    for (float Side : { -1.0f, 1.0f })
+    {
+        const float Hx = CarCx + Side * 58.0f;
+        const float Hy = CarCy + 8.0f;
+        AppendStraightBar(OutBuffer, Hx - Side * 14.0f, Hy - 3.5f, Hx + Side * 16.0f, Hy - 6.0f, 1.8f, CyanElectric, 0.8f, 4.0f);
+        AppendStraightBar(OutBuffer, Hx - 28.0f, Hy, Hx + 28.0f, Hy, 2.2f, { 0.24f, 0.88f, 1.0f, 0.85f }, 1.0f, 10.0f);
+        PanelBoxParameters FlareCore {};
+        FlareCore.CenterX        = Hx;
+        FlareCore.CenterY        = Hy;
+        FlareCore.WidthPx        = 20.0f;
+        FlareCore.HeightPx       = 9.0f;
+        FlareCore.CornerRadiusPx = 4.5f;
+        FlareCore.HaloRadiusPx   = 16.0f;
+        FlareCore.PrimaryColor   = { 0.96f, 0.99f, 1.00f, 1.0f };
+        FlareCore.SecondaryColor = CyanElectric;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, FlareCore);
+    }
+
+    // Bottom subtle telltale icon strip
+    const char* TelltaleGlyphs[6] = { "(!)", "BAT", "(O)", "ABS", "ESC", "AC" };
+    for (int TIdx = 0; TIdx < 6; ++TIdx)
+    {
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, TelltaleGlyphs[TIdx],
+            440.0f + static_cast<float>(TIdx) * 80.0f, 444.0f, 11.0f,
+            { 0.24f, 0.33f, 0.42f, 0.78f }, TextHorizontalAlign::Center, 0.5f, 0.0f, 0.0f, {}, 0.88f);
+    }
 }
 
 } // namespace Frontier::Components::Instrumentation

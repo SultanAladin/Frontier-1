@@ -1,7 +1,7 @@
 /*============================================================================================================================================
                                                     INSTRUMENTCLUSTERENCODER.H
 ============================================================================================================================================*/
-// 🧩 Modular GPU primitive encoder for Surface 2: Digital Instrument Cluster with 5 switchable animated RPM gauge designs
+// 🧩 Modular GPU primitive encoder for Surface 2: Digital Instrument Cluster with 7 switchable animated RPM gauge designs
 
 #pragma once
 
@@ -79,6 +79,19 @@ private:
         float                              SmoothedRpm,
         float                              SmoothedSpeedKph,
         bool                               RedlineFlashActive);
+
+    void EncodeLuxuryFiligreeMedallion(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          SmoothedRpm,
+        float                          SmoothedSpeedKph);
+
+    void EncodeCobaltDualDialShowcase(
+        InstrumentPrimitiveBuffer&         OutBuffer,
+        const ProceduralTypefaceSheet&     Typeface,
+        const VehicleInstrumentReading&    Reading,
+        float                              SmoothedRpm,
+        float                              SmoothedSpeedKph);
 
     DampedScalarMotion SmoothedRpm_           {};
     DampedScalarMotion SmoothedSpeedKph_      {};

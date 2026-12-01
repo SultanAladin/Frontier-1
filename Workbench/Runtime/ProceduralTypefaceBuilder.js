@@ -232,6 +232,24 @@ function buildCharacterStrokes(rawChar)
         line(0.74, 0.52, 0.74, 0.86);
         return { strokes, advanceRatio: 0.58 * 1.08 };
     }
+    if (rawChar === "r")
+    {
+        line(0.28, 0.39, 0.28, 0.86);
+        appendArc(strokes, 0.50, 0.51, 0.21, 0.12, 180, 320, 7);
+        return { strokes, advanceRatio: 0.55 * 1.08 };
+    }
+    if (rawChar === "p")
+    {
+        line(0.24, 0.39, 0.24, 0.92);
+        appendArc(strokes, 0.46, 0.57, 0.22, 0.18, -135, 135, 12);
+        return { strokes, advanceRatio: 0.58 * 1.08 };
+    }
+    if (rawChar === "x")
+    {
+        line(0.24, 0.40, 0.76, 0.86);
+        line(0.76, 0.40, 0.24, 0.86);
+        return { strokes, advanceRatio: 0.52 * 1.08 };
+    }
 
     const lower = (rawChar >= "a" && rawChar <= "z");
     const ch = lower ? rawChar.toUpperCase() : rawChar;

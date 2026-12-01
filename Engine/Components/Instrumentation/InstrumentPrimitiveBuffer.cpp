@@ -204,6 +204,27 @@ void ConstructVectorCharacterStrokes(char RawChar, std::vector<StrokeSegment>& O
         OutAdvance = 0.58f;
         return;
     }
+    if (RawChar == 'r')
+    {
+        Line(0.28f, 0.39f, 0.28f, 0.86f);
+        AppendArcSegments(Out, 0.50f, 0.51f, 0.21f, 0.12f, 180.0f, 320.0f, 7);
+        OutAdvance = 0.55f;
+        return;
+    }
+    if (RawChar == 'p')
+    {
+        Line(0.24f, 0.39f, 0.24f, 0.92f);
+        AppendArcSegments(Out, 0.46f, 0.57f, 0.22f, 0.18f, -135.0f, 135.0f, 12);
+        OutAdvance = 0.58f;
+        return;
+    }
+    if (RawChar == 'x')
+    {
+        Line(0.24f, 0.40f, 0.76f, 0.86f);
+        Line(0.76f, 0.40f, 0.24f, 0.86f);
+        OutAdvance = 0.52f;
+        return;
+    }
 
     switch (Upper)
     {

@@ -129,6 +129,92 @@ float segmentDist(vec2 p, vec2 a, vec2 b)
     return length(pa - ba * h);
 }
 
+vec2 evaluateMandalaFiligree(vec2 localPos, float innerR, float outerR)
+{
+    float spanR = max(outerR - innerR, 1.0);
+    float rad   = length(localPos);
+    float ur    = clamp((rad - innerR) / spanR, 0.0, 1.0);
+    float theta = atan(localPos.y, localPos.x);
+    const float halfPi = 1.57079632679;
+
+    float ringDist = min(
+        min(abs(ur - 0.018), abs(ur - 0.048)),
+        min(min(abs(ur - 0.258), abs(ur - 0.288)), abs(ur - 0.982))) * spanR;
+    float lineMask = clamp(1.15 - ringDist, 0.0, 1.0);
+
+    if (ur > 0.048 && ur < 0.258)
+    {
+        float scrollCoord = (theta + halfPi) * (28.0 / kTwoPi);
+        float scrollIdx   = floor(scrollCoord);
+        float su          = (scrollCoord - scrollIdx) - 0.5;
+        float sv          = (ur - 0.153) / 0.105;
+        float chiral      = (mod(abs(scrollIdx), 2.0) < 1.0) ? 1.0 : -1.0;
+
+        vec2  eyeVec = vec2(su * 1.65, sv * 0.88 + 0.08);
+        float rho    = length(eyeVec);
+        float phi    = atan(eyeVec.y, eyeVec.x * chiral);
+        float coil   = abs(fract(rho * 2.35 - phi / kTwoPi) - 0.5) * 2.0;
+        float coilPx = (1.0 - coil) * 3.4;
+        float sMask  = clamp(1.10 - coilPx, 0.0, 1.0) * smoothstep(1.18, 0.82, rho);
+        float stemPx = abs(abs(su) - 0.48) * (rad * kTwoPi / 28.0);
+        lineMask = max(lineMask, max(sMask, clamp(0.95 - stemPx, 0.0, 1.0) * 0.75));
+    }
+
+    float sectorCoord   = (theta + halfPi) * (14.0 / kTwoPi) + 0.5;
+    float asVal         = abs(fract(sectorCoord) - 0.5) * 2.0;
+    float sectorWidthPx = max(rad * (kTwoPi / 14.0) * 0.5, 4.0);
+
+    if (ur >= 0.288 && ur <= 0.982)
+    {
+        float archOuter = 0.915 - 0.627 * pow(max(asVal, 1.0e-4), 0.88);
+        float archMid   = 0.815 - 0.527 * pow(max(asVal, 1.0e-4), 0.88);
+        float archInner = 0.665 - 0.377 * pow(max(asVal, 1.0e-4), 0.90);
+
+        float dOuter = abs(ur - archOuter) * spanR * 0.72;
+        float dMid   = abs(ur - archMid)   * spanR * 0.72;
+        float dInner = abs(ur - archInner) * spanR * 0.72;
+        float aStroke = clamp(1.15 - min(dOuter, min(dMid, dInner)), 0.0, 1.0);
+
+        if (ur < archOuter && ur > archMid)
+        {
+            float rungWave = abs(fract((ur + asVal * 0.35) * 24.0) - 0.5) * 2.0;
+            aStroke = max(aStroke, clamp((rungWave - 0.66) * 3.0, 0.0, 1.0) * 0.78);
+        }
+        if (ur < archMid && ur > archInner && asVal < 0.42)
+        {
+            vec2 heartP = vec2((asVal - 0.14) * 3.2, (ur - (archInner + 0.07)) * 9.5);
+            float heartR = abs(length(heartP) - 0.42) * 5.2;
+            aStroke = max(aStroke, clamp(1.10 - heartR, 0.0, 1.0) * 0.90);
+        }
+        if (ur < archInner)
+        {
+            float spinePx = asVal * sectorWidthPx;
+            float ribWave = abs(fract((ur - asVal * 0.22) * 30.0) - 0.5) * 2.0;
+            aStroke = max(aStroke, clamp(0.95 - spinePx, 0.0, 1.0) * 0.85);
+            aStroke = max(aStroke, clamp((ribWave - 0.68) * 3.2, 0.0, 1.0) * 0.72);
+        }
+
+        float bs       = 1.0 - asVal;
+        float spireOut = 0.835 - 0.547 * pow(max(bs, 1.0e-4), 0.90);
+        float spireIn  = 0.725 - 0.437 * pow(max(bs, 1.0e-4), 0.90);
+        if (ur > archOuter)
+        {
+            float dSpire = min(abs(ur - spireOut), abs(ur - spireIn)) * spanR * 0.74;
+            aStroke = max(aStroke, clamp(1.10 - dSpire, 0.0, 1.0));
+            float rayWave = abs(fract(asVal * 7.0) - 0.5) * 2.0;
+            float valSpine = bs * sectorWidthPx;
+            aStroke = max(aStroke, clamp(0.95 - valSpine, 0.0, 1.0) * step(ur, spireOut));
+            aStroke = max(aStroke, clamp((rayWave - 0.68) * 3.0, 0.0, 1.0) * 0.68);
+        }
+        lineMask = max(lineMask, aStroke);
+    }
+
+    float pipDx = asVal * sectorWidthPx;
+    float pipDy = abs(ur - 0.942) * spanR;
+    float diamondPip = clamp(0.85 - ((pipDx + pipDy * 0.85) - 3.4), 0.0, 1.0);
+    return vec2(clamp(lineMask, 0.0, 1.0), diamondPip);
+}
+
 vec2 quadraticBezierSdfAndT(vec2 pos, vec2 A, vec2 B, vec2 C)
 {
     vec2 a = B - A;
@@ -266,11 +352,37 @@ void main()
             sd = min(d0, d1) - 0.5;
         }
         float core = aaOpacity(sd);
-        float halo = (vShapeParams1.z > 0.25 && sd > 0.0)
-            ? exp(-sd / max(vShapeParams1.z * 0.42, 0.5)) * 0.38
-            : 0.0;
-        vec4 col = mix(vPrimaryRgba, vSecondaryRgba, prog);
-        res = vec4(col.rgb, clamp(col.a * core + halo * col.a, 0.0, 1.0));
+        if (vShapeParams0.y >= 0.5)
+        {
+            vec2 mf = evaluateMandalaFiligree(vLocalPx, inR, outR);
+            if (vShapeParams0.y < 1.5)
+            {
+                float endFade = smoothstep(0.0, 0.13, min(prog, 1.0 - prog));
+                vec3 baseDark = vec3(0.032, 0.038, 0.056);
+                vec3 lineTint = mix(vPrimaryRgba.rgb, vSecondaryRgba.rgb, mf.x);
+                vec3 mixedRgb = mix(baseDark, lineTint, mf.x * 0.92);
+                mixedRgb      = mix(mixedRgb, vec3(0.74, 0.59, 0.38), mf.y * 0.90);
+                res = vec4(mixedRgb, core * endFade * vPrimaryRgba.a);
+            }
+            else
+            {
+                float startFade = smoothstep(0.0, 0.16, prog * max(absSw / 4.468, 0.20));
+                float nGlow     = pow(prog, 2.2);
+                vec3 darkVoid   = vec3(0.045, 0.036, 0.030) + vec3(0.10, 0.07, 0.04) * nGlow;
+                vec3 goldStroke = mix(vPrimaryRgba.rgb, vSecondaryRgba.rgb, clamp(0.25 + 0.75 * nGlow, 0.0, 1.0));
+                vec3 mixedRgb   = mix(darkVoid, goldStroke, mf.x);
+                mixedRgb        = mix(mixedRgb, vec3(1.0, 0.95, 0.84), mf.y);
+                res = vec4(mixedRgb, core * startFade * vPrimaryRgba.a);
+            }
+        }
+        else
+        {
+            float halo = (vShapeParams1.z > 0.25 && sd > 0.0)
+                ? exp(-sd / max(vShapeParams1.z * 0.42, 0.5)) * 0.38
+                : 0.0;
+            vec4 col = mix(vPrimaryRgba, vSecondaryRgba, prog);
+            res = vec4(col.rgb, clamp(col.a * core + halo * col.a, 0.0, 1.0));
+        }
     }
     else if (cat == 2)
     {
