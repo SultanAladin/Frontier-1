@@ -302,6 +302,7 @@ function buildCharacterStrokes(rawChar)
         case ">": line(0.32, 0.22, 0.72, 0.50); line(0.72, 0.50, 0.32, 0.78); adv = 0.54; break;
         case "(": appendArc(strokes, 0.62, 0.50, 0.22, 0.38, 115, 245, 10); adv = 0.38; break;
         case ")": appendArc(strokes, 0.38, 0.50, 0.22, 0.38, -65, 65, 10); adv = 0.38; break;
+        case "~": appendArc(strokes, 0.35, 0.52, 0.15, 0.08, 180, 360, 8); appendArc(strokes, 0.65, 0.52, 0.15, 0.08, 0, 180, 8); adv = 0.58; break;
         case "&":
             appendArc(strokes, 0.46, 0.30, 0.16, 0.15, -45, 255, 10);
             appendArc(strokes, 0.46, 0.66, 0.22, 0.20, 25, 315, 12);

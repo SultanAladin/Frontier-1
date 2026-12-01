@@ -221,6 +221,7 @@ export class VehicleDynamicsSimulator
             batteryState01: 0.84,
             lateralG: 0.0,
             longitudinalG: 0.25,
+            chassisRollDegrees: -10.0,
             aeroDownforceNewtons: 940.0,
             odometerKm: 1284.4,
             estimatedRangeKm: 318.0,
@@ -372,6 +373,9 @@ export class VehicleDynamicsSimulator
         r.longitudinalG += (Math.max(-1.45, Math.min(1.25, rawLonG)) - r.longitudinalG) * Math.min(1.0, clampedDt * 8.0);
         const targetLatG = r.steeringNormalized * Math.min(1.35, (speedMps * speedMps) / 2600.0);
         r.lateralG += (targetLatG - r.lateralG) * Math.min(1.0, clampedDt * 8.0);
+        const camberRoll = -10.0 * Math.cos(t * 0.42);
+        const targetRoll = Math.max(-35.0, Math.min(35.0, camberRoll + r.lateralG * 16.0));
+        r.chassisRollDegrees += (targetRoll - (r.chassisRollDegrees ?? -10.0)) * Math.min(1.0, clampedDt * 5.5);
         r.aeroDownforceNewtons = (config.activeAeroEnabled ? 0.036 : 0.021) * r.speedKph * r.speedKph;
 
         for (let i = 0; i < 4; i++)

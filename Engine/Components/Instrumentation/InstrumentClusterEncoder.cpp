@@ -515,6 +515,39 @@ void InstrumentClusterEncoder::EncodeSurface(
             { 1.0f, 0.68f, 0.16f, 1.0f }, TextHorizontalAlign::Left, 1.4f);
     }
 
+    // Live glowing ISO vehicle informational lamps in central header crown
+    {
+        const RgbaColor LampBlue  = Configuration.WindshieldHudEnabled
+            ? RgbaColor{ 0.22f, 0.66f, 1.00f, 1.0f } : RgbaColor{ 0.24f, 0.30f, 0.38f, 0.55f };
+        const RgbaColor LampGreen = Reading.AugmentedHud.RoadCarpetEnabled
+            ? RgbaColor{ 0.18f, 0.90f, 0.36f, 1.0f } : RgbaColor{ 0.24f, 0.30f, 0.38f, 0.55f };
+        const RgbaColor LampAbs   = Reading.AbsIntervening
+            ? RgbaColor{ 1.00f, 0.66f, 0.12f, 1.0f } : RgbaColor{ 0.38f, 0.34f, 0.26f, 0.58f };
+        const RgbaColor LampEsc   = (Reading.EscIntervening || !Configuration.StabilityEscEnabled)
+            ? RgbaColor{ 1.00f, 0.64f, 0.12f, 1.0f } : RgbaColor{ 0.38f, 0.34f, 0.26f, 0.58f };
+        const RgbaColor LampHot   = (Reading.CoolantTempCelsius > 104.0f)
+            ? RgbaColor{ 0.98f, 0.24f, 0.20f, 1.0f } : RgbaColor{ 0.36f, 0.26f, 0.28f, 0.55f };
+
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 28u, 566.0f, 26.0f, 28.0f, 28.0f, LampBlue, LampBlue, 0.0f,
+            Configuration.WindshieldHudEnabled ? 0.78f : 0.15f, 14.0f, 0.0f);
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 28u, 608.0f, 26.0f, 28.0f, 28.0f, LampGreen, LampGreen, 0.0f,
+            Reading.AugmentedHud.RoadCarpetEnabled ? 0.82f : 0.15f, 22.0f, 0.0f);
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 28u, 650.0f, 26.0f, 28.0f, 28.0f, LampGreen, LampGreen, 0.0f,
+            (Reading.SpeedKph > 40.0f) ? 0.78f : 0.20f, 24.0f, 0.0f);
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 28u, 692.0f, 26.0f, 28.0f, 28.0f, LampAbs, LampAbs, 0.0f,
+            Reading.AbsIntervening ? 0.95f : 0.20f, 0.0f, 2.0f);
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 28u, 734.0f, 26.0f, 28.0f, 28.0f, LampEsc, LampEsc, 0.0f,
+            (Reading.EscIntervening || !Configuration.StabilityEscEnabled) ? 0.92f : 0.20f, 11.0f, 1.0f);
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 28u, 776.0f, 26.0f, 28.0f, 28.0f, LampHot, LampHot, 0.0f,
+            (Reading.CoolantTempCelsius > 104.0f) ? 0.95f : 0.20f, 6.0f, 0.0f);
+    }
+
     char RangeOdoBuf[64] {};
     std::snprintf(RangeOdoBuf, sizeof(RangeOdoBuf), "RANGE %3.0f KM   |   ODO %06.1f KM", Reading.EstimatedRangeKm, Reading.OdometerKm);
     ModularGaugeComponents::AppendCharacterRun(
@@ -2489,14 +2522,31 @@ void InstrumentClusterEncoder::EncodeCobaltDualDialShowcase(
         ModularGaugeComponents::AppendRoundedPanel(OutBuffer, FlareCore);
     }
 
-    // Bottom subtle telltale icon strip
-    const char* TelltaleGlyphs[6] = { "(!)", "BAT", "(O)", "ABS", "ESC", "AC" };
-    for (int TIdx = 0; TIdx < 6; ++TIdx)
+    // Bottom glowing ISO automotive telltale strip
     {
-        ModularGaugeComponents::AppendCharacterRun(
-            OutBuffer, Typeface, TelltaleGlyphs[TIdx],
-            440.0f + static_cast<float>(TIdx) * 80.0f, 444.0f, 11.0f,
-            { 0.24f, 0.33f, 0.42f, 0.78f }, TextHorizontalAlign::Center, 0.5f, 0.0f, 0.0f, {}, 0.88f);
+        struct ClusterLamp { uint8_t Kind; float Sub; RgbaColor Col; float Glow; };
+        const ClusterLamp Lamps[8] = {
+            {  0u, 2.0f, { 0.98f, 0.24f, 0.20f, 0.92f }, 0.62f }, // (!) Brake
+            {  3u, 0.0f, { 0.98f, 0.24f, 0.20f, 0.88f }, 0.52f }, // Battery
+            {  5u, 0.0f, { 1.00f, 0.64f, 0.12f, 0.92f }, 0.58f }, // Oil
+            {  6u, 0.0f, { 0.98f, 0.24f, 0.20f, 0.96f }, 0.85f }, // Coolant
+            {  0u, 0.0f, { 1.00f, 0.64f, 0.12f, 0.96f }, 0.85f }, // (ABS)
+            { 11u, 1.0f, { 1.00f, 0.64f, 0.12f, 0.90f }, 0.58f }, // ESC
+            { 22u, 0.0f, { 0.18f, 0.88f, 0.34f, 0.96f }, 0.78f }, // Lane Keep
+            { 14u, 0.0f, { 0.20f, 0.62f, 1.00f, 0.96f }, 0.78f }, // High-Beam
+        };
+        for (int TIdx = 0; TIdx < 8; ++TIdx)
+        {
+            const float Tx = 416.0f + static_cast<float>(TIdx) * 64.0f;
+            ModularGaugeComponents::AppendComplicationMotif(
+                OutBuffer, 28u, Tx, 444.0f, 32.0f, 32.0f,
+                Lamps[TIdx].Col, Lamps[TIdx].Col, 0.0f, Lamps[TIdx].Glow, static_cast<float>(Lamps[TIdx].Kind), Lamps[TIdx].Sub);
+            if (TIdx == 4)
+            {
+                ModularGaugeComponents::AppendCharacterRun(
+                    OutBuffer, Typeface, "ABS", Tx, 444.5f, 6.2f, Lamps[TIdx].Col, TextHorizontalAlign::Center, 0.4f);
+            }
+        }
     }
 }
 

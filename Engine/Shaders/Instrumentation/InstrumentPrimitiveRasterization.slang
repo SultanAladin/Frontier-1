@@ -279,6 +279,430 @@ float EvaluateLightningPolygonDistance(float2 Pos)
     return Polarity * sqrt(MinDistSq);
 }
 
+float EvaluateCroppedLightningBoltDistance(float2 PixelPos, float2 CardHalfExtent)
+{
+    const float2 NormVerts[7] = {
+        float2( 0.52, -1.08),
+        float2( 1.28, -1.08),
+        float2( 0.62, -0.10),
+        float2( 1.26, -0.10),
+        float2(-0.06,  1.12),
+        float2( 0.28,  0.16),
+        float2(-0.16,  0.16)
+    };
+    float2 V0 = NormVerts[0] * CardHalfExtent;
+    float  MinDistSq = dot(PixelPos - V0, PixelPos - V0);
+    float  Polarity  = 1.0;
+    for (int I = 0; I < 7; ++I)
+    {
+        int    J  = (I + 6) % 7;
+        float2 Vi = NormVerts[I] * CardHalfExtent;
+        float2 Vj = NormVerts[J] * CardHalfExtent;
+        float2 E  = Vj - Vi;
+        float2 W  = PixelPos - Vi;
+        float2 B  = W - E * clamp(dot(W, E) / max(dot(E, E), 1.0e-6), 0.0, 1.0);
+        MinDistSq = min(MinDistSq, dot(B, B));
+        bool3 Cond = bool3(PixelPos.y >= Vi.y, PixelPos.y < Vj.y, E.x * W.y > E.y * W.x);
+        if (all(Cond) || all(!Cond)) Polarity = -Polarity;
+    }
+    float CornerSoft = min(CardHalfExtent.x, CardHalfExtent.y) * 0.032;
+    return Polarity * sqrt(MinDistSq) - CornerSoft;
+}
+
+float EvaluateArcStrokeDistance(float2 P, float ArcRad, float MidAngle, float HalfSpan, float HalfWidth)
+{
+    float RelA = abs(WrapSignedAngle(atan2(P.y, P.x) - MidAngle));
+    if (RelA <= HalfSpan)
+    {
+        return abs(length(P) - ArcRad) - HalfWidth;
+    }
+    float2 CapA = float2(cos(MidAngle - HalfSpan), sin(MidAngle - HalfSpan)) * ArcRad;
+    float2 CapB = float2(cos(MidAngle + HalfSpan), sin(MidAngle + HalfSpan)) * ArcRad;
+    return min(length(P - CapA), length(P - CapB)) - HalfWidth;
+}
+
+float EvaluateFiveVertexPolygonDistance(float2 P, float2 V0, float2 V1, float2 V2, float2 V3, float2 V4)
+{
+    float2 Verts[5] = { V0, V1, V2, V3, V4 };
+    float  MinDistSq = dot(P - Verts[0], P - Verts[0]);
+    float  Polarity  = 1.0;
+    for (int I = 0; I < 5; ++I)
+    {
+        int    J  = (I + 4) % 5;
+        float2 E  = Verts[J] - Verts[I];
+        float2 W  = P - Verts[I];
+        float2 B  = W - E * clamp(dot(W, E) / max(dot(E, E), 1.0e-6), 0.0, 1.0);
+        MinDistSq = min(MinDistSq, dot(B, B));
+        bool3 Cond = bool3(P.y >= Verts[I].y, P.y < Verts[J].y, E.x * W.y > E.y * W.x);
+        if (all(Cond) || all(!Cond)) Polarity = -Polarity;
+    }
+    return Polarity * sqrt(MinDistSq);
+}
+
+float EvaluateTelltalePictogramDistance(uint PictogramKind, float2 P, float SubMode)
+{
+    const float Pi = 3.14159265359;
+    const float W  = 0.070;
+
+    if (PictogramKind == 0u)
+    {
+        float RingD = abs(length(P) - 0.56) - W;
+        float ShoeR = EvaluateArcStrokeDistance(P, 0.78, 0.0, 0.66, W);
+        float ShoeL = EvaluateArcStrokeDistance(P, 0.78, Pi,  0.66, W);
+        float D     = min(RingD, min(ShoeR, ShoeL));
+        if (SubMode > 1.5 && SubMode < 2.5)
+        {
+            float Stem = EvaluateSegmentDistance(P, float2(0.0, -0.26), float2(0.0, 0.06)) - W * 1.15;
+            float Dot  = length(P - float2(0.0, 0.25)) - W * 1.25;
+            D          = min(D, min(Stem, Dot));
+        }
+        else if (SubMode >= 2.5)
+        {
+            float Pedal = EvaluateSegmentDistance(P, float2(-0.28, 0.06), float2(-0.10, 0.28)) - W * 0.95;
+            float Sole  = EvaluateSegmentDistance(P, float2(-0.14, 0.14), float2( 0.28, -0.16)) - W * 1.25;
+            float Ankle = EvaluateSegmentDistance(P, float2( 0.18, -0.10), float2( 0.26, -0.32)) - W * 1.15;
+            D           = min(D, min(Pedal, min(Sole, Ankle)));
+        }
+        return D;
+    }
+    if (PictogramKind == 1u)
+    {
+        float D = abs(length(P) - 0.54) - W;
+        for (int K = -1; K <= 1; ++K)
+        {
+            float Off = float(K) * 0.50;
+            D = min(D, EvaluateArcStrokeDistance(P, 0.78, Off,      0.14, W));
+            D = min(D, EvaluateArcStrokeDistance(P, 0.78, Pi + Off, 0.14, W));
+        }
+        return D;
+    }
+    if (PictogramKind == 2u)
+    {
+        float Head      = length(P - float2(0.0, -0.60)) - 0.18;
+        float Shoulders = EvaluateRoundedBoxDistance(P - float2(0.0, -0.10), float2(0.32, 0.24), 0.12);
+        float Legs      = EvaluateRoundedBoxDistance(P - float2(0.0,  0.46), float2(0.22, 0.22), 0.06);
+        float BeltGap   = EvaluateSegmentDistance(P, float2(-0.56, -0.44), float2(0.54, 0.26)) - 0.125;
+        float LapGap    = abs(P.y - 0.20) - 0.095;
+        float Body      = max(min(Head, min(Shoulders, Legs)), -min(BeltGap, LapGap));
+        float StrapA    = EvaluateSegmentDistance(P, float2(-0.54, -0.42), float2(0.52, 0.24)) - 0.052;
+        float LapBelt   = EvaluateSegmentDistance(P, float2(-0.46,  0.20), float2(0.46, 0.20)) - 0.050;
+        return min(Body, min(StrapA, LapBelt));
+    }
+    if (PictogramKind == 3u)
+    {
+        float Box   = abs(EvaluateRoundedBoxDistance(P - float2(0.0, 0.10), float2(0.76, 0.46), 0.05)) - W * 0.92;
+        float PostL = EvaluateRoundedBoxDistance(P - float2(-0.42, -0.44), float2(0.13, 0.08), 0.02);
+        float PostR = EvaluateRoundedBoxDistance(P - float2( 0.42, -0.44), float2(0.13, 0.08), 0.02);
+        float MinB  = EvaluateSegmentDistance(P, float2(-0.52, 0.08), float2(-0.24, 0.08)) - W * 0.85;
+        float PlsH  = EvaluateSegmentDistance(P, float2( 0.24, 0.08), float2( 0.52, 0.08)) - W * 0.85;
+        float PlsV  = EvaluateSegmentDistance(P, float2( 0.38, -0.06), float2(0.38, 0.22)) - W * 0.85;
+        return min(min(Box, min(PostL, PostR)), min(MinB, min(PlsH, PlsV)));
+    }
+    if (PictogramKind == 4u)
+    {
+        float Hull  = abs(EvaluateRoundedBoxDistance(P, float2(0.38, 0.72), 0.16)) - W * 0.92;
+        float Cabin = abs(EvaluateRoundedBoxDistance(P - float2(0.0, 0.04), float2(0.25, 0.34), 0.08)) - W * 0.72;
+        float DoorL = EvaluateSegmentDistance(P, float2(-0.38, -0.22), float2(-0.78, 0.18)) - W * 0.95;
+        float DoorR = EvaluateSegmentDistance(P, float2( 0.38, -0.22), float2( 0.78, 0.18)) - W * 0.95;
+        return min(min(Hull, Cabin), min(DoorL, DoorR));
+    }
+    if (PictogramKind == 5u)
+    {
+        float CanPoly = EvaluateFiveVertexPolygonDistance(
+            P,
+            float2(-0.46, -0.06),
+            float2( 0.06, -0.06),
+            float2( 0.82, -0.20),
+            float2( 0.24,  0.34),
+            float2(-0.46,  0.34));
+        float CanBody = (SubMode >= 0.5) ? CanPoly : (abs(CanPoly) - W * 0.88);
+        float CapStem = EvaluateSegmentDistance(P, float2(-0.18, -0.06), float2(-0.18, -0.22)) - W * 0.85;
+        float CapTop  = EvaluateSegmentDistance(P, float2(-0.33, -0.22), float2(-0.03, -0.22)) - W * 0.85;
+        float HndA    = EvaluateSegmentDistance(P, float2(-0.46, -0.04), float2(-0.76, -0.14)) - W * 0.82;
+        float HndB    = EvaluateSegmentDistance(P, float2(-0.76, -0.14), float2(-0.70,  0.16)) - W * 0.82;
+        float HndC    = EvaluateSegmentDistance(P, float2(-0.70,  0.16), float2(-0.46,  0.16)) - W * 0.82;
+        float Drop    = EvaluateUnevenDropDistance(P - float2(0.80, 0.20), 0.105, 0.020, 0.20);
+        return min(min(CanBody, Drop), min(min(CapStem, CapTop), min(HndA, min(HndB, HndC))));
+    }
+    if (PictogramKind == 6u)
+    {
+        float Stem  = EvaluateSegmentDistance(P, float2(0.0, -0.74), float2(0.0, 0.16)) - W * 0.92;
+        float Bulb  = length(P - float2(0.0, 0.18)) - 0.15;
+        float Tick1 = EvaluateSegmentDistance(P, float2(0.0, -0.62), float2(0.28, -0.62)) - W * 0.78;
+        float Tick2 = EvaluateSegmentDistance(P, float2(0.0, -0.42), float2(0.28, -0.42)) - W * 0.78;
+        float Tick3 = EvaluateSegmentDistance(P, float2(0.0, -0.22), float2(0.28, -0.22)) - W * 0.78;
+        float Wave1 = (abs(P.x) <= 0.74) ? (abs(P.y - (0.52 + 0.065 * sin(P.x * 8.5))) - W * 0.82) : 1.0;
+        float Wave2 = (abs(P.x) >= 0.25 && abs(P.x) <= 0.74) ? (abs(P.y - (0.24 + 0.065 * sin(P.x * 8.5))) - W * 0.82) : 1.0;
+        return min(min(min(Stem, Bulb), min(Tick1, min(Tick2, Tick3))), min(Wave1, Wave2));
+    }
+    if (PictogramKind == 7u)
+    {
+        float Ang   = atan2(P.y, P.x);
+        float Tooth = clamp(cos(Ang * 12.0) * 2.4, -1.0, 1.0);
+        float Gear  = abs(length(P) - (0.68 + 0.075 * Tooth)) - W * 0.90;
+        float Stem  = EvaluateSegmentDistance(P, float2(0.0, -0.30), float2(0.0, 0.06)) - W * 1.15;
+        float Dot   = length(P - float2(0.0, 0.26)) - W * 1.25;
+        return min(Gear, min(Stem, Dot));
+    }
+    if (PictogramKind == 8u)
+    {
+        float2 C       = float2(-0.18, 0.02);
+        float  Rim     = abs(length(P - C) - 0.58) - W * 0.92;
+        float  CenterR = abs(length(P - C) - 0.18) - W * 0.82;
+        float  SpkL    = EvaluateSegmentDistance(P, C + float2(-0.58, 0.0), C + float2(-0.18, 0.0)) - W * 0.82;
+        float  SpkR    = EvaluateSegmentDistance(P, C + float2( 0.18, 0.0), C + float2( 0.58, 0.0)) - W * 0.82;
+        float  SpkB    = EvaluateSegmentDistance(P, C + float2( 0.0, 0.18), C + float2( 0.0, 0.58)) - W * 0.82;
+        float  Stem    = EvaluateSegmentDistance(P, float2(0.64, -0.38), float2(0.64, 0.10)) - W * 1.15;
+        float  Dot     = length(P - float2(0.64, 0.34)) - W * 1.25;
+        return min(min(min(Rim, CenterR), min(SpkL, min(SpkR, SpkB))), min(Stem, Dot));
+    }
+    if (PictogramKind == 9u)
+    {
+        float Shell = abs(EvaluateRoundedBoxDistance(P - float2(0.0, -0.10), float2(0.66, 0.32), 0.18)) - W * 0.92;
+        float Inner = EvaluateSegmentDistance(P, float2(-0.44, -0.38), float2(-0.44, 0.18)) - W * 0.75;
+        float Arm   = EvaluateSegmentDistance(P, float2(-0.22,  0.28), float2( 0.18, 0.66)) - W * 1.05;
+        return min(Shell, min(Inner, Arm));
+    }
+    if (PictogramKind == 10u)
+    {
+        float WhF   = abs(length(P - float2(-0.44, 0.26)) - 0.16) - W * 0.85;
+        float WhR   = abs(length(P - float2( 0.44, 0.26)) - 0.16) - W * 0.85;
+        float Sill  = EvaluateSegmentDistance(P, float2(-0.26, 0.26), float2( 0.26, 0.26)) - W * 0.85;
+        float Nose  = min(EvaluateSegmentDistance(P, float2(-0.76, 0.24), float2(-0.62, 0.24)),
+                          EvaluateSegmentDistance(P, float2(-0.76, 0.24), float2(-0.74, 0.04))) - W * 0.85;
+        float Tail  = min(EvaluateSegmentDistance(P, float2( 0.62, 0.24), float2( 0.76, 0.24)),
+                          EvaluateSegmentDistance(P, float2( 0.76, 0.24), float2( 0.74, 0.04))) - W * 0.85;
+        float Roof  = min(EvaluateSegmentDistance(P, float2(-0.32, 0.02), float2(-0.14, -0.24)),
+                      min(EvaluateSegmentDistance(P, float2(-0.14, -0.24), float2(0.22, -0.24)),
+                          EvaluateSegmentDistance(P, float2( 0.22, -0.24), float2(0.40,  0.02)))) - W * 0.85;
+        float Hood  = (SubMode < 0.5)
+            ? (EvaluateSegmentDistance(P, float2(-0.32, 0.02), float2(-0.72, -0.28)) - W * 0.95)
+            : (EvaluateSegmentDistance(P, float2(-0.74, 0.04), float2(-0.32,  0.02)) - W * 0.85);
+        float Trunk = (SubMode >= 0.5)
+            ? (EvaluateSegmentDistance(P, float2( 0.40, 0.02), float2( 0.72, -0.28)) - W * 0.95)
+            : (EvaluateSegmentDistance(P, float2( 0.40, 0.02), float2( 0.74,  0.04)) - W * 0.85);
+        return min(min(min(WhF, WhR), min(Sill, Roof)), min(min(Nose, Tail), min(Hood, Trunk)));
+    }
+    if (PictogramKind == 11u || PictogramKind == 12u)
+    {
+        float2 Q    = (PictogramKind == 11u && SubMode >= 0.5) ? (P - float2(0.0, -0.24)) : P;
+        float  K    = (PictogramKind == 11u && SubMode >= 0.5) ? 0.74 : 0.92;
+        float2 C    = Q / K;
+        float Body  = EvaluateRoundedBoxDistance(C - float2(0.0, 0.10), float2(0.68, 0.22), 0.10);
+        float CabW  = clamp(0.46 - (C.y + 0.22) * 0.30, 0.28, 0.56);
+        float Cabin = EvaluateRoundedBoxDistance(C - float2(0.0, -0.22), float2(CabW, 0.20), 0.08);
+        float Tires = EvaluateRoundedBoxDistance(float2(abs(C.x) - 0.52, C.y - 0.36), float2(0.13, 0.14), 0.04);
+        float Hull  = min(Body, min(Cabin, Tires));
+        if (PictogramKind == 12u)
+        {
+            float Bolt = EvaluateLightningPolygonDistance((C - float2(0.0, -0.02)) / 0.46) * 0.46;
+            return max(Hull, -Bolt) * K;
+        }
+        float WinW  = clamp(0.35 - (C.y + 0.22) * 0.22, 0.20, 0.44);
+        float Win   = EvaluateRoundedBoxDistance(C - float2(0.0, -0.22), float2(WinW, 0.11), 0.04);
+        float Lamps = length(float2(abs(C.x) - 0.44, C.y - 0.08)) - 0.085;
+        float CarD  = max(Hull, -min(Win, Lamps)) * K;
+        if (SubMode >= 0.5)
+        {
+            float SkidX = 0.13 * sin((P.y - 0.16) * 9.5);
+            float Skid  = (P.y >= 0.16 && P.y <= 0.74)
+                ? (min(abs(P.x - (-0.34 + SkidX)), abs(P.x - (0.34 + SkidX))) - W * 0.92)
+                : 1.0;
+            return min(CarD, Skid);
+        }
+        return CarD;
+    }
+    if (PictogramKind == 13u)
+    {
+        float SideR = EvaluateArcStrokeDistance(P, 0.68, 0.0, 0.72, W * 0.92);
+        float SideL = EvaluateArcStrokeDistance(P, 0.68, Pi,  0.72, W * 0.92);
+        float Bot   = EvaluateSegmentDistance(P, float2(-0.46,  0.52), float2( 0.46,  0.52)) - W * 0.92;
+        float LipL  = EvaluateSegmentDistance(P, float2(-0.50, -0.46), float2(-0.32, -0.46)) - W * 0.92;
+        float LipR  = EvaluateSegmentDistance(P, float2( 0.32, -0.46), float2( 0.50, -0.46)) - W * 0.92;
+        float D     = min(min(SideR, SideL), min(Bot, min(LipL, LipR)));
+        for (int K = -2; K <= 2; ++K)
+        {
+            float Cx = float(K) * 0.19;
+            D = min(D, EvaluateSegmentDistance(P, float2(Cx, 0.52), float2(Cx, 0.64)) - W * 0.75);
+        }
+        if (SubMode >= 0.5)
+        {
+            float Stem = EvaluateSegmentDistance(P, float2(0.0, -0.30), float2(0.0, 0.08)) - W * 1.15;
+            float Dot  = length(P - float2(0.0, 0.30)) - W * 1.25;
+            D = min(D, min(Stem, Dot));
+        }
+        return D;
+    }
+    if (PictogramKind == 14u)
+    {
+        float2 Q   = (SubMode >= 1.5) ? float2(-P.x, P.y) : P;
+        float Lens = EvaluateSegmentDistance(Q, float2(0.06, -0.46), float2(0.06, 0.46)) - W * 0.90;
+        float2 E   = float2((Q.x - 0.06) * 0.76, Q.y);
+        float Dome = EvaluateArcStrokeDistance(E, 0.46, 0.0, 1.5708, W * 0.85) / 0.88;
+        float D    = min(Lens, Dome);
+        if (SubMode < 0.5)
+        {
+            for (int K = -2; K <= 2; ++K)
+            {
+                float Ry = float(K) * 0.19;
+                D = min(D, EvaluateSegmentDistance(Q, float2(-0.74, Ry), float2(-0.12, Ry)) - W * 0.80);
+            }
+        }
+        else
+        {
+            for (int K = -1; K <= 1; ++K)
+            {
+                float Ry = float(K) * 0.27;
+                D = min(D, EvaluateSegmentDistance(Q, float2(-0.74, Ry + 0.16), float2(-0.12, Ry)) - W * 0.82);
+            }
+            float FogWave = (abs(Q.y) <= 0.54) ? (abs(Q.x - (-0.42 + 0.075 * sin(Q.y * 8.5))) - W * 0.82) : 1.0;
+            D = min(D, FogWave);
+        }
+        return D;
+    }
+    if (PictogramKind == 15u)
+    {
+        float Globe = abs(length(P - float2(0.0, 0.04)) - 0.38) - W * 0.88;
+        float Cap   = abs(EvaluateRoundedBoxDistance(P - float2(0.0, -0.44), float2(0.18, 0.12), 0.03)) - W * 0.82;
+        float Stem  = EvaluateSegmentDistance(P, float2(0.0, -0.14), float2(0.0, 0.08)) - W * 1.05;
+        float Dot   = length(P - float2(0.0, 0.24)) - W * 1.15;
+        float D     = min(min(Globe, Cap), min(Stem, Dot));
+        for (int K = 0; K < 7; ++K)
+        {
+            float A  = -0.52 + float(K) * 0.698;
+            float2 U = float2(cos(A), sin(A));
+            D = min(D, EvaluateSegmentDistance(P - float2(0.0, 0.04), U * 0.50, U * 0.68) - W * 0.75);
+        }
+        return D;
+    }
+    if (PictogramKind == 16u)
+    {
+        float Block = abs(EvaluateRoundedBoxDistance(P - float2(0.02, 0.08), float2(0.40, 0.28), 0.06)) - W * 0.88;
+        float Sump  = EvaluateSegmentDistance(P, float2(-0.18, 0.46), float2(0.28, 0.46)) - W * 0.85;
+        float SumpL = EvaluateSegmentDistance(P, float2(-0.18, 0.36), float2(-0.18, 0.46)) - W * 0.85;
+        float SumpR = EvaluateSegmentDistance(P, float2( 0.28, 0.36), float2( 0.28, 0.46)) - W * 0.85;
+        float TopS  = EvaluateSegmentDistance(P, float2( 0.0, -0.20), float2( 0.0, -0.38)) - W * 0.85;
+        float TopB  = EvaluateSegmentDistance(P, float2(-0.24, -0.38), float2(0.24, -0.38)) - W * 0.85;
+        float FanS  = EvaluateSegmentDistance(P, float2(-0.38, 0.06), float2(-0.58, 0.06)) - W * 0.85;
+        float FanB  = EvaluateSegmentDistance(P, float2(-0.58, -0.20), float2(-0.58, 0.32)) - W * 0.85;
+        float Snout = abs(EvaluateRoundedBoxDistance(P - float2(0.54, 0.10), float2(0.12, 0.18), 0.03)) - W * 0.85;
+        return min(min(min(Block, Snout), min(Sump, min(SumpL, SumpR))), min(min(TopS, TopB), min(FanS, FanB)));
+    }
+    if (PictogramKind == 17u)
+    {
+        float LoopL = abs(length(P - float2(-0.18, 0.10)) - 0.21) - W * 0.88;
+        float LoopR = abs(length(P - float2( 0.18, 0.10)) - 0.21) - W * 0.88;
+        float TopB  = EvaluateSegmentDistance(P, float2(-0.46, -0.11), float2(0.46, -0.11)) - W * 0.88;
+        float ArmL  = EvaluateArcStrokeDistance(P - float2(-0.46, 0.14), 0.25, -2.30, 0.78, W * 0.88);
+        float ArmR  = EvaluateArcStrokeDistance(P - float2( 0.46, 0.14), 0.25, -0.84, 0.78, W * 0.88);
+        return min(min(LoopL, LoopR), min(TopB, min(ArmL, ArmR)));
+    }
+    if (PictogramKind == 18u)
+    {
+        float Can   = abs(EvaluateRoundedBoxDistance(P, float2(0.46, 0.34), 0.08)) - W * 0.88;
+        float PipeL = EvaluateSegmentDistance(P, float2(-0.78, -0.12), float2(-0.46, -0.12)) - W * 0.88;
+        float PipeR = EvaluateSegmentDistance(P, float2( 0.46,  0.12), float2( 0.76,  0.12)) - W * 0.88;
+        float D     = min(Can, min(PipeL, PipeR));
+        for (int Ix = -1; Ix <= 1; ++Ix)
+        {
+            for (int Iy = -1; Iy <= 1; ++Iy)
+            {
+                D = min(D, length(P - float2(float(Ix) * 0.22, float(Iy) * 0.16)) - 0.048);
+            }
+        }
+        return D;
+    }
+    if (PictogramKind == 19u)
+    {
+        float Bag   = length(P - float2(-0.24, -0.30)) - 0.26;
+        float Head  = length(P - float2( 0.24, -0.44)) - 0.14;
+        float Torso = EvaluateSegmentDistance(P, float2( 0.22, -0.22), float2( 0.06,  0.16)) - W * 1.35;
+        float Lap   = EvaluateSegmentDistance(P, float2( 0.06,  0.16), float2(-0.32,  0.16)) - W * 1.25;
+        float Shin  = EvaluateSegmentDistance(P, float2(-0.32,  0.16), float2(-0.52,  0.54)) - W * 1.20;
+        float Seat  = EvaluateSegmentDistance(P, float2( 0.42, -0.26), float2( 0.22,  0.38)) - W * 0.90;
+        return min(min(Bag, Head), min(min(Torso, Lap), min(Shin, Seat)));
+    }
+    if (PictogramKind == 20u)
+    {
+        float2 C    = float2(0.0, 0.48);
+        float ArcO  = EvaluateArcStrokeDistance(P - C, 0.92, -1.5708, 0.66, W * 0.82);
+        float ArcI  = EvaluateArcStrokeDistance(P - C, 0.40, -1.5708, 0.66, W * 0.82);
+        float EdgeL = EvaluateSegmentDistance(P - C, float2(-0.25, -0.31), float2(-0.56, -0.73)) - W * 0.82;
+        float EdgeR = EvaluateSegmentDistance(P - C, float2( 0.25, -0.31), float2( 0.56, -0.73)) - W * 0.82;
+        float Jet   = EvaluateSegmentDistance(P, float2(0.0, 0.42), float2(0.0, -0.58)) - W * 0.78;
+        float SprL  = EvaluateArcStrokeDistance(P - float2(-0.28, -0.36), 0.28, -0.95, 1.05, W * 0.78);
+        float SprR  = EvaluateArcStrokeDistance(P - float2( 0.28, -0.36), 0.28, -2.19, 1.05, W * 0.78);
+        return min(min(min(ArcO, ArcI), min(EdgeL, EdgeR)), min(Jet, min(SprL, SprR)));
+    }
+    if (PictogramKind == 21u)
+    {
+        float2 C    = (SubMode >= 0.5) ? (P - float2(0.10, 0.0)) : P;
+        float BoxR  = EvaluateRoundedBoxDistance(C - float2(-0.10, 0.02), float2(0.28, 0.52), 0.06);
+        float WinR  = EvaluateRoundedBoxDistance(C - float2(-0.10, -0.24), float2(0.17, 0.15), 0.03);
+        float Base  = EvaluateRoundedBoxDistance(C - float2(-0.10, 0.56), float2(0.36, 0.05), 0.02);
+        float CabD  = (SubMode >= 0.5)
+            ? min(max(BoxR, -WinR), Base)
+            : min(min(abs(BoxR) - W * 0.85, abs(WinR) - W * 0.75), Base);
+        float HoseA = EvaluateSegmentDistance(C, float2(0.18, -0.02), float2(0.42,  0.08)) - W * 0.82;
+        float HoseB = EvaluateSegmentDistance(C, float2(0.42,  0.08), float2(0.42,  0.42)) - W * 0.82;
+        float HoseC = EvaluateSegmentDistance(C, float2(0.42,  0.42), float2(0.26,  0.42)) - W * 0.82;
+        float Nozz  = EvaluateSegmentDistance(C, float2(0.24, -0.34), float2(0.42, -0.18)) - W * 0.85;
+        float D     = min(CabD, min(min(HoseA, HoseB), min(HoseC, Nozz)));
+        if (SubMode >= 0.5)
+        {
+            float2 T   = P - float2(-0.56, 0.04);
+            float Arr  = EvaluateFiveVertexPolygonDistance(
+                T,
+                float2(-0.20,  0.00),
+                float2( 0.06, -0.18),
+                float2( 0.06,  0.18),
+                float2( 0.06,  0.18),
+                float2(-0.20,  0.00));
+            D = min(D, Arr);
+        }
+        return D;
+    }
+    if (PictogramKind == 22u)
+    {
+        float LaneL = EvaluateSegmentDistance(P, float2(-0.68, 0.54), float2(-0.30, -0.52)) - W * 1.05;
+        float LaneR = EvaluateSegmentDistance(P, float2( 0.68, 0.54), float2( 0.30, -0.52)) - W * 1.05;
+        float D1    = EvaluateSegmentDistance(P, float2(0.0, -0.50), float2(0.0, -0.28)) - W * 0.90;
+        float D2    = EvaluateSegmentDistance(P, float2(0.0, -0.10), float2(0.0,  0.14)) - W * 0.90;
+        float D3    = EvaluateSegmentDistance(P, float2(0.0,  0.32), float2(0.0,  0.56)) - W * 0.90;
+        return min(min(LaneL, LaneR), min(D1, min(D2, D3)));
+    }
+    if (PictogramKind == 23u)
+    {
+        float2 Q    = float2(abs(P.x) - 0.46, P.y);
+        float Shaft = EvaluateRoundedBoxDistance(Q - float2(-0.13, 0.0), float2(0.16, 0.14), 0.01);
+        float Head  = EvaluateFiveVertexPolygonDistance(
+            Q,
+            float2(0.00, -0.32),
+            float2(0.34,  0.00),
+            float2(0.00,  0.32),
+            float2(0.00,  0.14),
+            float2(0.00, -0.14));
+        return abs(min(Shaft, Head)) - W * 0.78;
+    }
+    if (SubMode < 0.5)
+    {
+        float2 C    = float2(0.06, 0.08);
+        float Dial  = EvaluateArcStrokeDistance(P - C, 0.58, -1.5708, 2.25, W * 0.90);
+        float Need  = EvaluateSegmentDistance(P, C, C + float2(-0.32, -0.32)) - W * 0.95;
+        float ArrS  = EvaluateSegmentDistance(P, float2(-0.72, -0.72), float2(-0.42, -0.42)) - W * 0.95;
+        float ArrA  = EvaluateSegmentDistance(P, float2(-0.42, -0.42), float2(-0.62, -0.42)) - W * 0.85;
+        float ArrB  = EvaluateSegmentDistance(P, float2(-0.42, -0.42), float2(-0.42, -0.62)) - W * 0.85;
+        return min(min(Dial, Need), min(ArrS, min(ArrA, ArrB)));
+    }
+    float Ramp = EvaluateSegmentDistance(P, float2(-0.74, 0.18), float2(0.68, 0.68)) - W * 0.90;
+    float2 R   = P - float2(0.02, 0.14);
+    float2 Cr  = float2(R.x * 0.94 + R.y * 0.34, -R.x * 0.34 + R.y * 0.94);
+    float CarB = abs(EvaluateRoundedBoxDistance(Cr, float2(0.38, 0.13), 0.06)) - W * 0.80;
+    float CarT = abs(EvaluateRoundedBoxDistance(Cr - float2(0.0, -0.16), float2(0.22, 0.10), 0.05)) - W * 0.75;
+    float DialH = EvaluateArcStrokeDistance(P - float2(-0.46, -0.44), 0.24, -1.5708, 2.10, W * 0.75);
+    return min(min(Ramp, DialH), min(CarB, CarT));
+}
+
 float2 EvaluateQuadraticBezierDistanceParam(float2 Pos, float2 ControlA, float2 ControlB, float2 ControlC)
 {
     float2 VecA = ControlB - ControlA;
@@ -1443,7 +1867,7 @@ float4 FragmentEntry(InstrumentVertexOutput In) : SV_Target0
         {
             // Smooth Rounded Golden-Yellow Warning Triangle with Carved Black '!' (R4C1: 90dB)
             float2 TriP   = LocalPos - float2(0.0, Rad * 0.22);
-            float  TriD   = EvaluateEquilateralTriangleDistance(TriP, Rad * 0.68) - Rad * 0.13;
+            float  TriD   = EvaluateEquilateralTriangleUpDistance(TriP, Rad * 0.68) - Rad * 0.13;
             float  StemD  = EvaluateSegmentDistance(TriP, float2(0.0, -Rad * 0.30), float2(0.0, Rad * 0.06)) - Rad * 0.068;
             float  DotD   = length(TriP - float2(0.0, Rad * 0.26)) - Rad * 0.074;
             float  FinalD = max(TriD, -min(StemD, DotD));
@@ -1458,6 +1882,60 @@ float4 FragmentEntry(InstrumentVertexOutput In) : SV_Target0
             float WingR  = EvaluateSegmentDistance(LocalPos, float2(0.0, -Rad * 0.44), float2( Rad * 0.36, -Rad * 0.06)) - Rad * 0.105;
             float FinalD = max(CircD, -min(StemD, min(WingL, WingR)));
             ResolvedRgba = float4(Entry.PrimaryRgba.rgb, saturate(0.5 - FinalD / AaPx) * Entry.PrimaryRgba.a);
+        }
+        else if (Variant == 27u)
+        {
+            // Cropped Right-Side Liquid-Wave Lightning Charge Card (EVEREST 85% & 52% Charged)
+            float  CornerR  = (ParamC > 0.5) ? ParamC : (min(HalfExtent.x, HalfExtent.y) * 0.24);
+            float  CardSd   = EvaluateRoundedBoxDistance(LocalPos, HalfExtent, CornerR);
+            float  CardMask = saturate(0.5 - CardSd / AaPx);
+            if (CardMask > 0.0)
+            {
+                float3 Col      = Entry.SecondaryRgba.rgb;
+                if (Entry.SecondaryRgba.a > 0.5)
+                {
+                    float GridStep = max(HalfExtent.y * 0.38, 12.0);
+                    float GridLine = abs(frac((LocalPos.y + HalfExtent.y) / GridStep + 0.5) - 0.5) * GridStep;
+                    Col           += float3(0.025, 0.028, 0.030) * saturate(1.1 - GridLine);
+                }
+
+                float Charge01 = clamp(ParamA, 0.04, 0.98);
+                float WaveBase = lerp(0.68, -0.66, Charge01) * HalfExtent.y;
+                float WaveY    = WaveBase + sin(LocalPos.x / max(HalfExtent.x * 0.28, 1.0) + ParamB) * (HalfExtent.y * 0.088);
+                float BoltSd   = EvaluateCroppedLightningBoltDistance(LocalPos, HalfExtent);
+                float BoltMask = saturate(0.5 - BoltSd / AaPx);
+                float LiqMask  = saturate(0.5 - (WaveY - LocalPos.y) / max(AaPx * 1.1, 1.0));
+
+                float3 DarkBolt = float3(0.25, 0.26, 0.28) * (0.92 + 0.08 * saturate(-LocalPos.y / max(HalfExtent.y, 1.0)));
+                float3 LitBolt  = Entry.PrimaryRgba.rgb;
+                float  Crest    = exp(-abs(LocalPos.y - WaveY) / max(HalfExtent.y * 0.035, 1.0));
+                LitBolt         = lerp(LitBolt, min(LitBolt + float3(0.20, 0.20, 0.18), float3(1.0, 1.0, 1.0)), Crest * 0.42);
+                float3 BoltCol  = lerp(DarkBolt, LitBolt, LiqMask);
+
+                float  ChargeZone = smoothstep(WaveY - HalfExtent.y * 0.14, WaveY + HalfExtent.y * 0.22, LocalPos.y);
+                float  Ambient    = exp(-max(BoltSd, 0.0) / max(HalfExtent.x * 0.22, 1.0)) * ChargeZone * 0.28;
+                Col              += Entry.PrimaryRgba.rgb * Ambient * (1.0 - BoltMask);
+                Col               = lerp(Col, BoltCol, BoltMask);
+
+                float RimMask = saturate(0.5 - (abs(CardSd + 0.75) - 0.75) / AaPx);
+                Col          += float3(0.08, 0.09, 0.10) * RimMask * 0.55;
+                ResolvedRgba  = float4(Col, CardMask * Entry.PrimaryRgba.a);
+            }
+        }
+        else if (Variant == 28u)
+        {
+            // Analytical ISO Automotive Informational Telltale with Radial Neon Radiance
+            uint   PictogramKind = uint(clamp(round(ParamB), 0.0, 24.0));
+            float  ScalePx       = max(Rad * 0.62, 1.0);
+            float2 NormPos       = LocalPos / ScalePx;
+            float  SdPx          = EvaluateTelltalePictogramDistance(PictogramKind, NormPos, ParamC) * ScalePx;
+            float  CoreMask      = saturate(0.5 - SdPx / AaPx);
+            float  GlowIntensity = clamp(ParamA, 0.0, 1.30);
+            float  QuadAtten     = smoothstep(0.98, 0.34, length(LocalPos) / max(Rad, 1.0));
+            float  HaloAlpha     = exp(-max(SdPx, 0.0) / max(Rad * 0.25, 1.0)) * 0.70 * GlowIntensity * QuadAtten;
+            float3 CoreCol       = lerp(Entry.PrimaryRgba.rgb, float3(1.0, 0.98, 0.94), CoreMask * saturate(GlowIntensity) * 0.30);
+            float  FinalAlpha    = saturate(max(CoreMask, HaloAlpha)) * Entry.PrimaryRgba.a;
+            ResolvedRgba         = float4(CoreCol, FinalAlpha);
         }
     }
 

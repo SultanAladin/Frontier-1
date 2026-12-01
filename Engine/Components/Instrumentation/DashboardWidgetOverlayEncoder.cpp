@@ -1251,48 +1251,66 @@ void DashboardWidgetOverlayEncoder::AppendBottomNavigationDock(
 
     AppendLineCapsule(OutBuffer, 28.0f, H - DockH, W - 28.0f, H - DockH, 1.2f, { 1.0f, 1.0f, 1.0f, 0.08f });
 
-    // Symmetrical 5-slot navigation bar: [Rings | Chrono | Purple Moon Orb | Stats | Hybrid]
-    const float ColX[5] { W * 0.14f, W * 0.31f, W * 0.50f, W * 0.69f, W * 0.86f };
+    // Symmetrical 7-slot navigation bar: [Rings | Chrono | EV & Roll | Purple Moon Orb | Status | Stats | Hybrid]
+    const float ColX[7] { W * 0.095f, W * 0.220f, W * 0.345f, W * 0.500f, W * 0.655f, W * 0.780f, W * 0.905f };
     const float MotifY  = DockY - 9.0f;
     const float LabelY  = DockY + 21.0f;
 
-    const RgbaColor LitWhite { 0.98f, 0.98f, 1.00f, 1.00f };
-    const RgbaColor DimGrey  { 0.55f, 0.56f, 0.64f, 0.90f };
+    const RgbaColor LitWhite  { 0.98f, 0.98f, 1.00f, 1.00f };
+    const RgbaColor DimGrey   { 0.55f, 0.56f, 0.64f, 0.90f };
+    const RgbaColor EvMint    { 0.38f, 0.95f, 0.48f, 1.00f };
+    const RgbaColor AmberLamp { 1.00f, 0.68f, 0.16f, 1.00f };
 
     // Slot 0: Rings 8 (Minimalist House / Cockpit Outline - Variant 13)
     const bool RingsAct = (ActiveLayout == DashboardWidgetLayout::CircularComplications);
     ModularGaugeComponents::AppendComplicationMotif(
-        OutBuffer, 13u, ColX[0], MotifY, 28.0f, 28.0f, RingsAct ? LitWhite : DimGrey);
+        OutBuffer, 13u, ColX[0], MotifY, 27.0f, 27.0f, RingsAct ? LitWhite : DimGrey);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Rings", ColX[0], LabelY, 12.5f, RingsAct ? LitWhite : DimGrey,
+        OutBuffer, Typeface, "Rings", ColX[0], LabelY, 12.0f, RingsAct ? LitWhite : DimGrey,
         TextHorizontalAlign::Center, 0.4f, 0.015f, 0.0f, {}, 0.96f);
 
     // Slot 1: Chrono 16 (Horological Gauge Dial - Variant 10)
     const bool ChronoAct = (ActiveLayout == DashboardWidgetLayout::HorologicalComplications);
     ModularGaugeComponents::AppendComplicationMotif(
-        OutBuffer, 10u, ColX[1], MotifY, 29.0f, 29.0f, ChronoAct ? LitWhite : DimGrey);
+        OutBuffer, 10u, ColX[1], MotifY, 28.0f, 28.0f, ChronoAct ? LitWhite : DimGrey);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Chrono", ColX[1], LabelY, 12.5f, ChronoAct ? LitWhite : DimGrey,
+        OutBuffer, Typeface, "Chrono", ColX[1], LabelY, 12.0f, ChronoAct ? LitWhite : DimGrey,
         TextHorizontalAlign::Center, 0.4f, 0.015f, 0.0f, {}, 0.96f);
 
-    // Slot 2: Center Hero Glowing 3D Purple-Violet-Coral Pill Orb + Crescent Moon (Variant 15)
+    // Slot 2: EV & Dynamics Squircles / Liquid Lightning (EV Car+Bolt - Variant 28 Kind 12)
+    const bool EvAct = (ActiveLayout == DashboardWidgetLayout::EvDynamicsCards);
     ModularGaugeComponents::AppendComplicationMotif(
-        OutBuffer, 15u, ColX[2], DockY - 1.0f, 104.0f, 62.0f, { 1.0f, 1.0f, 1.0f, 1.0f });
+        OutBuffer, 28u, ColX[2], MotifY, 34.0f, 34.0f, EvAct ? EvMint : DimGrey, LitWhite, 0.0f, EvAct ? 0.65f : 0.0f, 12.0f, 1.0f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "EV Roll", ColX[2], LabelY, 12.0f, EvAct ? EvMint : DimGrey,
+        TextHorizontalAlign::Center, 0.4f, 0.015f, 0.0f, {}, 0.96f);
 
-    // Slot 3: Bento Stats (Solid Squircle with 3 Carved Equalizer Bars - Variant 14)
+    // Slot 3: Center Hero Glowing 3D Purple-Violet-Coral Pill Orb + Crescent Moon (Variant 15)
+    ModularGaugeComponents::AppendComplicationMotif(
+        OutBuffer, 15u, ColX[3], DockY - 1.0f, 100.0f, 60.0f, { 1.0f, 1.0f, 1.0f, 1.0f });
+
+    // Slot 4: 43-Item Glowing Vehicle Informational Telltales (Variant 28 Kind 6)
+    const bool TelltaleAct = (ActiveLayout == DashboardWidgetLayout::VehicleTelltaleGrid);
+    ModularGaugeComponents::AppendComplicationMotif(
+        OutBuffer, 28u, ColX[4], MotifY, 34.0f, 34.0f, TelltaleAct ? AmberLamp : DimGrey, LitWhite, 0.0f, TelltaleAct ? 0.72f : 0.0f, 6.0f, 0.0f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Telltales", ColX[4], LabelY, 12.0f, TelltaleAct ? AmberLamp : DimGrey,
+        TextHorizontalAlign::Center, 0.4f, 0.015f, 0.0f, {}, 0.96f);
+
+    // Slot 5: Bento Stats (Solid Squircle with 3 Carved Equalizer Bars - Variant 14)
     const bool BentoAct = (ActiveLayout == DashboardWidgetLayout::BentoTelemetryCards);
     ModularGaugeComponents::AppendComplicationMotif(
-        OutBuffer, 14u, ColX[3], MotifY, 29.0f, 29.0f, BentoAct ? LitWhite : RgbaColor{ 0.74f, 0.75f, 0.82f, 0.92f });
+        OutBuffer, 14u, ColX[5], MotifY, 28.0f, 28.0f, BentoAct ? LitWhite : RgbaColor{ 0.74f, 0.75f, 0.82f, 0.92f });
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Stats", ColX[3], LabelY, 12.5f, BentoAct ? LitWhite : DimGrey,
+        OutBuffer, Typeface, "Stats", ColX[5], LabelY, 12.0f, BentoAct ? LitWhite : DimGrey,
         TextHorizontalAlign::Center, 0.4f, 0.015f, 0.0f, {}, 0.96f);
 
-    // Slot 4: Hybrid / Profile (Circle + Driver Silhouette - Variant 16)
+    // Slot 6: Hybrid / Profile (Circle + Driver Silhouette - Variant 16)
     const bool HybAct = (ActiveLayout == DashboardWidgetLayout::HybridDriverDock);
     ModularGaugeComponents::AppendComplicationMotif(
-        OutBuffer, 16u, ColX[4], MotifY, 29.0f, 29.0f, HybAct ? LitWhite : DimGrey);
+        OutBuffer, 16u, ColX[6], MotifY, 28.0f, 28.0f, HybAct ? LitWhite : DimGrey);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Hybrid", ColX[4], LabelY, 12.5f, HybAct ? LitWhite : DimGrey,
+        OutBuffer, Typeface, "Hybrid", ColX[6], LabelY, 12.0f, HybAct ? LitWhite : DimGrey,
         TextHorizontalAlign::Center, 0.4f, 0.015f, 0.0f, {}, 0.96f);
 }
 
@@ -1388,6 +1406,485 @@ void DashboardWidgetOverlayEncoder::AppendHorologicalMatrix(
     AppendChronoSecondsSubdialComplication(OutBuffer, Typeface, ColX[1], Row4Y, Rad, Reading);
     AppendConcentricActivityRingsComplication(OutBuffer, ColX[2], Row4Y, Rad, Reading);
     AppendEmeraldElevationComplication(OutBuffer, Typeface, ColX[3], Row4Y, Rad, Reading);
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+//                      EV CHARGING, FUEL/OIL RINGS, ROLL CLINOMETER & LIQUID-LIGHTNING SUITE
+//------------------------------------------------------------------------------------------------------------------------
+
+void DashboardWidgetOverlayEncoder::AppendEvDynamicsSuite(
+    InstrumentPrimitiveBuffer&         OutBuffer,
+    const ProceduralTypefaceSheet&     Typeface,
+    const VehicleInstrumentReading&    Reading,
+    const HmiInteractiveConfiguration& /*Configuration*/,
+    float                              PopupPush01) const
+{
+    const float SclY  = 1.0f - 0.11f * PopupPush01;
+    const float CardH = 284.0f * SclY;
+    const float GapY  = 22.0f * SclY;
+    const float Row0Y = 166.0f + 56.0f * PopupPush01;
+    const float Row1Y = Row0Y + CardH + GapY;
+
+    const float SqW   = 368.0f;
+    const float Col0X = 224.0f;
+    const float Col1X = 616.0f;
+    const float Col2X = 1032.0f;
+    const float WideW = 416.0f;
+
+    const RgbaColor PureWhite  { 1.00f, 1.00f, 1.00f, 1.00f };
+    const RgbaColor MutedGrey  { 0.56f, 0.58f, 0.64f, 0.95f };
+    const RgbaColor CyanGlow   { 0.24f, 0.90f, 1.00f, 1.00f };
+    const RgbaColor EmeraldLit { 0.18f, 0.90f, 0.34f, 1.00f };
+    const RgbaColor AmberLit   { 1.00f, 0.68f, 0.08f, 1.00f };
+    const RgbaColor RollOrange { 1.00f, 0.42f, 0.10f, 1.00f };
+
+    auto AppendDarkSquircle = [&](float Cx, float Cy, float Wp, float Hp)
+    {
+        PanelBoxParameters Box {};
+        Box.CenterX           = Cx;
+        Box.CenterY           = Cy;
+        Box.WidthPx           = Wp;
+        Box.HeightPx          = Hp;
+        Box.CornerRadiusPx    = 52.0f * SclY;
+        Box.BorderThicknessPx = 1.2f;
+        Box.Gradient          = BoxGradientDirection::VerticalLinear;
+        Box.PrimaryColor      = { 0.078f, 0.082f, 0.098f, 0.98f };
+        Box.SecondaryColor    = { 0.16f,  0.17f,  0.21f,  0.72f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Box);
+    };
+
+    // 1. Top-Left Squircle: EV Charging ("Charging", Cyan EV Car+Bolt, "320 km", 80% Bar, "~ 22 min", "120 km/h")
+    {
+        AppendDarkSquircle(Col0X, Row0Y, SqW, CardH);
+        const float Lx = Col0X - 148.0f;
+        const float Rx = Col0X + 148.0f;
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "Charging", Lx, Row0Y - 102.0f * SclY, 19.0f * SclY, PureWhite,
+            TextHorizontalAlign::Left, 0.4f, 0.02f, 0.0f, {}, 0.96f);
+
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 28u, Rx - 18.0f, Row0Y - 98.0f * SclY, 54.0f * SclY, 54.0f * SclY,
+            CyanGlow, PureWhite, 0.0f, 0.72f, 12.0f, 1.0f);
+
+        const int RangeKm = (Reading.EstimatedRangeKm > 10.0f)
+            ? static_cast<int>(std::lround(Reading.EstimatedRangeKm))
+            : 320;
+        char RangeNum[16] {};
+        std::snprintf(RangeNum, sizeof(RangeNum), "%d", RangeKm);
+        const float NumW = ModularGaugeComponents::MeasureCharacterRunWidth(Typeface, RangeNum, 46.0f * SclY, 0.8f, 0.95f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, RangeNum, Lx, Row0Y - 36.0f * SclY, 46.0f * SclY, PureWhite,
+            TextHorizontalAlign::Left, 0.8f, 0.03f, 0.0f, {}, 0.95f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "km", Lx + NumW + 8.0f, Row0Y - 28.0f * SclY, 30.0f * SclY, MutedGrey,
+            TextHorizontalAlign::Left, 0.3f, 0.02f, 0.0f, {}, 0.95f);
+
+        const float BarY    = Row0Y + 20.0f * SclY;
+        const float BarSpan = Rx - Lx;
+        const float Fill01  = std::clamp(Reading.FuelFraction01 > 0.05f ? Reading.FuelFraction01 : 0.62f, 0.10f, 0.96f);
+        AppendLineCapsule(OutBuffer, Lx, BarY, Rx, BarY, 14.0f * SclY, { 0.17f, 0.19f, 0.23f, 0.96f });
+        AppendLineCapsule(OutBuffer, Lx, BarY, Lx + BarSpan * Fill01, BarY, 14.0f * SclY, CyanGlow, 6.5f);
+        const float TargetX = Lx + BarSpan * 0.80f;
+        AppendLineCapsule(OutBuffer, TargetX, BarY - 11.0f * SclY, TargetX, BarY + 11.0f * SclY, 3.2f, PureWhite, 2.0f);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "80% Charge", Lx, Row0Y + 62.0f * SclY, 14.0f * SclY, MutedGrey, TextHorizontalAlign::Left, 0.3f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "~ 22 min", Lx, Row0Y + 88.0f * SclY, 18.5f * SclY, PureWhite, TextHorizontalAlign::Left, 0.5f);
+
+        const int ChargeRateKph = (Reading.SpeedKph > 5.0f) ? static_cast<int>(std::lround(Reading.SpeedKph)) : 120;
+        char RateStr[24] {};
+        std::snprintf(RateStr, sizeof(RateStr), "%d km/h", ChargeRateKph);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "Speed", Rx, Row0Y + 62.0f * SclY, 14.0f * SclY, MutedGrey, TextHorizontalAlign::Right, 0.3f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, RateStr, Rx, Row0Y + 88.0f * SclY, 18.5f * SclY, PureWhite, TextHorizontalAlign::Right, 0.5f);
+    }
+
+    // 2. Top-Center Squircle: Emerald Fuel Ring ("60%", "240 km", E..F 270 deg rounded arc, Fuel Pump + Arrow)
+    {
+        AppendDarkSquircle(Col1X, Row0Y, SqW, CardH);
+        const float RingCy = Row0Y - 6.0f * SclY;
+        const float OuterR = 98.0f * SclY;
+        const float InnerR = 83.0f * SclY;
+        const float Fuel01 = std::clamp(Reading.FuelFraction01, 0.05f, 1.00f);
+
+        RadialArcParameters Track {};
+        Track.CenterX          = Col1X;
+        Track.CenterY          = RingCy;
+        Track.InnerRadiusPx    = InnerR;
+        Track.OuterRadiusPx    = OuterR;
+        Track.StartAngleRad    = 135.0f * DegToRad;
+        Track.SweepAngleRad    = 270.0f * DegToRad;
+        Track.RoundCapsEnabled = true;
+        Track.StartColor       = { 0.11f, 0.22f, 0.14f, 0.92f };
+        Track.EndColor         = Track.StartColor;
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, Track);
+
+        RadialArcParameters Fill = Track;
+        Fill.SweepAngleRad = 270.0f * DegToRad * Fuel01;
+        Fill.HaloRadiusPx  = 7.5f;
+        Fill.StartColor    = { 0.14f, 0.82f, 0.30f, 1.00f };
+        Fill.EndColor      = EmeraldLit;
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, Fill);
+
+        char PctStr[16] {};
+        std::snprintf(PctStr, sizeof(PctStr), "%d%%", static_cast<int>(std::lround(Fuel01 * 100.0f)));
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, PctStr, Col1X, RingCy - 12.0f * SclY, 38.0f * SclY, PureWhite,
+            TextHorizontalAlign::Center, 0.7f, 0.03f, 0.0f, {}, 0.96f);
+
+        char SubKm[24] {};
+        std::snprintf(SubKm, sizeof(SubKm), "%d km", static_cast<int>(std::lround(Fuel01 * 400.0f)));
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, SubKm, Col1X, RingCy + 22.0f * SclY, 16.0f * SclY, MutedGrey, TextHorizontalAlign::Center, 0.3f);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "E", Col1X - 66.0f * SclY, Row0Y + 86.0f * SclY, 15.0f * SclY, MutedGrey, TextHorizontalAlign::Center, 0.4f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "F", Col1X + 66.0f * SclY, Row0Y + 86.0f * SclY, 15.0f * SclY, MutedGrey, TextHorizontalAlign::Center, 0.4f);
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 28u, Col1X, Row0Y + 84.0f * SclY, 52.0f * SclY, 52.0f * SclY,
+            PureWhite, PureWhite, 0.0f, 0.26f, 21.0f, 1.0f);
+    }
+
+    // 3. Bottom-Left Squircle: Amber Engine Oil Service Ring (L..H 270 deg arc + Classic Oil Can + Advisory)
+    {
+        AppendDarkSquircle(Col0X, Row1Y, SqW, CardH);
+        const float RingCy = Row1Y - 18.0f * SclY;
+        const float OuterR = 88.0f * SclY;
+        const float InnerR = 74.0f * SclY;
+
+        RadialArcParameters Track {};
+        Track.CenterX          = Col0X;
+        Track.CenterY          = RingCy;
+        Track.InnerRadiusPx    = InnerR;
+        Track.OuterRadiusPx    = OuterR;
+        Track.StartAngleRad    = 135.0f * DegToRad;
+        Track.SweepAngleRad    = 270.0f * DegToRad;
+        Track.RoundCapsEnabled = true;
+        Track.StartColor       = { 0.32f, 0.23f, 0.12f, 0.92f };
+        Track.EndColor         = Track.StartColor;
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, Track);
+
+        RadialArcParameters OilArc = Track;
+        OilArc.SweepAngleRad = 270.0f * DegToRad * 0.26f;
+        OilArc.HaloRadiusPx  = 7.0f;
+        OilArc.StartColor    = AmberLit;
+        OilArc.EndColor      = { 1.00f, 0.76f, 0.18f, 1.00f };
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, OilArc);
+
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 28u, Col0X + 2.0f, RingCy + 2.0f * SclY, 82.0f * SclY, 82.0f * SclY,
+            AmberLit, PureWhite, 0.0f, 0.58f, 5.0f, 1.0f);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "L", Col0X - 60.0f * SclY, Row1Y + 58.0f * SclY, 14.0f * SclY, MutedGrey, TextHorizontalAlign::Center, 0.4f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "H", Col0X + 60.0f * SclY, Row1Y + 58.0f * SclY, 14.0f * SclY, MutedGrey, TextHorizontalAlign::Center, 0.4f);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "Oil is below the min,", Col0X, Row1Y + 86.0f * SclY, 14.5f * SclY, AmberLit, TextHorizontalAlign::Center, 0.35f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "change oil", Col0X, Row1Y + 107.0f * SclY, 14.5f * SclY, AmberLit, TextHorizontalAlign::Center, 0.35f);
+    }
+
+    // 4. Bottom-Center Squircle: Chassis Roll Clinometer ("Roll", "-10 deg", 36-Tick Tilt Ring, Banking Car, "max: 35 deg")
+    {
+        AppendDarkSquircle(Col1X, Row1Y, SqW, CardH);
+        const float Lx = Col1X - 148.0f;
+        const float Rx = Col1X + 148.0f;
+
+        const bool  LiveRollActive = (std::fabs(Reading.ChassisRollDegrees) > 0.08f) || (Reading.SpeedKph > 1.5f);
+        const float RollDeg        = std::clamp(LiveRollActive ? Reading.ChassisRollDegrees : -10.0f, -35.0f, 35.0f);
+        const float RollRad        = RollDeg * DegToRad;
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "Roll", Lx, Row1Y - 102.0f * SclY, 19.5f * SclY, RollOrange, TextHorizontalAlign::Left, 0.5f);
+
+        char RollTxt[16] {};
+        std::snprintf(RollTxt, sizeof(RollTxt), "%d^", static_cast<int>(std::lround(RollDeg)));
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, RollTxt, Rx, Row1Y - 100.0f * SclY, 27.0f * SclY, PureWhite, TextHorizontalAlign::Right, 0.7f);
+
+        const float DialCy = Row1Y + 8.0f * SclY;
+        const float DialR  = 84.0f * SclY;
+
+        for (int TickIdx = 0; TickIdx < 36; ++TickIdx)
+        {
+            const float Deg = static_cast<float>(TickIdx) * 10.0f;
+            const float Rad = Deg * DegToRad;
+            const float Ux  = std::cos(Rad);
+            const float Uy  = std::sin(Rad);
+
+            const float DistRight = std::fabs(Deg > 180.0f ? Deg - 360.0f : Deg);
+            const float DistLeft  = std::fabs(Deg - 180.0f);
+            const float SpanDeg   = std::max(std::fabs(RollDeg), 8.0f);
+            const bool  LitSector = (DistRight <= SpanDeg + 2.0f) || (DistLeft <= SpanDeg + 2.0f);
+
+            const RgbaColor TickCol = LitSector
+                ? RollOrange
+                : RgbaColor{ 0.25f, 0.26f, 0.30f, 0.94f };
+            AppendLineCapsule(
+                OutBuffer,
+                Col1X + Ux * (DialR - 7.0f * SclY), DialCy + Uy * (DialR - 7.0f * SclY),
+                Col1X + Ux * (DialR + 7.0f * SclY), DialCy + Uy * (DialR + 7.0f * SclY),
+                3.4f * SclY, TickCol, LitSector ? 2.5f : 0.0f);
+        }
+
+        // Crisp 0-deg horizontal white reference ticks + fiery-orange tilted horizon wing bars
+        AppendLineCapsule(OutBuffer, Col1X - DialR - 26.0f * SclY, DialCy, Col1X - DialR - 14.0f * SclY, DialCy, 2.6f, PureWhite);
+        AppendLineCapsule(OutBuffer, Col1X + DialR + 14.0f * SclY, DialCy, Col1X + DialR + 26.0f * SclY, DialCy, 2.6f, PureWhite);
+
+        const float CosR = std::cos(RollRad);
+        const float SinR = std::sin(RollRad);
+        AppendLineCapsule(
+            OutBuffer,
+            Col1X - CosR * (DialR + 28.0f * SclY), DialCy - SinR * (DialR + 28.0f * SclY),
+            Col1X - CosR * (DialR - 18.0f * SclY), DialCy - SinR * (DialR - 18.0f * SclY),
+            4.2f * SclY, RollOrange, 5.5f);
+        AppendLineCapsule(
+            OutBuffer,
+            Col1X + CosR * (DialR - 18.0f * SclY), DialCy + SinR * (DialR - 18.0f * SclY),
+            Col1X + CosR * (DialR + 28.0f * SclY), DialCy + SinR * (DialR + 28.0f * SclY),
+            4.2f * SclY, RollOrange, 5.5f);
+
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 28u, Col1X, DialCy + 2.0f * SclY, 92.0f * SclY, 92.0f * SclY,
+            PureWhite, PureWhite, RollRad, 0.30f, 11.0f, 0.0f);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "max: 35^", Col1X, Row1Y + 112.0f * SclY, 13.5f * SclY, MutedGrey, TextHorizontalAlign::Center, 0.3f);
+    }
+
+    // 5. Right-Top Card: "EVEREST MULTILEVEL / 85% charged" Neon-Green Liquid-Wave Lightning Card
+    {
+        const float Phase = static_cast<float>(Reading.ElapsedSeconds) * 2.1f;
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 27u, Col2X, Row0Y, WideW, CardH,
+            { 0.36f, 0.93f, 0.46f, 1.0f }, { 0.058f, 0.064f, 0.070f, 1.0f },
+            0.0f, 0.85f, Phase, 44.0f * SclY);
+
+        const float Lx = Col2X - 0.5f * WideW + 30.0f;
+        const RgbaColor Champagne { 0.78f, 0.71f, 0.52f, 0.96f };
+        const RgbaColor NeonMint  { 0.38f, 0.95f, 0.48f, 1.00f };
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "EVEREST", Lx, Row0Y - 102.0f * SclY, 13.5f * SclY, Champagne, TextHorizontalAlign::Left, 1.4f, 0.03f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "MULTILEVEL", Lx, Row0Y - 82.0f * SclY, 13.5f * SclY, Champagne, TextHorizontalAlign::Left, 1.4f, 0.03f);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "85%", Lx, Row0Y - 16.0f * SclY, 50.0f * SclY, NeonMint,
+            TextHorizontalAlign::Left, 0.8f, 0.035f, 0.0f, {}, 0.95f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "charged", Lx, Row0Y + 24.0f * SclY, 21.0f * SclY, NeonMint, TextHorizontalAlign::Left, 0.35f);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "Hang tight -", Lx, Row0Y + 78.0f * SclY, 14.5f * SclY,
+            { 0.88f, 0.90f, 0.92f, 0.96f }, TextHorizontalAlign::Left, 0.3f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "full power soon", Lx, Row0Y + 99.0f * SclY, 14.5f * SclY,
+            { 0.88f, 0.90f, 0.92f, 0.96f }, TextHorizontalAlign::Left, 0.3f);
+    }
+
+    // 6. Right-Bottom Card: "52% Charged / 2,5 hours for full charge" Solar-Yellow Liquid-Wave Lightning Card
+    {
+        const float Phase = static_cast<float>(Reading.ElapsedSeconds) * 2.1f + 1.4f;
+        ModularGaugeComponents::AppendComplicationMotif(
+            OutBuffer, 27u, Col2X, Row1Y, WideW, CardH,
+            { 1.00f, 0.84f, 0.04f, 1.0f }, { 0.102f, 0.105f, 0.114f, 0.0f },
+            0.0f, 0.52f, Phase, 52.0f * SclY);
+
+        const float Lx = Col2X - 0.5f * WideW + 32.0f;
+        const RgbaColor SolarYellow { 1.00f, 0.84f, 0.04f, 1.00f };
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "52%", Lx, Row1Y - 68.0f * SclY, 54.0f * SclY, SolarYellow,
+            TextHorizontalAlign::Left, 0.8f, 0.035f, 0.0f, {}, 0.95f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "Charged", Lx, Row1Y - 22.0f * SclY, 24.0f * SclY, SolarYellow, TextHorizontalAlign::Left, 0.4f);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "2,5 hours", Lx, Row1Y + 74.0f * SclY, 16.5f * SclY, PureWhite, TextHorizontalAlign::Left, 0.4f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "for full charge", Lx, Row1Y + 97.0f * SclY, 16.5f * SclY, MutedGrey, TextHorizontalAlign::Left, 0.3f);
+    }
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+//                           43-ITEM GLOWING VEHICLE INFORMATIONAL TELLTALE MATRIX
+//------------------------------------------------------------------------------------------------------------------------
+
+void DashboardWidgetOverlayEncoder::AppendTelltaleMatrix(
+    InstrumentPrimitiveBuffer&         OutBuffer,
+    const ProceduralTypefaceSheet&     Typeface,
+    const VehicleInstrumentReading&    Reading,
+    const HmiInteractiveConfiguration& Configuration,
+    float                              PopupPush01) const
+{
+    const float W    = static_cast<float>(OutBuffer.QueryWidthPx());
+    const float SclY = 1.0f - 0.11f * PopupPush01;
+    const float TopY = 44.0f + 56.0f * PopupPush01;
+
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "VEHICLE INFORMATIONAL LAMPS  -  43 ISO GLOWING INDICATORS",
+        56.0f, TopY, 14.5f * SclY, { 0.80f, 0.83f, 0.90f, 0.94f }, TextHorizontalAlign::Left, 1.1f, 0.02f);
+
+    const RgbaColor RedLamp   { 0.98f, 0.22f, 0.18f, 1.00f };
+    const RgbaColor AmberLamp { 1.00f, 0.62f, 0.10f, 1.00f };
+    const RgbaColor GreenLamp { 0.16f, 0.86f, 0.32f, 1.00f };
+    const RgbaColor BlueLamp  { 0.18f, 0.60f, 1.00f, 1.00f };
+
+    struct TelltaleCellSpec
+    {
+        uint8_t     ColorGroup;
+        uint8_t     PictogramKind;
+        float       SubMode;
+        const char* OverlayText;
+        float       TextDyRatio;
+        float       TextScaleRatio;
+        float       PictogramShiftY;
+        bool        FeaturedGlow;
+    };
+
+    static constexpr TelltaleCellSpec Cells[43] = {
+        { 0u,  0u, 0.0f, "P",   0.02f, 0.25f,  0.00f, false }, // 0  (P) Parking Brake
+        { 0u,  0u, 2.0f, "",    0.00f, 0.00f,  0.00f, false }, // 1  (!) Brake Warning
+        { 0u,  2u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 2  Seatbelt
+        { 0u,  3u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 3  12V Battery
+        { 0u,  4u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 4  Door Ajar
+        { 0u,  5u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 5  Red Oil Pressure
+        { 0u,  6u, 0.0f, "",    0.00f, 0.00f,  0.00f, true  }, // 6  Glowing Red Coolant Temp
+        { 0u,  7u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 7  Red Powertrain Gear !
+        { 0u,  0u, 3.0f, "",    0.00f, 0.00f,  0.00f, false }, // 8  Red Brake Pedal
+        { 0u,  8u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 9  Red Steering !
+        { 0u,  9u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 10 Side Mirror Fold
+        { 0u, 10u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 11 Hood Open
+        { 0u, 10u, 1.0f, "",    0.00f, 0.00f,  0.00f, false }, // 12 Trunk Open
+        { 1u,  5u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 13 Amber Oil Level
+        { 1u,  8u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 14 Amber Steering !
+        { 1u, 11u, 1.0f, "",    0.00f, 0.00f,  0.00f, false }, // 15 ESC Slipping Car
+        { 1u, 11u, 1.0f, "OFF", 0.38f, 0.16f, -0.10f, false }, // 16 ESC OFF
+        { 1u, 13u, 0.0f, "TC",  0.02f, 0.172f, 0.00f, false }, // 17 (TC) Traction Control
+        { 1u,  0u, 0.0f, "ABS", 0.02f, 0.142f, 0.00f, true  }, // 18 Glowing Amber (ABS)
+        { 1u, 14u, 2.0f, "",    0.00f, 0.00f,  0.00f, false }, // 19 Amber Rear Fog
+        { 1u, 15u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 20 Amber Bulb !
+        { 1u, 16u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 21 Check Engine MIL
+        { 1u, 17u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 22 Diesel Glow Plug
+        { 1u, 255u,0.0f, "EPC", 0.02f, 0.30f,  0.00f, false }, // 23 Amber EPC
+        { 1u, 18u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 24 DPF Particulate Filter
+        { 1u, 19u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 25 SRS Airbag
+        { 1u, 13u, 1.0f, "",    0.00f, 0.00f,  0.00f, false }, // 26 (!) TPMS
+        { 1u,  1u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 27 Brake Pad Wear
+        { 1u, 20u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 28 Washer Fluid
+        { 1u, 21u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 29 Amber Fuel Reserve
+        { 1u,  7u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 30 Amber Gearbox !
+        { 1u, 15u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 31 Exterior Lamp !
+        { 1u, 22u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 32 Amber Lane Departure
+        { 2u, 22u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 33 Green Lane Keep
+        { 2u, 23u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 34 Green Turn Arrows < >
+        { 2u, 14u, 1.0f, "",    0.00f, 0.00f,  0.00f, true  }, // 35 Glowing Green Front Fog
+        { 2u, 24u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 36 Adaptive Cruise
+        { 2u,  0u, 3.0f, "",    0.00f, 0.00f,  0.00f, false }, // 37 Green Auto-Hold Pedal
+        { 2u, 21u, 0.0f, "CNG", 0.38f, 0.16f, -0.11f, false }, // 38 Green CNG Fuel Pump
+        { 2u, 23u, 0.0f, "1",  -0.22f, 0.20f,  0.04f, false }, // 39 Green < 1 > Trailer Turn
+        { 2u, 24u, 1.0f, "",    0.00f, 0.00f,  0.00f, false }, // 40 Hill Descent Control
+        { 3u, 14u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 41 Blue High-Beam
+        { 3u,  6u, 0.0f, "",    0.00f, 0.00f,  0.00f, false }, // 42 Blue Cold Coolant
+    };
+
+    const float StartX = 104.0f;
+    const float StepX  = (W - 208.0f) / 8.0f;
+    const float StartY = TopY + 62.0f * SclY;
+    const float StepY  = 106.0f * SclY;
+    const float QuadSz = 88.0f * SclY;
+    const float Pulse  = 0.92f + 0.08f * std::sin(static_cast<float>(Reading.ElapsedSeconds) * 4.2f);
+
+    for (std::size_t Idx = 0u; Idx < 43u; ++Idx)
+    {
+        const TelltaleCellSpec& Spec = Cells[Idx];
+        const std::size_t Col = Idx % 9u;
+        const std::size_t Row = Idx / 9u;
+        const float Cx = StartX + static_cast<float>(Col) * StepX;
+        const float Cy = StartY + static_cast<float>(Row) * StepY;
+
+        RgbaColor Tint = RedLamp;
+        if (Spec.ColorGroup == 1u)      Tint = AmberLamp;
+        else if (Spec.ColorGroup == 2u) Tint = GreenLamp;
+        else if (Spec.ColorGroup == 3u) Tint = BlueLamp;
+
+        bool LiveTriggered = Spec.FeaturedGlow;
+        if (Idx == 6u  && Reading.CoolantTempCelsius > 104.0f)  LiveTriggered = true;
+        if (Idx == 15u && Reading.EscIntervening)               LiveTriggered = true;
+        if (Idx == 16u && !Configuration.StabilityEscEnabled)   LiveTriggered = true;
+        if (Idx == 17u && Reading.TcsIntervening)               LiveTriggered = true;
+        if (Idx == 18u && Reading.AbsIntervening)               LiveTriggered = true;
+        if (Idx == 29u && Reading.FuelFraction01 < 0.20f)       LiveTriggered = true;
+        if (Idx == 33u && Reading.AugmentedHud.RoadCarpetEnabled) LiveTriggered = true;
+        if (Idx == 36u && Reading.SpeedKph > 45.0f)             LiveTriggered = true;
+        if (Idx == 41u && Configuration.WindshieldHudEnabled)   LiveTriggered = true;
+
+        const float GlowLevel = LiveTriggered ? (1.18f * Pulse) : 0.72f;
+
+        // Subtle obsidian cell well + colored ambient halo on every glowing lamp
+        PanelBoxParameters Well {};
+        Well.CenterX           = Cx;
+        Well.CenterY           = Cy;
+        Well.WidthPx           = 106.0f * SclY;
+        Well.HeightPx          = 92.0f * SclY;
+        Well.CornerRadiusPx    = 22.0f * SclY;
+        Well.BorderThicknessPx = LiveTriggered ? 1.5f : 1.0f;
+        Well.HaloRadiusPx      = LiveTriggered ? 9.5f : 3.5f;
+        Well.PrimaryColor      = { 0.052f, 0.056f, 0.070f, 0.92f };
+        Well.SecondaryColor    = LiveTriggered
+            ? RgbaColor{ Tint.Red, Tint.Green, Tint.Blue, 0.72f }
+            : RgbaColor{ Tint.Red * 0.75f, Tint.Green * 0.75f, Tint.Blue * 0.75f, 0.28f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Well);
+
+        if (Spec.PictogramKind < 250u)
+        {
+            const float DrawSz = (Spec.PictogramShiftY != 0.0f) ? (QuadSz * 0.80f) : QuadSz;
+            ModularGaugeComponents::AppendComplicationMotif(
+                OutBuffer, 28u, Cx, Cy + Spec.PictogramShiftY * QuadSz, DrawSz, DrawSz,
+                Tint, Tint, 0.0f, GlowLevel, static_cast<float>(Spec.PictogramKind), Spec.SubMode);
+        }
+
+        if (Spec.OverlayText[0] != '\0')
+        {
+            ModularGaugeComponents::AppendCharacterRun(
+                OutBuffer, Typeface, Spec.OverlayText,
+                Cx, Cy + Spec.TextDyRatio * QuadSz, QuadSz * Spec.TextScaleRatio,
+                Tint, TextHorizontalAlign::Center, 0.45f, 0.035f,
+                LiveTriggered ? 0.50f : 0.34f, { Tint.Red * 0.55f, Tint.Green * 0.55f, Tint.Blue * 0.55f, 0.88f }, 0.88f);
+        }
+    }
+
+    // Remaining 2 cells of Row 4 (Cols 7..8): Live CAN-Bus Telltale Diagnostics Summary Pill
+    {
+        const float PillCx = StartX + 7.5f * StepX;
+        const float PillCy = StartY + 4.0f * StepY;
+        PanelBoxParameters Summary {};
+        Summary.CenterX           = PillCx;
+        Summary.CenterY           = PillCy;
+        Summary.WidthPx           = StepX + 106.0f * SclY;
+        Summary.HeightPx          = 92.0f * SclY;
+        Summary.CornerRadiusPx    = 22.0f * SclY;
+        Summary.BorderThicknessPx = 1.2f;
+        Summary.PrimaryColor      = { 0.056f, 0.068f, 0.078f, 0.94f };
+        Summary.SecondaryColor    = { 0.18f, 0.84f, 0.46f, 0.58f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Summary);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "BUS DIAGNOSTICS", PillCx, PillCy - 18.0f * SclY, 13.0f * SclY,
+            GreenLamp, TextHorizontalAlign::Center, 0.9f);
+        char BusSub[40] {};
+        std::snprintf(BusSub, sizeof(BusSub), "43 LAMPS  |  %d^C OIL", static_cast<int>(std::lround(Reading.OilTempCelsius)));
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, BusSub, PillCx, PillCy + 12.0f * SclY, 14.5f * SclY,
+            { 0.94f, 0.96f, 0.99f, 0.96f }, TextHorizontalAlign::Center, 0.4f);
+    }
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -1834,6 +2331,12 @@ void DashboardWidgetOverlayEncoder::EncodeSurface(
         case DashboardWidgetLayout::HorologicalComplications:
             AppendHorologicalMatrix(OutBuffer, Typeface, Reading, Configuration, PopupPush01);
             break;
+        case DashboardWidgetLayout::EvDynamicsCards:
+            AppendEvDynamicsSuite(OutBuffer, Typeface, Reading, Configuration, PopupPush01);
+            break;
+        case DashboardWidgetLayout::VehicleTelltaleGrid:
+            AppendTelltaleMatrix(OutBuffer, Typeface, Reading, Configuration, PopupPush01);
+            break;
         case DashboardWidgetLayout::BentoTelemetryCards:
             AppendBentoTelemetrySuite(OutBuffer, Typeface, Reading, Configuration, false, PopupPush01);
             break;
@@ -1881,15 +2384,17 @@ DashboardWidgetTouchResult DashboardWidgetOverlayEncoder::EvaluateTouchNormalize
         }
     }
 
-    // 2. Check 5-slot bottom navigation dock tabs (Rings | Chrono | Purple Orb | Stats | Hybrid)
+    // 2. Check 7-slot bottom navigation dock tabs (Rings | Chrono | EV Roll | Purple Orb | Telltales | Stats | Hybrid)
     if (Py >= H - 78.0f)
     {
         Result.LayoutModeCycled = true;
-        if (NormalizedU < 0.225f)      Result.SelectedLayoutIndex = 0u;   // CircularComplications
-        else if (NormalizedU < 0.405f) Result.SelectedLayoutIndex = 1u;   // HorologicalComplications
-        else if (NormalizedU < 0.595f) Result.SelectedLayoutIndex = 255u; // Center Purple Orb: cycle next!
-        else if (NormalizedU < 0.775f) Result.SelectedLayoutIndex = 2u;   // BentoTelemetryCards
-        else                           Result.SelectedLayoutIndex = 3u;   // HybridDriverDock
+        if (NormalizedU < 0.160f)      Result.SelectedLayoutIndex = 0u;   // CircularComplications
+        else if (NormalizedU < 0.285f) Result.SelectedLayoutIndex = 1u;   // HorologicalComplications
+        else if (NormalizedU < 0.415f) Result.SelectedLayoutIndex = 2u;   // EvDynamicsCards
+        else if (NormalizedU < 0.585f) Result.SelectedLayoutIndex = 255u; // Center Purple Orb: cycle next!
+        else if (NormalizedU < 0.718f) Result.SelectedLayoutIndex = 3u;   // VehicleTelltaleGrid
+        else if (NormalizedU < 0.842f) Result.SelectedLayoutIndex = 4u;   // BentoTelemetryCards
+        else                           Result.SelectedLayoutIndex = 5u;   // HybridDriverDock
         return Result;
     }
 

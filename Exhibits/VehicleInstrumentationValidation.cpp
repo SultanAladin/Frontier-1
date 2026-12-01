@@ -239,6 +239,421 @@ float LightningPolygonSdf(float PosX, float PosY) noexcept
     return Sgn * std::sqrt(MinD2);
 }
 
+float CroppedLightningBoltSdf(float Px, float Py, float Hx, float Hy) noexcept
+{
+    constexpr float Nvx[7] {  0.52f,  1.28f,  0.62f,  1.26f, -0.06f,  0.28f, -0.16f };
+    constexpr float Nvy[7] { -1.08f, -1.08f, -0.10f, -0.10f,  1.12f,  0.16f,  0.16f };
+    const float V0x = Nvx[0] * Hx, V0y = Nvy[0] * Hy;
+    float MinD2 = (Px - V0x) * (Px - V0x) + (Py - V0y) * (Py - V0y);
+    float Sgn   = 1.0f;
+    for (int I = 0; I < 7; ++I)
+    {
+        const int   J   = (I + 6) % 7;
+        const float Vix = Nvx[I] * Hx, Viy = Nvy[I] * Hy;
+        const float Vjx = Nvx[J] * Hx, Vjy = Nvy[J] * Hy;
+        const float Ex  = Vjx - Vix,   Ey  = Vjy - Viy;
+        const float Wx  = Px - Vix,    Wy  = Py - Viy;
+        const float T   = std::clamp((Wx * Ex + Wy * Ey) / std::max(Ex * Ex + Ey * Ey, 1.0e-6f), 0.0f, 1.0f);
+        const float Bx  = Wx - Ex * T, By  = Wy - Ey * T;
+        MinD2 = std::min(MinD2, Bx * Bx + By * By);
+        const bool C1 = (Py >= Viy);
+        const bool C2 = (Py <  Vjy);
+        const bool C3 = (Ex * Wy > Ey * Wx);
+        if ((C1 && C2 && C3) || (!C1 && !C2 && !C3)) Sgn = -Sgn;
+    }
+    return Sgn * std::sqrt(MinD2) - std::min(Hx, Hy) * 0.032f;
+}
+
+float ArcStrokeSdf(float Px, float Py, float ArcRad, float MidAngle, float HalfSpan, float HalfWidth) noexcept
+{
+    const float RelA = std::fabs(WrapAngle(std::atan2(Py, Px) - MidAngle));
+    if (RelA <= HalfSpan)
+    {
+        return std::fabs(std::hypot(Px, Py) - ArcRad) - HalfWidth;
+    }
+    const float CapAx = std::cos(MidAngle - HalfSpan) * ArcRad;
+    const float CapAy = std::sin(MidAngle - HalfSpan) * ArcRad;
+    const float CapBx = std::cos(MidAngle + HalfSpan) * ArcRad;
+    const float CapBy = std::sin(MidAngle + HalfSpan) * ArcRad;
+    return std::min(std::hypot(Px - CapAx, Py - CapAy), std::hypot(Px - CapBx, Py - CapBy)) - HalfWidth;
+}
+
+float FiveVertexPolySdf(
+    float Px, float Py,
+    float X0, float Y0,
+    float X1, float Y1,
+    float X2, float Y2,
+    float X3, float Y3,
+    float X4, float Y4) noexcept
+{
+    const float Vx[5] { X0, X1, X2, X3, X4 };
+    const float Vy[5] { Y0, Y1, Y2, Y3, Y4 };
+    float MinD2 = (Px - Vx[0]) * (Px - Vx[0]) + (Py - Vy[0]) * (Py - Vy[0]);
+    float Sgn   = 1.0f;
+    for (int I = 0; I < 5; ++I)
+    {
+        const int   J  = (I + 4) % 5;
+        const float Ex = Vx[J] - Vx[I], Ey = Vy[J] - Vy[I];
+        const float Wx = Px - Vx[I],    Wy = Py - Vy[I];
+        const float T  = std::clamp((Wx * Ex + Wy * Ey) / std::max(Ex * Ex + Ey * Ey, 1.0e-6f), 0.0f, 1.0f);
+        const float Bx = Wx - Ex * T,   By = Wy - Ey * T;
+        MinD2 = std::min(MinD2, Bx * Bx + By * By);
+        const bool C1 = (Py >= Vy[I]);
+        const bool C2 = (Py <  Vy[J]);
+        const bool C3 = (Ex * Wy > Ey * Wx);
+        if ((C1 && C2 && C3) || (!C1 && !C2 && !C3)) Sgn = -Sgn;
+    }
+    return Sgn * std::sqrt(MinD2);
+}
+
+float TelltalePictogramSdf(uint32_t Kind, float Px, float Py, float SubMode) noexcept
+{
+    constexpr float PiF = 3.14159265359f;
+    constexpr float W   = 0.070f;
+    if (Kind == 0u)
+    {
+        float D = std::min({
+            std::fabs(std::hypot(Px, Py) - 0.56f) - W,
+            ArcStrokeSdf(Px, Py, 0.78f, 0.0f, 0.66f, W),
+            ArcStrokeSdf(Px, Py, 0.78f, PiF,  0.66f, W) });
+        if (SubMode > 1.5f && SubMode < 2.5f)
+        {
+            D = std::min({ D,
+                SegmentDist(Px, Py, 0.0f, -0.26f, 0.0f, 0.06f) - W * 1.15f,
+                std::hypot(Px, Py - 0.25f) - W * 1.25f });
+        }
+        else if (SubMode >= 2.5f)
+        {
+            D = std::min({ D,
+                SegmentDist(Px, Py, -0.28f,  0.06f, -0.10f,  0.28f) - W * 0.95f,
+                SegmentDist(Px, Py, -0.14f,  0.14f,  0.28f, -0.16f) - W * 1.25f,
+                SegmentDist(Px, Py,  0.18f, -0.10f,  0.26f, -0.32f) - W * 1.15f });
+        }
+        return D;
+    }
+    if (Kind == 1u)
+    {
+        float D = std::fabs(std::hypot(Px, Py) - 0.54f) - W;
+        for (int K = -1; K <= 1; ++K)
+        {
+            const float Off = static_cast<float>(K) * 0.50f;
+            D = std::min(D, ArcStrokeSdf(Px, Py, 0.78f, Off,       0.14f, W));
+            D = std::min(D, ArcStrokeSdf(Px, Py, 0.78f, PiF + Off, 0.14f, W));
+        }
+        return D;
+    }
+    if (Kind == 2u)
+    {
+        const float Head    = std::hypot(Px, Py + 0.60f) - 0.18f;
+        const float Shld    = RoundedBoxSdf(Px, Py + 0.10f, 0.32f, 0.24f, 0.12f);
+        const float Legs    = RoundedBoxSdf(Px, Py - 0.46f, 0.22f, 0.22f, 0.06f);
+        const float BeltGap = SegmentDist(Px, Py, -0.56f, -0.44f, 0.54f, 0.26f) - 0.125f;
+        const float LapGap  = std::fabs(Py - 0.20f) - 0.095f;
+        const float Body    = std::max(std::min({ Head, Shld, Legs }), -std::min(BeltGap, LapGap));
+        const float StrapA  = SegmentDist(Px, Py, -0.54f, -0.42f, 0.52f, 0.24f) - 0.052f;
+        const float LapB    = SegmentDist(Px, Py, -0.46f,  0.20f, 0.46f, 0.20f) - 0.050f;
+        return std::min({ Body, StrapA, LapB });
+    }
+    if (Kind == 3u)
+    {
+        return std::min({
+            std::fabs(RoundedBoxSdf(Px, Py - 0.10f, 0.76f, 0.46f, 0.05f)) - W * 0.92f,
+            RoundedBoxSdf(Px + 0.42f, Py + 0.44f, 0.13f, 0.08f, 0.02f),
+            RoundedBoxSdf(Px - 0.42f, Py + 0.44f, 0.13f, 0.08f, 0.02f),
+            SegmentDist(Px, Py, -0.52f,  0.08f, -0.24f, 0.08f) - W * 0.85f,
+            SegmentDist(Px, Py,  0.24f,  0.08f,  0.52f, 0.08f) - W * 0.85f,
+            SegmentDist(Px, Py,  0.38f, -0.06f,  0.38f, 0.22f) - W * 0.85f });
+    }
+    if (Kind == 4u)
+    {
+        return std::min({
+            std::fabs(RoundedBoxSdf(Px, Py, 0.38f, 0.72f, 0.16f)) - W * 0.92f,
+            std::fabs(RoundedBoxSdf(Px, Py - 0.04f, 0.25f, 0.34f, 0.08f)) - W * 0.72f,
+            SegmentDist(Px, Py, -0.38f, -0.22f, -0.78f, 0.18f) - W * 0.95f,
+            SegmentDist(Px, Py,  0.38f, -0.22f,  0.78f, 0.18f) - W * 0.95f });
+    }
+    if (Kind == 5u)
+    {
+        const float CanPoly = FiveVertexPolySdf(Px, Py, -0.46f, -0.06f, 0.06f, -0.06f, 0.82f, -0.20f, 0.24f, 0.34f, -0.46f, 0.34f);
+        const float CanBody = (SubMode >= 0.5f) ? CanPoly : (std::fabs(CanPoly) - W * 0.88f);
+        return std::min({
+            CanBody,
+            UnevenDropSdf(Px - 0.80f, Py - 0.20f, 0.105f, 0.020f, 0.20f),
+            SegmentDist(Px, Py, -0.18f, -0.06f, -0.18f, -0.22f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.33f, -0.22f, -0.03f, -0.22f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.46f, -0.04f, -0.76f, -0.14f) - W * 0.82f,
+            SegmentDist(Px, Py, -0.76f, -0.14f, -0.70f,  0.16f) - W * 0.82f,
+            SegmentDist(Px, Py, -0.70f,  0.16f, -0.46f,  0.16f) - W * 0.82f });
+    }
+    if (Kind == 6u)
+    {
+        const float Wave1 = (std::fabs(Px) <= 0.74f) ? (std::fabs(Py - (0.52f + 0.065f * std::sin(Px * 8.5f))) - W * 0.82f) : 1.0f;
+        const float Wave2 = (std::fabs(Px) >= 0.25f && std::fabs(Px) <= 0.74f) ? (std::fabs(Py - (0.24f + 0.065f * std::sin(Px * 8.5f))) - W * 0.82f) : 1.0f;
+        return std::min({
+            SegmentDist(Px, Py, 0.0f, -0.74f, 0.0f, 0.16f) - W * 0.92f,
+            std::hypot(Px, Py - 0.18f) - 0.15f,
+            SegmentDist(Px, Py, 0.0f, -0.62f, 0.28f, -0.62f) - W * 0.78f,
+            SegmentDist(Px, Py, 0.0f, -0.42f, 0.28f, -0.42f) - W * 0.78f,
+            SegmentDist(Px, Py, 0.0f, -0.22f, 0.28f, -0.22f) - W * 0.78f,
+            Wave1, Wave2 });
+    }
+    if (Kind == 7u)
+    {
+        const float Ang   = std::atan2(Py, Px);
+        const float Tooth = std::clamp(std::cos(Ang * 12.0f) * 2.4f, -1.0f, 1.0f);
+        return std::min({
+            std::fabs(std::hypot(Px, Py) - (0.68f + 0.075f * Tooth)) - W * 0.90f,
+            SegmentDist(Px, Py, 0.0f, -0.30f, 0.0f, 0.06f) - W * 1.15f,
+            std::hypot(Px, Py - 0.26f) - W * 1.25f });
+    }
+    if (Kind == 8u)
+    {
+        const float Cx = -0.18f, Cy = 0.02f;
+        return std::min({
+            std::fabs(std::hypot(Px - Cx, Py - Cy) - 0.58f) - W * 0.92f,
+            std::fabs(std::hypot(Px - Cx, Py - Cy) - 0.18f) - W * 0.82f,
+            SegmentDist(Px, Py, Cx - 0.58f, Cy, Cx - 0.18f, Cy) - W * 0.82f,
+            SegmentDist(Px, Py, Cx + 0.18f, Cy, Cx + 0.58f, Cy) - W * 0.82f,
+            SegmentDist(Px, Py, Cx, Cy + 0.18f, Cx, Cy + 0.58f) - W * 0.82f,
+            SegmentDist(Px, Py, 0.64f, -0.38f, 0.64f, 0.10f) - W * 1.15f,
+            std::hypot(Px - 0.64f, Py - 0.34f) - W * 1.25f });
+    }
+    if (Kind == 9u)
+    {
+        return std::min({
+            std::fabs(RoundedBoxSdf(Px, Py + 0.10f, 0.66f, 0.32f, 0.18f)) - W * 0.92f,
+            SegmentDist(Px, Py, -0.44f, -0.38f, -0.44f, 0.18f) - W * 0.75f,
+            SegmentDist(Px, Py, -0.22f,  0.28f,  0.18f, 0.66f) - W * 1.05f });
+    }
+    if (Kind == 10u)
+    {
+        const float Hood  = (SubMode < 0.5f)
+            ? (SegmentDist(Px, Py, -0.32f, 0.02f, -0.72f, -0.28f) - W * 0.95f)
+            : (SegmentDist(Px, Py, -0.74f, 0.04f, -0.32f,  0.02f) - W * 0.85f);
+        const float Trunk = (SubMode >= 0.5f)
+            ? (SegmentDist(Px, Py,  0.40f, 0.02f,  0.72f, -0.28f) - W * 0.95f)
+            : (SegmentDist(Px, Py,  0.40f, 0.02f,  0.74f,  0.04f) - W * 0.85f);
+        return std::min({
+            std::fabs(std::hypot(Px + 0.44f, Py - 0.26f) - 0.16f) - W * 0.85f,
+            std::fabs(std::hypot(Px - 0.44f, Py - 0.26f) - 0.16f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.26f,  0.26f,  0.26f,  0.26f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.76f,  0.24f, -0.62f,  0.24f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.76f,  0.24f, -0.74f,  0.04f) - W * 0.85f,
+            SegmentDist(Px, Py,  0.62f,  0.24f,  0.76f,  0.24f) - W * 0.85f,
+            SegmentDist(Px, Py,  0.76f,  0.24f,  0.74f,  0.04f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.32f,  0.02f, -0.14f, -0.24f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.14f, -0.24f,  0.22f, -0.24f) - W * 0.85f,
+            SegmentDist(Px, Py,  0.22f, -0.24f,  0.40f,  0.02f) - W * 0.85f,
+            Hood, Trunk });
+    }
+    if (Kind == 11u || Kind == 12u)
+    {
+        const float Qx   = Px;
+        const float Qy   = (Kind == 11u && SubMode >= 0.5f) ? (Py + 0.24f) : Py;
+        const float K    = (Kind == 11u && SubMode >= 0.5f) ? 0.74f : 0.92f;
+        const float Cx   = Qx / K, Cy = Qy / K;
+        const float Body = RoundedBoxSdf(Cx, Cy - 0.10f, 0.68f, 0.22f, 0.10f);
+        const float CabW = std::clamp(0.46f - (Cy + 0.22f) * 0.30f, 0.28f, 0.56f);
+        const float Cab  = RoundedBoxSdf(Cx, Cy + 0.22f, CabW, 0.20f, 0.08f);
+        const float Tire = RoundedBoxSdf(std::fabs(Cx) - 0.52f, Cy - 0.36f, 0.13f, 0.14f, 0.04f);
+        const float Hull = std::min({ Body, Cab, Tire });
+        if (Kind == 12u)
+        {
+            const float Bolt = LightningPolygonSdf(Cx / 0.46f, (Cy + 0.02f) / 0.46f) * 0.46f;
+            return std::max(Hull, -Bolt) * K;
+        }
+        const float WinW = std::clamp(0.35f - (Cy + 0.22f) * 0.22f, 0.20f, 0.44f);
+        const float Win  = RoundedBoxSdf(Cx, Cy + 0.22f, WinW, 0.11f, 0.04f);
+        const float Lamp = std::hypot(std::fabs(Cx) - 0.44f, Cy + 0.08f) - 0.085f;
+        const float CarD = std::max(Hull, -std::min(Win, Lamp)) * K;
+        if (SubMode >= 0.5f)
+        {
+            const float Sx   = 0.13f * std::sin((Py - 0.16f) * 9.5f);
+            const float Skid = (Py >= 0.16f && Py <= 0.74f)
+                ? (std::min(std::fabs(Px - (-0.34f + Sx)), std::fabs(Px - (0.34f + Sx))) - W * 0.92f)
+                : 1.0f;
+            return std::min(CarD, Skid);
+        }
+        return CarD;
+    }
+    if (Kind == 13u)
+    {
+        float D = std::min({
+            ArcStrokeSdf(Px, Py, 0.68f, 0.0f, 0.72f, W * 0.92f),
+            ArcStrokeSdf(Px, Py, 0.68f, PiF,  0.72f, W * 0.92f),
+            SegmentDist(Px, Py, -0.46f,  0.52f,  0.46f,  0.52f) - W * 0.92f,
+            SegmentDist(Px, Py, -0.50f, -0.46f, -0.32f, -0.46f) - W * 0.92f,
+            SegmentDist(Px, Py,  0.32f, -0.46f,  0.50f, -0.46f) - W * 0.92f });
+        for (int K = -2; K <= 2; ++K)
+        {
+            const float Cx = static_cast<float>(K) * 0.19f;
+            D = std::min(D, SegmentDist(Px, Py, Cx, 0.52f, Cx, 0.64f) - W * 0.75f);
+        }
+        if (SubMode >= 0.5f)
+        {
+            D = std::min({ D,
+                SegmentDist(Px, Py, 0.0f, -0.30f, 0.0f, 0.08f) - W * 1.15f,
+                std::hypot(Px, Py - 0.30f) - W * 1.25f });
+        }
+        return D;
+    }
+    if (Kind == 14u)
+    {
+        const float Qx   = (SubMode >= 1.5f) ? -Px : Px;
+        const float Qy   = Py;
+        const float Lens = SegmentDist(Qx, Qy, 0.06f, -0.46f, 0.06f, 0.46f) - W * 0.90f;
+        const float Dome = ArcStrokeSdf((Qx - 0.06f) * 0.76f, Qy, 0.46f, 0.0f, 1.5708f, W * 0.85f) / 0.88f;
+        float D = std::min(Lens, Dome);
+        if (SubMode < 0.5f)
+        {
+            for (int K = -2; K <= 2; ++K)
+            {
+                const float Ry = static_cast<float>(K) * 0.19f;
+                D = std::min(D, SegmentDist(Qx, Qy, -0.74f, Ry, -0.12f, Ry) - W * 0.80f);
+            }
+        }
+        else
+        {
+            for (int K = -1; K <= 1; ++K)
+            {
+                const float Ry = static_cast<float>(K) * 0.27f;
+                D = std::min(D, SegmentDist(Qx, Qy, -0.74f, Ry + 0.16f, -0.12f, Ry) - W * 0.82f);
+            }
+            const float FogW = (std::fabs(Qy) <= 0.54f) ? (std::fabs(Qx - (-0.42f + 0.075f * std::sin(Qy * 8.5f))) - W * 0.82f) : 1.0f;
+            D = std::min(D, FogW);
+        }
+        return D;
+    }
+    if (Kind == 15u)
+    {
+        float D = std::min({
+            std::fabs(std::hypot(Px, Py - 0.04f) - 0.38f) - W * 0.88f,
+            std::fabs(RoundedBoxSdf(Px, Py + 0.44f, 0.18f, 0.12f, 0.03f)) - W * 0.82f,
+            SegmentDist(Px, Py, 0.0f, -0.14f, 0.0f, 0.08f) - W * 1.05f,
+            std::hypot(Px, Py - 0.24f) - W * 1.15f });
+        for (int K = 0; K < 7; ++K)
+        {
+            const float A  = -0.52f + static_cast<float>(K) * 0.698f;
+            const float Ux = std::cos(A), Uy = std::sin(A);
+            D = std::min(D, SegmentDist(Px, Py - 0.04f, Ux * 0.50f, Uy * 0.50f, Ux * 0.68f, Uy * 0.68f) - W * 0.75f);
+        }
+        return D;
+    }
+    if (Kind == 16u)
+    {
+        return std::min({
+            std::fabs(RoundedBoxSdf(Px - 0.02f, Py - 0.08f, 0.40f, 0.28f, 0.06f)) - W * 0.88f,
+            SegmentDist(Px, Py, -0.18f,  0.46f,  0.28f,  0.46f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.18f,  0.36f, -0.18f,  0.46f) - W * 0.85f,
+            SegmentDist(Px, Py,  0.28f,  0.36f,  0.28f,  0.46f) - W * 0.85f,
+            SegmentDist(Px, Py,  0.0f,  -0.20f,  0.0f,  -0.38f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.24f, -0.38f,  0.24f, -0.38f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.38f,  0.06f, -0.58f,  0.06f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.58f, -0.20f, -0.58f,  0.32f) - W * 0.85f,
+            std::fabs(RoundedBoxSdf(Px - 0.54f, Py - 0.10f, 0.12f, 0.18f, 0.03f)) - W * 0.85f });
+    }
+    if (Kind == 17u)
+    {
+        return std::min({
+            std::fabs(std::hypot(Px + 0.18f, Py - 0.10f) - 0.21f) - W * 0.88f,
+            std::fabs(std::hypot(Px - 0.18f, Py - 0.10f) - 0.21f) - W * 0.88f,
+            SegmentDist(Px, Py, -0.46f, -0.11f, 0.46f, -0.11f) - W * 0.88f,
+            ArcStrokeSdf(Px + 0.46f, Py - 0.14f, 0.25f, -2.30f, 0.78f, W * 0.88f),
+            ArcStrokeSdf(Px - 0.46f, Py - 0.14f, 0.25f, -0.84f, 0.78f, W * 0.88f) });
+    }
+    if (Kind == 18u)
+    {
+        float D = std::min({
+            std::fabs(RoundedBoxSdf(Px, Py, 0.46f, 0.34f, 0.08f)) - W * 0.88f,
+            SegmentDist(Px, Py, -0.78f, -0.12f, -0.46f, -0.12f) - W * 0.88f,
+            SegmentDist(Px, Py,  0.46f,  0.12f,  0.76f,  0.12f) - W * 0.88f });
+        for (int Ix = -1; Ix <= 1; ++Ix)
+        {
+            for (int Iy = -1; Iy <= 1; ++Iy)
+            {
+                D = std::min(D, std::hypot(Px - static_cast<float>(Ix) * 0.22f, Py - static_cast<float>(Iy) * 0.16f) - 0.048f);
+            }
+        }
+        return D;
+    }
+    if (Kind == 19u)
+    {
+        return std::min({
+            std::hypot(Px + 0.24f, Py + 0.30f) - 0.26f,
+            std::hypot(Px - 0.24f, Py + 0.44f) - 0.14f,
+            SegmentDist(Px, Py,  0.22f, -0.22f,  0.06f,  0.16f) - W * 1.35f,
+            SegmentDist(Px, Py,  0.06f,  0.16f, -0.32f,  0.16f) - W * 1.25f,
+            SegmentDist(Px, Py, -0.32f,  0.16f, -0.52f,  0.54f) - W * 1.20f,
+            SegmentDist(Px, Py,  0.42f, -0.26f,  0.22f,  0.38f) - W * 0.90f });
+    }
+    if (Kind == 20u)
+    {
+        return std::min({
+            ArcStrokeSdf(Px, Py - 0.48f, 0.92f, -1.5708f, 0.66f, W * 0.82f),
+            ArcStrokeSdf(Px, Py - 0.48f, 0.40f, -1.5708f, 0.66f, W * 0.82f),
+            SegmentDist(Px, Py - 0.48f, -0.25f, -0.31f, -0.56f, -0.73f) - W * 0.82f,
+            SegmentDist(Px, Py - 0.48f,  0.25f, -0.31f,  0.56f, -0.73f) - W * 0.82f,
+            SegmentDist(Px, Py, 0.0f, 0.42f, 0.0f, -0.58f) - W * 0.78f,
+            ArcStrokeSdf(Px + 0.28f, Py + 0.36f, 0.28f, -0.95f, 1.05f, W * 0.78f),
+            ArcStrokeSdf(Px - 0.28f, Py + 0.36f, 0.28f, -2.19f, 1.05f, W * 0.78f) });
+    }
+    if (Kind == 21u)
+    {
+        const float Cx   = (SubMode >= 0.5f) ? (Px - 0.10f) : Px;
+        const float Cy   = Py;
+        const float BoxR = RoundedBoxSdf(Cx + 0.10f, Cy - 0.02f, 0.28f, 0.52f, 0.06f);
+        const float WinR = RoundedBoxSdf(Cx + 0.10f, Cy + 0.24f, 0.17f, 0.15f, 0.03f);
+        const float Base = RoundedBoxSdf(Cx + 0.10f, Cy - 0.56f, 0.36f, 0.05f, 0.02f);
+        const float CabD = (SubMode >= 0.5f)
+            ? std::min(std::max(BoxR, -WinR), Base)
+            : std::min({ std::fabs(BoxR) - W * 0.85f, std::fabs(WinR) - W * 0.75f, Base });
+        float D = std::min({
+            CabD,
+            SegmentDist(Cx, Cy, 0.18f, -0.02f, 0.42f,  0.08f) - W * 0.82f,
+            SegmentDist(Cx, Cy, 0.42f,  0.08f, 0.42f,  0.42f) - W * 0.82f,
+            SegmentDist(Cx, Cy, 0.42f,  0.42f, 0.26f,  0.42f) - W * 0.82f,
+            SegmentDist(Cx, Cy, 0.24f, -0.34f, 0.42f, -0.18f) - W * 0.85f });
+        if (SubMode >= 0.5f)
+        {
+            D = std::min(D, FiveVertexPolySdf(Px + 0.56f, Py - 0.04f, -0.20f, 0.0f, 0.06f, -0.18f, 0.06f, 0.18f, 0.06f, 0.18f, -0.20f, 0.0f));
+        }
+        return D;
+    }
+    if (Kind == 22u)
+    {
+        return std::min({
+            SegmentDist(Px, Py, -0.68f, 0.54f, -0.30f, -0.52f) - W * 1.05f,
+            SegmentDist(Px, Py,  0.68f, 0.54f,  0.30f, -0.52f) - W * 1.05f,
+            SegmentDist(Px, Py,  0.0f, -0.50f,  0.0f,  -0.28f) - W * 0.90f,
+            SegmentDist(Px, Py,  0.0f, -0.10f,  0.0f,   0.14f) - W * 0.90f,
+            SegmentDist(Px, Py,  0.0f,  0.32f,  0.0f,   0.56f) - W * 0.90f });
+    }
+    if (Kind == 23u)
+    {
+        const float Qx    = std::fabs(Px) - 0.46f;
+        const float Shaft = RoundedBoxSdf(Qx + 0.13f, Py, 0.16f, 0.14f, 0.01f);
+        const float Head  = FiveVertexPolySdf(Qx, Py, 0.0f, -0.32f, 0.34f, 0.0f, 0.0f, 0.32f, 0.0f, 0.14f, 0.0f, -0.14f);
+        return std::fabs(std::min(Shaft, Head)) - W * 0.78f;
+    }
+    if (SubMode < 0.5f)
+    {
+        return std::min({
+            ArcStrokeSdf(Px - 0.06f, Py - 0.08f, 0.58f, -1.5708f, 2.25f, W * 0.90f),
+            SegmentDist(Px, Py,  0.06f,  0.08f, -0.26f, -0.24f) - W * 0.95f,
+            SegmentDist(Px, Py, -0.72f, -0.72f, -0.42f, -0.42f) - W * 0.95f,
+            SegmentDist(Px, Py, -0.42f, -0.42f, -0.62f, -0.42f) - W * 0.85f,
+            SegmentDist(Px, Py, -0.42f, -0.42f, -0.42f, -0.62f) - W * 0.85f });
+    }
+    const float Rx   = Px - 0.02f, Ry = Py - 0.14f;
+    const float Crx  = Rx * 0.94f + Ry * 0.34f;
+    const float Cry  = -Rx * 0.34f + Ry * 0.94f;
+    return std::min({
+        SegmentDist(Px, Py, -0.74f, 0.18f, 0.68f, 0.68f) - W * 0.90f,
+        ArcStrokeSdf(Px + 0.46f, Py + 0.44f, 0.24f, -1.5708f, 2.10f, W * 0.75f),
+        std::fabs(RoundedBoxSdf(Crx, Cry, 0.38f, 0.13f, 0.06f)) - W * 0.80f,
+        std::fabs(RoundedBoxSdf(Crx, Cry + 0.16f, 0.22f, 0.10f, 0.05f)) - W * 0.75f });
+}
+
 float SampleBilinearRed01(std::span<const uint8_t> Texels, uint32_t W, uint32_t H, float U, float V) noexcept
 {
     const float Fx = std::clamp(U, 0.0f, 1.0f) * static_cast<float>(W - 1u);
@@ -722,6 +1137,7 @@ void RasterizePrimitiveStreamReference(
                     const uint32_t Variant = static_cast<uint32_t>(E.ShapeParameters0[2] + 0.5f);
                     const float    ParamA  = E.ShapeParameters0[3];
                     const float    ParamB  = E.ShapeParameters1[0];
+                    const float    ParamC  = E.ShapeParameters1[1];
                     const float    Rad     = std::max(std::min(Hx, Hy), 1.0f);
                     auto Aa = [](float Sd) -> float { return std::clamp(0.5f - Sd / 1.05f, 0.0f, 1.0f); };
                     auto Lerp = [](float A, float B, float T) -> float { return A + (B - A) * std::clamp(T, 0.0f, 1.0f); };
@@ -1248,6 +1664,71 @@ void RasterizePrimitiveStreamReference(
                         OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
                         OutA = Aa(std::max(CircD, -ArrD)) * E.PrimaryRgba[3];
                     }
+                    else if (Variant == 27u)
+                    {
+                        const float CornerR  = (ParamC > 0.5f) ? ParamC : (std::min(Hx, Hy) * 0.24f);
+                        const float CardSd   = RoundedBoxSdf(Lx, Ly, Hx, Hy, CornerR);
+                        const float CardMask = Aa(CardSd);
+                        if (CardMask > 0.0f)
+                        {
+                            float Cr = E.SecondaryRgba[0];
+                            float Cg = E.SecondaryRgba[1];
+                            float Cb = E.SecondaryRgba[2];
+                            if (E.SecondaryRgba[3] > 0.5f)
+                            {
+                                const float Gs = std::max(Hy * 0.38f, 12.0f);
+                                const float Uv = (Ly + Hy) / Gs + 0.5f;
+                                const float Gl = std::fabs((Uv - std::floor(Uv)) - 0.5f) * Gs;
+                                const float Gm = std::clamp(1.1f - Gl, 0.0f, 1.0f);
+                                Cr += 0.025f * Gm; Cg += 0.028f * Gm; Cb += 0.030f * Gm;
+                            }
+                            const float Charge01 = std::clamp(ParamA, 0.04f, 0.98f);
+                            const float WaveBase = Lerp(0.68f, -0.66f, Charge01) * Hy;
+                            const float WaveY    = WaveBase + std::sin(Lx / std::max(Hx * 0.28f, 1.0f) + ParamB) * (Hy * 0.088f);
+                            const float BoltSd   = CroppedLightningBoltSdf(Lx, Ly, Hx, Hy);
+                            const float BoltMask = Aa(BoltSd);
+                            const float LiqMask  = std::clamp(0.5f - (WaveY - Ly) / 1.25f, 0.0f, 1.0f);
+
+                            const float TopShade = 0.92f + 0.08f * std::clamp(-Ly / std::max(Hy, 1.0f), 0.0f, 1.0f);
+                            const float Dr = 0.25f * TopShade, Dg = 0.26f * TopShade, Db = 0.28f * TopShade;
+                            const float Crest = std::exp(-std::fabs(Ly - WaveY) / std::max(Hy * 0.035f, 1.0f)) * 0.42f;
+                            const float Lr = Lerp(E.PrimaryRgba[0], std::min(1.0f, E.PrimaryRgba[0] + 0.20f), Crest);
+                            const float Lg = Lerp(E.PrimaryRgba[1], std::min(1.0f, E.PrimaryRgba[1] + 0.20f), Crest);
+                            const float Lb = Lerp(E.PrimaryRgba[2], std::min(1.0f, E.PrimaryRgba[2] + 0.18f), Crest);
+                            const float Br = Lerp(Dr, Lr, LiqMask);
+                            const float Bg = Lerp(Dg, Lg, LiqMask);
+                            const float Bb = Lerp(Db, Lb, LiqMask);
+
+                            const float Zt  = std::clamp((Ly - (WaveY - Hy * 0.14f)) / std::max(Hy * 0.36f, 1.0f), 0.0f, 1.0f);
+                            const float Cz  = Zt * Zt * (3.0f - 2.0f * Zt);
+                            const float Amb = std::exp(-std::max(BoltSd, 0.0f) / std::max(Hx * 0.22f, 1.0f)) * Cz * 0.28f * (1.0f - BoltMask);
+                            Cr = Lerp(Cr + E.PrimaryRgba[0] * Amb, Br, BoltMask);
+                            Cg = Lerp(Cg + E.PrimaryRgba[1] * Amb, Bg, BoltMask);
+                            Cb = Lerp(Cb + E.PrimaryRgba[2] * Amb, Bb, BoltMask);
+
+                            const float RimM = Aa(std::fabs(CardSd + 0.75f) - 0.75f) * 0.55f;
+                            OutR = std::min(1.0f, Cr + 0.08f * RimM);
+                            OutG = std::min(1.0f, Cg + 0.09f * RimM);
+                            OutB = std::min(1.0f, Cb + 0.10f * RimM);
+                            OutA = CardMask * E.PrimaryRgba[3];
+                        }
+                    }
+                    else if (Variant == 28u)
+                    {
+                        const uint32_t Kind    = static_cast<uint32_t>(std::clamp(std::round(ParamB), 0.0f, 24.0f));
+                        const float    ScalePx = std::max(Rad * 0.62f, 1.0f);
+                        const float    SdPx    = TelltalePictogramSdf(Kind, Lx / ScalePx, Ly / ScalePx, ParamC) * ScalePx;
+                        const float    CoreM   = Aa(SdPx);
+                        const float    GlowInt = std::clamp(ParamA, 0.0f, 1.30f);
+                        const float    Qt      = std::clamp((0.98f - std::hypot(Lx, Ly) / std::max(Rad, 1.0f)) / 0.64f, 0.0f, 1.0f);
+                        const float    QuadAtt = Qt * Qt * (3.0f - 2.0f * Qt);
+                        const float    HaloA   = std::exp(-std::max(SdPx, 0.0f) / std::max(Rad * 0.25f, 1.0f)) * 0.70f * GlowInt * QuadAtt;
+                        const float    HotMix  = CoreM * std::clamp(GlowInt, 0.0f, 1.0f) * 0.30f;
+                        OutR = Lerp(E.PrimaryRgba[0], 1.00f, HotMix);
+                        OutG = Lerp(E.PrimaryRgba[1], 0.98f, HotMix);
+                        OutB = Lerp(E.PrimaryRgba[2], 0.94f, HotMix);
+                        OutA = std::clamp(std::max(CoreM, HaloA), 0.0f, 1.0f) * E.PrimaryRgba[3];
+                    }
                 }
 
                 OutA *= ScissorW;
@@ -1702,10 +2183,14 @@ int main()
         CCfg.DriverTempCelsius = 20.5f;    // -> 10 C^ 3-stop gradient arc!
         ChronoOverlay.EncodeSurface(ChronoBuf, Typeface, CRead, CCfg);
 
-        const DashboardWidgetTouchResult ChronoTabHit = ChronoOverlay.EvaluateTouchNormalized(0.31f, 0.95f);
-        if (!ChronoTabHit.LayoutModeCycled || ChronoTabHit.SelectedLayoutIndex != 1u)
+        const DashboardWidgetTouchResult ChronoTabHit   = ChronoOverlay.EvaluateTouchNormalized(0.22f, 0.95f);
+        const DashboardWidgetTouchResult EvTabHit       = ChronoOverlay.EvaluateTouchNormalized(0.345f, 0.95f);
+        const DashboardWidgetTouchResult TelltaleTabHit = ChronoOverlay.EvaluateTouchNormalized(0.655f, 0.95f);
+        if (!ChronoTabHit.LayoutModeCycled || ChronoTabHit.SelectedLayoutIndex != 1u ||
+            !EvTabHit.LayoutModeCycled || EvTabHit.SelectedLayoutIndex != 2u ||
+            !TelltaleTabHit.LayoutModeCycled || TelltaleTabHit.SelectedLayoutIndex != 3u)
         {
-            std::cerr << "[FAIL] Expected 5-slot dock Chrono tab (u=0.31) to select HorologicalComplications (1)!\n";
+            std::cerr << "[FAIL] Expected 7-slot dock tabs to select Horological (1), EvDynamics (2), Telltales (3)!\n";
             return 1;
         }
 
@@ -1714,8 +2199,50 @@ int main()
         {
             return 1;
         }
+
+        // Render 14: EV Charging, Emerald Fuel Ring, Amber Oil Service, Roll Clinometer & Liquid-Lightning Cards
+        DashboardWidgetOverlayEncoder EvOverlay {};
+        EvOverlay.Initialize();
+        InstrumentPrimitiveBuffer EvBuf {};
+        EvBuf.ConfigureSurface(1280u, 720u);
+        VehicleInstrumentReading EvRead = WRead;
+        EvRead.FuelFraction01     = 0.60f;
+        EvRead.EstimatedRangeKm   = 320.0f;
+        EvRead.SpeedKph           = 120.0f;
+        EvRead.ChassisRollDegrees = -10.0f;
+        EvRead.ElapsedSeconds     = 0.25;
+        HmiInteractiveConfiguration EvCfg = WCfg;
+        EvCfg.WidgetLayout = DashboardWidgetLayout::EvDynamicsCards;
+        EvOverlay.EncodeSurface(EvBuf, Typeface, EvRead, EvCfg);
+
+        RasterizePrimitiveStreamReference(EvBuf, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.015f, 0.018f, 0.025f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "DashboardWidgetsEvDynamicsRender.png", EvBuf.QueryWidthPx(), EvBuf.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Render 15: 43-Item Glowing ISO Vehicle Informational Status Telltale Matrix
+        DashboardWidgetOverlayEncoder TelltaleOverlay {};
+        TelltaleOverlay.Initialize();
+        InstrumentPrimitiveBuffer TelltaleBuf {};
+        TelltaleBuf.ConfigureSurface(1280u, 720u);
+        VehicleInstrumentReading TRead = WRead;
+        TRead.FuelFraction01     = 0.68f;
+        TRead.CoolantTempCelsius = 92.0f;
+        TRead.OilTempCelsius     = 98.0f;
+        TRead.SpeedKph           = 0.0f;
+        TRead.ElapsedSeconds     = 0.0;
+        HmiInteractiveConfiguration TCfg = WCfg;
+        TCfg.WidgetLayout = DashboardWidgetLayout::VehicleTelltaleGrid;
+        TelltaleOverlay.EncodeSurface(TelltaleBuf, Typeface, TRead, TCfg);
+
+        RasterizePrimitiveStreamReference(TelltaleBuf, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.015f, 0.018f, 0.025f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "DashboardWidgetsTelltale43Render.png", TelltaleBuf.QueryWidthPx(), TelltaleBuf.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
     }
 
-    std::cout << "[PASS] Emitted 13 deterministic PNG renders in " << OutDir.string() << "\n";
+    std::cout << "[PASS] Emitted 15 deterministic PNG renders in " << OutDir.string() << "\n";
     return 0;
 }

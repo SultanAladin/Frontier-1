@@ -59,11 +59,13 @@ enum class DashboardWidgetLayout : uint8_t
 {
     CircularComplications    = 0u, // 8 Watch-Ultra circular liquid/radar/thermal/V2X/compass/SOS complications
     HorologicalComplications = 1u, // 16 Horological & Biometric Watch-Ultra complications (4x4 matrix)
-    BentoTelemetryCards      = 2u, // Dark-glass bento forecast curve, reaction bar, 3-wedge risk & recovery cards
-    HybridDriverDock         = 3u, // Compact left complications + right bento status cards + transient popups
-    TransientPopupsOnly      = 4u, // Clean display; only 1-5s animated self-destructing warning/fuel/chat popups
-    Hidden                   = 5u, // All dashboard display widgets on standby
-    Count                    = 6u,
+    EvDynamicsCards          = 2u, // 6 EV Charging, Fuel/Oil Ring, Roll Clinometer & Liquid-Lightning cards
+    VehicleTelltaleGrid      = 3u, // 43 ISO glowing vehicle informational telltale lamps (9x5 matrix)
+    BentoTelemetryCards      = 4u, // Dark-glass bento forecast curve, reaction bar, 3-wedge risk & recovery cards
+    HybridDriverDock         = 5u, // Compact left complications + right bento status cards + transient popups
+    TransientPopupsOnly      = 6u, // Clean display; only 1-5s animated self-destructing warning/fuel/chat popups
+    Hidden                   = 7u, // All dashboard display widgets on standby
+    Count                    = 8u,
 };
 
 enum class DashboardPopupKind : uint8_t

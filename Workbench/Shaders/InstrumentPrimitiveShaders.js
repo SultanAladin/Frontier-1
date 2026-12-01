@@ -184,6 +184,396 @@ float lightningPolygonSdf(vec2 pos)
     return s * sqrt(d);
 }
 
+float croppedLightningBoltSdf(vec2 pixelPos, vec2 cardHalfExt)
+{
+    const vec2 nv[7] = vec2[7](
+        vec2( 0.52, -1.08),
+        vec2( 1.28, -1.08),
+        vec2( 0.62, -0.10),
+        vec2( 1.26, -0.10),
+        vec2(-0.06,  1.12),
+        vec2( 0.28,  0.16),
+        vec2(-0.16,  0.16)
+    );
+    vec2 v0 = nv[0] * cardHalfExt;
+    float d = dot(pixelPos - v0, pixelPos - v0);
+    float s = 1.0;
+    for (int i = 0; i < 7; i++)
+    {
+        int j = (i + 6) % 7;
+        vec2 vi = nv[i] * cardHalfExt;
+        vec2 vj = nv[j] * cardHalfExt;
+        vec2 e  = vj - vi;
+        vec2 w  = pixelPos - vi;
+        vec2 b  = w - e * clamp(dot(w, e) / max(dot(e, e), 1.0e-6), 0.0, 1.0);
+        d = min(d, dot(b, b));
+        bvec3 c = bvec3(pixelPos.y >= vi.y, pixelPos.y < vj.y, e.x * w.y > e.y * w.x);
+        if (all(c) || all(not(c))) s = -s;
+    }
+    return s * sqrt(d) - min(cardHalfExt.x, cardHalfExt.y) * 0.032;
+}
+
+float arcStrokeSdf(vec2 p, float arcRad, float midAngle, float halfSpan, float halfWidth)
+{
+    float relA = abs(wrapAngleSigned(atan(p.y, p.x) - midAngle));
+    if (relA <= halfSpan)
+    {
+        return abs(length(p) - arcRad) - halfWidth;
+    }
+    vec2 capA = vec2(cos(midAngle - halfSpan), sin(midAngle - halfSpan)) * arcRad;
+    vec2 capB = vec2(cos(midAngle + halfSpan), sin(midAngle + halfSpan)) * arcRad;
+    return min(length(p - capA), length(p - capB)) - halfWidth;
+}
+
+float fiveVertPolySdf(vec2 p, vec2 v0, vec2 v1, vec2 v2, vec2 v3, vec2 v4)
+{
+    vec2 v[5] = vec2[5](v0, v1, v2, v3, v4);
+    float d = dot(p - v[0], p - v[0]);
+    float s = 1.0;
+    for (int i = 0; i < 5; i++)
+    {
+        int j = (i + 4) % 5;
+        vec2 e = v[j] - v[i];
+        vec2 w = p - v[i];
+        vec2 b = w - e * clamp(dot(w, e) / max(dot(e, e), 1.0e-6), 0.0, 1.0);
+        d = min(d, dot(b, b));
+        bvec3 c = bvec3(p.y >= v[i].y, p.y < v[j].y, e.x * w.y > e.y * w.x);
+        if (all(c) || all(not(c))) s = -s;
+    }
+    return s * sqrt(d);
+}
+
+float telltalePictogramSdf(int kind, vec2 p, float subMode)
+{
+    const float w = 0.070;
+    if (kind == 0)
+    {
+        float d = min(abs(length(p) - 0.56) - w, min(arcStrokeSdf(p, 0.78, 0.0, 0.66, w), arcStrokeSdf(p, 0.78, kPi, 0.66, w)));
+        if (subMode > 1.5 && subMode < 2.5)
+        {
+            d = min(d, min(segmentDist(p, vec2(0.0, -0.26), vec2(0.0, 0.06)) - w * 1.15, length(p - vec2(0.0, 0.25)) - w * 1.25));
+        }
+        else if (subMode >= 2.5)
+        {
+            float ped  = segmentDist(p, vec2(-0.28, 0.06), vec2(-0.10, 0.28)) - w * 0.95;
+            float sole = segmentDist(p, vec2(-0.14, 0.14), vec2( 0.28, -0.16)) - w * 1.25;
+            float ank  = segmentDist(p, vec2( 0.18, -0.10), vec2( 0.26, -0.32)) - w * 1.15;
+            d = min(d, min(ped, min(sole, ank)));
+        }
+        return d;
+    }
+    if (kind == 1)
+    {
+        float d = abs(length(p) - 0.54) - w;
+        for (int k = -1; k <= 1; k++)
+        {
+            float off = float(k) * 0.50;
+            d = min(d, arcStrokeSdf(p, 0.78, off,       0.14, w));
+            d = min(d, arcStrokeSdf(p, 0.78, kPi + off, 0.14, w));
+        }
+        return d;
+    }
+    if (kind == 2)
+    {
+        float head    = length(p - vec2(0.0, -0.60)) - 0.18;
+        float shld    = roundedBoxSdf(p - vec2(0.0, -0.10), vec2(0.32, 0.24), 0.12);
+        float legs    = roundedBoxSdf(p - vec2(0.0,  0.46), vec2(0.22, 0.22), 0.06);
+        float beltGap = segmentDist(p, vec2(-0.56, -0.44), vec2(0.54, 0.26)) - 0.125;
+        float lapGap  = abs(p.y - 0.20) - 0.095;
+        float body    = max(min(head, min(shld, legs)), -min(beltGap, lapGap));
+        float strapA  = segmentDist(p, vec2(-0.54, -0.42), vec2(0.52, 0.24)) - 0.052;
+        float lapB    = segmentDist(p, vec2(-0.46,  0.20), vec2(0.46, 0.20)) - 0.050;
+        return min(body, min(strapA, lapB));
+    }
+    if (kind == 3)
+    {
+        float box   = abs(roundedBoxSdf(p - vec2(0.0, 0.10), vec2(0.76, 0.46), 0.05)) - w * 0.92;
+        float postL = roundedBoxSdf(p - vec2(-0.42, -0.44), vec2(0.13, 0.08), 0.02);
+        float postR = roundedBoxSdf(p - vec2( 0.42, -0.44), vec2(0.13, 0.08), 0.02);
+        float minB  = segmentDist(p, vec2(-0.52, 0.08), vec2(-0.24, 0.08)) - w * 0.85;
+        float plsH  = segmentDist(p, vec2( 0.24, 0.08), vec2( 0.52, 0.08)) - w * 0.85;
+        float plsV  = segmentDist(p, vec2( 0.38, -0.06), vec2(0.38, 0.22)) - w * 0.85;
+        return min(min(box, min(postL, postR)), min(minB, min(plsH, plsV)));
+    }
+    if (kind == 4)
+    {
+        float hull  = abs(roundedBoxSdf(p, vec2(0.38, 0.72), 0.16)) - w * 0.92;
+        float cabin = abs(roundedBoxSdf(p - vec2(0.0, 0.04), vec2(0.25, 0.34), 0.08)) - w * 0.72;
+        float doorL = segmentDist(p, vec2(-0.38, -0.22), vec2(-0.78, 0.18)) - w * 0.95;
+        float doorR = segmentDist(p, vec2( 0.38, -0.22), vec2( 0.78, 0.18)) - w * 0.95;
+        return min(min(hull, cabin), min(doorL, doorR));
+    }
+    if (kind == 5)
+    {
+        float canPoly = fiveVertPolySdf(p, vec2(-0.46, -0.06), vec2(0.06, -0.06), vec2(0.82, -0.20), vec2(0.24, 0.34), vec2(-0.46, 0.34));
+        float canBody = (subMode >= 0.5) ? canPoly : (abs(canPoly) - w * 0.88);
+        float capS    = segmentDist(p, vec2(-0.18, -0.06), vec2(-0.18, -0.22)) - w * 0.85;
+        float capT    = segmentDist(p, vec2(-0.33, -0.22), vec2(-0.03, -0.22)) - w * 0.85;
+        float hndA    = segmentDist(p, vec2(-0.46, -0.04), vec2(-0.76, -0.14)) - w * 0.82;
+        float hndB    = segmentDist(p, vec2(-0.76, -0.14), vec2(-0.70,  0.16)) - w * 0.82;
+        float hndC    = segmentDist(p, vec2(-0.70,  0.16), vec2(-0.46,  0.16)) - w * 0.82;
+        float drop    = unevenDropSdf(p - vec2(0.80, 0.20), 0.105, 0.020, 0.20);
+        return min(min(canBody, drop), min(min(capS, capT), min(hndA, min(hndB, hndC))));
+    }
+    if (kind == 6)
+    {
+        float stem  = segmentDist(p, vec2(0.0, -0.74), vec2(0.0, 0.16)) - w * 0.92;
+        float bulb  = length(p - vec2(0.0, 0.18)) - 0.15;
+        float tick1 = segmentDist(p, vec2(0.0, -0.62), vec2(0.28, -0.62)) - w * 0.78;
+        float tick2 = segmentDist(p, vec2(0.0, -0.42), vec2(0.28, -0.42)) - w * 0.78;
+        float tick3 = segmentDist(p, vec2(0.0, -0.22), vec2(0.28, -0.22)) - w * 0.78;
+        float wave1 = (abs(p.x) <= 0.74) ? (abs(p.y - (0.52 + 0.065 * sin(p.x * 8.5))) - w * 0.82) : 1.0;
+        float wave2 = (abs(p.x) >= 0.25 && abs(p.x) <= 0.74) ? (abs(p.y - (0.24 + 0.065 * sin(p.x * 8.5))) - w * 0.82) : 1.0;
+        return min(min(min(stem, bulb), min(tick1, min(tick2, tick3))), min(wave1, wave2));
+    }
+    if (kind == 7)
+    {
+        float ang   = atan(p.y, p.x);
+        float tooth = clamp(cos(ang * 12.0) * 2.4, -1.0, 1.0);
+        float gear  = abs(length(p) - (0.68 + 0.075 * tooth)) - w * 0.90;
+        float stem  = segmentDist(p, vec2(0.0, -0.30), vec2(0.0, 0.06)) - w * 1.15;
+        float dotD  = length(p - vec2(0.0, 0.26)) - w * 1.25;
+        return min(gear, min(stem, dotD));
+    }
+    if (kind == 8)
+    {
+        vec2  c    = vec2(-0.18, 0.02);
+        float rim  = abs(length(p - c) - 0.58) - w * 0.92;
+        float ctr  = abs(length(p - c) - 0.18) - w * 0.82;
+        float spkL = segmentDist(p, c + vec2(-0.58, 0.0), c + vec2(-0.18, 0.0)) - w * 0.82;
+        float spkR = segmentDist(p, c + vec2( 0.18, 0.0), c + vec2( 0.58, 0.0)) - w * 0.82;
+        float spkB = segmentDist(p, c + vec2( 0.0, 0.18), c + vec2( 0.0, 0.58)) - w * 0.82;
+        float stem = segmentDist(p, vec2(0.64, -0.38), vec2(0.64, 0.10)) - w * 1.15;
+        float dotD = length(p - vec2(0.64, 0.34)) - w * 1.25;
+        return min(min(min(rim, ctr), min(spkL, min(spkR, spkB))), min(stem, dotD));
+    }
+    if (kind == 9)
+    {
+        float shell = abs(roundedBoxSdf(p - vec2(0.0, -0.10), vec2(0.66, 0.32), 0.18)) - w * 0.92;
+        float inner = segmentDist(p, vec2(-0.44, -0.38), vec2(-0.44, 0.18)) - w * 0.75;
+        float arm   = segmentDist(p, vec2(-0.22,  0.28), vec2( 0.18, 0.66)) - w * 1.05;
+        return min(shell, min(inner, arm));
+    }
+    if (kind == 10)
+    {
+        float whF   = abs(length(p - vec2(-0.44, 0.26)) - 0.16) - w * 0.85;
+        float whR   = abs(length(p - vec2( 0.44, 0.26)) - 0.16) - w * 0.85;
+        float sill  = segmentDist(p, vec2(-0.26, 0.26), vec2( 0.26, 0.26)) - w * 0.85;
+        float nose  = min(segmentDist(p, vec2(-0.76, 0.24), vec2(-0.62, 0.24)), segmentDist(p, vec2(-0.76, 0.24), vec2(-0.74, 0.04))) - w * 0.85;
+        float tail  = min(segmentDist(p, vec2( 0.62, 0.24), vec2( 0.76, 0.24)), segmentDist(p, vec2( 0.76, 0.24), vec2( 0.74, 0.04))) - w * 0.85;
+        float roof  = min(segmentDist(p, vec2(-0.32, 0.02), vec2(-0.14, -0.24)),
+                      min(segmentDist(p, vec2(-0.14, -0.24), vec2(0.22, -0.24)),
+                          segmentDist(p, vec2( 0.22, -0.24), vec2(0.40,  0.02)))) - w * 0.85;
+        float hood  = (subMode < 0.5)
+            ? (segmentDist(p, vec2(-0.32, 0.02), vec2(-0.72, -0.28)) - w * 0.95)
+            : (segmentDist(p, vec2(-0.74, 0.04), vec2(-0.32,  0.02)) - w * 0.85);
+        float trunk = (subMode >= 0.5)
+            ? (segmentDist(p, vec2( 0.40, 0.02), vec2( 0.72, -0.28)) - w * 0.95)
+            : (segmentDist(p, vec2( 0.40, 0.02), vec2( 0.74,  0.04)) - w * 0.85);
+        return min(min(min(whF, whR), min(sill, roof)), min(min(nose, tail), min(hood, trunk)));
+    }
+    if (kind == 11 || kind == 12)
+    {
+        vec2  q     = (kind == 11 && subMode >= 0.5) ? (p - vec2(0.0, -0.24)) : p;
+        float k     = (kind == 11 && subMode >= 0.5) ? 0.74 : 0.92;
+        vec2  c     = q / k;
+        float body  = roundedBoxSdf(c - vec2(0.0, 0.10), vec2(0.68, 0.22), 0.10);
+        float cabW  = clamp(0.46 - (c.y + 0.22) * 0.30, 0.28, 0.56);
+        float cabin = roundedBoxSdf(c - vec2(0.0, -0.22), vec2(cabW, 0.20), 0.08);
+        float tires = roundedBoxSdf(vec2(abs(c.x) - 0.52, c.y - 0.36), vec2(0.13, 0.14), 0.04);
+        float hull  = min(body, min(cabin, tires));
+        if (kind == 12)
+        {
+            float bolt = lightningPolygonSdf((c - vec2(0.0, -0.02)) / 0.46) * 0.46;
+            return max(hull, -bolt) * k;
+        }
+        float winW  = clamp(0.35 - (c.y + 0.22) * 0.22, 0.20, 0.44);
+        float win   = roundedBoxSdf(c - vec2(0.0, -0.22), vec2(winW, 0.11), 0.04);
+        float lamps = length(vec2(abs(c.x) - 0.44, c.y - 0.08)) - 0.085;
+        float carD  = max(hull, -min(win, lamps)) * k;
+        if (subMode >= 0.5)
+        {
+            float sx   = 0.13 * sin((p.y - 0.16) * 9.5);
+            float skid = (p.y >= 0.16 && p.y <= 0.74) ? (min(abs(p.x - (-0.34 + sx)), abs(p.x - (0.34 + sx))) - w * 0.92) : 1.0;
+            return min(carD, skid);
+        }
+        return carD;
+    }
+    if (kind == 13)
+    {
+        float sideR = arcStrokeSdf(p, 0.68, 0.0, 0.72, w * 0.92);
+        float sideL = arcStrokeSdf(p, 0.68, kPi, 0.72, w * 0.92);
+        float bot   = segmentDist(p, vec2(-0.46,  0.52), vec2( 0.46,  0.52)) - w * 0.92;
+        float lipL  = segmentDist(p, vec2(-0.50, -0.46), vec2(-0.32, -0.46)) - w * 0.92;
+        float lipR  = segmentDist(p, vec2( 0.32, -0.46), vec2( 0.50, -0.46)) - w * 0.92;
+        float d     = min(min(sideR, sideL), min(bot, min(lipL, lipR)));
+        for (int k = -2; k <= 2; k++)
+        {
+            float cx = float(k) * 0.19;
+            d = min(d, segmentDist(p, vec2(cx, 0.52), vec2(cx, 0.64)) - w * 0.75);
+        }
+        if (subMode >= 0.5)
+        {
+            d = min(d, min(segmentDist(p, vec2(0.0, -0.30), vec2(0.0, 0.08)) - w * 1.15, length(p - vec2(0.0, 0.30)) - w * 1.25));
+        }
+        return d;
+    }
+    if (kind == 14)
+    {
+        vec2  q    = (subMode >= 1.5) ? vec2(-p.x, p.y) : p;
+        float lens = segmentDist(q, vec2(0.06, -0.46), vec2(0.06, 0.46)) - w * 0.90;
+        vec2  e    = vec2((q.x - 0.06) * 0.76, q.y);
+        float dome = arcStrokeSdf(e, 0.46, 0.0, 1.5708, w * 0.85) / 0.88;
+        float d    = min(lens, dome);
+        if (subMode < 0.5)
+        {
+            for (int k = -2; k <= 2; k++)
+            {
+                float ry = float(k) * 0.19;
+                d = min(d, segmentDist(q, vec2(-0.74, ry), vec2(-0.12, ry)) - w * 0.80);
+            }
+        }
+        else
+        {
+            for (int k = -1; k <= 1; k++)
+            {
+                float ry = float(k) * 0.27;
+                d = min(d, segmentDist(q, vec2(-0.74, ry + 0.16), vec2(-0.12, ry)) - w * 0.82);
+            }
+            float fogW = (abs(q.y) <= 0.54) ? (abs(q.x - (-0.42 + 0.075 * sin(q.y * 8.5))) - w * 0.82) : 1.0;
+            d = min(d, fogW);
+        }
+        return d;
+    }
+    if (kind == 15)
+    {
+        float globe = abs(length(p - vec2(0.0, 0.04)) - 0.38) - w * 0.88;
+        float cap   = abs(roundedBoxSdf(p - vec2(0.0, -0.44), vec2(0.18, 0.12), 0.03)) - w * 0.82;
+        float stem  = segmentDist(p, vec2(0.0, -0.14), vec2(0.0, 0.08)) - w * 1.05;
+        float dotD  = length(p - vec2(0.0, 0.24)) - w * 1.15;
+        float d     = min(min(globe, cap), min(stem, dotD));
+        for (int k = 0; k < 7; k++)
+        {
+            float a = -0.52 + float(k) * 0.698;
+            vec2  u = vec2(cos(a), sin(a));
+            d = min(d, segmentDist(p - vec2(0.0, 0.04), u * 0.50, u * 0.68) - w * 0.75);
+        }
+        return d;
+    }
+    if (kind == 16)
+    {
+        float blk   = abs(roundedBoxSdf(p - vec2(0.02, 0.08), vec2(0.40, 0.28), 0.06)) - w * 0.88;
+        float sump  = segmentDist(p, vec2(-0.18, 0.46), vec2(0.28, 0.46)) - w * 0.85;
+        float sumpL = segmentDist(p, vec2(-0.18, 0.36), vec2(-0.18, 0.46)) - w * 0.85;
+        float sumpR = segmentDist(p, vec2( 0.28, 0.36), vec2( 0.28, 0.46)) - w * 0.85;
+        float topS  = segmentDist(p, vec2( 0.0, -0.20), vec2( 0.0, -0.38)) - w * 0.85;
+        float topB  = segmentDist(p, vec2(-0.24, -0.38), vec2(0.24, -0.38)) - w * 0.85;
+        float fanS  = segmentDist(p, vec2(-0.38, 0.06), vec2(-0.58, 0.06)) - w * 0.85;
+        float fanB  = segmentDist(p, vec2(-0.58, -0.20), vec2(-0.58, 0.32)) - w * 0.85;
+        float snout = abs(roundedBoxSdf(p - vec2(0.54, 0.10), vec2(0.12, 0.18), 0.03)) - w * 0.85;
+        return min(min(min(blk, snout), min(sump, min(sumpL, sumpR))), min(min(topS, topB), min(fanS, fanB)));
+    }
+    if (kind == 17)
+    {
+        float loopL = abs(length(p - vec2(-0.18, 0.10)) - 0.21) - w * 0.88;
+        float loopR = abs(length(p - vec2( 0.18, 0.10)) - 0.21) - w * 0.88;
+        float topB  = segmentDist(p, vec2(-0.46, -0.11), vec2(0.46, -0.11)) - w * 0.88;
+        float armL  = arcStrokeSdf(p - vec2(-0.46, 0.14), 0.25, -2.30, 0.78, w * 0.88);
+        float armR  = arcStrokeSdf(p - vec2( 0.46, 0.14), 0.25, -0.84, 0.78, w * 0.88);
+        return min(min(loopL, loopR), min(topB, min(armL, armR)));
+    }
+    if (kind == 18)
+    {
+        float can   = abs(roundedBoxSdf(p, vec2(0.46, 0.34), 0.08)) - w * 0.88;
+        float pipeL = segmentDist(p, vec2(-0.78, -0.12), vec2(-0.46, -0.12)) - w * 0.88;
+        float pipeR = segmentDist(p, vec2( 0.46,  0.12), vec2( 0.76,  0.12)) - w * 0.88;
+        float d     = min(can, min(pipeL, pipeR));
+        for (int ix = -1; ix <= 1; ix++)
+        {
+            for (int iy = -1; iy <= 1; iy++)
+            {
+                d = min(d, length(p - vec2(float(ix) * 0.22, float(iy) * 0.16)) - 0.048);
+            }
+        }
+        return d;
+    }
+    if (kind == 19)
+    {
+        float bag   = length(p - vec2(-0.24, -0.30)) - 0.26;
+        float head  = length(p - vec2( 0.24, -0.44)) - 0.14;
+        float torso = segmentDist(p, vec2( 0.22, -0.22), vec2( 0.06,  0.16)) - w * 1.35;
+        float lap   = segmentDist(p, vec2( 0.06,  0.16), vec2(-0.32,  0.16)) - w * 1.25;
+        float shin  = segmentDist(p, vec2(-0.32,  0.16), vec2(-0.52,  0.54)) - w * 1.20;
+        float seat  = segmentDist(p, vec2( 0.42, -0.26), vec2( 0.22,  0.38)) - w * 0.90;
+        return min(min(bag, head), min(min(torso, lap), min(shin, seat)));
+    }
+    if (kind == 20)
+    {
+        vec2  c     = vec2(0.0, 0.48);
+        float arcO  = arcStrokeSdf(p - c, 0.92, -1.5708, 0.66, w * 0.82);
+        float arcI  = arcStrokeSdf(p - c, 0.40, -1.5708, 0.66, w * 0.82);
+        float edgeL = segmentDist(p - c, vec2(-0.25, -0.31), vec2(-0.56, -0.73)) - w * 0.82;
+        float edgeR = segmentDist(p - c, vec2( 0.25, -0.31), vec2( 0.56, -0.73)) - w * 0.82;
+        float jet   = segmentDist(p, vec2(0.0, 0.42), vec2(0.0, -0.58)) - w * 0.78;
+        float sprL  = arcStrokeSdf(p - vec2(-0.28, -0.36), 0.28, -0.95, 1.05, w * 0.78);
+        float sprR  = arcStrokeSdf(p - vec2( 0.28, -0.36), 0.28, -2.19, 1.05, w * 0.78);
+        return min(min(min(arcO, arcI), min(edgeL, edgeR)), min(jet, min(sprL, sprR)));
+    }
+    if (kind == 21)
+    {
+        vec2  c     = (subMode >= 0.5) ? (p - vec2(0.10, 0.0)) : p;
+        float boxR  = roundedBoxSdf(c - vec2(-0.10, 0.02), vec2(0.28, 0.52), 0.06);
+        float winR  = roundedBoxSdf(c - vec2(-0.10, -0.24), vec2(0.17, 0.15), 0.03);
+        float base  = roundedBoxSdf(c - vec2(-0.10, 0.56), vec2(0.36, 0.05), 0.02);
+        float cabD  = (subMode >= 0.5) ? min(max(boxR, -winR), base) : min(min(abs(boxR) - w * 0.85, abs(winR) - w * 0.75), base);
+        float hoseA = segmentDist(c, vec2(0.18, -0.02), vec2(0.42,  0.08)) - w * 0.82;
+        float hoseB = segmentDist(c, vec2(0.42,  0.08), vec2(0.42,  0.42)) - w * 0.82;
+        float hoseC = segmentDist(c, vec2(0.42,  0.42), vec2(0.26,  0.42)) - w * 0.82;
+        float nozz  = segmentDist(c, vec2(0.24, -0.34), vec2(0.42, -0.18)) - w * 0.85;
+        float d     = min(cabD, min(min(hoseA, hoseB), min(hoseC, nozz)));
+        if (subMode >= 0.5)
+        {
+            vec2  t   = p - vec2(-0.56, 0.04);
+            float arr = fiveVertPolySdf(t, vec2(-0.20, 0.0), vec2(0.06, -0.18), vec2(0.06, 0.18), vec2(0.06, 0.18), vec2(-0.20, 0.0));
+            d = min(d, arr);
+        }
+        return d;
+    }
+    if (kind == 22)
+    {
+        float laneL = segmentDist(p, vec2(-0.68, 0.54), vec2(-0.30, -0.52)) - w * 1.05;
+        float laneR = segmentDist(p, vec2( 0.68, 0.54), vec2( 0.30, -0.52)) - w * 1.05;
+        float d1    = segmentDist(p, vec2(0.0, -0.50), vec2(0.0, -0.28)) - w * 0.90;
+        float d2    = segmentDist(p, vec2(0.0, -0.10), vec2(0.0,  0.14)) - w * 0.90;
+        float d3    = segmentDist(p, vec2(0.0,  0.32), vec2(0.0,  0.56)) - w * 0.90;
+        return min(min(laneL, laneR), min(d1, min(d2, d3)));
+    }
+    if (kind == 23)
+    {
+        vec2  q     = vec2(abs(p.x) - 0.46, p.y);
+        float shaft = roundedBoxSdf(q - vec2(-0.13, 0.0), vec2(0.16, 0.14), 0.01);
+        float head  = fiveVertPolySdf(q, vec2(0.0, -0.32), vec2(0.34, 0.0), vec2(0.0, 0.32), vec2(0.0, 0.14), vec2(0.0, -0.14));
+        return abs(min(shaft, head)) - w * 0.78;
+    }
+    if (subMode < 0.5)
+    {
+        vec2  c    = vec2(0.06, 0.08);
+        float dial = arcStrokeSdf(p - c, 0.58, -1.5708, 2.25, w * 0.90);
+        float need = segmentDist(p, c, c + vec2(-0.32, -0.32)) - w * 0.95;
+        float arrS = segmentDist(p, vec2(-0.72, -0.72), vec2(-0.42, -0.42)) - w * 0.95;
+        float arrA = segmentDist(p, vec2(-0.42, -0.42), vec2(-0.62, -0.42)) - w * 0.85;
+        float arrB = segmentDist(p, vec2(-0.42, -0.42), vec2(-0.42, -0.62)) - w * 0.85;
+        return min(min(dial, need), min(arrS, min(arrA, arrB)));
+    }
+    float ramp  = segmentDist(p, vec2(-0.74, 0.18), vec2(0.68, 0.68)) - w * 0.90;
+    vec2  r     = p - vec2(0.02, 0.14);
+    vec2  cr    = vec2(r.x * 0.94 + r.y * 0.34, -r.x * 0.34 + r.y * 0.94);
+    float carB  = abs(roundedBoxSdf(cr, vec2(0.38, 0.13), 0.06)) - w * 0.80;
+    float carT  = abs(roundedBoxSdf(cr - vec2(0.0, -0.16), vec2(0.22, 0.10), 0.05)) - w * 0.75;
+    float dialH = arcStrokeSdf(p - vec2(-0.46, -0.44), 0.24, -1.5708, 2.10, w * 0.75);
+    return min(min(ramp, dialH), min(carB, carT));
+}
+
 vec2 evaluateMandalaFiligree(vec2 localPos, float innerR, float outerR)
 {
     float spanR = max(outerR - innerR, 1.0);
@@ -610,6 +1000,7 @@ void main()
         int variant  = int(vShapeParams0.z + 0.5);
         float paramA = vShapeParams0.w;
         float paramB = vShapeParams1.x;
+        float paramC = vShapeParams1.y;
         float rad    = max(min(vHalfExtentPx.x, vHalfExtentPx.y), 1.0);
 
         if (variant == 0)
@@ -1080,6 +1471,56 @@ void main()
             float wingL  = segmentDist(vLocalPx, vec2(0.0, -rad * 0.44), vec2(-rad * 0.36, -rad * 0.06)) - rad * 0.105;
             float wingR  = segmentDist(vLocalPx, vec2(0.0, -rad * 0.44), vec2( rad * 0.36, -rad * 0.06)) - rad * 0.105;
             res          = vec4(vPrimaryRgba.rgb, aaOpacity(max(circD, -min(stemD, min(wingL, wingR)))) * vPrimaryRgba.a);
+        }
+        else if (variant == 27)
+        {
+            float cornerR  = (paramC > 0.5) ? paramC : (min(vHalfExtentPx.x, vHalfExtentPx.y) * 0.24);
+            float cardSd   = roundedBoxSdf(vLocalPx, vHalfExtentPx, cornerR);
+            float cardMask = aaOpacity(cardSd);
+            if (cardMask > 0.0)
+            {
+                vec3 col = vSecondaryRgba.rgb;
+                if (vSecondaryRgba.a > 0.5)
+                {
+                    float gridStep = max(vHalfExtentPx.y * 0.38, 12.0);
+                    float gridLine = abs(fract((vLocalPx.y + vHalfExtentPx.y) / gridStep + 0.5) - 0.5) * gridStep;
+                    col += vec3(0.025, 0.028, 0.030) * clamp(1.1 - gridLine, 0.0, 1.0);
+                }
+
+                float charge01 = clamp(paramA, 0.04, 0.98);
+                float waveBase = mix(0.68, -0.66, charge01) * vHalfExtentPx.y;
+                float waveY    = waveBase + sin(vLocalPx.x / max(vHalfExtentPx.x * 0.28, 1.0) + paramB) * (vHalfExtentPx.y * 0.088);
+                float boltSd   = croppedLightningBoltSdf(vLocalPx, vHalfExtentPx);
+                float boltMask = aaOpacity(boltSd);
+                float liqMask  = clamp(0.5 - (waveY - vLocalPx.y) / 1.25, 0.0, 1.0);
+
+                vec3  darkBolt = vec3(0.25, 0.26, 0.28) * (0.92 + 0.08 * clamp(-vLocalPx.y / max(vHalfExtentPx.y, 1.0), 0.0, 1.0));
+                vec3  litBolt  = vPrimaryRgba.rgb;
+                float crest    = exp(-abs(vLocalPx.y - waveY) / max(vHalfExtentPx.y * 0.035, 1.0));
+                litBolt        = mix(litBolt, min(litBolt + vec3(0.20, 0.20, 0.18), vec3(1.0)), crest * 0.42);
+                vec3  boltCol  = mix(darkBolt, litBolt, liqMask);
+
+                float chargeZ  = smoothstep(waveY - vHalfExtentPx.y * 0.14, waveY + vHalfExtentPx.y * 0.22, vLocalPx.y);
+                float ambient  = exp(-max(boltSd, 0.0) / max(vHalfExtentPx.x * 0.22, 1.0)) * chargeZ * 0.28;
+                col           += vPrimaryRgba.rgb * ambient * (1.0 - boltMask);
+                col            = mix(col, boltCol, boltMask);
+
+                float rimMask  = aaOpacity(abs(cardSd + 0.75) - 0.75);
+                col           += vec3(0.08, 0.09, 0.10) * rimMask * 0.55;
+                res            = vec4(col, cardMask * vPrimaryRgba.a);
+            }
+        }
+        else if (variant == 28)
+        {
+            int   kind      = int(clamp(floor(paramB + 0.5), 0.0, 24.0));
+            float scalePx   = max(rad * 0.62, 1.0);
+            float sdPx      = telltalePictogramSdf(kind, vLocalPx / scalePx, paramC) * scalePx;
+            float coreMask  = aaOpacity(sdPx);
+            float glowInt   = clamp(paramA, 0.0, 1.30);
+            float quadAtten = smoothstep(0.98, 0.34, length(vLocalPx) / max(rad, 1.0));
+            float haloAlpha = exp(-max(sdPx, 0.0) / max(rad * 0.25, 1.0)) * 0.70 * glowInt * quadAtten;
+            vec3  coreCol   = mix(vPrimaryRgba.rgb, vec3(1.0, 0.98, 0.94), coreMask * clamp(glowInt, 0.0, 1.0) * 0.30);
+            res             = vec4(coreCol, clamp(max(coreMask, haloAlpha), 0.0, 1.0) * vPrimaryRgba.a);
         }
     }
 

@@ -298,9 +298,28 @@ export class InstrumentClusterEncoder
             config.tractionControlEnabled ? [0.68, 0.74, 0.82, 0.90] : [0.98, 0.40, 0.30, 0.98], "left", 1.0);
 
         if (reading.leftSignalActive || (shiftCue && Math.sin(reading.elapsedSeconds * 28.0) > 0.0))
-            GaugeComponents.appendChevronSignal(buf, 548.0, 26.0, 9.0, 2.5, 5.5, Math.PI, 6.0, [0.24, 0.94, 0.56, 1.0]);
+            GaugeComponents.appendChevronSignal(buf, 522.0, 26.0, 9.0, 2.5, 5.5, Math.PI, 6.0, [0.24, 0.94, 0.56, 1.0]);
         if (reading.rightSignalActive || (shiftCue && Math.sin(reading.elapsedSeconds * 28.0) > 0.0))
-            GaugeComponents.appendChevronSignal(buf, 732.0, 26.0, 9.0, 2.5, 5.5, 0.0, 6.0, [0.24, 0.94, 0.56, 1.0]);
+            GaugeComponents.appendChevronSignal(buf, 804.0, 26.0, 9.0, 2.5, 5.5, 0.0, 6.0, [0.24, 0.94, 0.56, 1.0]);
+
+        {
+            const hudOn   = config.windshieldHudEnabled !== false;
+            const laneOn  = reading.augmentedHud?.roadCarpetEnabled !== false;
+            const absOn   = Boolean(reading.absIntervening);
+            const escWarn = Boolean(reading.escIntervening) || config.stabilityControlEnabled === false;
+            const hotCool = (reading.coolantTempCelsius ?? 89.0) > 104.0;
+            const lBlue   = hudOn   ? [0.22, 0.66, 1.00, 1.0] : [0.24, 0.30, 0.38, 0.55];
+            const lGreen  = laneOn  ? [0.18, 0.90, 0.36, 1.0] : [0.24, 0.30, 0.38, 0.55];
+            const lAbs    = absOn   ? [1.00, 0.66, 0.12, 1.0] : [0.38, 0.34, 0.26, 0.58];
+            const lEsc    = escWarn ? [1.00, 0.64, 0.12, 1.0] : [0.38, 0.34, 0.26, 0.58];
+            const lHot    = hotCool ? [0.98, 0.24, 0.20, 1.0] : [0.36, 0.26, 0.28, 0.55];
+            GaugeComponents.appendComplicationGlyph(buf, 28, 566.0, 26.0, 28.0, 28.0, lBlue,  lBlue,  0.0, hudOn   ? 0.78 : 0.15, 14.0, 0.0);
+            GaugeComponents.appendComplicationGlyph(buf, 28, 606.0, 26.0, 28.0, 28.0, lGreen, lGreen, 0.0, laneOn  ? 0.82 : 0.15, 22.0, 0.0);
+            GaugeComponents.appendComplicationGlyph(buf, 28, 646.0, 26.0, 28.0, 28.0, lGreen, lGreen, 0.0, sSpd > 40.0 ? 0.78 : 0.20, 24.0, 0.0);
+            GaugeComponents.appendComplicationGlyph(buf, 28, 686.0, 26.0, 28.0, 28.0, lAbs,   lAbs,   0.0, absOn   ? 0.95 : 0.20,  0.0, 2.0);
+            GaugeComponents.appendComplicationGlyph(buf, 28, 726.0, 26.0, 28.0, 28.0, lEsc,   lEsc,   0.0, escWarn ? 0.92 : 0.20, 11.0, 1.0);
+            GaugeComponents.appendComplicationGlyph(buf, 28, 766.0, 26.0, 28.0, 28.0, lHot,   lHot,   0.0, hotCool ? 0.95 : 0.20,  6.0, 0.0);
+        }
 
         GaugeComponents.appendText(
             buf, typeface, `RANGE ${Math.round(reading.estimatedRangeKm)} KM   |   ODO ${reading.odometerKm.toFixed(1)} KM`,
@@ -1436,13 +1455,25 @@ export class InstrumentClusterEncoder
             });
         }
 
-        const telltaleGlyphs = ["(!)", "BAT", "(O)", "ABS", "ESC", "AC"];
-        for (let tIdx = 0; tIdx < 6; tIdx++)
+        const clusterLamps = [
+            { kind:  0, sub: 2.0, col: [0.98, 0.24, 0.20, 0.92], glow: 0.62, txt: "" },
+            { kind:  3, sub: 0.0, col: [0.98, 0.24, 0.20, 0.88], glow: 0.52, txt: "" },
+            { kind:  5, sub: 0.0, col: [1.00, 0.64, 0.12, 0.92], glow: 0.58, txt: "" },
+            { kind:  6, sub: 0.0, col: [0.98, 0.24, 0.20, 0.96], glow: 0.85, txt: "" },
+            { kind:  0, sub: 0.0, col: [1.00, 0.64, 0.12, 0.96], glow: 0.85, txt: "ABS" },
+            { kind: 11, sub: 1.0, col: [1.00, 0.64, 0.12, 0.90], glow: 0.58, txt: "" },
+            { kind: 22, sub: 0.0, col: [0.18, 0.88, 0.34, 0.96], glow: 0.78, txt: "" },
+            { kind: 14, sub: 0.0, col: [0.20, 0.62, 1.00, 0.96], glow: 0.78, txt: "" },
+        ];
+        for (let tIdx = 0; tIdx < clusterLamps.length; tIdx++)
         {
-            GaugeComponents.appendText(
-                buf, typeface, telltaleGlyphs[tIdx],
-                440.0 + tIdx * 80.0, 444.0, 11.0,
-                [0.24, 0.33, 0.42, 0.78], "center", 0.5, 0.0, 0.0, [0, 0, 0, 0], 0.88);
+            const L  = clusterLamps[tIdx];
+            const tx = 416.0 + tIdx * 64.0;
+            GaugeComponents.appendComplicationGlyph(buf, 28, tx, 444.0, 32.0, 32.0, L.col, L.col, 0.0, L.glow, L.kind, L.sub);
+            if (L.txt)
+            {
+                GaugeComponents.appendText(buf, typeface, L.txt, tx, 444.5, 6.2, L.col, "center", 0.4);
+            }
         }
     }
 }
