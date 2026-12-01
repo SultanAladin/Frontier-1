@@ -9,11 +9,12 @@ const kPi       = Math.PI;
 const kDegToRad = Math.PI / 180.0;
 
 export const WidgetLayoutMode = Object.freeze({
-    CircularComplications: 0,
-    BentoTelemetryCards:   1,
-    HybridDriverDock:      2,
-    TransientPopupsOnly:   3,
-    Hidden:                4,
+    CircularComplications:    0,
+    HorologicalComplications: 1,
+    BentoTelemetryCards:      2,
+    HybridDriverDock:         3,
+    TransientPopupsOnly:      4,
+    Hidden:                   5,
 });
 
 export const DashboardPopupKind = Object.freeze({
@@ -71,28 +72,432 @@ function appendLineCapsule(buf, ax, ay, bx, by, thicknessPx, tint, haloPx = 0.0)
 //                                  8 PRECISION WATCH-ULTRA AUTOMOTIVE COMPLICATIONS
 //------------------------------------------------------------------------------------------------------------------------
 
-function appendLiquidFuelComplication(buf, typeface, cx, cy, radius, reading)
+function appendLiquidFuelComplication(buf, typeface, cx, cy, radius, reading, compactLiterScale = false)
 {
-    const fuel01 = clamp01(reading.fuelLevel01 ?? 0.68);
-    const liters = fuel01 * 62.0;
+    const fuel01  = clamp01(reading.fuelLevel01 ?? 0.68);
+    const liters  = compactLiterScale ? (0.4 + fuel01 * 1.4) : (fuel01 * 62.0);
+    const fluid01 = compactLiterScale ? Math.max(0.14, Math.min(0.52, fuel01 * 0.64)) : fuel01;
 
-    // 1. Sub-pixel multi-layer sloshing liquid sphere (Category 12 Variant 1)
     GaugeComponents.appendComplicationGlyph(
         buf, 1, cx, cy, radius * 2.0, radius * 2.0,
-        [1, 1, 1, 1], [1, 1, 1, 1], 0.0, fuel01, reading.elapsedSeconds * 2.2
+        [1, 1, 1, 1], [1, 1, 1, 1], 0.0, fluid01, reading.elapsedSeconds * 2.2
     );
 
-    // 2. Sculpted smooth white teardrop silhouette at top (Category 12 Variant 2)
     const dropTint = fuel01 <= 0.16 ? [1.0, 0.68, 0.24, 1.0] : [0.98, 0.99, 1.0, 1.0];
     GaugeComponents.appendComplicationGlyph(
-        buf, 2, cx, cy - radius * 0.50, radius * 0.34, radius * 0.36, dropTint
+        buf, 2, cx, cy - radius * 0.52, radius * 0.34, radius * 0.36, dropTint
     );
 
-    // 3. Crisp bold fuel volume readout ('42.2L')
     GaugeComponents.appendText(
-        buf, typeface, `${liters.toFixed(1)}L`, cx, cy + radius * 0.04, radius * 0.33,
+        buf, typeface, `${liters.toFixed(1)}L`, cx, cy - radius * (compactLiterScale ? 0.04 : -0.04), radius * 0.35,
         [1, 1, 1, 1], "center", 1.4, 0.04, 0.45, [0.02, 0.08, 0.14, 0.95], 1.00
     );
+}
+
+function appendDarkComplicationBase(
+    buf, cx, cy, radius,
+    fillColor = [0.055, 0.060, 0.072, 0.98],
+    rimColor  = [0.16,  0.18,  0.22,  0.72]
+)
+{
+    GaugeComponents.appendRoundedPanel(buf, {
+        centerX: cx,
+        centerY: cy,
+        widthPx: radius * 1.94,
+        heightPx: radius * 1.94,
+        cornerRadiusPx: radius * 0.97,
+        borderThicknessPx: 1.2,
+        primaryColor: fillColor,
+        secondaryColor: rimColor,
+    });
+}
+
+function appendWorldTimerRomanComplication(buf, typeface, cx, cy, radius, reading)
+{
+    for (let i = 0; i < 60; i++)
+    {
+        const ang   = i * 6.0 * kDegToRad - 0.5 * kPi;
+        const major = (i % 5 === 0);
+        const r0    = radius * (major ? 0.78 : 0.83);
+        const r1    = radius * 0.92;
+        appendLineCapsule(
+            buf,
+            cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0,
+            cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1,
+            major ? 1.85 : 1.15,
+            major ? [0.97, 0.98, 1.00, 0.98] : [0.72, 0.75, 0.82, 0.86]
+        );
+    }
+
+    GaugeComponents.appendText(buf, typeface, "LON", cx, cy - radius * 0.52, radius * 0.21, [0.92, 0.94, 0.98, 0.96], "center", 0.7, 0.03, 0.0, [0, 0, 0, 0], 0.96);
+    GaugeComponents.appendText(buf, typeface, "III", cx + radius * 0.54, cy, radius * 0.22, [0.98, 0.99, 1.00, 0.98], "center", 0.8, 0.02, 0.0, [0, 0, 0, 0], 0.96);
+    GaugeComponents.appendText(buf, typeface, "VI",  cx, cy + radius * 0.54, radius * 0.22, [0.98, 0.99, 1.00, 0.98], "center", 0.8, 0.02, 0.0, [0, 0, 0, 0], 0.96);
+    GaugeComponents.appendText(buf, typeface, "IX",  cx - radius * 0.54, cy, radius * 0.22, [0.98, 0.99, 1.00, 0.98], "center", 0.8, 0.02, 0.0, [0, 0, 0, 0], 0.96);
+
+    const elapsedMin = (reading.elapsedSeconds ?? 0.0) * 0.05;
+    const hourAng    = -2.35 + elapsedMin * 0.0833;
+    const minAng     =  2.32 + elapsedMin;
+    const goldTint   = [0.95, 0.70, 0.20, 1.0];
+
+    appendLineCapsule(buf, cx, cy, cx + Math.cos(hourAng) * radius * 0.48, cy + Math.sin(hourAng) * radius * 0.48, radius * 0.090, goldTint, 1.5);
+    appendLineCapsule(buf, cx, cy, cx + Math.cos(minAng)  * radius * 0.78, cy + Math.sin(minAng)  * radius * 0.78, radius * 0.072, goldTint, 1.5);
+
+    GaugeComponents.appendRoundedPanel(buf, {
+        centerX: cx, centerY: cy, widthPx: radius * 0.24, heightPx: radius * 0.24,
+        cornerRadiusPx: radius * 0.12, primaryColor: goldTint, secondaryColor: goldTint,
+    });
+    GaugeComponents.appendRoundedPanel(buf, {
+        centerX: cx, centerY: cy, widthPx: radius * 0.11, heightPx: radius * 0.11,
+        cornerRadiusPx: radius * 0.055, primaryColor: [0.03, 0.03, 0.04, 1.0], secondaryColor: [0.03, 0.03, 0.04, 1.0],
+    });
+}
+
+function appendDualCrescentSplitComplication(buf, typeface, cx, cy, radius, reading)
+{
+    const fuel01 = clamp01(reading.fuelLevel01 ?? 0.5714);
+    const throt  = clamp01(reading.throttle01 ?? 0.0);
+    const brake  = clamp01(reading.brake01 ?? 0.0);
+    const top01  = Math.max(0.18, Math.min(0.96, 0.69 + 0.12 * (fuel01 - 0.5714)));
+    const bot01  = Math.max(0.22, Math.min(0.98, 0.81 - 0.16 * throt + 0.10 * brake));
+
+    GaugeComponents.appendText(buf, typeface, `${Math.round(top01 * 100)}%`, cx, cy - radius * 0.56, radius * 0.29, [0.98, 0.99, 1.0, 1.0], "center", 1.0, 0.025, 0.0, [0, 0, 0, 0], 0.98);
+    GaugeComponents.appendText(buf, typeface, `${Math.round(bot01 * 100)}%`, cx, cy + radius * 0.56, radius * 0.29, [0.98, 0.99, 1.0, 1.0], "center", 1.0, 0.025, 0.0, [0, 0, 0, 0], 0.98);
+
+    const spanA = kPi - 0.56;
+    const upCy  = cy - radius * 0.57;
+    const inR   = radius * 0.40;
+    const outR  = radius * 0.54;
+    const meanR = 0.5 * (inR + outR);
+
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: upCy, innerRadiusPx: inR, outerRadiusPx: outR,
+        startAngleRad: 0.28, sweepAngleRad: spanA, roundCaps: true,
+        startColor: [0.20, 0.26, 0.28, 0.96], endColor: [0.20, 0.26, 0.28, 0.96],
+    });
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: upCy, innerRadiusPx: inR, outerRadiusPx: outR,
+        startAngleRad: 0.28, sweepAngleRad: spanA * top01, roundCaps: true,
+        startColor: [0.34, 0.96, 0.78, 1.0], endColor: [0.48, 0.99, 0.86, 1.0],
+    });
+
+    const beadAng = 0.28 + spanA * top01;
+    const bx      = cx + Math.cos(beadAng) * meanR;
+    const by      = upCy + Math.sin(beadAng) * meanR;
+    GaugeComponents.appendRoundedPanel(buf, {
+        centerX: bx, centerY: by, widthPx: radius * 0.20, heightPx: radius * 0.20,
+        cornerRadiusPx: radius * 0.10, primaryColor: [0.03, 0.03, 0.04, 1.0], secondaryColor: [0.03, 0.03, 0.04, 1.0],
+    });
+    GaugeComponents.appendRoundedPanel(buf, {
+        centerX: bx, centerY: by, widthPx: radius * 0.13, heightPx: radius * 0.13,
+        cornerRadiusPx: radius * 0.065, primaryColor: [0.44, 0.98, 0.84, 1.0], secondaryColor: [0.44, 0.98, 0.84, 1.0],
+    });
+
+    const loCy = cy + radius * 0.57;
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: loCy, innerRadiusPx: inR, outerRadiusPx: outR,
+        startAngleRad: kPi + 0.28, sweepAngleRad: spanA, roundCaps: true,
+        startColor: [0.22, 0.26, 0.18, 0.96], endColor: [0.22, 0.26, 0.18, 0.96],
+    });
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: loCy, innerRadiusPx: inR, outerRadiusPx: outR,
+        startAngleRad: kPi + 0.28, sweepAngleRad: spanA * bot01, roundCaps: true,
+        startColor: [0.72, 0.96, 0.24, 1.0], endColor: [0.88, 0.99, 0.36, 1.0],
+    });
+
+    const loBeadA = kPi + 0.28 + spanA * bot01;
+    const lbx     = cx + Math.cos(loBeadA) * meanR;
+    const lby     = loCy + Math.sin(loBeadA) * meanR;
+    GaugeComponents.appendRoundedPanel(buf, {
+        centerX: lbx, centerY: lby, widthPx: radius * 0.20, heightPx: radius * 0.20,
+        cornerRadiusPx: radius * 0.10, primaryColor: [0.03, 0.03, 0.04, 1.0], secondaryColor: [0.03, 0.03, 0.04, 1.0],
+    });
+    GaugeComponents.appendRoundedPanel(buf, {
+        centerX: lbx, centerY: lby, widthPx: radius * 0.13, heightPx: radius * 0.13,
+        cornerRadiusPx: radius * 0.065, primaryColor: [0.88, 0.98, 0.28, 1.0], secondaryColor: [0.88, 0.98, 0.28, 1.0],
+    });
+}
+
+function appendSegmentedDurationComplication(buf, typeface, cx, cy, radius, reading)
+{
+    appendDarkComplicationBase(buf, cx, cy, radius);
+
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: cy, innerRadiusPx: radius * 0.76, outerRadiusPx: radius * 0.93,
+        startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi,
+        startColor: [0.12, 0.13, 0.16, 0.98], endColor: [0.12, 0.13, 0.16, 0.98],
+    });
+
+    const spanDeg = [18.0, 14.0, 22.0, 13.0, 20.0, 14.0, 18.0, 13.0];
+    const palette = [
+        [0.36, 0.76, 0.99, 1.0],
+        [0.26, 0.44, 0.92, 1.0],
+        [0.48, 0.84, 1.00, 1.0],
+        [0.24, 0.32, 0.82, 1.0],
+        [0.34, 0.68, 0.98, 1.0],
+        [0.48, 0.86, 1.00, 1.0],
+        [0.28, 0.56, 0.96, 1.0],
+        [0.44, 0.82, 0.99, 1.0],
+    ];
+
+    let cursorDeg = -96.0;
+    for (let s = 0; s < 8; s++)
+    {
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: radius * 0.77, outerRadiusPx: radius * 0.92,
+            startAngleRad: (cursorDeg + 1.1) * kDegToRad, sweepAngleRad: (spanDeg[s] - 2.2) * kDegToRad,
+            roundCaps: false, startColor: palette[s], endColor: palette[s],
+        });
+        cursorDeg += spanDeg[s];
+    }
+
+    for (let t = 0; t < 48; t++)
+    {
+        const ang = t * 7.5 * kDegToRad - 0.5 * kPi;
+        appendLineCapsule(
+            buf,
+            cx + Math.cos(ang) * radius * 0.62, cy + Math.sin(ang) * radius * 0.62,
+            cx + Math.cos(ang) * radius * 0.69, cy + Math.sin(ang) * radius * 0.69,
+            1.15, [0.42, 0.46, 0.54, 0.84]
+        );
+    }
+
+    const estKm    = reading.estimatedRangeKm ?? 344.0;
+    const totalMin = Math.max(45, Math.round(estKm * 1.44));
+    const hrs      = Math.floor(totalMin / 60);
+    const mins     = String(totalMin % 60).padStart(2, "0");
+
+    GaugeComponents.appendText(buf, typeface, `${hrs}h`,   cx, cy - radius * 0.14, radius * 0.31, [0.72, 0.94, 1.00, 1.0], "center", 1.1, 0.025, 0.0, [0, 0, 0, 0], 0.98);
+    GaugeComponents.appendText(buf, typeface, `${mins}m`, cx, cy + radius * 0.20, radius * 0.25, [0.64, 0.72, 0.82, 0.96], "center", 0.8, 0.025, 0.0, [0, 0, 0, 0], 0.96);
+}
+
+function appendBiometricHeartComplication(buf, typeface, cx, cy, radius, reading)
+{
+    GaugeComponents.appendComplicationGlyph(buf, 18, cx, cy, radius * 2.0, radius * 2.0, [1, 1, 1, 1], [1, 1, 1, 1], 0.0, 0.0);
+    GaugeComponents.appendText(buf, typeface, "BPM", cx, cy - radius * 0.52, radius * 0.20, [0.58, 0.58, 0.62, 0.96], "center", 0.6, 0.03, 0.0, [0, 0, 0, 0], 0.96);
+
+    const gLoad = Math.hypot(reading.longitudinalG ?? 0.0, reading.lateralG ?? 0.0);
+    const bpm   = 72 + Math.round((reading.throttle01 ?? 0.0) * 14.0 + gLoad * 8.0);
+    GaugeComponents.appendText(buf, typeface, `${bpm}`, cx, cy - radius * 0.08, radius * 0.42, [1, 1, 1, 1], "center", 1.3, 0.03, 0.0, [0, 0, 0, 0], 1.00);
+
+    const beat = 1.0 + 0.06 * Math.max(0.0, Math.sin((reading.elapsedSeconds ?? 0.0) * 7.5));
+    GaugeComponents.appendComplicationGlyph(
+        buf, 18, cx, cy + radius * 0.46, radius * 0.54 * beat, radius * 0.54 * beat,
+        [0.99, 0.26, 0.30, 1.0], [1, 1, 1, 1], 0.0, 1.0
+    );
+}
+
+function appendVioletSectorPieComplication(buf, cx, cy, radius, reading)
+{
+    const sweep01 = Math.max(0.15, Math.min(0.92, 0.625 + 0.08 * Math.sin((reading.elapsedSeconds ?? 0.0) * 0.45)));
+    GaugeComponents.appendComplicationGlyph(buf, 19, cx, cy, radius * 2.0, radius * 2.0, [1, 1, 1, 1], [1, 1, 1, 1], 0.0, sweep01);
+}
+
+function appendGradientTempArcComplication(buf, typeface, cx, cy, radius, config)
+{
+    const ambientC = (config?.driverCabinCelsius ?? config?.driverTempC ?? 20.5) - 10.5;
+    const beadPos  = Math.max(0.05, Math.min(0.88, 0.09 + (ambientC - 10.0) / 38.0));
+    GaugeComponents.appendComplicationGlyph(buf, 20, cx, cy, radius * 2.0, radius * 2.0, [1, 1, 1, 1], [1, 1, 1, 1], 0.0, beadPos);
+
+    GaugeComponents.appendText(buf, typeface, `${Math.round(ambientC)}`, cx, cy - radius * 0.04, radius * 0.43, [1, 1, 1, 1], "center", 1.3, 0.03, 0.0, [0, 0, 0, 0], 1.00);
+    GaugeComponents.appendText(buf, typeface, "C^", cx + radius * 0.04, cy + radius * 0.54, radius * 0.25, [0.64, 0.84, 0.94, 0.96], "center", 0.8, 0.02, 0.0, [0, 0, 0, 0], 0.96);
+}
+
+function appendIsometricCubeComplication(buf, cx, cy, radius)
+{
+    const segs = [
+        { s: -87.0, w: 115.0, c0: [0.34, 0.46, 0.66, 0.98], c1: [0.40, 0.36, 0.72, 0.98] },
+        { s:  34.0, w: 112.0, c0: [0.68, 0.42, 0.98, 1.00], c1: [0.50, 0.28, 0.90, 1.00] },
+        { s: 152.0, w: 115.0, c0: [0.36, 0.26, 0.64, 0.98], c1: [0.22, 0.24, 0.32, 0.96] },
+    ];
+    for (const seg of segs)
+    {
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: radius * 0.70, outerRadiusPx: radius * 0.92,
+            startAngleRad: seg.s * kDegToRad, sweepAngleRad: seg.w * kDegToRad,
+            roundCaps: false, startColor: seg.c0, endColor: seg.c1,
+        });
+    }
+    GaugeComponents.appendComplicationGlyph(buf, 21, cx, cy + radius * 0.02, radius * 1.08, radius * 1.08, [1, 1, 1, 1]);
+}
+
+function appendNextHorizonScheduleComplication(buf, typeface, cx, cy, radius)
+{
+    GaugeComponents.appendText(buf, typeface, "NEXT", cx, cy - radius * 0.48, radius * 0.23, [0.84, 0.86, 0.90, 0.96], "center", 0.7, 0.03, 0.0, [0, 0, 0, 0], 0.96);
+    GaugeComponents.appendComplicationGlyph(buf, 22, cx, cy + radius * 0.04, radius * 2.02, radius * 2.02, [1, 1, 1, 1], [1, 1, 1, 1], 0.0, 0.0);
+
+    const espresso = [0.07, 0.05, 0.02, 0.98];
+    GaugeComponents.appendText(buf, typeface, "15:30", cx, cy + radius * 0.21, radius * 0.29, espresso, "center", 1.1, 0.025, 0.0, [0, 0, 0, 0], 0.98);
+    GaugeComponents.appendText(buf, typeface, "12", cx - radius * 0.13, cy + radius * 0.56, radius * 0.23, espresso, "center", 0.9, 0.02, 0.0, [0, 0, 0, 0], 0.98);
+    GaugeComponents.appendComplicationGlyph(buf, 22, cx + radius * 0.15, cy + radius * 0.56, radius * 0.30, radius * 0.30, espresso, espresso, 0.0, 1.0);
+}
+
+function appendSevenNodeSkierComplication(buf, typeface, cx, cy, radius)
+{
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: cy, innerRadiusPx: radius * 0.72, outerRadiusPx: radius * 0.76,
+        startAngleRad: -198.0 * kDegToRad, sweepAngleRad: 216.0 * kDegToRad,
+        startColor: [0.12, 0.32, 0.40, 0.90], endColor: [0.12, 0.32, 0.40, 0.90],
+    });
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: cy, innerRadiusPx: radius * 0.72, outerRadiusPx: radius * 0.76,
+        startAngleRad: -198.0 * kDegToRad, sweepAngleRad: 144.0 * kDegToRad,
+        startColor: [0.36, 0.88, 0.99, 0.96], endColor: [0.36, 0.88, 0.99, 0.96],
+    });
+
+    for (let n = 0; n < 7; n++)
+    {
+        const ang = (-198.0 + n * 36.0) * kDegToRad;
+        const nx  = cx + Math.cos(ang) * radius * 0.74;
+        const ny  = cy + Math.sin(ang) * radius * 0.74;
+        const col = (n < 5) ? [0.42, 0.92, 1.00, 1.0] : [0.14, 0.36, 0.44, 0.94];
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: nx, centerY: ny, widthPx: radius * 0.25, heightPx: radius * 0.25,
+            cornerRadiusPx: radius * 0.125, borderThicknessPx: radius * 0.052,
+            primaryColor: [0.03, 0.04, 0.05, 1.0], secondaryColor: col,
+        });
+    }
+
+    GaugeComponents.appendText(buf, typeface, "5/7", cx, cy - radius * 0.18, radius * 0.30, [0.96, 0.99, 1.00, 0.98], "center", 1.0, 0.02, 0.0, [0, 0, 0, 0], 0.98);
+    GaugeComponents.appendComplicationGlyph(buf, 23, cx, cy + radius * 0.34, radius * 1.08, radius * 1.08, [1, 1, 1, 1]);
+}
+
+function appendCrimsonWireframeBowlComplication(buf, typeface, cx, cy, radius, reading)
+{
+    const loadPct = Math.max(8, Math.min(99, 18 + Math.round((reading.throttle01 ?? 0.0) * 54.0)));
+    GaugeComponents.appendText(buf, typeface, `${loadPct}%`, cx, cy - radius * 0.56, radius * 0.31, [0.98, 0.99, 1.00, 0.98], "center", 1.0, 0.02, 0.0, [0, 0, 0, 0], 0.98);
+    GaugeComponents.appendComplicationGlyph(buf, 24, cx, cy + radius * 0.12, radius * 1.88, radius * 1.88, [1, 1, 1, 1]);
+}
+
+function appendAcousticDecibelComplication(buf, typeface, cx, cy, radius, reading)
+{
+    const rpm01    = Math.max(0.0, Math.min(1.1, (reading.engineRpm ?? 2520.0) / Math.max(reading.redlineRpm ?? 7200.0, 1000.0)));
+    const dbVal    = Math.max(68, Math.min(108, 90 + Math.round((rpm01 - 0.35) * 18.0)));
+    const litPills = Math.max(3, Math.min(13, Math.round((dbVal - 52.0) / 4.2)));
+
+    GaugeComponents.appendText(buf, typeface, `${dbVal}dB`, cx, cy - radius * 0.52, radius * 0.31, [1, 1, 1, 1], "center", 1.0, 0.02, 0.0, [0, 0, 0, 0], 0.98);
+
+    const arcOrigY = cy + radius * 0.72;
+    for (let p = 0; p < 13; p++)
+    {
+        const ang = -0.5 * kPi + (p - 6) * 0.135;
+        const col = (p < litPills) ? [0.99, 0.80, 0.16, 1.0] : [0.32, 0.34, 0.39, 0.88];
+        appendLineCapsule(
+            buf,
+            cx + Math.cos(ang) * radius * 0.68, arcOrigY + Math.sin(ang) * radius * 0.68,
+            cx + Math.cos(ang) * radius * 0.84, arcOrigY + Math.sin(ang) * radius * 0.84,
+            radius * 0.052, col
+        );
+    }
+
+    GaugeComponents.appendComplicationGlyph(buf, 25, cx, cy + radius * 0.38, radius * 0.82, radius * 0.82, [0.99, 0.79, 0.14, 1.0]);
+}
+
+function appendChronoSecondsSubdialComplication(buf, typeface, cx, cy, radius, reading)
+{
+    appendDarkComplicationBase(buf, cx, cy, radius, [0.03, 0.03, 0.04, 0.99], [0.12, 0.13, 0.16, 0.5]);
+
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: cy, innerRadiusPx: radius * 0.90, outerRadiusPx: radius * 0.95,
+        startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, startColor: [0.95, 0.96, 0.99, 0.98], endColor: [0.95, 0.96, 0.99, 0.98],
+    });
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: cy, innerRadiusPx: radius * 0.80, outerRadiusPx: radius * 0.84,
+        startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, startColor: [0.86, 0.88, 0.92, 0.94], endColor: [0.86, 0.88, 0.92, 0.94],
+    });
+
+    for (let s = 0; s < 60; s++)
+    {
+        const ang   = s * 6.0 * kDegToRad - 0.5 * kPi;
+        const major = (s % 5 === 0);
+        const r0    = radius * (major ? 0.66 : 0.72);
+        const r1    = radius * 0.79;
+        appendLineCapsule(
+            buf,
+            cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0,
+            cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1,
+            major ? 1.7 : 1.0,
+            major ? [0.95, 0.96, 0.99, 0.95] : [0.60, 0.62, 0.68, 0.82]
+        );
+    }
+
+    GaugeComponents.appendText(buf, typeface, "60", cx, cy - radius * 0.45, radius * 0.23, [0.98, 0.99, 1.00, 0.98], "center", 0.8, 0.02, 0.0, [0, 0, 0, 0], 0.96);
+    GaugeComponents.appendText(buf, typeface, "20", cx + radius * 0.37, cy + radius * 0.24, radius * 0.22, [0.96, 0.97, 1.00, 0.96], "center", 0.8, 0.02, 0.0, [0, 0, 0, 0], 0.96);
+    GaugeComponents.appendText(buf, typeface, "40", cx - radius * 0.37, cy + radius * 0.24, radius * 0.22, [0.96, 0.97, 1.00, 0.96], "center", 0.8, 0.02, 0.0, [0, 0, 0, 0], 0.96);
+
+    const secVal  = (40.6 + (reading.elapsedSeconds ?? 0.0)) % 60.0;
+    const handA   = -0.5 * kPi + (secVal / 60.0) * 2.0 * kPi;
+    const redHand = [0.96, 0.22, 0.24, 1.0];
+    appendLineCapsule(buf, cx, cy, cx + Math.cos(handA) * radius * 0.77, cy + Math.sin(handA) * radius * 0.77, radius * 0.060, redHand, 1.8);
+    GaugeComponents.appendRoundedPanel(buf, {
+        centerX: cx, centerY: cy, widthPx: radius * 0.17, heightPx: radius * 0.17,
+        cornerRadiusPx: radius * 0.085, primaryColor: redHand, secondaryColor: redHand,
+    });
+}
+
+function appendConcentricActivityRingsComplication(buf, cx, cy, radius, reading)
+{
+    const outer01 = Math.max(0.20, Math.min(0.96, 0.58 + 0.28 * (reading.throttle01 ?? 0.0)));
+    const inner01 = Math.max(0.18, Math.min(0.94, 0.32 + 0.38 * ((reading.powerKw ?? 60.0) / 420.0)));
+
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: cy, innerRadiusPx: radius * 0.69, outerRadiusPx: radius * 0.92,
+        startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, startColor: [0.26, 0.10, 0.11, 0.96], endColor: [0.26, 0.10, 0.11, 0.96],
+    });
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: cy, innerRadiusPx: radius * 0.69, outerRadiusPx: radius * 0.92,
+        startAngleRad: -0.5 * kPi, sweepAngleRad: outer01 * 2.0 * kPi, roundCaps: true,
+        startColor: [0.96, 0.28, 0.32, 1.0], endColor: [0.99, 0.40, 0.42, 1.0],
+    });
+
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: cy, innerRadiusPx: radius * 0.43, outerRadiusPx: radius * 0.65,
+        startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, startColor: [0.24, 0.20, 0.05, 0.96], endColor: [0.24, 0.20, 0.05, 0.96],
+    });
+    GaugeComponents.appendCircularArc(buf, {
+        centerX: cx, centerY: cy, innerRadiusPx: radius * 0.43, outerRadiusPx: radius * 0.65,
+        startAngleRad: -0.5 * kPi, sweepAngleRad: inner01 * 2.0 * kPi, roundCaps: true,
+        startColor: [0.98, 0.78, 0.10, 1.0], endColor: [1.00, 0.88, 0.24, 1.0],
+    });
+}
+
+function appendEmeraldElevationComplication(buf, typeface, cx, cy, radius, reading)
+{
+    const emerald = [0.22, 0.86, 0.48, 1.0];
+    const slate   = [0.34, 0.37, 0.43, 0.94];
+    const segs    = [
+        { s:   8.0, w: 78.0, lit: true  },
+        { s:  92.0, w: 76.0, lit: false },
+        { s: 192.0, w: 74.0, lit: false },
+        { s: -88.0, w: 56.0, lit: false },
+        { s: -26.0, w: 28.0, lit: false },
+    ];
+    for (const seg of segs)
+    {
+        const col = seg.lit ? emerald : slate;
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: radius * 0.73, outerRadiusPx: radius * 0.92,
+            startAngleRad: seg.s * kDegToRad, sweepAngleRad: seg.w * kDegToRad,
+            roundCaps: false, startColor: col, endColor: col,
+        });
+    }
+
+    for (let t = -1; t <= 1; t++)
+    {
+        const ang = kPi + t * 0.09;
+        const r0  = radius * (t === 0 ? 0.71 : 0.75);
+        const r1  = radius * 0.92;
+        appendLineCapsule(
+            buf,
+            cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0,
+            cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1,
+            t === 0 ? 2.0 : 1.4, [0.62, 0.65, 0.72, 0.92]
+        );
+    }
+
+    GaugeComponents.appendComplicationGlyph(buf, 26, cx, cy - radius * 0.39, radius * 0.38, radius * 0.38, emerald);
+    const gradePct = Math.max(12, Math.min(95, 36 + Math.round((reading.chassisPitchDeg ?? 0.0) * 3.0)));
+    GaugeComponents.appendText(buf, typeface, `${gradePct}%`, cx, cy + radius * 0.02, radius * 0.31, [1, 1, 1, 1], "center", 1.0, 0.02, 0.0, [0, 0, 0, 0], 0.98);
+    GaugeComponents.appendText(buf, typeface, "H", cx, cy + radius * 0.40, radius * 0.22, [0.92, 0.95, 0.98, 0.96], "center", 0.9, 0.02, 0.0, [0, 0, 0, 0], 0.96);
 }
 
 function appendLidarRadarComplication(buf, typeface, cx, cy, radius, reading)
@@ -281,32 +686,35 @@ function appendHazardSensorComplication(buf, cx, cy, radius)
     );
 }
 
-function appendV2xSignalComplication(buf, typeface, cx, cy, radius)
+function appendV2xSignalComplication(buf, typeface, cx, cy, radius, showDialRim = true)
 {
-    GaugeComponents.appendRoundedPanel(buf, {
-        centerX: cx,
-        centerY: cy,
-        widthPx: radius * 1.94,
-        heightPx: radius * 1.94,
-        cornerRadiusPx: radius * 0.97,
-        borderThicknessPx: 1.2,
-        primaryColor: [0.055, 0.060, 0.072, 0.98],
-        secondaryColor: [0.16, 0.19, 0.22, 0.72],
-    });
+    if (showDialRim)
+    {
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx,
+            centerY: cy,
+            widthPx: radius * 1.94,
+            heightPx: radius * 1.94,
+            cornerRadiusPx: radius * 0.97,
+            borderThicknessPx: 1.2,
+            primaryColor: [0.055, 0.060, 0.072, 0.98],
+            secondaryColor: [0.16, 0.19, 0.22, 0.72],
+        });
+    }
 
     GaugeComponents.appendText(
-        buf, typeface, "5G", cx, cy - radius * 0.52, radius * 0.27,
-        [0.98, 0.99, 1.0, 1.0], "center", 0.8, 0.035, 0.0, [0, 0, 0, 0], 0.96
+        buf, typeface, "5G", cx, cy - radius * 0.54, radius * 0.33,
+        [0.98, 0.99, 1.0, 1.0], "center", 0.9, 0.035, 0.0, [0, 0, 0, 0], 0.98
     );
 
     GaugeComponents.appendComplicationGlyph(
-        buf, 17, cx, cy + radius * 0.02, radius * 1.48, radius * 0.96,
+        buf, 17, cx, cy + radius * 0.02, radius * 1.78, radius * 1.06,
         [0.34, 0.88, 0.84, 1.0]
     );
 
     GaugeComponents.appendText(
-        buf, typeface, "eSIM", cx, cy + radius * 0.56, radius * 0.19,
-        [0.76, 0.80, 0.85, 0.94], "center", 0.5, 0.02, 0.0, [0, 0, 0, 0], 0.96
+        buf, typeface, "eSIM", cx, cy + radius * 0.58, radius * 0.22,
+        [0.78, 0.82, 0.87, 0.96], "center", 0.6, 0.02, 0.0, [0, 0, 0, 0], 0.96
     );
 }
 
@@ -443,39 +851,78 @@ export class DashboardWidgetOverlayEncoder
     {
         const w     = buf.widthPx;
         const h     = buf.heightPx;
-        const dockY = h - 46.0;
+        const dockH = 76.0;
+        const dockY = h - 0.5 * dockH;
 
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: 0.5 * w,
-            centerY: dockY + 4.0,
+            centerY: dockY,
             widthPx: w,
-            heightPx: 88.0,
+            heightPx: dockH,
             cornerRadiusPx: 0.0,
             gradientMode: 1.0,
             primaryColor: [0.025, 0.024, 0.036, 0.96],
             secondaryColor: [0.050, 0.046, 0.072, 0.99],
         });
-        appendLineCapsule(buf, 0.0, h - 88.0, w, h - 88.0, 1.2, [0.22, 0.21, 0.30, 0.55]);
+        appendLineCapsule(buf, 0.0, h - dockH, w, h - dockH, 1.2, [0.22, 0.21, 0.30, 0.55]);
 
-        const colX     = [w * 0.20, w * 0.40, w * 0.60, w * 0.80];
-        const motifY   = dockY - 8.0;
-        const labelY   = dockY + 22.0;
+        const colX     = [w * 0.14, w * 0.31, w * 0.50, w * 0.69, w * 0.86];
+        const motifY   = dockY - 9.0;
+        const labelY   = dockY + 21.0;
         const litWhite = [0.98, 0.98, 1.00, 1.00];
         const dimGrey  = [0.56, 0.58, 0.65, 0.88];
 
         const ringsAct = activeLayout === WidgetLayoutMode.CircularComplications;
-        GaugeComponents.appendComplicationGlyph(buf, 13, colX[0], motifY, 30.0, 30.0, ringsAct ? litWhite : dimGrey);
-        GaugeComponents.appendText(buf, typeface, "Rings", colX[0], labelY, 13.0, ringsAct ? litWhite : dimGrey, "center", 0.4, 0.015, 0.0, [0, 0, 0, 0], 0.96);
+        GaugeComponents.appendComplicationGlyph(buf, 13, colX[0], motifY, 28.0, 28.0, ringsAct ? litWhite : dimGrey);
+        GaugeComponents.appendText(buf, typeface, "Rings", colX[0], labelY, 12.5, ringsAct ? litWhite : dimGrey, "center", 0.4, 0.015, 0.0, [0, 0, 0, 0], 0.96);
+
+        const chronoAct = activeLayout === WidgetLayoutMode.HorologicalComplications;
+        GaugeComponents.appendComplicationGlyph(buf, 10, colX[1], motifY, 29.0, 29.0, chronoAct ? litWhite : dimGrey);
+        GaugeComponents.appendText(buf, typeface, "Chrono", colX[1], labelY, 12.5, chronoAct ? litWhite : dimGrey, "center", 0.4, 0.015, 0.0, [0, 0, 0, 0], 0.96);
+
+        GaugeComponents.appendComplicationGlyph(buf, 15, colX[2], dockY - 1.0, 104.0, 62.0, [1, 1, 1, 1]);
 
         const bentoAct = activeLayout === WidgetLayoutMode.BentoTelemetryCards;
-        GaugeComponents.appendComplicationGlyph(buf, 14, colX[1], motifY, 32.0, 32.0, bentoAct ? litWhite : [0.74, 0.75, 0.82, 0.92]);
-        GaugeComponents.appendText(buf, typeface, "Stats", colX[1], labelY, 13.0, bentoAct ? litWhite : dimGrey, "center", 0.4, 0.015, 0.0, [0, 0, 0, 0], 0.96);
-
-        GaugeComponents.appendComplicationGlyph(buf, 15, colX[2], dockY - 2.0, 108.0, 66.0, [1, 1, 1, 1]);
+        GaugeComponents.appendComplicationGlyph(buf, 14, colX[3], motifY, 29.0, 29.0, bentoAct ? litWhite : [0.74, 0.75, 0.82, 0.92]);
+        GaugeComponents.appendText(buf, typeface, "Stats", colX[3], labelY, 12.5, bentoAct ? litWhite : dimGrey, "center", 0.4, 0.015, 0.0, [0, 0, 0, 0], 0.96);
 
         const hybAct = activeLayout === WidgetLayoutMode.HybridDriverDock;
-        GaugeComponents.appendComplicationGlyph(buf, 16, colX[3], motifY, 32.0, 32.0, hybAct ? litWhite : dimGrey);
-        GaugeComponents.appendText(buf, typeface, "Hybrid", colX[3], labelY, 13.0, hybAct ? litWhite : dimGrey, "center", 0.4, 0.015, 0.0, [0, 0, 0, 0], 0.96);
+        GaugeComponents.appendComplicationGlyph(buf, 16, colX[4], motifY, 29.0, 29.0, hybAct ? litWhite : dimGrey);
+        GaugeComponents.appendText(buf, typeface, "Hybrid", colX[4], labelY, 12.5, hybAct ? litWhite : dimGrey, "center", 0.4, 0.015, 0.0, [0, 0, 0, 0], 0.96);
+    }
+
+    appendHorologicalMatrix(buf, typeface, reading, config, popupPush01)
+    {
+        const w     = buf.widthPx;
+        const colX  = [w * 0.175, w * 0.392, w * 0.608, w * 0.825];
+        const topY  = 84.0  + 60.0 * popupPush01;
+        const stepY = 148.0 - 22.0 * popupPush01;
+        const rad   = 65.0  - 10.0 * popupPush01;
+
+        const row1Y = topY;
+        const row2Y = topY + stepY;
+        const row3Y = topY + stepY * 2.0;
+        const row4Y = topY + stepY * 3.0;
+
+        appendLiquidFuelComplication(buf, typeface, colX[0], row1Y, rad, reading, true);
+        appendWorldTimerRomanComplication(buf, typeface, colX[1], row1Y, rad, reading);
+        appendDualCrescentSplitComplication(buf, typeface, colX[2], row1Y, rad, reading);
+        appendSegmentedDurationComplication(buf, typeface, colX[3], row1Y, rad, reading);
+
+        appendBiometricHeartComplication(buf, typeface, colX[0], row2Y, rad, reading);
+        appendV2xSignalComplication(buf, typeface, colX[1], row2Y, rad, false);
+        appendVioletSectorPieComplication(buf, colX[2], row2Y, rad, reading);
+        appendGradientTempArcComplication(buf, typeface, colX[3], row2Y, rad, config);
+
+        appendIsometricCubeComplication(buf, colX[0], row3Y, rad);
+        appendNextHorizonScheduleComplication(buf, typeface, colX[1], row3Y, rad);
+        appendSevenNodeSkierComplication(buf, typeface, colX[2], row3Y, rad);
+        appendCrimsonWireframeBowlComplication(buf, typeface, colX[3], row3Y, rad, reading);
+
+        appendAcousticDecibelComplication(buf, typeface, colX[0], row4Y, rad, reading);
+        appendChronoSecondsSubdialComplication(buf, typeface, colX[1], row4Y, rad, reading);
+        appendConcentricActivityRingsComplication(buf, colX[2], row4Y, rad, reading);
+        appendEmeraldElevationComplication(buf, typeface, colX[3], row4Y, rad, reading);
     }
 
     appendComplicationMatrix(buf, typeface, reading, compactLeftHalf, popupPush01)
@@ -860,6 +1307,9 @@ export class DashboardWidgetOverlayEncoder
             case WidgetLayoutMode.CircularComplications:
                 this.appendComplicationMatrix(buf, typeface, reading, false, popupPush01);
                 break;
+            case WidgetLayoutMode.HorologicalComplications:
+                this.appendHorologicalMatrix(buf, typeface, reading, config, popupPush01);
+                break;
             case WidgetLayoutMode.BentoTelemetryCards:
                 this.appendBentoTelemetrySuite(buf, typeface, reading, config, false, popupPush01);
                 break;
@@ -902,13 +1352,14 @@ export class DashboardWidgetOverlayEncoder
             }
         }
 
-        // 2. Check bottom navigation dock tabs (Rings / Stats / Purple Orb / Hybrid)
-        if (py >= h - 88.0)
+        // 2. Check 5-slot bottom navigation dock tabs (Rings | Chrono | Purple Orb | Stats | Hybrid)
+        if (py >= h - 78.0)
         {
-            if (normU < 0.30)      return { layoutChanged: true, selectedLayout: WidgetLayoutMode.CircularComplications, dismissedPopupIdx: -1 };
-            else if (normU < 0.50) return { layoutChanged: true, selectedLayout: WidgetLayoutMode.BentoTelemetryCards,   dismissedPopupIdx: -1 };
-            else if (normU < 0.70) return { layoutChanged: true, selectedLayout: -2, /* cycle next */                     dismissedPopupIdx: -1 };
-            else                   return { layoutChanged: true, selectedLayout: WidgetLayoutMode.HybridDriverDock,      dismissedPopupIdx: -1 };
+            if (normU < 0.225)      return { layoutChanged: true, selectedLayout: WidgetLayoutMode.CircularComplications,    dismissedPopupIdx: -1 };
+            else if (normU < 0.405) return { layoutChanged: true, selectedLayout: WidgetLayoutMode.HorologicalComplications, dismissedPopupIdx: -1 };
+            else if (normU < 0.595) return { layoutChanged: true, selectedLayout: -2, /* cycle next */                       dismissedPopupIdx: -1 };
+            else if (normU < 0.775) return { layoutChanged: true, selectedLayout: WidgetLayoutMode.BentoTelemetryCards,      dismissedPopupIdx: -1 };
+            else                    return { layoutChanged: true, selectedLayout: WidgetLayoutMode.HybridDriverDock,         dismissedPopupIdx: -1 };
         }
 
         return { layoutChanged: false, selectedLayout: -1, dismissedPopupIdx: -1 };

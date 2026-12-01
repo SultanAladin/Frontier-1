@@ -103,6 +103,13 @@ private:
         bool                            CompactLeftHalf,
         float                           PopupPush01) const;
 
+    void AppendHorologicalMatrix(
+        InstrumentPrimitiveBuffer&         OutBuffer,
+        const ProceduralTypefaceSheet&     Typeface,
+        const VehicleInstrumentReading&    Reading,
+        const HmiInteractiveConfiguration& Configuration,
+        float                              PopupPush01) const;
+
     void AppendBentoTelemetrySuite(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,

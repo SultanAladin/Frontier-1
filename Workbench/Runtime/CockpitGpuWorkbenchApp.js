@@ -277,7 +277,7 @@ class CockpitGpuWorkbench
             clusterTheme: 5,
             activePage: 1,
             driveProfile: 1,
-            widgetLayout: WidgetLayoutMode.CircularComplications,
+            widgetLayout: WidgetLayoutMode.HorologicalComplications,
             popupLifetimeSec: 3.5,
             driverCabinCelsius: 20.5,
             passengerCabinCelsius: 21.5,
@@ -565,7 +565,7 @@ class CockpitGpuWorkbench
             if (e.code === "Digit5") { this.config.clusterTheme = 4; this.syncUiButtons(); }
             if (e.code === "Digit6") { this.config.clusterTheme = 5; this.syncUiButtons(); }
             if (e.code === "Digit7") { this.config.clusterTheme = 6; this.syncUiButtons(); }
-            if (e.code === "KeyU")   { this.config.widgetLayout = (this.config.widgetLayout + 1) % 5; this.syncUiButtons(); }
+            if (e.code === "KeyU")   { this.config.widgetLayout = (this.config.widgetLayout + 1) % 6; this.syncUiButtons(); }
             if (e.code === "KeyF")   { this.config.fuelStationRouteActive = !this.config.fuelStationRouteActive; this.syncUiButtons(); }
             if (e.code === "KeyL")   { this.config.scenarioLeadCar = !this.config.scenarioLeadCar; this.syncUiButtons(); }
             if (e.code === "KeyO")   { this.config.scenarioOncoming = !this.config.scenarioOncoming; this.syncUiButtons(); }
@@ -611,7 +611,7 @@ class CockpitGpuWorkbench
                 if (wHit.layoutChanged)
                 {
                     if (wHit.selectedLayout === -2)
-                        this.config.widgetLayout = (this.config.widgetLayout + 1) % 4;
+                        this.config.widgetLayout = (this.config.widgetLayout + 1) % 5;
                     else
                         this.config.widgetLayout = wHit.selectedLayout;
                     this.syncUiButtons();

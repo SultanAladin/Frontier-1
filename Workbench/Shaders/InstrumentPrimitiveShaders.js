@@ -402,9 +402,18 @@ void main()
         {
             float ea = startA;
             float eb = startA + sweepA;
-            float d0 = segmentDist(vLocalPx, vec2(cos(ea), sin(ea)) * inR, vec2(cos(ea), sin(ea)) * outR);
-            float d1 = segmentDist(vLocalPx, vec2(cos(eb), sin(eb)) * inR, vec2(cos(eb), sin(eb)) * outR);
-            sd = min(d0, d1) - 0.5;
+            if (vShapeParams1.w >= 0.5)
+            {
+                float c0 = length(vLocalPx - vec2(cos(ea), sin(ea)) * meanR);
+                float c1 = length(vLocalPx - vec2(cos(eb), sin(eb)) * meanR);
+                sd = min(c0, c1) - halfW;
+            }
+            else
+            {
+                float d0 = segmentDist(vLocalPx, vec2(cos(ea), sin(ea)) * inR, vec2(cos(ea), sin(ea)) * outR);
+                float d1 = segmentDist(vLocalPx, vec2(cos(eb), sin(eb)) * inR, vec2(cos(eb), sin(eb)) * outR);
+                sd = min(d0, d1) - 0.5;
+            }
         }
         float core = aaOpacity(sd);
         if (vShapeParams0.y >= 0.5)
@@ -888,12 +897,189 @@ void main()
             float angX = atan(absP.y, max(absP.x, 1.0e-4));
             for (int k = 1; k <= 4; k++)
             {
-                float wr   = rad * (0.21 * float(k));
-                float maxA = 0.52 + 0.04 * float(k);
+                float wr   = rad * (0.22 * float(k));
+                float maxA = 0.54 + 0.045 * float(k);
                 float ad   = (angX <= maxA) ? abs(pixR - wr) : length(absP - vec2(cos(maxA), sin(maxA)) * wr);
-                outA = max(outA, aaOpacity(ad - rad * 0.042) * mix(1.0, 0.30, float(k - 1) / 3.0));
+                outA = max(outA, aaOpacity(ad - rad * 0.056) * mix(1.0, 0.32, float(k - 1) / 3.0));
             }
             res = vec4(vPrimaryRgba.rgb, outA * vPrimaryRgba.a);
+        }
+        else if (variant == 18)
+        {
+            if (paramA < 0.5)
+            {
+                float dialD = length(vLocalPx) - rad * 0.96;
+                vec2 glowOff = (vLocalPx - vec2(0.0, rad * 0.34)) / max(rad, 1.0);
+                float glowT = exp(-dot(glowOff, glowOff) * 1.65);
+                vec3 col = mix(vec3(0.028, 0.020, 0.024), vec3(0.38, 0.068, 0.074), glowT);
+                res = vec4(col, aaOpacity(dialD) * glowT * vPrimaryRgba.a);
+            }
+            else
+            {
+                float scaleR = rad * 1.28;
+                vec2 p = vec2(abs(vLocalPx.x) / scaleR, -vLocalPx.y / scaleR + 0.50);
+                float heartD = 0.0;
+                if (p.y + p.x > 1.0)
+                {
+                    vec2 dp = p - vec2(0.25, 0.75);
+                    heartD = (sqrt(dot(dp, dp)) - 0.35355339) * scaleR;
+                }
+                else
+                {
+                    vec2 dp1 = p - vec2(0.0, 1.0);
+                    float m  = 0.5 * max(p.x + p.y, 0.0);
+                    vec2 dp2 = p - vec2(m, m);
+                    float pol = (p.x - p.y >= 0.0) ? 1.0 : -1.0;
+                    heartD = sqrt(min(dot(dp1, dp1), dot(dp2, dp2))) * pol * scaleR;
+                }
+                float strokeD = abs(heartD + rad * 0.04) - rad * 0.088;
+                res = vec4(vPrimaryRgba.rgb, aaOpacity(strokeD) * vPrimaryRgba.a);
+            }
+        }
+        else if (variant == 19)
+        {
+            float outRingD = abs(length(vLocalPx) - rad * 0.94) - rad * 0.032;
+            float discD    = length(vLocalPx) - rad * 0.84;
+            float cwAng    = atan(vLocalPx.x, -vLocalPx.y);
+            if (cwAng < 0.0) cwAng += kTwoPi;
+            float sweepRad = clamp(paramA, 0.05, 0.98) * kTwoPi;
+
+            float seg0     = segmentDist(vLocalPx, vec2(0.0), vec2(0.0, -rad * 0.84));
+            float seg1     = segmentDist(vLocalPx, vec2(0.0), vec2(sin(sweepRad), -cos(sweepRad)) * (rad * 0.84));
+            float edgeDist = min(seg0, seg1);
+            float sectorSd = max(discD, (cwAng <= sweepRad) ? -edgeDist : edgeDist);
+
+            vec3 col     = vec3(0.055, 0.034, 0.110);
+            float angT   = clamp(cwAng / max(sweepRad, 0.01), 0.0, 1.0);
+            float radT   = clamp(length(vLocalPx) / max(rad * 0.84, 1.0), 0.0, 1.0);
+            vec3 pieCol  = mix(vec3(0.70, 0.54, 1.00), vec3(0.35, 0.19, 0.72), clamp(angT * 0.72 + radT * 0.28, 0.0, 1.0));
+            pieCol      += vec3(0.28, 0.22, 0.40) * clamp(1.2 - seg0, 0.0, 1.0) * step(vLocalPx.y, 0.0) * 0.35;
+
+            col = mix(col, pieCol, aaOpacity(sectorSd));
+            col = mix(col, vec3(0.62, 0.38, 0.99), aaOpacity(outRingD));
+            res = vec4(col, clamp(max(aaOpacity(discD), aaOpacity(outRingD)), 0.0, 1.0) * vPrimaryRgba.a);
+        }
+        else if (variant == 20)
+        {
+            float startA = 2.4783675;
+            float sweepA = 4.4680429;
+            float inR    = rad * 0.74;
+            float outR   = rad * 0.94;
+            float meanR  = 0.5 * (inR + outR);
+            float halfW  = 0.5 * (outR - inR);
+            float relMid = wrapAngleSigned(atan(vLocalPx.y, vLocalPx.x) - (startA + 0.5 * sweepA));
+            float prog   = clamp((relMid + 0.5 * sweepA) / sweepA, 0.0, 1.0);
+            float arcSd  = (abs(relMid) <= 0.5 * sweepA)
+                ? (abs(length(vLocalPx) - meanR) - halfW)
+                : (min(length(vLocalPx - vec2(cos(startA), sin(startA)) * meanR),
+                       length(vLocalPx - vec2(cos(startA + sweepA), sin(startA + sweepA)) * meanR)) - halfW);
+
+            vec3 s0  = vec3(0.20, 0.84, 0.97);
+            vec3 s1  = vec3(0.74, 0.52, 0.88);
+            vec3 s2  = vec3(0.98, 0.18, 0.35);
+            vec3 col = (prog < 0.5) ? mix(s0, s1, prog * 2.0) : mix(s1, s2, (prog - 0.5) * 2.0);
+
+            float dotAng = startA + sweepA * clamp(paramA, 0.04, 0.94);
+            float dotD   = length(vLocalPx - vec2(cos(dotAng), sin(dotAng)) * meanR);
+            float beadD  = dotD - halfW * 0.92;
+            float finalD = min(max(arcSd, -(dotD - (halfW + 2.4))), beadD);
+            col = mix(col, s0, aaOpacity(beadD) * 0.65);
+            res = vec4(col, aaOpacity(finalD) * vPrimaryRgba.a);
+        }
+        else if (variant == 21)
+        {
+            float cubeR = rad * 0.78;
+            float apoth = cubeR * 0.8660254;
+            vec2  q     = abs(vLocalPx);
+            float hexD  = max(q.x - apoth, q.x * 0.5 + q.y * 0.8660254 - apoth);
+            float sw    = rad * 0.055;
+            float sB    = segmentDist(vLocalPx, vec2(0.0), vec2(0.0, cubeR)) - sw;
+            float sL    = segmentDist(vLocalPx, vec2(0.0), vec2(-apoth, -0.5 * cubeR)) - sw;
+            float sR    = segmentDist(vLocalPx, vec2(0.0), vec2( apoth, -0.5 * cubeR)) - sw;
+            float tT    = segmentDist(vLocalPx, vec2(-0.48 * apoth, -0.74 * cubeR), vec2(0.48 * apoth, -0.24 * cubeR)) - sw * 0.88;
+            float tD    = segmentDist(vLocalPx, vec2( 0.48 * apoth, -0.24 * cubeR), vec2(0.48 * apoth,  0.02 * cubeR)) - sw * 0.85;
+            float finalD= max(hexD, -min(min(sB, min(sL, sR)), min(tT, tD)));
+            vec3  col   = (vLocalPx.y < -abs(vLocalPx.x) * 0.57735)
+                ? vec3(0.99, 0.99, 1.00)
+                : ((vLocalPx.x < 0.0) ? vec3(0.94, 0.95, 0.99) : vec3(0.85, 0.87, 0.93));
+            res = vec4(col, aaOpacity(finalD) * vPrimaryRgba.a);
+        }
+        else if (variant == 22)
+        {
+            if (paramA < 0.5)
+            {
+                float circD = length(vLocalPx - vec2(0.0, -rad * 0.04)) - rad * 0.86;
+                float boxD  = roundedBoxSdf(vLocalPx - vec2(0.0, rad * 0.38), vec2(rad * 0.88, rad * 0.50), rad * 0.22);
+                float bowlD = max(circD, boxD);
+                float lipD  = roundedBoxSdf(vLocalPx - vec2(0.0, -rad * 0.21), vec2(rad * 0.62, rad * 0.028), rad * 0.028);
+                float bowlM = aaOpacity(bowlD);
+                float lipM  = aaOpacity(lipD) * (1.0 - bowlM);
+                float gradY = clamp((vLocalPx.y + rad * 0.12) / max(rad * 0.95, 1.0), 0.0, 1.0);
+                vec3  bowlC = mix(vec3(0.99, 0.66, 0.13), vec3(0.86, 0.49, 0.04), gradY);
+                res = vec4(mix(vec3(0.56, 0.36, 0.08), bowlC, bowlM), clamp(bowlM + lipM * 0.85, 0.0, 1.0) * vPrimaryRgba.a);
+            }
+            else
+            {
+                float headD = length(vLocalPx - vec2(0.0, -rad * 0.34)) - rad * 0.25;
+                float bodyD = max(length(vLocalPx - vec2(0.0, rad * 0.54)) - rad * 0.52, vLocalPx.y - rad * 0.52);
+                res = vec4(vPrimaryRgba.rgb, aaOpacity(min(headD, bodyD)) * vPrimaryRgba.a);
+            }
+        }
+        else if (variant == 23)
+        {
+            vec2  p      = vLocalPx;
+            float ski1   = segmentDist(p, vec2(-rad * 0.62, -rad * 0.08), vec2(rad * 0.20, rad * 0.74)) - rad * 0.045;
+            float ski2   = segmentDist(p, vec2(-rad * 0.72,  rad * 0.06), vec2(rad * 0.08, rad * 0.84)) - rad * 0.042;
+            float pole   = segmentDist(p, vec2( rad * 0.46, -rad * 0.14), vec2(rad * 0.46, rad * 0.54)) - rad * 0.038;
+            float torso  = segmentDist(p, vec2(-rad * 0.10, -rad * 0.30), vec2(rad * 0.22, -rad * 0.16)) - rad * 0.095;
+            float leg    = segmentDist(p, vec2(-rad * 0.06, -rad * 0.20), vec2(-rad * 0.18, rad * 0.24)) - rad * 0.075;
+            float calf   = segmentDist(p, vec2(-rad * 0.18,  rad * 0.24), vec2(rad * 0.02, rad * 0.46)) - rad * 0.068;
+            float arm    = segmentDist(p, vec2( rad * 0.12, -rad * 0.24), vec2(rad * 0.46, -rad * 0.14)) - rad * 0.055;
+            float scarf  = segmentDist(p, vec2(-rad * 0.10, -rad * 0.32), vec2(-rad * 0.44, -rad * 0.34)) - rad * 0.050;
+            float head   = length(p - vec2(rad * 0.24, -rad * 0.44)) - rad * 0.125;
+            float equipM = aaOpacity(min(min(ski1, ski2), pole));
+            float bodyM  = aaOpacity(min(min(min(torso, leg), min(calf, arm)), min(scarf, head)));
+            res = vec4(mix(vec3(0.36, 0.86, 0.98), vec3(0.92, 0.98, 1.00), bodyM), clamp(max(equipM, bodyM), 0.0, 1.0) * vPrimaryRgba.a);
+        }
+        else if (variant == 24)
+        {
+            vec2  relP     = vLocalPx - vec2(0.0, -rad * 0.04);
+            float rx       = rad * 0.84;
+            float ryTop    = rad * 0.15;
+            vec2  glowNorm = (vLocalPx - vec2(0.0, -rad * 0.10)) / vec2(rad * 0.44, rad * 0.34);
+            float edgeFade = smoothstep(0.98, 0.32, length(vLocalPx) / max(rad, 1.0));
+            float coreGlow = exp(-dot(glowNorm, glowNorm) * 1.15) * edgeFade;
+
+            float sphereD  = length(relP) - rx;
+            float inBowl   = aaOpacity(max(sphereD, -relP.y - ryTop * 0.2));
+            float outerArc = aaOpacity(abs(sphereD) - rad * 0.032) * step(0.0, relP.y);
+            float topRimM  = aaOpacity(abs(length(relP / vec2(rx, ryTop)) - 1.0) * ryTop * 1.35 - rad * 0.030);
+            float lat1     = abs(length(relP / vec2(rx * 0.96, rx * 0.46)) - 1.0) * (rx * 0.46) - rad * 0.024;
+            float lat2     = abs(length(relP / vec2(rx * 0.88, rx * 0.72)) - 1.0) * (rx * 0.72) - rad * 0.024;
+            float latM     = max(aaOpacity(lat1), aaOpacity(lat2)) * step(0.0, relP.y) * inBowl;
+
+            vec3  col      = vec3(0.24, 0.03, 0.06) * inBowl;
+            col           += mix(vec3(0.68, 0.10, 0.18), vec3(1.00, 0.38, 0.48), coreGlow) * coreGlow * 0.92;
+            vec3  wireTint = (relP.y >= 0.0) ? vec3(0.86, 0.22, 0.28) : vec3(0.52, 0.12, 0.16);
+            float wireM    = max(topRimM, max(outerArc * 0.85, latM * 0.65));
+            col            = mix(col, wireTint + vec3(0.14, 0.12, 0.12) * coreGlow, wireM);
+            res            = vec4(col, clamp(max(max(inBowl * 0.78, wireM), coreGlow * 0.90), 0.0, 1.0) * vPrimaryRgba.a);
+        }
+        else if (variant == 25)
+        {
+            vec2  triP   = vLocalPx - vec2(0.0, rad * 0.22);
+            float triD   = eqTriangleUpSdf(triP, rad * 0.68) - rad * 0.13;
+            float stemD  = segmentDist(triP, vec2(0.0, -rad * 0.30), vec2(0.0, rad * 0.06)) - rad * 0.068;
+            float dotD   = length(triP - vec2(0.0, rad * 0.26)) - rad * 0.074;
+            res          = vec4(vPrimaryRgba.rgb, aaOpacity(max(triD, -min(stemD, dotD))) * vPrimaryRgba.a);
+        }
+        else if (variant == 26)
+        {
+            float circD  = length(vLocalPx) - rad * 0.86;
+            float stemD  = segmentDist(vLocalPx, vec2(0.0, -rad * 0.42), vec2(0.0, rad * 0.44)) - rad * 0.105;
+            float wingL  = segmentDist(vLocalPx, vec2(0.0, -rad * 0.44), vec2(-rad * 0.36, -rad * 0.06)) - rad * 0.105;
+            float wingR  = segmentDist(vLocalPx, vec2(0.0, -rad * 0.44), vec2( rad * 0.36, -rad * 0.06)) - rad * 0.105;
+            res          = vec4(vPrimaryRgba.rgb, aaOpacity(max(circD, -min(stemD, min(wingL, wingR)))) * vPrimaryRgba.a);
         }
     }
 

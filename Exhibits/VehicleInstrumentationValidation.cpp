@@ -397,9 +397,18 @@ void RasterizePrimitiveStreamReference(
                     else
                     {
                         const float Ea = SAng, Eb = SAng + Swp;
-                        Sd = std::min(
-                            SegmentDist(Lx, Ly, std::cos(Ea) * InR, std::sin(Ea) * InR, std::cos(Ea) * OutRad, std::sin(Ea) * OutRad),
-                            SegmentDist(Lx, Ly, std::cos(Eb) * InR, std::sin(Eb) * InR, std::cos(Eb) * OutRad, std::sin(Eb) * OutRad)) - 0.5f;
+                        if (E.ShapeParameters1[3] >= 0.5f)
+                        {
+                            Sd = std::min(
+                                std::hypot(Lx - std::cos(Ea) * MeanR, Ly - std::sin(Ea) * MeanR),
+                                std::hypot(Lx - std::cos(Eb) * MeanR, Ly - std::sin(Eb) * MeanR)) - HalfW;
+                        }
+                        else
+                        {
+                            Sd = std::min(
+                                SegmentDist(Lx, Ly, std::cos(Ea) * InR, std::sin(Ea) * InR, std::cos(Ea) * OutRad, std::sin(Ea) * OutRad),
+                                SegmentDist(Lx, Ly, std::cos(Eb) * InR, std::sin(Eb) * InR, std::cos(Eb) * OutRad, std::sin(Eb) * OutRad)) - 0.5f;
+                        }
                     }
                     const float Core = std::clamp(0.5f - Sd, 0.0f, 1.0f);
                     if (FiligreeMode >= 0.5f)
@@ -1040,13 +1049,204 @@ void RasterizePrimitiveStreamReference(
                         const float AngX = std::atan2(Ay, std::max(Ax, 1.0e-4f));
                         for (int K = 1; K <= 4; ++K)
                         {
-                            const float Wr   = Rad * (0.21f * static_cast<float>(K));
-                            const float MaxA = 0.52f + 0.04f * static_cast<float>(K);
+                            const float Wr   = Rad * (0.22f * static_cast<float>(K));
+                            const float MaxA = 0.54f + 0.045f * static_cast<float>(K);
                             const float Ad   = (AngX <= MaxA) ? std::fabs(Pr - Wr) : std::hypot(Ax - std::cos(MaxA) * Wr, Ay - std::sin(MaxA) * Wr);
-                            Alpha = std::max(Alpha, Aa(Ad - Rad * 0.042f) * Lerp(1.0f, 0.30f, static_cast<float>(K - 1) / 3.0f));
+                            Alpha = std::max(Alpha, Aa(Ad - Rad * 0.056f) * Lerp(1.0f, 0.32f, static_cast<float>(K - 1) / 3.0f));
                         }
                         OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
                         OutA = Alpha * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 18u)
+                    {
+                        if (ParamA < 0.5f)
+                        {
+                            const float DialD = std::hypot(Lx, Ly) - Rad * 0.96f;
+                            const float Gx = Lx / std::max(Rad, 1.0f), Gy = (Ly - Rad * 0.34f) / std::max(Rad, 1.0f);
+                            const float Gt = std::exp(-(Gx * Gx + Gy * Gy) * 1.65f);
+                            OutR = Lerp(0.028f, 0.38f, Gt);
+                            OutG = Lerp(0.020f, 0.068f, Gt);
+                            OutB = Lerp(0.024f, 0.074f, Gt);
+                            OutA = Aa(DialD) * Gt * E.PrimaryRgba[3];
+                        }
+                        else
+                        {
+                            const float Sr = Rad * 1.28f;
+                            const float Px2 = std::fabs(Lx) / Sr, Py2 = -Ly / Sr + 0.50f;
+                            float Hd = 0.0f;
+                            if (Py2 + Px2 > 1.0f)
+                            {
+                                Hd = (std::hypot(Px2 - 0.25f, Py2 - 0.75f) - 0.35355339f) * Sr;
+                            }
+                            else
+                            {
+                                const float D1 = (Px2 * Px2) + (Py2 - 1.0f) * (Py2 - 1.0f);
+                                const float Mv = 0.5f * std::max(Px2 + Py2, 0.0f);
+                                const float D2 = (Px2 - Mv) * (Px2 - Mv) + (Py2 - Mv) * (Py2 - Mv);
+                                Hd = std::sqrt(std::min(D1, D2)) * ((Px2 - Py2 >= 0.0f) ? 1.0f : -1.0f) * Sr;
+                            }
+                            OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                            OutA = Aa(std::fabs(Hd + Rad * 0.04f) - Rad * 0.088f) * E.PrimaryRgba[3];
+                        }
+                    }
+                    else if (Variant == 19u)
+                    {
+                        const float OutRingD = std::fabs(std::hypot(Lx, Ly) - Rad * 0.94f) - Rad * 0.032f;
+                        const float DiscD    = std::hypot(Lx, Ly) - Rad * 0.84f;
+                        float CwAng = std::atan2(Lx, -Ly);
+                        if (CwAng < 0.0f) CwAng += 6.283185307f;
+                        const float SweepRad = std::clamp(ParamA, 0.05f, 0.98f) * 6.283185307f;
+                        const float Seg0 = SegmentDist(Lx, Ly, 0.0f, 0.0f, 0.0f, -Rad * 0.84f);
+                        const float Seg1 = SegmentDist(Lx, Ly, 0.0f, 0.0f, std::sin(SweepRad) * Rad * 0.84f, -std::cos(SweepRad) * Rad * 0.84f);
+                        const float EdgeD = std::min(Seg0, Seg1);
+                        const float SectorSd = std::max(DiscD, (CwAng <= SweepRad) ? -EdgeD : EdgeD);
+
+                        float Cr = 0.055f, Cg = 0.034f, Cb = 0.110f;
+                        const float MixT = std::clamp((CwAng / std::max(SweepRad, 0.01f)) * 0.72f + (std::hypot(Lx, Ly) / std::max(Rad * 0.84f, 1.0f)) * 0.28f, 0.0f, 1.0f);
+                        const float Hl = std::clamp(1.2f - Seg0, 0.0f, 1.0f) * (Ly <= 0.0f ? 0.35f : 0.0f);
+                        const float Pr = Lerp(0.70f, 0.35f, MixT) + 0.28f * Hl;
+                        const float Pg = Lerp(0.54f, 0.19f, MixT) + 0.22f * Hl;
+                        const float Pb = Lerp(1.00f, 0.72f, MixT) + 0.40f * Hl;
+                        const float Pm = Aa(SectorSd);
+                        const float Rm = Aa(OutRingD);
+                        Cr = Lerp(Lerp(Cr, Pr, Pm), 0.62f, Rm);
+                        Cg = Lerp(Lerp(Cg, Pg, Pm), 0.38f, Rm);
+                        Cb = Lerp(Lerp(Cb, Pb, Pm), 0.99f, Rm);
+                        OutR = std::min(1.0f, Cr); OutG = std::min(1.0f, Cg); OutB = std::min(1.0f, Cb);
+                        OutA = std::clamp(std::max(Aa(DiscD), Rm), 0.0f, 1.0f) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 20u)
+                    {
+                        const float StartA = 2.4783675f, SweepA = 4.4680429f;
+                        const float InR = Rad * 0.74f, OutRad = Rad * 0.94f;
+                        const float MeanR = 0.5f * (InR + OutRad), HalfW = 0.5f * (OutRad - InR);
+                        const float RelMid = WrapAngle(std::atan2(Ly, Lx) - (StartA + 0.5f * SweepA));
+                        const float Prog = std::clamp((RelMid + 0.5f * SweepA) / SweepA, 0.0f, 1.0f);
+                        const float ArcSd = (std::fabs(RelMid) <= 0.5f * SweepA)
+                            ? (std::fabs(std::hypot(Lx, Ly) - MeanR) - HalfW)
+                            : (std::min(std::hypot(Lx - std::cos(StartA) * MeanR, Ly - std::sin(StartA) * MeanR),
+                                        std::hypot(Lx - std::cos(StartA + SweepA) * MeanR, Ly - std::sin(StartA + SweepA) * MeanR)) - HalfW);
+
+                        float Cr = (Prog < 0.5f) ? Lerp(0.20f, 0.74f, Prog * 2.0f) : Lerp(0.74f, 0.98f, (Prog - 0.5f) * 2.0f);
+                        float Cg = (Prog < 0.5f) ? Lerp(0.84f, 0.52f, Prog * 2.0f) : Lerp(0.52f, 0.18f, (Prog - 0.5f) * 2.0f);
+                        float Cb = (Prog < 0.5f) ? Lerp(0.97f, 0.88f, Prog * 2.0f) : Lerp(0.88f, 0.35f, (Prog - 0.5f) * 2.0f);
+
+                        const float DotAng = StartA + SweepA * std::clamp(ParamA, 0.04f, 0.94f);
+                        const float DotD   = std::hypot(Lx - std::cos(DotAng) * MeanR, Ly - std::sin(DotAng) * MeanR);
+                        const float BeadD  = DotD - HalfW * 0.92f;
+                        const float FinalD = std::min(std::max(ArcSd, -(DotD - (HalfW + 2.4f))), BeadD);
+                        const float Bm     = Aa(BeadD) * 0.65f;
+                        OutR = Lerp(Cr, 0.20f, Bm); OutG = Lerp(Cg, 0.84f, Bm); OutB = Lerp(Cb, 0.97f, Bm);
+                        OutA = Aa(FinalD) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 21u)
+                    {
+                        const float CubeR = Rad * 0.78f;
+                        const float Apoth = CubeR * 0.8660254f;
+                        const float Qx = std::fabs(Lx), Qy = std::fabs(Ly);
+                        const float HexD = std::max(Qx - Apoth, Qx * 0.5f + Qy * 0.8660254f - Apoth);
+                        const float Sw   = Rad * 0.055f;
+                        const float Seams = std::min({
+                            SegmentDist(Lx, Ly, 0.0f, 0.0f, 0.0f, CubeR) - Sw,
+                            SegmentDist(Lx, Ly, 0.0f, 0.0f, -Apoth, -0.5f * CubeR) - Sw,
+                            SegmentDist(Lx, Ly, 0.0f, 0.0f,  Apoth, -0.5f * CubeR) - Sw,
+                            SegmentDist(Lx, Ly, -0.48f * Apoth, -0.74f * CubeR, 0.48f * Apoth, -0.24f * CubeR) - Sw * 0.88f,
+                            SegmentDist(Lx, Ly,  0.48f * Apoth, -0.24f * CubeR, 0.48f * Apoth,  0.02f * CubeR) - Sw * 0.85f });
+                        if (Ly < -Qx * 0.57735f) { OutR = 0.99f; OutG = 0.99f; OutB = 1.00f; }
+                        else if (Lx < 0.0f)      { OutR = 0.94f; OutG = 0.95f; OutB = 0.99f; }
+                        else                     { OutR = 0.85f; OutG = 0.87f; OutB = 0.93f; }
+                        OutA = Aa(std::max(HexD, -Seams)) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 22u)
+                    {
+                        if (ParamA < 0.5f)
+                        {
+                            const float BowlD = std::max(
+                                std::hypot(Lx, Ly + Rad * 0.04f) - Rad * 0.86f,
+                                RoundedBoxSdf(Lx, Ly - Rad * 0.38f, Rad * 0.88f, Rad * 0.50f, Rad * 0.22f));
+                            const float LipD  = RoundedBoxSdf(Lx, Ly + Rad * 0.21f, Rad * 0.62f, Rad * 0.028f, Rad * 0.028f);
+                            const float BowlM = Aa(BowlD);
+                            const float LipM  = Aa(LipD) * (1.0f - BowlM);
+                            const float Gy    = std::clamp((Ly + Rad * 0.12f) / std::max(Rad * 0.95f, 1.0f), 0.0f, 1.0f);
+                            OutR = Lerp(0.56f, Lerp(0.99f, 0.86f, Gy), BowlM);
+                            OutG = Lerp(0.36f, Lerp(0.66f, 0.49f, Gy), BowlM);
+                            OutB = Lerp(0.08f, Lerp(0.13f, 0.04f, Gy), BowlM);
+                            OutA = std::clamp(BowlM + LipM * 0.85f, 0.0f, 1.0f) * E.PrimaryRgba[3];
+                        }
+                        else
+                        {
+                            const float HeadD = std::hypot(Lx, Ly + Rad * 0.34f) - Rad * 0.25f;
+                            const float BodyD = std::max(std::hypot(Lx, Ly - Rad * 0.54f) - Rad * 0.52f, Ly - Rad * 0.52f);
+                            OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                            OutA = Aa(std::min(HeadD, BodyD)) * E.PrimaryRgba[3];
+                        }
+                    }
+                    else if (Variant == 23u)
+                    {
+                        const float EquipM = Aa(std::min({
+                            SegmentDist(Lx, Ly, -Rad * 0.62f, -Rad * 0.08f, Rad * 0.20f, Rad * 0.74f) - Rad * 0.045f,
+                            SegmentDist(Lx, Ly, -Rad * 0.72f,  Rad * 0.06f, Rad * 0.08f, Rad * 0.84f) - Rad * 0.042f,
+                            SegmentDist(Lx, Ly,  Rad * 0.46f, -Rad * 0.14f, Rad * 0.46f, Rad * 0.54f) - Rad * 0.038f }));
+                        const float BodyM = Aa(std::min({
+                            SegmentDist(Lx, Ly, -Rad * 0.10f, -Rad * 0.30f,  Rad * 0.22f, -Rad * 0.16f) - Rad * 0.095f,
+                            SegmentDist(Lx, Ly, -Rad * 0.06f, -Rad * 0.20f, -Rad * 0.18f,  Rad * 0.24f) - Rad * 0.075f,
+                            SegmentDist(Lx, Ly, -Rad * 0.18f,  Rad * 0.24f,  Rad * 0.02f,  Rad * 0.46f) - Rad * 0.068f,
+                            SegmentDist(Lx, Ly,  Rad * 0.12f, -Rad * 0.24f,  Rad * 0.46f, -Rad * 0.14f) - Rad * 0.055f,
+                            SegmentDist(Lx, Ly, -Rad * 0.10f, -Rad * 0.32f, -Rad * 0.44f, -Rad * 0.34f) - Rad * 0.050f,
+                            std::hypot(Lx - Rad * 0.24f, Ly + Rad * 0.44f) - Rad * 0.125f }));
+                        OutR = Lerp(0.36f, 0.92f, BodyM);
+                        OutG = Lerp(0.86f, 0.98f, BodyM);
+                        OutB = Lerp(0.98f, 1.00f, BodyM);
+                        OutA = std::clamp(std::max(EquipM, BodyM), 0.0f, 1.0f) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 24u)
+                    {
+                        const float Rpx = Lx, Rpy = Ly + Rad * 0.04f;
+                        const float Rx = Rad * 0.84f, RyTop = Rad * 0.15f;
+                        const float Gnx = Lx / (Rad * 0.44f), Gny = (Ly + Rad * 0.10f) / (Rad * 0.34f);
+                        const float Et = std::clamp((0.98f - std::hypot(Lx, Ly) / std::max(Rad, 1.0f)) / 0.66f, 0.0f, 1.0f);
+                        const float EdgeF = Et * Et * (3.0f - 2.0f * Et);
+                        const float CoreG = std::exp(-(Gnx * Gnx + Gny * Gny) * 1.15f) * EdgeF;
+
+                        const float SphD   = std::hypot(Rpx, Rpy) - Rx;
+                        const float InBowl = Aa(std::max(SphD, -Rpy - RyTop * 0.2f));
+                        const float OutArc = Aa(std::fabs(SphD) - Rad * 0.032f) * (Rpy >= 0.0f ? 1.0f : 0.0f);
+                        const float TopRm  = Aa(std::fabs(std::hypot(Rpx / Rx, Rpy / RyTop) - 1.0f) * RyTop * 1.35f - Rad * 0.030f);
+                        const float Lat1   = std::fabs(std::hypot(Rpx / (Rx * 0.96f), Rpy / (Rx * 0.46f)) - 1.0f) * (Rx * 0.46f) - Rad * 0.024f;
+                        const float Lat2   = std::fabs(std::hypot(Rpx / (Rx * 0.88f), Rpy / (Rx * 0.72f)) - 1.0f) * (Rx * 0.72f) - Rad * 0.024f;
+                        const float LatM   = std::max(Aa(Lat1), Aa(Lat2)) * (Rpy >= 0.0f ? 1.0f : 0.0f) * InBowl;
+
+                        float Cr = 0.24f * InBowl + Lerp(0.68f, 1.00f, CoreG) * CoreG * 0.92f;
+                        float Cg = 0.03f * InBowl + Lerp(0.10f, 0.38f, CoreG) * CoreG * 0.92f;
+                        float Cb = 0.06f * InBowl + Lerp(0.18f, 0.48f, CoreG) * CoreG * 0.92f;
+                        const float Wr = (Rpy >= 0.0f ? 0.86f : 0.52f) + 0.14f * CoreG;
+                        const float Wg = (Rpy >= 0.0f ? 0.22f : 0.12f) + 0.12f * CoreG;
+                        const float Wb = (Rpy >= 0.0f ? 0.28f : 0.16f) + 0.12f * CoreG;
+                        const float Wm = std::max(TopRm, std::max(OutArc * 0.85f, LatM * 0.65f));
+                        OutR = std::min(1.0f, Lerp(Cr, Wr, Wm));
+                        OutG = std::min(1.0f, Lerp(Cg, Wg, Wm));
+                        OutB = std::min(1.0f, Lerp(Cb, Wb, Wm));
+                        OutA = std::clamp(std::max({ InBowl * 0.78f, Wm, CoreG * 0.90f }), 0.0f, 1.0f) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 25u)
+                    {
+                        const float Tx = Lx, Ty = Ly - Rad * 0.22f;
+                        const float TriD  = EqTriangleUpSdf(Tx, Ty, Rad * 0.68f) - Rad * 0.13f;
+                        const float BangD = std::min(
+                            SegmentDist(Tx, Ty, 0.0f, -Rad * 0.30f, 0.0f, Rad * 0.06f) - Rad * 0.068f,
+                            std::hypot(Tx, Ty - Rad * 0.26f) - Rad * 0.074f);
+                        OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                        OutA = Aa(std::max(TriD, -BangD)) * E.PrimaryRgba[3];
+                    }
+                    else if (Variant == 26u)
+                    {
+                        const float CircD = std::hypot(Lx, Ly) - Rad * 0.86f;
+                        const float ArrD  = std::min({
+                            SegmentDist(Lx, Ly, 0.0f, -Rad * 0.42f,  0.0f,       Rad * 0.44f) - Rad * 0.105f,
+                            SegmentDist(Lx, Ly, 0.0f, -Rad * 0.44f, -Rad * 0.36f, -Rad * 0.06f) - Rad * 0.105f,
+                            SegmentDist(Lx, Ly, 0.0f, -Rad * 0.44f,  Rad * 0.36f, -Rad * 0.06f) - Rad * 0.105f });
+                        OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];
+                        OutA = Aa(std::max(CircD, -ArrD)) * E.PrimaryRgba[3];
                     }
                 }
 
@@ -1481,8 +1681,41 @@ int main()
         {
             return 1;
         }
+
+        // Render 13: All 16 Horological & Biometric Watch-Ultra Complications (4x4 Matrix) + 5-Slot Bottom Dock
+        DashboardWidgetOverlayEncoder ChronoOverlay {};
+        ChronoOverlay.Initialize();
+        InstrumentPrimitiveBuffer ChronoBuf {};
+        ChronoBuf.ConfigureSurface(1280u, 720u);
+        VehicleInstrumentReading CRead = WRead;
+        CRead.FuelFraction01      = 0.5714f; // -> 1.2L on compact scale!
+        CRead.EstimatedRangeKm    = 343.75f; // -> 8h 15m endurance!
+        CRead.EngineRpm           = 2520.0f; // -> 90dB acoustic meter!
+        CRead.EnginePowerKw       = 42.0f;   // -> inner yellow activity ring ~36%!
+        CRead.Throttle01          = 0.0f;    // -> BPM 72, 18% plasma bowl!
+        CRead.LongitudinalG       = 0.0f;
+        CRead.LateralG            = 0.0f;
+        CRead.ChassisPitchDegrees = 0.0f;    // -> 36% H emerald elevation!
+        CRead.ElapsedSeconds    = 0.0;
+        HmiInteractiveConfiguration CCfg = WCfg;
+        CCfg.WidgetLayout      = DashboardWidgetLayout::HorologicalComplications;
+        CCfg.DriverTempCelsius = 20.5f;    // -> 10 C^ 3-stop gradient arc!
+        ChronoOverlay.EncodeSurface(ChronoBuf, Typeface, CRead, CCfg);
+
+        const DashboardWidgetTouchResult ChronoTabHit = ChronoOverlay.EvaluateTouchNormalized(0.31f, 0.95f);
+        if (!ChronoTabHit.LayoutModeCycled || ChronoTabHit.SelectedLayoutIndex != 1u)
+        {
+            std::cerr << "[FAIL] Expected 5-slot dock Chrono tab (u=0.31) to select HorologicalComplications (1)!\n";
+            return 1;
+        }
+
+        RasterizePrimitiveStreamReference(ChronoBuf, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.015f, 0.018f, 0.025f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "DashboardWidgetsHorological16Render.png", ChronoBuf.QueryWidthPx(), ChronoBuf.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
     }
 
-    std::cout << "[PASS] Emitted 12 deterministic PNG renders in " << OutDir.string() << "\n";
+    std::cout << "[PASS] Emitted 13 deterministic PNG renders in " << OutDir.string() << "\n";
     return 0;
 }

@@ -1233,16 +1233,231 @@ float4 FragmentEntry(InstrumentVertexOutput In) : SV_Target0
             float  AngFromX = atan2(AbsP.y, max(AbsP.x, 1.0e-4));
             for (int K = 1; K <= 4; ++K)
             {
-                float WaveR    = Rad * (0.21 * float(K));
-                float MaxAng   = 0.52 + 0.04 * float(K);
+                float WaveR    = Rad * (0.22 * float(K));
+                float MaxAng   = 0.54 + 0.045 * float(K);
                 float ArcDist  = (AngFromX <= MaxAng)
                     ? abs(PixR - WaveR)
                     : length(AbsP - float2(cos(MaxAng), sin(MaxAng)) * WaveR);
-                float ArcMask  = saturate(0.5 - (ArcDist - Rad * 0.042) / AaPx);
-                float Fade     = lerp(1.0, 0.30, float(K - 1) / 3.0);
+                float ArcMask  = saturate(0.5 - (ArcDist - Rad * 0.056) / AaPx);
+                float Fade     = lerp(1.0, 0.32, float(K - 1) / 3.0);
                 OutAlpha       = max(OutAlpha, ArcMask * Fade);
             }
             ResolvedRgba = float4(Col, OutAlpha * Entry.PrimaryRgba.a);
+        }
+        else if (Variant == 18u)
+        {
+            // Driver Biometric Heart-Rate Complication: ParamA < 0.5 => warm crimson radial glow dial; ParamA >= 0.5 => analytic outlined heart
+            if (ParamA < 0.5)
+            {
+                float DialD = length(LocalPos) - Rad * 0.96;
+                float2 GlowOffset = (LocalPos - float2(0.0, Rad * 0.34)) / max(Rad, 1.0);
+                float  GlowT      = exp(-dot(GlowOffset, GlowOffset) * 1.65);
+                float3 BaseDark   = float3(0.028, 0.020, 0.024);
+                float3 WarmHeart  = float3(0.38,  0.068, 0.074);
+                float3 Col        = lerp(BaseDark, WarmHeart, GlowT);
+                ResolvedRgba      = float4(Col, saturate(0.5 - DialD / AaPx) * GlowT * Entry.PrimaryRgba.a);
+            }
+            else
+            {
+                float ScaleR = Rad * 1.28;
+                float2 P     = float2(abs(LocalPos.x) / ScaleR, -LocalPos.y / ScaleR + 0.50);
+                float HeartD = 0.0;
+                if (P.y + P.x > 1.0)
+                {
+                    float2 Dp = P - float2(0.25, 0.75);
+                    HeartD = (sqrt(dot(Dp, Dp)) - 0.35355339) * ScaleR;
+                }
+                else
+                {
+                    float2 Dp1 = P - float2(0.0, 1.0);
+                    float  M   = 0.5 * max(P.x + P.y, 0.0);
+                    float2 Dp2 = P - float2(M, M);
+                    float  Pol = (P.x - P.y >= 0.0) ? 1.0 : -1.0;
+                    HeartD = sqrt(min(dot(Dp1, Dp1), dot(Dp2, Dp2))) * Pol * ScaleR;
+                }
+                float StrokeD = abs(HeartD + Rad * 0.04) - Rad * 0.088;
+                ResolvedRgba  = float4(Entry.PrimaryRgba.rgb, saturate(0.5 - StrokeD / AaPx) * Entry.PrimaryRgba.a);
+            }
+        }
+        else if (Variant == 19u)
+        {
+            // Electric-Violet Outer Ring + Dark Moat + Swept Sector Pie Timer (R2C3)
+            float OuterRingD = abs(length(LocalPos) - Rad * 0.94) - Rad * 0.032;
+            float DiscD      = length(LocalPos) - Rad * 0.84;
+            float CwAng      = atan2(LocalPos.x, -LocalPos.y);
+            if (CwAng < 0.0) CwAng += 6.283185307;
+            float SweepRad   = clamp(ParamA, 0.05, 0.98) * 6.283185307;
+
+            float Seg0     = EvaluateSegmentDistance(LocalPos, float2(0.0, 0.0), float2(0.0, -Rad * 0.84));
+            float Seg1     = EvaluateSegmentDistance(LocalPos, float2(0.0, 0.0), float2(sin(SweepRad), -cos(SweepRad)) * (Rad * 0.84));
+            float EdgeDist = min(Seg0, Seg1);
+            float SectorSd = max(DiscD, (CwAng <= SweepRad) ? -EdgeDist : EdgeDist);
+
+            float3 Col      = float3(0.055, 0.034, 0.110);
+            float  AngT     = saturate(CwAng / max(SweepRad, 0.01));
+            float  RadT     = saturate(length(LocalPos) / max(Rad * 0.84, 1.0));
+            float3 PieCol   = lerp(float3(0.70, 0.54, 1.00), float3(0.35, 0.19, 0.72), saturate(AngT * 0.72 + RadT * 0.28));
+            float  EdgeLine = saturate(1.2 - Seg0) * step(LocalPos.y, 0.0) * 0.35;
+            PieCol         += float3(0.28, 0.22, 0.40) * EdgeLine;
+
+            float DiscMask  = saturate(0.5 - DiscD / AaPx);
+            float PieMask   = saturate(0.5 - SectorSd / AaPx);
+            float RingMask  = saturate(0.5 - OuterRingD / AaPx);
+            Col             = lerp(Col, PieCol, PieMask);
+            Col             = lerp(Col, float3(0.62, 0.38, 0.99), RingMask);
+            float OutAlpha  = saturate(max(DiscMask, RingMask));
+            ResolvedRgba    = float4(Col, OutAlpha * Entry.PrimaryRgba.a);
+        }
+        else if (Variant == 20u)
+        {
+            // Smooth 3-Stop Cyan -> Lilac -> Hot Coral-Rose Open C-Arc + Indicator Bead (R2C4: 10 C deg)
+            float StartA = 2.4783675; // +142 deg
+            float SweepA = 4.4680429; // +256 deg
+            float InR    = Rad * 0.74;
+            float OutR   = Rad * 0.94;
+            float Prog   = 0.0;
+            float ArcSd  = EvaluateSweptArcDistance(LocalPos, InR, OutR, StartA, SweepA, 1.0, Prog);
+
+            float3 Stop0 = float3(0.20, 0.84, 0.97);
+            float3 Stop1 = float3(0.74, 0.52, 0.88);
+            float3 Stop2 = float3(0.98, 0.18, 0.35);
+            float3 Col   = (Prog < 0.5) ? lerp(Stop0, Stop1, Prog * 2.0) : lerp(Stop1, Stop2, (Prog - 0.5) * 2.0);
+
+            // Signature cyan indicator bead near 8 o'clock separated by dark collar
+            float  MeanR  = 0.5 * (InR + OutR);
+            float  HalfW  = 0.5 * (OutR - InR);
+            float  DotAng = StartA + SweepA * clamp(ParamA, 0.04, 0.94);
+            float2 DotPos = float2(cos(DotAng), sin(DotAng)) * MeanR;
+            float  DotD   = length(LocalPos - DotPos);
+            float  CollarD= DotD - (HalfW + 2.4);
+            float  BeadD  = DotD - (HalfW * 0.92);
+            float  Carved = max(ArcSd, -CollarD);
+            float  FinalSd= min(Carved, BeadD);
+            float  BeadM  = saturate(0.5 - BeadD / AaPx);
+            Col           = lerp(Col, Stop0, BeadM * 0.65);
+            ResolvedRgba  = float4(Col, saturate(0.5 - FinalSd / AaPx) * Entry.PrimaryRgba.a);
+        }
+        else if (Variant == 21u)
+        {
+            // Isometric 3D White Faceted Cube with Carved Y-Seams & Top Tape Stripe (R3C1)
+            float  CubeR = Rad * 0.78;
+            float  Apoth = CubeR * 0.8660254;
+            float2 Q     = abs(LocalPos);
+            float  HexD  = max(Q.x - Apoth, Q.x * 0.5 + Q.y * 0.8660254 - Apoth);
+
+            float SeamW  = Rad * 0.055;
+            float SeamB  = EvaluateSegmentDistance(LocalPos, float2(0.0, 0.0), float2(0.0, CubeR)) - SeamW;
+            float SeamL  = EvaluateSegmentDistance(LocalPos, float2(0.0, 0.0), float2(-Apoth, -0.5 * CubeR)) - SeamW;
+            float SeamR  = EvaluateSegmentDistance(LocalPos, float2(0.0, 0.0), float2( Apoth, -0.5 * CubeR)) - SeamW;
+            float TapeT  = EvaluateSegmentDistance(LocalPos, float2(-0.48 * Apoth, -0.74 * CubeR), float2(0.48 * Apoth, -0.24 * CubeR)) - SeamW * 0.88;
+            float TapeDrop = EvaluateSegmentDistance(LocalPos, float2(0.48 * Apoth, -0.24 * CubeR), float2(0.48 * Apoth, 0.02 * CubeR)) - SeamW * 0.85;
+            float Seams  = min(min(SeamB, min(SeamL, SeamR)), min(TapeT, TapeDrop));
+            float FinalD = max(HexD, -Seams);
+
+            bool  TopFace = (LocalPos.y < -abs(LocalPos.x) * 0.57735);
+            float3 Col    = TopFace ? float3(0.99, 0.99, 1.00) : ((LocalPos.x < 0.0) ? float3(0.94, 0.95, 0.99) : float3(0.85, 0.87, 0.93));
+            ResolvedRgba  = float4(Col, saturate(0.5 - FinalD / AaPx) * Entry.PrimaryRgba.a);
+        }
+        else if (Variant == 22u)
+        {
+            // Golden-Amber Horizon Half-Vessel (ParamA < 0.5) or Solid Person Silhouette (ParamA >= 0.5) (R3C2)
+            if (ParamA < 0.5)
+            {
+                float CircD  = length(LocalPos - float2(0.0, -Rad * 0.04)) - Rad * 0.86;
+                float BoxD   = EvaluateRoundedBoxDistance(LocalPos - float2(0.0, Rad * 0.38), float2(Rad * 0.88, Rad * 0.50), Rad * 0.22);
+                float BowlD  = max(CircD, BoxD);
+                float LipD   = EvaluateRoundedBoxDistance(LocalPos - float2(0.0, -Rad * 0.21), float2(Rad * 0.62, Rad * 0.028), Rad * 0.028);
+
+                float  BowlM = saturate(0.5 - BowlD / AaPx);
+                float  LipM  = saturate(0.5 - LipD / AaPx) * (1.0 - BowlM);
+                float  GradY = saturate((LocalPos.y + Rad * 0.12) / max(Rad * 0.95, 1.0));
+                float3 BowlC = lerp(float3(0.99, 0.66, 0.13), float3(0.86, 0.49, 0.04), GradY);
+                float3 Col   = lerp(float3(0.56, 0.36, 0.08), BowlC, BowlM);
+                ResolvedRgba = float4(Col, saturate(BowlM + LipM * 0.85) * Entry.PrimaryRgba.a);
+            }
+            else
+            {
+                float HeadD  = length(LocalPos - float2(0.0, -Rad * 0.34)) - Rad * 0.25;
+                float BodyC  = length(LocalPos - float2(0.0,  Rad * 0.54)) - Rad * 0.52;
+                float BodyB  = LocalPos.y - Rad * 0.52;
+                float BodyD  = max(BodyC, BodyB);
+                float MinD   = min(HeadD, BodyD);
+                ResolvedRgba = float4(Entry.PrimaryRgba.rgb, saturate(0.5 - MinD / AaPx) * Entry.PrimaryRgba.a);
+            }
+        }
+        else if (Variant == 23u)
+        {
+            // Dynamic Ice-Cyan & White Downhill Skier Silhouette (R3C3)
+            float2 P      = LocalPos;
+            float  Ski1   = EvaluateSegmentDistance(P, float2(-Rad * 0.62, -Rad * 0.08), float2(Rad * 0.20, Rad * 0.74)) - Rad * 0.045;
+            float  Ski2   = EvaluateSegmentDistance(P, float2(-Rad * 0.72,  Rad * 0.06), float2(Rad * 0.08, Rad * 0.84)) - Rad * 0.042;
+            float  Pole   = EvaluateSegmentDistance(P, float2( Rad * 0.46, -Rad * 0.14), float2(Rad * 0.46, Rad * 0.54)) - Rad * 0.038;
+            float  Torso  = EvaluateSegmentDistance(P, float2(-Rad * 0.10, -Rad * 0.30), float2(Rad * 0.22, -Rad * 0.16)) - Rad * 0.095;
+            float  Leg    = EvaluateSegmentDistance(P, float2(-Rad * 0.06, -Rad * 0.20), float2(-Rad * 0.18, Rad * 0.24)) - Rad * 0.075;
+            float  Calf   = EvaluateSegmentDistance(P, float2(-Rad * 0.18,  Rad * 0.24), float2(Rad * 0.02, Rad * 0.46)) - Rad * 0.068;
+            float  Arm    = EvaluateSegmentDistance(P, float2( Rad * 0.12, -Rad * 0.24), float2(Rad * 0.46, -Rad * 0.14)) - Rad * 0.055;
+            float  Scarf  = EvaluateSegmentDistance(P, float2(-Rad * 0.10, -Rad * 0.32), float2(-Rad * 0.44, -Rad * 0.34)) - Rad * 0.050;
+            float  Head   = length(P - float2(Rad * 0.24, -Rad * 0.44)) - Rad * 0.125;
+
+            float  EquipD = min(min(Ski1, Ski2), Pole);
+            float  BodyD  = min(min(min(Torso, Leg), min(Calf, Arm)), min(Scarf, Head));
+            float  EquipM = saturate(0.5 - EquipD / AaPx);
+            float  BodyM  = saturate(0.5 - BodyD / AaPx);
+            float3 Col    = lerp(float3(0.36, 0.86, 0.98), float3(0.92, 0.98, 1.00), BodyM);
+            ResolvedRgba  = float4(Col, saturate(max(EquipM, BodyM)) * Entry.PrimaryRgba.a);
+        }
+        else if (Variant == 24u)
+        {
+            // Crimson 3D Perspective Wireframe Hemisphere Bowl + Luminous Red Plasma Core (R3C4: 18%)
+            float2 RimOrigin = float2(0.0, -Rad * 0.04);
+            float2 RelP      = LocalPos - RimOrigin;
+            float  Rx        = Rad * 0.84;
+            float  RyTop     = Rad * 0.15;
+
+            // Radial plasma core hovering at rim center
+            float2 GlowNorm  = (LocalPos - float2(0.0, -Rad * 0.10)) / float2(Rad * 0.44, Rad * 0.34);
+            float  EdgeFade  = smoothstep(0.98, 0.32, length(LocalPos) / max(Rad, 1.0));
+            float  CoreGlow  = exp(-dot(GlowNorm, GlowNorm) * 1.15) * EdgeFade;
+
+            // Bowl silhouette & nested latitude ellipses
+            float  SphereD   = length(RelP) - Rx;
+            float  InBowl    = saturate(0.5 - max(SphereD, -RelP.y - RyTop * 0.2) / AaPx);
+            float  OuterArc  = saturate(0.5 - (abs(SphereD) - Rad * 0.032) / AaPx) * step(0.0, RelP.y);
+
+            float  TopEllip  = abs(length(RelP / float2(Rx, RyTop)) - 1.0) * RyTop * 1.35 - Rad * 0.030;
+            float  TopRimM   = saturate(0.5 - TopEllip / AaPx);
+
+            float  Lat1Ellip = abs(length(RelP / float2(Rx * 0.96, Rx * 0.46)) - 1.0) * (Rx * 0.46) - Rad * 0.024;
+            float  Lat2Ellip = abs(length(RelP / float2(Rx * 0.88, Rx * 0.72)) - 1.0) * (Rx * 0.72) - Rad * 0.024;
+            float  LatM      = max(saturate(0.5 - Lat1Ellip / AaPx), saturate(0.5 - Lat2Ellip / AaPx)) * step(0.0, RelP.y) * InBowl;
+
+            float3 Col       = float3(0.24, 0.03, 0.06) * InBowl;
+            Col             += lerp(float3(0.68, 0.10, 0.18), float3(1.00, 0.38, 0.48), CoreGlow) * CoreGlow * 0.92;
+            float3 WireTint  = (RelP.y >= 0.0) ? float3(0.86, 0.22, 0.28) : float3(0.52, 0.12, 0.16);
+            float  WireM     = max(TopRimM, max(OuterArc * 0.85, LatM * 0.65));
+            Col              = lerp(Col, WireTint + float3(0.14, 0.12, 0.12) * CoreGlow, WireM);
+            float  OutAlpha  = saturate(max(max(InBowl * 0.78, WireM), CoreGlow * 0.90));
+            ResolvedRgba     = float4(Col, OutAlpha * Entry.PrimaryRgba.a);
+        }
+        else if (Variant == 25u)
+        {
+            // Smooth Rounded Golden-Yellow Warning Triangle with Carved Black '!' (R4C1: 90dB)
+            float2 TriP   = LocalPos - float2(0.0, Rad * 0.22);
+            float  TriD   = EvaluateEquilateralTriangleDistance(TriP, Rad * 0.68) - Rad * 0.13;
+            float  StemD  = EvaluateSegmentDistance(TriP, float2(0.0, -Rad * 0.30), float2(0.0, Rad * 0.06)) - Rad * 0.068;
+            float  DotD   = length(TriP - float2(0.0, Rad * 0.26)) - Rad * 0.074;
+            float  FinalD = max(TriD, -min(StemD, DotD));
+            ResolvedRgba  = float4(Entry.PrimaryRgba.rgb, saturate(0.5 - FinalD / AaPx) * Entry.PrimaryRgba.a);
+        }
+        else if (Variant == 26u)
+        {
+            // Solid Emerald Circle Plaque with Carved Directional Up-Arrow (R4C4: 36% H)
+            float CircD  = length(LocalPos) - Rad * 0.86;
+            float StemD  = EvaluateSegmentDistance(LocalPos, float2(0.0, -Rad * 0.42), float2(0.0, Rad * 0.44)) - Rad * 0.105;
+            float WingL  = EvaluateSegmentDistance(LocalPos, float2(0.0, -Rad * 0.44), float2(-Rad * 0.36, -Rad * 0.06)) - Rad * 0.105;
+            float WingR  = EvaluateSegmentDistance(LocalPos, float2(0.0, -Rad * 0.44), float2( Rad * 0.36, -Rad * 0.06)) - Rad * 0.105;
+            float FinalD = max(CircD, -min(StemD, min(WingL, WingR)));
+            ResolvedRgba = float4(Entry.PrimaryRgba.rgb, saturate(0.5 - FinalD / AaPx) * Entry.PrimaryRgba.a);
         }
     }
 

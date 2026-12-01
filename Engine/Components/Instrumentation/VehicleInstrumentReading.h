@@ -57,12 +57,13 @@ enum class CameraViewpointSource : uint8_t
 
 enum class DashboardWidgetLayout : uint8_t
 {
-    CircularComplications = 0u, // Watch-ultra style circular liquid/radar/thermal/V2X/compass/PSI complications
-    BentoTelemetryCards   = 1u, // Dark-glass bento forecast curve, reaction bar, 3-wedge risk & recovery cards
-    HybridDriverDock      = 2u, // Compact corner complications + top-right bento status cards + transient popups
-    TransientPopupsOnly   = 3u, // Clean viewport; only 1-5s animated self-destructing warning/fuel/chat popups
-    Hidden                = 4u, // All on-screen widgets disabled
-    Count                 = 5u,
+    CircularComplications    = 0u, // 8 Watch-Ultra circular liquid/radar/thermal/V2X/compass/SOS complications
+    HorologicalComplications = 1u, // 16 Horological & Biometric Watch-Ultra complications (4x4 matrix)
+    BentoTelemetryCards      = 2u, // Dark-glass bento forecast curve, reaction bar, 3-wedge risk & recovery cards
+    HybridDriverDock         = 3u, // Compact left complications + right bento status cards + transient popups
+    TransientPopupsOnly      = 4u, // Clean display; only 1-5s animated self-destructing warning/fuel/chat popups
+    Hidden                   = 5u, // All dashboard display widgets on standby
+    Count                    = 6u,
 };
 
 enum class DashboardPopupKind : uint8_t
