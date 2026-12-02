@@ -530,7 +530,7 @@ const Tyre = {
   },
 };
 
-export const Docks = { Scene, UV, Material, Paint: { ...Paint, UsesLayerStack: true }, Pattern, Stamp, Bake, Physics, Audio, Forces, Fluid, Foliage, Hair, Landscape, Spline, LOD: Lod, Tyre };
+export const Docks = { Scene, UV, Material: { ...Material, UsesLayerStack: true }, Paint: { ...Paint, UsesLayerStack: true }, Pattern, Stamp, Bake: { ...Bake, UsesBakeStack: true }, Physics, Audio, Forces, Fluid, Foliage, Hair, Landscape, Spline, LOD: Lod, Tyre };
 
 // Plugin workspaces without their own dock receive a plain one from their tool groups.
 export function DockOf(Workspace)

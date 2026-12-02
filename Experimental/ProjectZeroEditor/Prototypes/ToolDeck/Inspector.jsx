@@ -58,18 +58,32 @@ export function Inspector({
   CreateLinkedCollection,
   TogglePieceInCollection,
   OpenWorkspaceWithCollection,
-  // LayerStack (Paint / Pattern / Stamp)
+  // LayerStack & Bake (Material / Paint / Pattern / Stamp / Bake)
   TargetPiece,
   StackLayers = [],
   SelectedLayer = null,
   SelectedLayerTarget = "layer",
+  FocusedChannelKey = null,
+  AssignFocusedChannel,
   PickLayerTarget,
   UpdateStackLayer,
+  ChangeStackLayers,
   AddTemplateLayer,
   ResetStack,
   StackHistory = [],
   JumpStackHistory,
   SelectStackLayer,
+  MaterialSlotName = "Body finish",
+  MaterialGenerators = [],
+  UpdateMaterialGenerators,
+  MaterialVariables = [],
+  UpdateMaterialVariables,
+  SelectedBakeOutputId = "tangentNormal",
+  SelectBakeOutput,
+  BakeEnabledOutputs = null,
+  ToggleBakeOutput = null,
+  AssignQuickBakeOutputs = null,
+  BakeMode = "surface",
   OpenWorkspace,
   ReadTool,
   WriteTool,
@@ -142,18 +156,18 @@ export function Inspector({
       );
 
     // LayerStack Folder → Project Zero FolderInspector + Layer Folder Blend/Opacity
-    if (SelectedLayer.Kind === "Folder" && SelectedLayerTarget !== "mask")
+    if (SelectedLayer.Kind === "Folder" && SelectedLayerTarget === "layer")
     {
-      const Children = StackLayers
+      const NestedEntries = StackLayers
         .filter((Each) => Each.Parent === SelectedLayer.Key)
-        .map((Child) => ({
-          Key: Child.Key,
-          Name: Child.Name,
-          Kind: Child.Kind,
-          Note: `${Child.Blend} · ${Child.Opacity}%`,
-          Visible: Child.Visible !== false,
+        .map((Sub) => ({
+          Key: Sub.Key,
+          Name: Sub.Name,
+          Kind: Sub.Kind,
+          Note: `${Sub.Blend} · ${Sub.Opacity}%`,
+          Visible: Sub.Visible !== false,
           Depth: 1,
-          IsFolder: Child.Kind === "Folder",
+          IsFolder: Sub.Kind === "Folder",
         }));
       return (
         <div className="in">
@@ -161,7 +175,7 @@ export function Inspector({
             <FolderInspector
               Mode="layer-folder"
               FolderEntry={SelectedLayer}
-              Entries={Children}
+              Entries={NestedEntries}
               Trail={[
                 { Key: "piece", Label: TargetPiece?.Name || "Surface" },
                 { Key: SelectedLayer.Key, Label: SelectedLayer.Name },
@@ -183,6 +197,37 @@ export function Inspector({
       );
     }
 
+    if (Workspace.Key === "Material")
+    {
+      return (
+        <div className="in">
+          <div className="in-scroll">
+            <MaterialInspector
+              SlotName={MaterialSlotName}
+              PieceName={TargetPiece?.Name || "Surface"}
+              Layers={StackLayers}
+              SelectedLayer={SelectedLayer}
+              SelectedTarget={SelectedLayerTarget}
+              FocusedChannelKey={FocusedChannelKey}
+              AssignFocusedChannel={AssignFocusedChannel}
+              PickTarget={PickLayerTarget}
+              UpdateLayer={UpdateStackLayer}
+              Generators={MaterialGenerators}
+              UpdateGenerators={UpdateMaterialGenerators}
+              Variables={MaterialVariables}
+              UpdateVariables={UpdateMaterialVariables}
+              ResetMaterial={ResetStack}
+              OpenWorkspace={OpenWorkspace}
+            />
+          </div>
+          <footer className="in-footer">
+            <span>{SelectedLayerTarget === "ground" ? "Shared variables" : `${SelectedLayer.Kind} layer`}</span>
+            <span>{Workspace.Label} workspace</span>
+          </footer>
+        </div>
+      );
+    }
+
     return (
       <div className="in">
         <div className="in-scroll">
@@ -193,19 +238,53 @@ export function Inspector({
             Selected={SelectedLayer}
             SelectedTarget={SelectedLayerTarget}
             PickTarget={PickLayerTarget}
+            PickLayer={SelectStackLayer}
             UpdateLayer={UpdateStackLayer}
+            ChangeLayers={ChangeStackLayers}
             AddTemplateLayer={AddTemplateLayer}
             ResetStack={ResetStack}
             History={StackHistory}
             JumpHistory={JumpStackHistory}
             ReadTool={ReadTool}
             WriteTool={WriteTool}
+            OpenWorkspace={OpenWorkspace}
           />
         </div>
         <footer className="in-footer">
-          <span>{SelectedLayerTarget === "mask" ? "Layer mask" : `${SelectedLayer.Kind} layer`}</span>
+          <span>
+            {SelectedLayerTarget === "mask"
+              ? "Layer mask"
+              : SelectedLayerTarget === "ground"
+                ? "Document ground"
+                : `${SelectedLayer.Kind} layer`}
+          </span>
           <span>{Workspace.Label} workspace</span>
         </footer>
+      </div>
+    );
+  }
+
+  // 2b. Texture Studio Baking Inspector (synchronized with left-dock BakeProjectStack)
+  if (Workspace.Key === "Bake")
+  {
+    return (
+      <div className="in">
+        <div className="in-scroll">
+          <BakingInspector
+            Chosen={Chosen}
+            SelectedOutputId={SelectedBakeOutputId}
+            Read={Read}
+            Write={Write}
+            Reset={Reset}
+            PickRow={SelectBakeOutput || SelectRow}
+            EnabledOutputsMap={BakeEnabledOutputs}
+            ToggleOutputEnabled={ToggleBakeOutput}
+            AssignQuickOutputSet={AssignQuickBakeOutputs}
+            BakeMode={BakeMode}
+            OpenWorkspace={OpenWorkspace}
+          />
+        </div>
+        <footer className="in-footer"><span>Bake Output</span><span>{Workspace.Label} workspace</span></footer>
       </div>
     );
   }
@@ -267,46 +346,7 @@ export function Inspector({
     );
   }
 
-  // 5a. Texture Studio OpenPBR Material Inspector
-  if (Workspace.Key === "Material")
-  {
-    return (
-      <div className="in">
-        <div className="in-scroll">
-          <MaterialInspector
-            Chosen={Chosen}
-            Read={Read}
-            Write={Write}
-            Reset={Reset}
-            OpenWorkspace={OpenWorkspace}
-          />
-        </div>
-        <footer className="in-footer"><span>OpenPBR Material</span><span>{Workspace.Label} workspace</span></footer>
-      </div>
-    );
-  }
-
-  // 5b. Texture Studio Mesh & Volume Baking Inspector
-  if (Workspace.Key === "Bake")
-  {
-    return (
-      <div className="in">
-        <div className="in-scroll">
-          <BakingInspector
-            Chosen={Chosen}
-            Read={Read}
-            Write={Write}
-            Reset={Reset}
-            PickRow={SelectRow}
-            OpenWorkspace={OpenWorkspace}
-          />
-        </div>
-        <footer className="in-footer"><span>Bake Output</span><span>{Workspace.Label} workspace</span></footer>
-      </div>
-    );
-  }
-
-  // 5c. Standard Piece / Domain Row Inspector (wrapped in Texture Studio collapsible PropertyGroups)
+  // 5. Standard Piece / Domain Row Inspector (wrapped in Texture Studio collapsible PropertyGroups)
   const Type = Dock.Types[Chosen.Type] || { Label: Chosen.Type, Sections: [] };
   const Sections = Type.SectionsOf ? Type.SectionsOf(Chosen) : Type.Sections;
   const Tallies = Type.Tallies ? Type.Tallies(Chosen, Read) : [];

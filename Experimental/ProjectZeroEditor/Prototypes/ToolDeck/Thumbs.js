@@ -54,6 +54,7 @@ export function Swatch({ Colour = "#2a4f8f", Pattern = "Plain", Accent = "#fffff
   const Canvas = document.createElement("canvas");
   Canvas.width = Canvas.height = Size;
   const Pen = Canvas.getContext("2d");
+  if (!Pen) return "";
   const Random = Seeded(Seed * 7919 + 13);
   Pen.fillStyle = Colour;
   Pen.fillRect(0, 0, Size, Size);

@@ -26,9 +26,9 @@ import {
   SeedCollectionsForLevel, ActiveCollectionsForWorkspace, LoadedPiecesForCollections, WorkspaceMeta,
 } from "./WorkspaceCollections.js";
 import {
-  SeedPaintStack, SeedPatternStack, SeedStampStack, PatternMotifSvg, StampGraphicSvg,
+  SeedMaterialDocument, SeedMaterialStack, SeedPaintStack, SeedPatternStack, SeedStampStack, PatternMotifSvg, StampGraphicSvg,
 } from "./PatternStampPreview.jsx";
-import { CreateNewLayer } from "./LayerStack.jsx";
+import { CreateNewLayer, BakeOutputFlatList } from "./LayerStack.jsx";
 import "./TyrePlugin.js";
 import "./Preview.css";
 
@@ -73,7 +73,7 @@ function Viewport({
   const DownAt = useRef(null);
   const Symbol = Echo?.Symbol || Workspace.Symbol;
   const PrimaryLayer = WorkspaceLayerBundle?.Primary;
-  const ShowPatternSheet = Workspace.Key === "Pattern" && SelectedLayer && SelectedLayer.Kind !== "Folder";
+  const ShowPatternSheet = Workspace.Key === "Pattern" && StackLayers.length > 0;
   const ShowStampSheet = Workspace.Key === "Stamp" && StackLayers.length > 0;
 
   return (
@@ -93,7 +93,7 @@ function Viewport({
         <div className="pv-sheet">
           <div className="pv-sheet-frame">
             {ShowPatternSheet ? (
-              <PatternMotifSvg Motif={SelectedLayer} Repeat={Debug === "Design" ? 1 : 3} Size={210} />
+              <PatternMotifSvg Layers={StackLayers} Repeat={Debug === "Design" ? 1 : 3} Size={210} />
             ) : (
               <StampGraphicSvg Layers={StackLayers} Backdrop="#1a2744" Size={210} />
             )}
@@ -134,11 +134,36 @@ function Viewport({
   );
 }
 
-function SeedStackForWorkspace(WorkspaceKey, Piece)
+function SeedStackForWorkspace(WorkspaceKey, Piece, SlotKey = "paint")
 {
+  if (WorkspaceKey === "Material") return SeedMaterialStack(Piece, SlotKey);
   if (WorkspaceKey === "Pattern") return SeedPatternStack(Piece);
   if (WorkspaceKey === "Stamp") return SeedStampStack(Piece);
   return SeedPaintStack(Piece);
+}
+
+function DocksMaterialRows(Dock, WorkspaceKey, Ctx, Rows)
+{
+  if (WorkspaceKey === "Material") return Rows.filter((R) => !R.Folder);
+  return [];
+}
+
+function SeedLowSubTargets(Piece)
+{
+  const Vehicle = (Piece?.Category || Piece?.Type || "Vehicle") === "Vehicle";
+  if (Vehicle)
+  {
+    return [
+      { Id: "sub-shell", Name: "Body shell UV0", Tris: "24 800", Checked: true },
+      { Id: "sub-doors", Name: "Doors & bonnet", Tris: "11 400", Checked: true },
+      { Id: "sub-aero", Name: "Aero & bumpers", Tris: "8 620", Checked: true },
+      { Id: "sub-wheels", Name: "Wheel set", Tris: "9 200", Checked: false },
+    ];
+  }
+  return [
+    { Id: "sub-main", Name: `${Piece?.Name || "Primary"} UV0`, Tris: "14 200", Checked: true },
+    { Id: "sub-trim", Name: "Hardware & brackets", Tris: "3 840", Checked: true },
+  ];
 }
 
 function Preview()
@@ -166,10 +191,23 @@ function Preview()
   const [IsolatedMap, AssignIsolatedMap] = useState({});
   const [InspectingColKey, AssignInspectingColKey] = useState(null);
 
-  // TextureStudio LayerStacks & History per (Level | Workspace | Piece)
+  // TextureStudio LayerStacks & History per (Level | Workspace | Piece | Slot)
   const [StacksMap, AssignStacksMap] = useState({});
   const [StackSelections, AssignStackSelections] = useState({});
   const [StackHistoryMap, AssignStackHistoryMap] = useState({});
+  const [MaterialSlotByPiece, AssignMaterialSlotByPiece] = useState({});
+  const [CustomMaterialSlots, AssignCustomMaterialSlots] = useState({});
+  const [MaterialGensMap, AssignMaterialGensMap] = useState({});
+  const [MaterialVarsMap, AssignMaterialVarsMap] = useState({});
+  const [FocusedChannelMap, AssignFocusedChannelMap] = useState({});
+
+  // Synchronized Bake left/right dock state
+  const [BakeMode, AssignBakeMode] = useState("surface");
+  const [SelectedBakeOutputId, AssignSelectedBakeOutputId] = useState("tangentNormal");
+  const [BakeEnabledOutputs, AssignBakeEnabledOutputs] = useState(() =>
+    Object.fromEntries(BakeOutputFlatList.map((O) => [O.Id, !["worldNormal", "bevelNormal", "subsurface", "position", "uvLayout", "wireframe", "volumeSdf"].includes(O.Id)])),
+  );
+  const [BakeSubTargetsMap, AssignBakeSubTargetsMap] = useState({});
 
   const Workspace = Workspaces.find((Each) => Each.Key === Current) || Workspaces[0];
   const Level = Levels.find((Each) => Each.Key === LevelKey) || Levels[0];
@@ -324,18 +362,93 @@ function Preview()
     AssignOrders((Previous) => ({ ...Previous, [Workspace.Key]: List }));
   };
 
-  // LayerStack state for Paint / Pattern / Stamp
-  const StackScope = `${LevelKey}|${Workspace.Key}|${ActivePiece?.Name || "surface"}`;
-  const StackLayers = useMemo(
-    () => (Dock.UsesLayerStack ? (StacksMap[StackScope] || SeedStackForWorkspace(Workspace.Key, ActivePiece)) : []),
-    [Dock.UsesLayerStack, StacksMap, StackScope, Workspace.Key, ActivePiece],
+  // Material slots & per-slot modular documents
+  const MatPieceKey = `${LevelKey}|${ActivePiece?.Name || "surface"}`;
+  const MaterialSlots = useMemo(() =>
+  {
+    const BaseRows = DocksMaterialRows(Dock, Workspace.Key, Ctx, Rows);
+    const Extra = CustomMaterialSlots[MatPieceKey] || [];
+    return [...BaseRows, ...Extra];
+  }, [Dock, Workspace.Key, ActivePiece?.Name, LevelKey, Rows, CustomMaterialSlots, MatPieceKey]);
+
+  const ActiveMaterialSlotKey = MaterialSlotByPiece[MatPieceKey] || MaterialSlots[0]?.Id || "paint";
+  const ActiveMaterialSlot = MaterialSlots.find((S) => S.Id === ActiveMaterialSlotKey) || MaterialSlots[0] || { Id: "paint", Name: "Body finish" };
+
+  // LayerStack state for Material / Paint / Pattern / Stamp
+  const StackScope = Workspace.Key === "Material"
+    ? `${LevelKey}|Material|${ActivePiece?.Name || "surface"}|${ActiveMaterialSlotKey}`
+    : `${LevelKey}|${Workspace.Key}|${ActivePiece?.Name || "surface"}`;
+
+  const DefaultMaterialDoc = useMemo(
+    () => (Workspace.Key === "Material" ? SeedMaterialDocument(ActivePiece, ActiveMaterialSlotKey) : null),
+    [Workspace.Key, ActivePiece, ActiveMaterialSlotKey],
   );
+
+  const StackLayers = useMemo(
+    () => (Dock.UsesLayerStack ? (StacksMap[StackScope] || (Workspace.Key === "Material" ? DefaultMaterialDoc.Layers : SeedStackForWorkspace(Workspace.Key, ActivePiece))) : []),
+    [Dock.UsesLayerStack, StacksMap, StackScope, Workspace.Key, ActivePiece, DefaultMaterialDoc],
+  );
+  const MaterialGenerators = Workspace.Key === "Material" ? (MaterialGensMap[StackScope] || DefaultMaterialDoc?.Generators || []) : [];
+  const MaterialVariables = Workspace.Key === "Material" ? (MaterialVarsMap[StackScope] || DefaultMaterialDoc?.Variables || []) : [];
+  const FocusedChannelKey = FocusedChannelMap[StackScope] || null;
+
   const StackSelection = StackSelections[StackScope] || {
     Key: StackLayers.find((L) => L.Kind !== "Folder")?.Key || StackLayers[0]?.Key || null,
     Target: "layer",
   };
   const SelectedStackLayer = StackLayers.find((L) => L.Key === StackSelection.Key) || StackLayers[0] || null;
   const StackHistory = StackHistoryMap[StackScope] || [{ Id: "init", Label: `Loaded ${ActivePiece?.Name || Workspace.Label} stack`, When: "Initial", Snapshot: StackLayers }];
+
+  const LowSubTargets = BakeSubTargetsMap[MatPieceKey] || SeedLowSubTargets(ActivePiece);
+  const ToggleLowSubTarget = (SubId) =>
+  {
+    AssignBakeSubTargetsMap((Prev) =>
+    {
+      const Cur = Prev[MatPieceKey] || SeedLowSubTargets(ActivePiece);
+      return { ...Prev, [MatPieceKey]: Cur.map((S) => (S.Id === SubId ? { ...S, Checked: !S.Checked } : S)) };
+    });
+  };
+  const ToggleBakeOutput = (OutId) =>
+  {
+    AssignBakeEnabledOutputs((Prev) => ({ ...Prev, [OutId]: Prev[OutId] === false }));
+  };
+  const AssignQuickBakeOutputs = (Ids) =>
+  {
+    const Allowed = new Set(Ids);
+    AssignBakeEnabledOutputs(Object.fromEntries(BakeOutputFlatList.map((O) => [O.Id, Allowed.has(O.Id)])));
+  };
+
+  const PickMaterialSlot = (SlotId) =>
+  {
+    AssignMaterialSlotByPiece((Prev) => ({ ...Prev, [MatPieceKey]: SlotId }));
+  };
+  const AddMaterialSlot = () =>
+  {
+    const FreshId = `slot-${Date.now().toString(36).slice(-4)}`;
+    const FreshName = `Custom finish ${(CustomMaterialSlots[MatPieceKey]?.length || 0) + 1}`;
+    const FreshSlot = { Id: FreshId, Name: FreshName, Type: "Slot", Start: { albedo: "#3b82f6", roughness: 32, metallic: 0 } };
+    AssignCustomMaterialSlots((Prev) => ({ ...Prev, [MatPieceKey]: [...(Prev[MatPieceKey] || []), FreshSlot] }));
+    AssignMaterialSlotByPiece((Prev) => ({ ...Prev, [MatPieceKey]: FreshId }));
+    const ScopeKey = `${LevelKey}|Material|${ActivePiece?.Name || "surface"}|${FreshId}`;
+    const BlankSurface = CreateNewLayer("Material", "Surface", 1);
+    AssignStacksMap((Prev) => ({ ...Prev, [ScopeKey]: [BlankSurface] }));
+    AssignMaterialGensMap((Prev) => ({ ...Prev, [ScopeKey]: [] }));
+    AssignMaterialVarsMap((Prev) => ({ ...Prev, [ScopeKey]: [] }));
+  };
+
+  const StartBlankStack = () =>
+  {
+    const DefaultCat = Workspace.Key === "Material" ? "Surface" : Workspace.Key === "Pattern" ? "Motif" : Workspace.Key === "Stamp" ? "Vector" : "Paint";
+    const Blank = CreateNewLayer(Workspace.Key, DefaultCat, 1);
+    ChangeStackLayers([Blank]);
+    PickStackLayer(Blank.Key, "layer");
+    if (Workspace.Key === "Material")
+    {
+      AssignMaterialGensMap((Prev) => ({ ...Prev, [StackScope]: [] }));
+      AssignMaterialVarsMap((Prev) => ({ ...Prev, [StackScope]: [] }));
+    }
+    RecordStackHistory("Started clean blank stack", [Blank]);
+  };
 
   const RecordStackHistory = (Label, NextSnapshot = null) =>
   {
@@ -361,26 +474,36 @@ function Preview()
     AssignStackSelections((Prev) => ({ ...Prev, [StackScope]: { Key, Target } }));
   };
 
-  const UpdateStackLayer = (LayerKey, Patch) =>
+  const UpdateStackLayer = (LayerKey, Patch, ExplicitNote = null) =>
   {
     const Next = StackLayers.map((Each) => (Each.Key === LayerKey ? { ...Each, ...Patch } : Each));
     ChangeStackLayers(Next);
-    const ChangedField = Object.keys(Patch)[0];
-    if (ChangedField) RecordStackHistory(`Edited ${ChangedField}`, Next);
+    const ChangedField = ExplicitNote || Object.keys(Patch)[0];
+    if (ChangedField) RecordStackHistory(ExplicitNote || `Edited ${ChangedField}`, Next);
   };
 
   const AddTemplateLayer = (Preset) =>
   {
-    const Base = CreateNewLayer(Workspace.Key, Preset.Kind || "Motif", StackLayers.length + 1);
-    const Merged = { ...Base, ...Preset, Key: Base.Key, Name: Preset.Name };
+    const Fresh = CreateNewLayer(Workspace.Key, Preset.Kind || "Motif", StackLayers.length + 1);
+    const Merged = { ...Fresh, ...Preset, Key: Fresh.Key, Name: Preset.Name };
     const Next = [Merged, ...StackLayers];
     ChangeStackLayers(Next);
     PickStackLayer(Merged.Key, "layer");
-    RecordStackHistory(`Added preset ${Preset.Name}`, Next);
+    RecordStackHistory(`Added ${Preset.Name}`, Next);
   };
 
   const ResetStack = () =>
   {
+    if (Workspace.Key === "Material")
+    {
+      const SeedDoc = SeedMaterialDocument(ActivePiece, ActiveMaterialSlotKey);
+      ChangeStackLayers(SeedDoc.Layers);
+      AssignMaterialGensMap((Prev) => ({ ...Prev, [StackScope]: SeedDoc.Generators }));
+      AssignMaterialVarsMap((Prev) => ({ ...Prev, [StackScope]: SeedDoc.Variables }));
+      PickStackLayer(SeedDoc.Layers[0]?.Key, "layer");
+      RecordStackHistory("Reset material stack", SeedDoc.Layers);
+      return;
+    }
     const Seeded = SeedStackForWorkspace(Workspace.Key, ActivePiece);
     ChangeStackLayers(Seeded);
     PickStackLayer(Seeded.find((L) => L.Kind !== "Folder")?.Key || Seeded[0]?.Key, "layer");
@@ -503,9 +626,28 @@ function Preview()
               StackLayers={StackLayers}
               SelectedLayerKey={SelectedStackLayer?.Key || null}
               SelectedLayerTarget={StackSelection.Target}
+              SelectedChannelKey={FocusedChannelKey}
               PickStackLayer={PickStackLayer}
+              PickLayerChannel={(ChKey) => AssignFocusedChannelMap((Prev) => ({ ...Prev, [StackScope]: ChKey }))}
               ChangeStackLayers={ChangeStackLayers}
               RecordStackHistory={(Label) => RecordStackHistory(Label, StackLayers)}
+              MaterialSlots={MaterialSlots}
+              ActiveMaterialSlotKey={ActiveMaterialSlotKey}
+              PickMaterialSlot={PickMaterialSlot}
+              AddMaterialSlot={AddMaterialSlot}
+              MaterialGenerators={MaterialGenerators}
+              MaterialVariables={MaterialVariables}
+              StartBlankStack={StartBlankStack}
+              SelectedBakeOutputId={SelectedBakeOutputId}
+              SelectBakeOutput={AssignSelectedBakeOutputId}
+              BakeEnabledOutputs={BakeEnabledOutputs}
+              ToggleBakeOutput={ToggleBakeOutput}
+              AssignQuickBakeOutputs={AssignQuickBakeOutputs}
+              BakeMode={BakeMode}
+              AssignBakeMode={AssignBakeMode}
+              LowSubTargets={LowSubTargets}
+              ToggleLowSubTarget={ToggleLowSubTarget}
+              OpenWorkspace={(TargetWsKey) => Deck.current?.OpenWorkspace(TargetWsKey)}
             />
           </aside>
         )}
@@ -567,9 +709,19 @@ function Preview()
               Level={Level}
               Rows={Rows}
               Chosen={Selected}
-              Read={(Key, Start) => (Selected ? ReadRow(Selected.Id, Key, Start) : Start)}
-              Write={(Key, Next) => Selected && WriteRow(Selected.Id, Key, Next)}
-              Reset={() => Selected && ResetRow(Selected.Id)}
+              Read={(Key, Start) =>
+                Workspace.Key === "Bake"
+                  ? ReadRow(SelectedBakeOutputId, Key, Start)
+                  : Selected
+                    ? ReadRow(Selected.Id, Key, Start)
+                    : Start
+              }
+              Write={(Key, Next) =>
+                Workspace.Key === "Bake"
+                  ? WriteRow(SelectedBakeOutputId, Key, Next)
+                  : Selected && WriteRow(Selected.Id, Key, Next)
+              }
+              Reset={() => (Workspace.Key === "Bake" ? ResetRow(SelectedBakeOutputId) : Selected && ResetRow(Selected.Id))}
               Hidden={HiddenHere}
               ToggleHidden={ToggleHidden}
               SelectRow={Select}
@@ -584,13 +736,27 @@ function Preview()
               StackLayers={StackLayers}
               SelectedLayer={SelectedStackLayer}
               SelectedLayerTarget={StackSelection.Target}
+              FocusedChannelKey={FocusedChannelKey}
+              AssignFocusedChannel={(ChKey) => AssignFocusedChannelMap((Prev) => ({ ...Prev, [StackScope]: ChKey }))}
               PickLayerTarget={(Target) => SelectedStackLayer && PickStackLayer(SelectedStackLayer.Key, Target)}
               UpdateStackLayer={UpdateStackLayer}
+              ChangeStackLayers={ChangeStackLayers}
               AddTemplateLayer={AddTemplateLayer}
               ResetStack={ResetStack}
               StackHistory={StackHistory}
               JumpStackHistory={JumpStackHistory}
               SelectStackLayer={PickStackLayer}
+              MaterialSlotName={ActiveMaterialSlot?.Name || "Body finish"}
+              MaterialGenerators={MaterialGenerators}
+              UpdateMaterialGenerators={(NextGens) => AssignMaterialGensMap((Prev) => ({ ...Prev, [StackScope]: NextGens }))}
+              MaterialVariables={MaterialVariables}
+              UpdateMaterialVariables={(NextVars) => AssignMaterialVarsMap((Prev) => ({ ...Prev, [StackScope]: NextVars }))}
+              SelectedBakeOutputId={SelectedBakeOutputId}
+              SelectBakeOutput={AssignSelectedBakeOutputId}
+              BakeEnabledOutputs={BakeEnabledOutputs}
+              ToggleBakeOutput={ToggleBakeOutput}
+              AssignQuickBakeOutputs={AssignQuickBakeOutputs}
+              BakeMode={BakeMode}
               OpenWorkspace={(TargetWsKey) => Deck.current?.OpenWorkspace(TargetWsKey)}
               ReadTool={ReadTool}
               WriteTool={WriteTool}

@@ -1,7 +1,7 @@
 /*==========================================================================================================================================
                                                             LAYERINSPECTOR.CSS
 ============================================================================================================================================
-  🧩 Texture Studio Layer Inspector styles (Paint, Pattern & Stamp) in ToolDeck's monochrome dark + #3b82f6 blue theme. */
+  🧩 Modular Layer Inspector styles (Paint, Pattern & Stamp) in ToolDeck's monochrome dark + #3b82f6 blue theme. */
 
 .li {
   display: flex;
@@ -218,3 +218,308 @@
   font: 400 9.5px ui-monospace, "SFMono-Regular", Menlo, monospace;
   color: #88b6ff;
 }
+
+/* ── Modular Pattern & Stamp Controls ────────────────────────────────────────────────────────────────────────────────────────────────── */
+.li-ch-view-strip {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  justify-content: center;
+  margin-top: 2px;
+}
+.li-ch-view-strip button {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid #262830;
+  background: #111216;
+  color: #9ca3af;
+  font-size: 9px;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+.li-ch-view-strip button.on {
+  background: #1a2740;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.li-align-strip {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.li-align-strip button {
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid #292b33;
+  background: #15161b;
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.li-align-strip button:hover {
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.li-wide-btn {
+  width: 100%;
+  height: 29px;
+  margin-top: 4px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid #2b2d36;
+  background: #181920;
+  color: #e4e4e7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.li-wide-btn:hover {
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.li-wide-btn.primary {
+  background: #3b82f624;
+  border-color: #3b82f688;
+  color: #93c5fd;
+}
+.li-wide-btn.primary:hover {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.li-vertex-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.li-vertex-row {
+  display: grid;
+  grid-template-columns: 24px 1fr 1fr auto auto;
+  align-items: center;
+  gap: 4px;
+}
+.li-vertex-row span {
+  font-size: 9.5px;
+  color: #8b8f9c;
+}
+.li-vertex-row input {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid #2b2d35;
+  background: #14151a;
+  color: #f4f4f5;
+  font-size: 10.5px;
+}
+.li-vertex-row button {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid #2b2d35;
+  background: #16171d;
+  color: #9ca3af;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.li-vertex-row button.on {
+  border-color: #3b82f688;
+  color: #93c5fd;
+}
+
+.li-code-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+.li-code-field span {
+  font-size: 9.5px;
+  color: #8b8f9c;
+}
+.li-code-field textarea {
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1px solid #2a2c34;
+  background: #0f1014;
+  color: #e4e4e7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  resize: vertical;
+}
+
+/* Interactive N×N Loom Interlace Matrix */
+.li-loom-seeds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.li-loom-seeds button {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #2a2c34;
+  background: #15161b;
+  color: #cbd5e1;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.li-loom-seeds button:hover {
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.li-loom-size-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #9ca3af;
+}
+.li-loom-size-row span {
+  margin-right: auto;
+}
+.li-loom-size-row button {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid #282a32;
+  background: #14151a;
+  color: #9ca3af;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.li-loom-size-row button.on {
+  background: #1b2842;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.li-loom-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--loom-cols, 4), minmax(0, 1fr));
+  gap: 3px;
+  padding: 7px;
+  border-radius: 11px;
+  background: #0e0f13;
+  border: 1px solid #262830;
+}
+.li-loom-cell {
+  aspect-ratio: 1;
+  min-height: 24px;
+  border-radius: 5px;
+  border: 1px solid #292c36;
+  background: #161820;
+  color: #6b7280;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.li-loom-cell.warp {
+  background: #3b82f6;
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+.li-loom-cell:hover {
+  border-color: #93c5fd;
+}
+
+.li-point-card {
+  padding: 8px;
+  border-radius: 10px;
+  background: #121318;
+  border: 1px solid #252730;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.li-point-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #cbd5e1;
+}
+.li-point-head button {
+  border: 0;
+  background: transparent;
+  color: #9ca3af;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.li-point-head button:hover {
+  color: #f87171;
+}
+
+.li-mod-registry {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.li-mod-registry button {
+  height: 27px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid #292b34;
+  background: #15161c;
+  color: #d4d4d8;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.8px;
+  text-align: left;
+  cursor: pointer;
+}
+.li-mod-registry button:hover {
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.li-mod-card-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #cbd5e1;
+}
+.li-mod-card-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.li-mod-card-bar button {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid #2a2c34;
+  background: #16171d;
+  color: #9ca3af;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.li-mod-card-bar button:hover {
+  border-color: #ef4444;
+  color: #f87171;
+}
+
+.li-ground-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+

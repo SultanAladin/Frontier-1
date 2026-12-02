@@ -1,7 +1,7 @@
 /*==========================================================================================================================================
                                                            BAKINGINSPECTOR.CSS
 ============================================================================================================================================
-  🧩 Texture Studio Baking Inspector styles in ToolDeck's monochrome dark + #3b82f6 blue theme. */
+  🧩 Modular Baking Inspector styles in ToolDeck's monochrome dark + #3b82f6 blue theme. */
 
 .bi {
   display: flex;
@@ -52,6 +52,17 @@
   border-radius: 20px;
   border: 1px solid rgba(255, 255, 255, 0.085);
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 24px;
+}
+.bi-live-img {
+  width: 96px;
+  height: 96px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 14px 28px -10px rgba(0, 0, 0, 0.8);
 }
 .bi-hero-uv {
   position: absolute;

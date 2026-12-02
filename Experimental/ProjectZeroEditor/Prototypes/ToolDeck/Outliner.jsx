@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { Pictures, Swatch, SphereStyle } from "./Thumbs.js";
 import { TargetableWorkspaces, WorkspaceMeta, PiecesInLevel } from "./WorkspaceCollections.js";
-import { LayerStack } from "./LayerStack.jsx";
+import { LayerStack, BakeProjectStack } from "./LayerStack.jsx";
 import "./Outliner.css";
 
 // A row's or hero's picture: generated render, painted swatch, material sphere or icon tile.
@@ -60,13 +60,32 @@ export function Outliner({
   InspectWorkspaceLayer,      // (CollectionKey) => void
   InspectingWorkspaceLayerKey = null,
   JumpSceneOutliner,
-  // LayerStack props (Paint / Pattern / Stamp)
+  // LayerStack & BakeProjectStack props (Material / Paint / Pattern / Stamp / Bake)
   StackLayers = [],
   SelectedLayerKey = null,
   SelectedLayerTarget = "layer",
+  SelectedChannelKey = null,
   PickStackLayer,
+  PickLayerChannel,
   ChangeStackLayers,
   RecordStackHistory,
+  MaterialSlots = [],
+  ActiveMaterialSlotKey = "paint",
+  PickMaterialSlot,
+  AddMaterialSlot,
+  MaterialGenerators = [],
+  MaterialVariables = [],
+  StartBlankStack,
+  SelectedBakeOutputId = "tangentNormal",
+  SelectBakeOutput,
+  BakeEnabledOutputs = {},
+  ToggleBakeOutput,
+  AssignQuickBakeOutputs,
+  BakeMode = "surface",
+  AssignBakeMode,
+  LowSubTargets = [],
+  ToggleLowSubTarget,
+  OpenWorkspace,
 })
 {
   const [Query, AssignQuery] = useState("");
@@ -396,7 +415,7 @@ export function Outliner({
         </section>
       )}
 
-      {/* Body: TextureStudio LayerStack for Paint / Pattern / Stamp, or standard searchable workspace tree */}
+      {/* Body: Modular LayerStack (Material / Paint / Pattern / Stamp), BakeProjectStack (Bake), or standard workspace tree */}
       {Dock.UsesLayerStack ? (
         <LayerStack
           WorkspaceKey={WorkspaceKey}
@@ -404,9 +423,32 @@ export function Outliner({
           Layers={StackLayers}
           SelectedKey={SelectedLayerKey}
           SelectedTarget={SelectedLayerTarget}
+          SelectedChannelKey={SelectedChannelKey}
           PickLayer={PickStackLayer}
+          PickLayerChannel={PickLayerChannel}
           ChangeLayers={ChangeStackLayers}
           RecordHistory={RecordStackHistory}
+          MaterialSlots={MaterialSlots}
+          ActiveMaterialSlotKey={ActiveMaterialSlotKey}
+          PickMaterialSlot={PickMaterialSlot}
+          AddMaterialSlot={AddMaterialSlot}
+          MaterialGenerators={MaterialGenerators}
+          MaterialVariables={MaterialVariables}
+          StartBlankStack={StartBlankStack}
+        />
+      ) : Dock.UsesBakeStack ? (
+        <BakeProjectStack
+          PieceName={ActivePieceName}
+          SelectedOutputId={SelectedBakeOutputId}
+          SelectOutput={SelectBakeOutput}
+          EnabledOutputs={BakeEnabledOutputs}
+          ToggleOutputEnabled={ToggleBakeOutput}
+          AssignQuickOutputSet={AssignQuickBakeOutputs}
+          BakeMode={BakeMode}
+          AssignBakeMode={AssignBakeMode}
+          LowSubTargets={LowSubTargets}
+          ToggleLowSubTarget={ToggleLowSubTarget}
+          OpenWorkspace={OpenWorkspace}
         />
       ) : (
         <>
