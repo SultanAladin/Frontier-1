@@ -33,7 +33,11 @@ import { ResolveMaterialStackSummary } from "./ProceduralSurfaceEngine.js";
 import { Viewport3D } from "./Viewport3D.jsx";
 import { DefaultPaintSettings } from "./PaintChannelDecalSettings.jsx";
 import { MaterialRepository, MaterialById } from "./MaterialRepository.js";
-import { NormalizeMaterialEntry, ConstructMaterialLayersFromParameters } from "./MaterialProfileEngine.js";
+import {
+  NormalizeMaterialEntry, ConstructMaterialLayersFromParameters,
+  CompilePbrLayerStackToParameters, CreatePbrLayerStackPackage,
+  MergePbrLayerStackPackage, ConvertPbrLayerStackToPaintLayers,
+} from "./MaterialProfileEngine.js";
 import { ContentBrowserSheet } from "./ContentBrowserSheet.jsx";
 import "./TyrePlugin.js";
 import "./Preview.css";
@@ -121,6 +125,38 @@ function SeedMaterialParametersForSlot(SlotKey = "paint")
   return MaterialById["racing-green"] || MaterialRepository[0];
 }
 
+function SeedDefaultMaterialForPiece(Piece, SlotKey = "paint")
+{
+  if (SlotKey && SlotKey !== "paint") return SeedMaterialParametersForSlot(SlotKey);
+  const Name = String(Piece?.Name || "").toLowerCase();
+  const Cat = String(Piece?.Category || "").toLowerCase();
+  if (Name.includes("pickup") || Name.includes("truck") || Name.includes("van"))
+  {
+    return MaterialById["cobalt-metallic"] || MaterialById["liquid-silver"] || MaterialRepository[0];
+  }
+  if (Name.includes("concrete") || Name.includes("barrier") || Name.includes("wall"))
+  {
+    return MaterialById["architectural-concrete"] || MaterialById["cast-concrete"] || MaterialRepository[0];
+  }
+  if (Name.includes("gantry") || Name.includes("truss") || Name.includes("mast") || Name.includes("pole"))
+  {
+    return MaterialById["brushed-steel"] || MaterialById["liquid-silver"] || MaterialRepository[0];
+  }
+  if (Name.includes("tyre") || Name.includes("tire") || Name.includes("wheel"))
+  {
+    return MaterialById["performance-rubber"] || MaterialRepository[0];
+  }
+  if (Cat.includes("terrain") || Name.includes("terrain") || Name.includes("road") || Name.includes("asphalt"))
+  {
+    return MaterialById["coarse-asphalt"] || MaterialById["mineral-sand"] || MaterialRepository[0];
+  }
+  if (Cat.includes("foliage") || Name.includes("pine") || Name.includes("tree") || Name.includes("shrub"))
+  {
+    return MaterialById["forest-moss"] || MaterialById["raw-oak"] || MaterialRepository[0];
+  }
+  return SeedMaterialParametersForSlot(SlotKey);
+}
+
 function Preview()
 {
   const Deck = useRef(null);
@@ -163,6 +199,7 @@ function Preview()
   const [FocusedChannelMap, AssignFocusedChannelMap] = useState({});
   const [PaintSettingsMap, AssignPaintSettingsMap] = useState({});
   const [PaintCustomChannelsMap, AssignPaintCustomChannelsMap] = useState({});
+  const [PbrStackClipboard, AssignPbrStackClipboard] = useState(null);
 
   // Synchronized Bake left/right dock state
   const [BakeMode, AssignBakeMode] = useState("surface");
@@ -357,8 +394,8 @@ function Preview()
   const MaterialVariables = Workspace.Key === "Material" ? (MaterialVarsMap[StackScope] || DefaultMaterialDoc?.Variables || []) : [];
   const ActiveMaterialScopeKey = `${LevelKey}|Material|${ActivePiece?.Name || "surface"}|${ActiveMaterialSlotKey}`;
   const ActiveMaterialParameters = useMemo(
-    () => MaterialParamsByScope[ActiveMaterialScopeKey] || SeedMaterialParametersForSlot(ActiveMaterialSlotKey),
-    [MaterialParamsByScope, ActiveMaterialScopeKey, ActiveMaterialSlotKey],
+    () => MaterialParamsByScope[ActiveMaterialScopeKey] || SeedDefaultMaterialForPiece(ActivePiece, ActiveMaterialSlotKey),
+    [MaterialParamsByScope, ActiveMaterialScopeKey, ActivePiece, ActiveMaterialSlotKey],
   );
   const AllAvailableMaterials = useMemo(
     () => [
@@ -368,10 +405,211 @@ function Preview()
     [ProjectBrowserEntries],
   );
 
+  // Per-Scene-Object compiled OpenPBR material map across ALL pieces in the active Level!
+  const ObjectMaterialsMap = useMemo(() =>
+  {
+    const Out = {};
+    for (const P of Level.Pieces || [])
+    {
+      const PieceSlotKey = MaterialSlotByPiece[`${LevelKey}|${P.Name}`] || "paint";
+      const ScopeKey = `${LevelKey}|Material|${P.Name}|${PieceSlotKey}`;
+      const BaseMat = MaterialParamsByScope[ScopeKey] || SeedDefaultMaterialForPiece(P, PieceSlotKey);
+      const CustomLayers = StacksMap[ScopeKey];
+      if (CustomLayers && CustomLayers.length > 0)
+      {
+        Out[P.Name] = CompilePbrLayerStackToParameters(
+          BaseMat,
+          CustomLayers,
+          MaterialGensMap[ScopeKey] || [],
+          MaterialVarsMap[ScopeKey] || [],
+        );
+      }
+      else
+      {
+        Out[P.Name] = NormalizeMaterialEntry(BaseMat);
+      }
+    }
+    return Out;
+  }, [Level.Pieces, LevelKey, MaterialSlotByPiece, MaterialParamsByScope, StacksMap, MaterialGensMap, MaterialVarsMap]);
+
+  // Per-Slot compiled OpenPBR material map for the active piece's Material slots!
+  const SlotMaterialsMap = useMemo(() =>
+  {
+    const Out = {};
+    const PieceName = ActivePiece?.Name || "surface";
+    for (const Slot of MaterialSlots)
+    {
+      const ScopeKey = `${LevelKey}|Material|${PieceName}|${Slot.Id}`;
+      const BaseMat = MaterialParamsByScope[ScopeKey] || SeedDefaultMaterialForPiece(ActivePiece, Slot.Id);
+      const CustomLayers = StacksMap[ScopeKey];
+      Out[Slot.Id] = CustomLayers && CustomLayers.length > 0
+        ? CompilePbrLayerStackToParameters(BaseMat, CustomLayers, MaterialGensMap[ScopeKey] || [], MaterialVarsMap[ScopeKey] || [])
+        : NormalizeMaterialEntry(BaseMat);
+    }
+    return Out;
+  }, [MaterialSlots, ActivePiece, LevelKey, MaterialParamsByScope, StacksMap, MaterialGensMap, MaterialVarsMap]);
+
   const OpenContentBrowser = (CategoryName = null) =>
   {
     if (CategoryName) AssignBrowserRequestedCat(CategoryName);
     AssignBrowserOpen(true);
+  };
+
+  // Assign a compiled material (or +Add its full PBR LayerStack) directly to ANY Scene Object!
+  const AssignMaterialToObject = (TargetPieceName, MatSpec, Mode = "assign", ExplicitSlotId = null) =>
+  {
+    const PieceName = TargetPieceName || ActivePiece?.Name || "surface";
+    const PieceObj = Level.Pieces?.find((P) => P.Name === PieceName) || ActivePiece;
+    const SlotId = ExplicitSlotId || MaterialSlotByPiece[`${LevelKey}|${PieceName}`] || "paint";
+    const TargetScope = `${LevelKey}|Material|${PieceName}|${SlotId}`;
+
+    if (Mode === "add-stack")
+    {
+      const Pkg = MatSpec?.Format === "openpbr-layerstack-v1"
+        ? MatSpec
+        : CreatePbrLayerStackPackage(MatSpec);
+      const ExistingBase = MaterialParamsByScope[TargetScope] || SeedDefaultMaterialForPiece(PieceObj, SlotId);
+      const ExistingDoc = {
+        Parameters: ExistingBase,
+        Layers: StacksMap[TargetScope] || ConstructMaterialLayersFromParameters(ExistingBase).Layers,
+        Generators: MaterialGensMap[TargetScope] || ConstructMaterialLayersFromParameters(ExistingBase).Generators,
+        Variables: MaterialVarsMap[TargetScope] || ConstructMaterialLayersFromParameters(ExistingBase).Variables,
+      };
+      const Merged = MergePbrLayerStackPackage(ExistingDoc, Pkg, "add");
+      AssignMaterialParamsByScope((Prev) => ({ ...Prev, [TargetScope]: Merged.Parameters }));
+      AssignStacksMap((Prev) => ({ ...Prev, [TargetScope]: Merged.Layers }));
+      AssignMaterialGensMap((Prev) => ({ ...Prev, [TargetScope]: Merged.Generators }));
+      AssignMaterialVarsMap((Prev) => ({ ...Prev, [TargetScope]: Merged.Variables }));
+      if (Merged.Layers[0]?.Key)
+      {
+        AssignStackSelections((Prev) => ({ ...Prev, [TargetScope]: { Key: Merged.Layers[0].Key, Target: "layer" } }));
+      }
+      return Merged;
+    }
+
+    const Norm = NormalizeMaterialEntry(MatSpec);
+    const Decomposed = ConstructMaterialLayersFromParameters(Norm);
+    AssignMaterialParamsByScope((Prev) => ({ ...Prev, [TargetScope]: Norm }));
+    AssignStacksMap((Prev) => ({ ...Prev, [TargetScope]: Decomposed.Layers }));
+    AssignMaterialGensMap((Prev) => ({ ...Prev, [TargetScope]: Decomposed.Generators }));
+    AssignMaterialVarsMap((Prev) => ({ ...Prev, [TargetScope]: Decomposed.Variables }));
+    if (Decomposed.Layers[0]?.Key)
+    {
+      AssignStackSelections((Prev) => ({
+        ...Prev,
+        [TargetScope]: { Key: Decomposed.Layers[0].Key, Target: "layer" },
+      }));
+    }
+    const SlotScope = `${PieceName}/${SlotId}`;
+    AssignNumbers((Prev) => ({
+      ...Prev,
+      [`Material|${SlotScope}|albedo`]: Norm.color,
+      [`Material|${SlotScope}|roughness`]: Math.round((Norm.roughness ?? 0.3) * 100),
+      [`Material|${SlotScope}|metallic`]: Math.round((Norm.metalness ?? 0) * 100),
+    }));
+    return Norm;
+  };
+
+  // Copy a full multi-layer OpenPBR LayerStack package into session & system clipboard
+  const CopyPbrLayerStack = (MatSpec = null, ExplicitLayers = null, ExplicitGens = null, ExplicitVars = null) =>
+  {
+    const Base = MatSpec || ActiveMaterialParameters;
+    const Pkg = CreatePbrLayerStackPackage(Base, ExplicitLayers, ExplicitGens, ExplicitVars);
+    AssignPbrStackClipboard(Pkg);
+    try
+    {
+      navigator.clipboard?.writeText?.(JSON.stringify(Pkg, null, 2));
+    }
+    catch {}
+    return Pkg;
+  };
+
+  const CopyActivePbrStack = () =>
+  {
+    if (Workspace.Key === "Material")
+    {
+      return CopyPbrLayerStack(ActiveMaterialParameters, StackLayers, MaterialGenerators, MaterialVariables);
+    }
+    return CopyPbrLayerStack(ActiveMaterialParameters);
+  };
+
+  const CopyObjectPbrStack = (PieceName) =>
+  {
+    const SlotId = MaterialSlotByPiece[`${LevelKey}|${PieceName}`] || "paint";
+    const ScopeKey = `${LevelKey}|Material|${PieceName}|${SlotId}`;
+    const PieceObj = Level.Pieces?.find((P) => P.Name === PieceName) || ActivePiece;
+    const BaseMat = MaterialParamsByScope[ScopeKey] || SeedDefaultMaterialForPiece(PieceObj, SlotId);
+    const Decomposed = ConstructMaterialLayersFromParameters(BaseMat);
+    return CopyPbrLayerStack(
+      ObjectMaterialsMap[PieceName] || BaseMat,
+      StacksMap[ScopeKey] || Decomposed.Layers,
+      MaterialGensMap[ScopeKey] || Decomposed.Generators,
+      MaterialVarsMap[ScopeKey] || Decomposed.Variables,
+    );
+  };
+
+  // Non-destructively +Add a full multi-layer OpenPBR stack onto Material OR Paint OR any Scene Object!
+  const AddFullPbrStackToActive = (MatSpecOrPkg = null, ExplicitPieceName = null) =>
+  {
+    const Source = MatSpecOrPkg || PbrStackClipboard || ActiveMaterialParameters;
+    const Pkg = Source?.Format === "openpbr-layerstack-v1"
+      ? Source
+      : CreatePbrLayerStackPackage(Source);
+    const TargetPieceName = ExplicitPieceName || ActivePiece?.Name || "surface";
+
+    if (Workspace.Key === "Paint" && !ExplicitPieceName)
+    {
+      const PaintScope = `${LevelKey}|Paint|${TargetPieceName}`;
+      const ExistingPaint = StacksMap[PaintScope] || SeedPaintStack(ActivePiece);
+      const Converted = ConvertPbrLayerStackToPaintLayers(Pkg, ExistingPaint.length);
+      const Next = [...Converted, ...ExistingPaint];
+      AssignStacksMap((Prev) => ({ ...Prev, [PaintScope]: Next }));
+      if (Converted[0]?.Key)
+      {
+        AssignStackSelections((Prev) => ({ ...Prev, [PaintScope]: { Key: Converted[0].Key, Target: "layer" } }));
+      }
+      RecordStackHistory(`+ Added Full PBR Stack · ${Pkg.MaterialName}`, Next);
+      return Next;
+    }
+
+    const SlotId = TargetPieceName === ActivePiece?.Name
+      ? ActiveMaterialSlotKey
+      : (MaterialSlotByPiece[`${LevelKey}|${TargetPieceName}`] || "paint");
+    const Merged = AssignMaterialToObject(TargetPieceName, Pkg, "add-stack", SlotId);
+    if (Workspace.Key === "Material" && TargetPieceName === ActivePiece?.Name)
+    {
+      RecordStackHistory(`+ Added Full PBR Stack · ${Pkg.MaterialName}`, Merged.Layers);
+    }
+    return Merged;
+  };
+
+  // Paste/replace a copied OpenPBR LayerStack onto active workspace or target Scene Object
+  const PastePbrLayerStack = (ExplicitPieceName = null) =>
+  {
+    if (!PbrStackClipboard) return null;
+    const TargetPieceName = ExplicitPieceName || ActivePiece?.Name || "surface";
+    if (Workspace.Key === "Paint" && !ExplicitPieceName)
+    {
+      return AddFullPbrStackToActive(PbrStackClipboard);
+    }
+    const SlotId = TargetPieceName === ActivePiece?.Name
+      ? ActiveMaterialSlotKey
+      : (MaterialSlotByPiece[`${LevelKey}|${TargetPieceName}`] || "paint");
+    const TargetScope = `${LevelKey}|Material|${TargetPieceName}|${SlotId}`;
+    const Replaced = MergePbrLayerStackPackage({}, PbrStackClipboard, "replace");
+    AssignMaterialParamsByScope((Prev) => ({ ...Prev, [TargetScope]: Replaced.Parameters }));
+    AssignStacksMap((Prev) => ({ ...Prev, [TargetScope]: Replaced.Layers }));
+    AssignMaterialGensMap((Prev) => ({ ...Prev, [TargetScope]: Replaced.Generators }));
+    AssignMaterialVarsMap((Prev) => ({ ...Prev, [TargetScope]: Replaced.Variables }));
+    if (Replaced.Layers[0]?.Key)
+    {
+      AssignStackSelections((Prev) => ({ ...Prev, [TargetScope]: { Key: Replaced.Layers[0].Key, Target: "layer" } }));
+    }
+    if (Workspace.Key === "Material" && TargetPieceName === ActivePiece?.Name)
+    {
+      RecordStackHistory(`Pasted PBR Stack · ${PbrStackClipboard.MaterialName}`, Replaced.Layers);
+    }
+    return Replaced;
   };
 
   const ApplyMaterialToActiveSlot = (MatSpec, SyncStack = true) =>
@@ -853,6 +1091,13 @@ function Preview()
               ToggleLowSubTarget={ToggleLowSubTarget}
               OpenWorkspace={(TargetWsKey) => Deck.current?.OpenWorkspace(TargetWsKey)}
               OpenContentBrowser={OpenContentBrowser}
+              SlotMaterialsMap={SlotMaterialsMap}
+              ObjectMaterialsMap={ObjectMaterialsMap}
+              AssignMaterialToObject={AssignMaterialToObject}
+              CopyActivePbrStack={CopyActivePbrStack}
+              PastePbrStack={() => PastePbrLayerStack()}
+              AddPbrStack={() => AddFullPbrStackToActive()}
+              PbrStackClipboard={PbrStackClipboard}
             />
           </aside>
         )}
@@ -932,6 +1177,9 @@ function Preview()
             StackLayers={StackLayers}
             SelectedLayer={SelectedStackLayer}
             ActiveSurfaceSummary={ActiveSurfaceSummary}
+            ObjectMaterialsMap={ObjectMaterialsMap}
+            AssignMaterialToObject={AssignMaterialToObject}
+            OpenContentBrowser={OpenContentBrowser}
             CameraPresetCommand={CameraPresetCommand}
             SelectPiece={(PieceName) =>
             {
@@ -1034,6 +1282,15 @@ function Preview()
               OpenContentBrowser={OpenContentBrowser}
               SaveMaterialToProject={SaveMaterialToProject}
               MaterialRequestedTab={MaterialRequestedTab}
+              ObjectMaterialsMap={ObjectMaterialsMap}
+              AssignMaterialToObject={AssignMaterialToObject}
+              CopyObjectPbrStack={CopyObjectPbrStack}
+              PastePbrStackToObject={(PieceName) => PastePbrLayerStack(PieceName)}
+              AddPbrStackToObject={(PieceName) => AddFullPbrStackToActive(null, PieceName)}
+              CopyActivePbrStack={CopyActivePbrStack}
+              PastePbrStack={() => PastePbrLayerStack()}
+              AddPbrStack={() => AddFullPbrStackToActive()}
+              PbrStackClipboard={PbrStackClipboard}
             />
           </aside>
         )}
@@ -1055,6 +1312,12 @@ function Preview()
           ActiveMaterialParameters={ActiveMaterialParameters}
           ActivePieceName={ActivePiece?.Name || "Surface"}
           ActiveSlotName={ActiveMaterialSlot?.Name || "Body finish"}
+          ScenePieces={Level.Pieces || []}
+          AssignMaterialToObject={AssignMaterialToObject}
+          AddFullPbrStackToActive={AddFullPbrStackToActive}
+          CopyPbrLayerStack={CopyPbrLayerStack}
+          PastePbrLayerStack={PastePbrLayerStack}
+          PbrStackClipboard={PbrStackClipboard}
           ApplyMaterialToSlot={(Mat) => ApplyMaterialToActiveSlot(Mat, true)}
           OpenMaterialInWorkspace={OpenMaterialInWorkspace}
           AddMaterialLayerInPaint={AddMaterialLayerInPaint}

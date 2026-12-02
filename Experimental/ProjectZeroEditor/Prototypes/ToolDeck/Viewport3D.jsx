@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { PatternMotifSvg, StampGraphicSvg } from "./PatternStampPreview.jsx";
 import { WorkspaceMeta } from "./WorkspaceCollections.js";
+import { CompiledMaterialThumb } from "./MaterialShaderCompiler.js";
 import "./Viewport3D.css";
 
 export const MatCapDefinitions = [
@@ -443,13 +444,38 @@ varying float vRole;
 
 uniform vec3 uCamPos;
 uniform vec3 uBaseColor;
+uniform vec3 uSecondaryColor;
 uniform float uRoughness;
 uniform float uMetallic;
 uniform float uClearcoat;
+uniform int uSurfaceCode;
+uniform float uDetailScale;
+uniform float uFlakes;
+uniform float uIridescence;
+uniform float uSheen;
+uniform vec3 uRadianceColor;
+uniform float uRadianceStrength;
 uniform int uMode;       // 0 = PBR, 1 = MatCap, 2 = Clay, 3 = UV Check, 4 = GridLine
 uniform int uMatcapId;   // 0..5
 uniform int uRig;        // 0 = Studio, 1 = Daylight, 2 = Night
 uniform float uSelected; // 1.0 if selected piece
+
+float hash31Vp(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+
+float noise3Vp(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash31Vp(i), hash31Vp(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash31Vp(i + vec3(0.0, 1.0, 0.0)), hash31Vp(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+    mix(mix(hash31Vp(i + vec3(0.0, 0.0, 1.0)), hash31Vp(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash31Vp(i + vec3(0.0, 1.0, 1.0)), hash31Vp(i + vec3(1.0, 1.0, 1.0)), f.x), f.y),
+    f.z
+  );
+}
 
 vec3 evalMatcap(vec3 vn, int id) {
   vec2 m = vn.xy;
@@ -511,22 +537,100 @@ void main() {
   float rough = clamp(uRoughness, 0.04, 1.0);
   float metal = clamp(uMetallic, 0.0, 1.0);
   float coat = clamp(uClearcoat, 0.0, 1.0);
+  vec3 emissiveTerm = uRadianceColor * uRadianceStrength * 0.45;
+
+  // Evaluate compiled procedural surface kernel on primary surface (vRole < 0.5)
+  if (vRole < 0.5) {
+    float sc = max(2.0, min(48.0, uDetailScale * 0.25));
+    vec3 pp = vWorldPos * (sc * 0.22);
+
+    if (uFlakes > 0.04) {
+      float fCell = hash31Vp(floor(vWorldPos * 22.0));
+      if (fCell > (1.0 - uFlakes * 0.68)) {
+        albedo = mix(albedo, uSecondaryColor, 0.65);
+        metal = max(metal, 0.88);
+        rough = min(rough, 0.14);
+      }
+    }
+
+    if (uSurfaceCode == 4 || uSurfaceCode == 7 || uSurfaceCode == 19) {
+      vec2 wuv = vUv * max(8.0, sc * 1.4);
+      float over = mod(floor(wuv.x) + floor(wuv.y), 2.0);
+      vec2 wf = fract(wuv);
+      float bundle = 0.55 + 0.45 * sin((over > 0.5 ? wf.y : wf.x) * 3.14159);
+      albedo = mix(albedo, uSecondaryColor, over * 0.45) * bundle;
+    } else if (uSurfaceCode == 5) {
+      float cam = noise3Vp(vWorldPos * 1.8);
+      albedo = cam > 0.58 ? uSecondaryColor : cam < 0.34 ? albedo * 0.48 : albedo;
+    } else if (uSurfaceCode == 13 || uSurfaceCode == 24) {
+      float vein = pow(1.0 - abs(sin(vWorldPos.x * 3.2 + vWorldPos.z * 2.4 + noise3Vp(vWorldPos * 2.6) * 2.5)), 4.0);
+      albedo = mix(albedo, uSecondaryColor, vein * 0.82);
+    } else if (uSurfaceCode == 17) {
+      vec2 cuv = fract(vUv * 4.0);
+      float bus = (abs(cuv.x - 0.25) < 0.035 || abs(cuv.x - 0.75) < 0.035 || fract(cuv.y * 8.0) < 0.09) ? 1.0 : 0.0;
+      albedo = mix(vec3(0.04, 0.09, 0.28), vec3(0.86, 0.89, 0.94), bus);
+      metal = mix(0.25, 0.95, bus);
+      rough = mix(0.12, 0.24, bus);
+    } else if (uSurfaceCode == 22) {
+      float row = floor(vUv.y * 9.0);
+      vec2 tuv = fract(vec2(vUv.x * 6.0 + mod(row, 2.0) * 0.5, vUv.y * 9.0));
+      float grout = (tuv.x < 0.07 || tuv.y < 0.09) ? 1.0 : 0.0;
+      albedo = mix(albedo, uSecondaryColor, grout);
+      rough = mix(rough, 0.92, grout);
+      coat *= (1.0 - grout);
+    } else if (uSurfaceCode == 23 || uSurfaceCode == 12 || uSurfaceCode == 37 || uSurfaceCode == 38) {
+      float gran = noise3Vp(pp * 3.5);
+      albedo = mix(albedo, uSecondaryColor, gran * 0.55);
+    } else if (uSurfaceCode == 43) {
+      vec2 puv = vUv * 10.0;
+      vec2 pf = fract(puv) - 0.5;
+      float ch = hash31Vp(vec3(floor(puv), 7.0));
+      float via = (ch > 0.6 && length(pf) < 0.26 && length(pf) > 0.11) ? 1.0 : 0.0;
+      float trc = (via < 0.5 && ((ch > 0.3 && abs(pf.y) < 0.09) || (ch <= 0.3 && abs(pf.x) < 0.09))) ? 1.0 : 0.0;
+      albedo = via > 0.5 ? vec3(0.95, 0.76, 0.25) : trc > 0.5 ? mix(albedo, uSecondaryColor, 0.65) * 1.28 : albedo;
+      metal = via > 0.5 ? 0.95 : trc > 0.5 ? 0.45 : metal;
+    } else if (uSurfaceCode == 44) {
+      vec2 suv = fract(vUv * 8.0);
+      float lane = (suv.x < 0.08 || suv.y < 0.08) ? 1.0 : 0.0;
+      vec3 diff = 0.5 + 0.5 * cos((vUv.x + vUv.y) * 16.0 + vec3(0.0, 2.1, 4.2));
+      albedo = lane > 0.5 ? vec3(0.75, 0.78, 0.84) : mix(albedo, diff, 0.38);
+      metal = 0.88;
+      rough = 0.08;
+    } else if (uSurfaceCode == 48) {
+      float crk = pow(1.0 - abs(sin(vWorldPos.x * 3.8 + noise3Vp(vWorldPos * 2.5) * 3.2)), 6.0);
+      albedo = mix(vec3(0.05, 0.05, 0.06), vec3(1.0, 0.32, 0.04), crk);
+      emissiveTerm += vec3(1.2, 0.38, 0.04) * crk;
+      rough = mix(0.86, 0.18, crk);
+    } else if (uSurfaceCode >= 47 && uSurfaceCode <= 59) {
+      float scan = pow(1.0 - abs(sin((vWorldPos.x + vWorldPos.z) * 5.0)), 6.0);
+      emissiveTerm += uSecondaryColor * scan * 0.65;
+    }
+
+    if (uIridescence > 0.05) {
+      float iriPhase = max(dot(N, V), 0.0) * 9.5;
+      vec3 iriRgb = 0.5 + 0.5 * cos(iriPhase + vec3(0.0, 2.09, 4.18));
+      albedo = mix(albedo, iriRgb, uIridescence * 0.52);
+    }
+  }
 
   if (vRole > 0.5 && vRole < 1.5) {
     albedo = vec3(0.08, 0.13, 0.21);
     rough = 0.08;
     metal = 0.1;
     coat = 0.95;
+    emissiveTerm = vec3(0.0);
   } else if (vRole > 1.5 && vRole < 2.5) {
     albedo = uBaseColor * 0.55;
     rough = 0.82;
     metal = 0.04;
     coat = 0.0;
+    emissiveTerm = vec3(0.0);
   } else if (vRole > 2.5) {
     albedo = vec3(0.62, 0.66, 0.72);
     rough = 0.32;
     metal = 0.75;
     coat = 0.2;
+    emissiveTerm = vec3(0.0);
   }
 
   vec3 color = vec3(0.0);
@@ -588,12 +692,15 @@ void main() {
       }
     }
 
-    // Hemisphere ambient + Fresnel environment reflection
+    // Hemisphere ambient + Fresnel environment reflection + Grazing Sheen + Emissive
     float skyFac = N.y * 0.5 + 0.5;
     vec3 envAmb = mix(vec3(0.06, 0.07, 0.09), uRig == 2 ? vec3(0.10, 0.15, 0.28) : vec3(0.22, 0.27, 0.36), skyFac);
     float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
     vec3 envSpec = mix(F0, vec3(0.85, 0.92, 1.0), fres * (1.0 - rough * 0.75)) * (0.22 + 0.35 * coat);
-    color += albedo * (1.0 - metal) * envAmb + envSpec * envAmb * 1.35;
+    color += albedo * (1.0 - metal) * envAmb + envSpec * envAmb * 1.35 + emissiveTerm;
+    if (uSheen > 0.02 && vRole < 0.5) {
+      color += mix(albedo, vec3(1.0), 0.5) * pow(1.0 - max(dot(N, V), 0.0), 3.2) * uSheen * 0.45;
+    }
   }
 
   // Subtle selection rim highlight on active object
@@ -640,6 +747,9 @@ export function Viewport3D({
   StackLayers = [],
   SelectedLayer = null,
   ActiveSurfaceSummary = null,
+  ObjectMaterialsMap = {},
+  AssignMaterialToObject = null,
+  OpenContentBrowser = null,
   CameraPresetCommand = null,
   SelectPiece,
   OpenContextMenu,
@@ -660,6 +770,7 @@ export function Viewport3D({
   const [ShowPip, AssignShowPip] = useState(true);
   const [WebGlReady, AssignWebGlReady] = useState(false);
   const [ViewSize, AssignViewSize] = useState({ Width: 760, Height: 480 });
+  const [DropHoverPiece, AssignDropHoverPiece] = useState(null);
 
   const [Cam, AssignCam] = useState({
     Yaw: 0.62,
@@ -846,9 +957,17 @@ export function Viewport3D({
         uModel: Gl.getUniformLocation(Prog, "uModel"),
         uCamPos: Gl.getUniformLocation(Prog, "uCamPos"),
         uBaseColor: Gl.getUniformLocation(Prog, "uBaseColor"),
+        uSecondaryColor: Gl.getUniformLocation(Prog, "uSecondaryColor"),
         uRoughness: Gl.getUniformLocation(Prog, "uRoughness"),
         uMetallic: Gl.getUniformLocation(Prog, "uMetallic"),
         uClearcoat: Gl.getUniformLocation(Prog, "uClearcoat"),
+        uSurfaceCode: Gl.getUniformLocation(Prog, "uSurfaceCode"),
+        uDetailScale: Gl.getUniformLocation(Prog, "uDetailScale"),
+        uFlakes: Gl.getUniformLocation(Prog, "uFlakes"),
+        uIridescence: Gl.getUniformLocation(Prog, "uIridescence"),
+        uSheen: Gl.getUniformLocation(Prog, "uSheen"),
+        uRadianceColor: Gl.getUniformLocation(Prog, "uRadianceColor"),
+        uRadianceStrength: Gl.getUniformLocation(Prog, "uRadianceStrength"),
         uMode: Gl.getUniformLocation(Prog, "uMode"),
         uMatcapId: Gl.getUniformLocation(Prog, "uMatcapId"),
         uRig: Gl.getUniformLocation(Prog, "uRig"),
@@ -930,12 +1049,12 @@ export function Viewport3D({
       Gl.drawArrays(Gl.LINES, 0, GridCount);
     }
 
-    // Active piece OpenPBR overrides from live Material / Paint / Pattern / Stamp stack
+    // Active piece OpenPBR overrides from live Paint stack (when painting)
     const ActiveRgb = ActiveSurfaceSummary?.Colour
       ? ParseHexRgb01(ActiveSurfaceSummary.Colour)
       : null;
 
-    // Render ONLY enabled/visible objects for the active Workspace Layer!
+    // Render EVERY enabled/visible 3D object with its own compiled OpenPBR material!
     for (const Node of VisibleNodes)
     {
       const Entry = BuffersByName.get(Node.Piece.Name);
@@ -943,18 +1062,51 @@ export function Viewport3D({
       BindVertexLayout(Entry.Vbo);
 
       const SelectedNode = Piece && Node.Piece.Name === Piece.Name;
-      const BaseColor = SelectedNode && ActiveRgb ? ActiveRgb : Node.BaseTint;
-      const Rough = SelectedNode && ActiveSurfaceSummary ? ActiveSurfaceSummary.Roughness : (Node.Piece.Category === "Vehicle" ? 0.24 : 0.56);
-      const Metal = SelectedNode && ActiveSurfaceSummary ? ActiveSurfaceSummary.Metallic : (Node.Piece.Category === "Vehicle" ? 0.18 : 0.08);
-      const Coat = SelectedNode && ActiveSurfaceSummary ? ActiveSurfaceSummary.Coat : (Node.Piece.Category === "Vehicle" ? 0.75 : 0.05);
+      const ObjMat = ObjectMaterialsMap?.[Node.Piece.Name] || null;
+      const UsePaintOverride = SelectedNode && Workspace.Key === "Paint" && ActiveRgb;
+
+      const BaseColor = UsePaintOverride
+        ? ActiveRgb
+        : ObjMat?.color
+          ? ParseHexRgb01(ObjMat.color, Node.BaseTint)
+          : (SelectedNode && ActiveRgb ? ActiveRgb : Node.BaseTint);
+      const SecColor = ObjMat?.secondaryColor
+        ? ParseHexRgb01(ObjMat.secondaryColor, BaseColor)
+        : BaseColor;
+      const Rough = UsePaintOverride
+        ? ActiveSurfaceSummary.Roughness
+        : ObjMat
+          ? (ObjMat.roughness ?? 0.3)
+          : (SelectedNode && ActiveSurfaceSummary ? ActiveSurfaceSummary.Roughness : (Node.Piece.Category === "Vehicle" ? 0.24 : 0.56));
+      const Metal = UsePaintOverride
+        ? ActiveSurfaceSummary.Metallic
+        : ObjMat
+          ? (ObjMat.metalness ?? 0)
+          : (SelectedNode && ActiveSurfaceSummary ? ActiveSurfaceSummary.Metallic : (Node.Piece.Category === "Vehicle" ? 0.18 : 0.08));
+      const Coat = UsePaintOverride
+        ? ActiveSurfaceSummary.Coat
+        : ObjMat
+          ? (ObjMat.coat ?? 0)
+          : (SelectedNode && ActiveSurfaceSummary ? ActiveSurfaceSummary.Coat : (Node.Piece.Category === "Vehicle" ? 0.75 : 0.05));
+      const RadCol = ObjMat?.radianceColour
+        ? ParseHexRgb01(ObjMat.radianceColour, [0.24, 0.65, 1.0])
+        : [0, 0, 0];
 
       Gl.uniformMatrix4fv(Loc.uModel, false, ModelYawTranslate(Node.Pos, Node.Yaw));
       Gl.uniform1i(Loc.uMode, ModeInt);
       Gl.uniform3fv(Loc.uBaseColor, BaseColor);
+      if (Loc.uSecondaryColor) Gl.uniform3fv(Loc.uSecondaryColor, SecColor);
       Gl.uniform1f(Loc.uRoughness, Rough);
       Gl.uniform1f(Loc.uMetallic, Metal);
       Gl.uniform1f(Loc.uClearcoat, Coat);
-      Gl.uniform1f(Loc.uSelected, SelectedNode ? 1.0 : 0.0);
+      if (Loc.uSurfaceCode) Gl.uniform1i(Loc.uSurfaceCode, ObjMat ? (ObjMat.surfaceCode ?? 0) : 0);
+      if (Loc.uDetailScale) Gl.uniform1f(Loc.uDetailScale, ObjMat ? (ObjMat.detailScale ?? 28) : 28);
+      if (Loc.uFlakes) Gl.uniform1f(Loc.uFlakes, ObjMat ? (ObjMat.flakes ?? 0) : 0);
+      if (Loc.uIridescence) Gl.uniform1f(Loc.uIridescence, ObjMat && (ObjMat.iridescent || ObjMat.iridescence > 0.04) ? Math.max(0.35, ObjMat.iridescence || 0.8) : 0);
+      if (Loc.uSheen) Gl.uniform1f(Loc.uSheen, ObjMat ? (ObjMat.sheen ?? 0) : 0);
+      if (Loc.uRadianceColor) Gl.uniform3fv(Loc.uRadianceColor, RadCol);
+      if (Loc.uRadianceStrength) Gl.uniform1f(Loc.uRadianceStrength, ObjMat ? (ObjMat.radianceStrength ?? 0) : 0);
+      Gl.uniform1f(Loc.uSelected, (SelectedNode || DropHoverPiece === Node.Piece.Name) ? 1.0 : 0.0);
       Gl.drawArrays(Gl.TRIANGLES, 0, Entry.Count);
 
       if (ShowWire)
@@ -964,7 +1116,7 @@ export function Viewport3D({
         Gl.drawArrays(Gl.LINES, 0, Entry.Count);
       }
     }
-  }, [WebGlReady, ViewSize, CameraState, VisibleNodes, Piece, ShadingMode, MatCapKey, LightRig, ShowGrid, ShowWire, ActiveSurfaceSummary]);
+  }, [WebGlReady, ViewSize, CameraState, VisibleNodes, Piece, ShadingMode, MatCapKey, LightRig, ShowGrid, ShowWire, ActiveSurfaceSummary, ObjectMaterialsMap, Workspace.Key, DropHoverPiece]);
 
   // Projected 2D anchors for click-picking AND headless SVG fallback
   const ProjectedNodes = useMemo(() =>
@@ -1081,8 +1233,73 @@ export function Viewport3D({
         if (RightClickDownRef.current && Math.hypot(Event.clientX - RightClickDownRef.current.X, Event.clientY - RightClickDownRef.current.Y) > 5) return;
         OpenContextMenu?.({ X: Event.clientX, Y: Event.clientY });
       }}
+      onDragOver={(Event) =>
+      {
+        if (!AssignMaterialToObject) return;
+        Event.preventDefault();
+        Event.dataTransfer.dropEffect = "copy";
+        const Rect = ContainerRef.current?.getBoundingClientRect();
+        if (Rect)
+        {
+          const LocalX = Event.clientX - Rect.left;
+          const LocalY = Event.clientY - Rect.top;
+          const FrontToBack = [...ProjectedNodes].reverse();
+          const Hit = FrontToBack.find((N) => Math.hypot(LocalX - N.ScreenX, LocalY - N.ScreenY) <= N.ScreenRadius * 1.15);
+          AssignDropHoverPiece(Hit?.Piece.Name || Piece?.Name || VisibleNodes[0]?.Piece.Name || null);
+        }
+      }}
+      onDragLeave={() => AssignDropHoverPiece(null)}
+      onDrop={(Event) =>
+      {
+        if (!AssignMaterialToObject) return;
+        const RawMat = Event.dataTransfer?.getData("application/x-frontier-material") || Event.dataTransfer?.getData("text/frontier-material");
+        if (!RawMat) { AssignDropHoverPiece(null); return; }
+        Event.preventDefault();
+        const Rect = ContainerRef.current?.getBoundingClientRect();
+        let TargetName = DropHoverPiece || Piece?.Name || VisibleNodes[0]?.Piece.Name;
+        if (Rect && (Event.clientX || Event.clientY))
+        {
+          const LocalX = Event.clientX - Rect.left;
+          const LocalY = Event.clientY - Rect.top;
+          const FrontToBack = [...ProjectedNodes].reverse();
+          const Hit = FrontToBack.find((N) => Math.hypot(LocalX - N.ScreenX, LocalY - N.ScreenY) <= N.ScreenRadius * 1.15);
+          if (Hit) TargetName = Hit.Piece.Name;
+        }
+        AssignDropHoverPiece(null);
+        if (TargetName)
+        {
+          try
+          {
+            const Parsed = JSON.parse(RawMat);
+            AssignMaterialToObject(TargetName, Parsed, Event.shiftKey ? "add-stack" : "assign");
+          }
+          catch {}
+        }
+      }}
     >
       <canvas ref={CanvasRef} className="vp3-canvas" aria-label="Shared 3D PBR and MatCap viewport" />
+
+      {DropHoverPiece && (
+        <div
+          className="vp3-drop-banner"
+          style={{
+            position: "absolute",
+            top: "44px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            padding: "5px 12px",
+            borderRadius: "6px",
+            background: "rgba(15, 23, 42, 0.92)",
+            border: "1px solid #3b82f6",
+            color: "#f8fafc",
+            fontSize: "11px",
+            zIndex: 12,
+            pointerEvents: "none",
+          }}
+        >
+          {`Drop material onto ${DropHoverPiece} (Shift = +Add Full PBR LayerStack)`}
+        </div>
+      )}
 
       {/* Deterministic 3D-projected SVG fallback when WebGL is unavailable */}
       {!WebGlReady && (
@@ -1111,9 +1328,14 @@ export function Viewport3D({
           {ProjectedNodes.map((Node) =>
           {
             const SelectedNode = Piece && Node.Piece.Name === Piece.Name;
-            const Rgb = SelectedNode && ActiveSurfaceSummary?.Colour
+            const ObjMat = ObjectMaterialsMap?.[Node.Piece.Name] || null;
+            const Rgb = (SelectedNode && Workspace.Key === "Paint" && ActiveSurfaceSummary?.Colour)
               ? ActiveSurfaceSummary.Colour
-              : `rgb(${Math.round(Node.BaseTint[0] * 255)}, ${Math.round(Node.BaseTint[1] * 255)}, ${Math.round(Node.BaseTint[2] * 255)})`;
+              : ObjMat?.color
+                ? ObjMat.color
+                : (SelectedNode && ActiveSurfaceSummary?.Colour
+                  ? ActiveSurfaceSummary.Colour
+                  : `rgb(${Math.round(Node.BaseTint[0] * 255)}, ${Math.round(Node.BaseTint[1] * 255)}, ${Math.round(Node.BaseTint[2] * 255)})`);
             const Fill = ShadingMode === "matcap"
               ? (MatCapKey === "redwax" ? "#b91c1c" : MatCapKey === "chrome" ? "#93c5fd" : "#64748b")
               : ShadingMode === "clay"
@@ -1124,6 +1346,8 @@ export function Viewport3D({
                 key={Node.Piece.Name}
                 className="vp3-fb-node"
                 data-piece-name={Node.Piece.Name}
+                data-assigned-material={ObjMat?.id || ""}
+                data-surface-code={ObjMat?.surfaceCode ?? ""}
                 onClick={(Ev) => { Ev.stopPropagation(); SelectPiece?.(Node.Piece.Name); }}
                 style={{ cursor: "pointer" }}
               >
@@ -1286,22 +1510,64 @@ export function Viewport3D({
         </div>
 
         <div className="vp3-piece-chips" role="group" aria-label="Visible viewport objects">
-          {VisibleNodes.map(({ Piece: P }) => (
-            <button
-              key={P.Name}
-              type="button"
-              className={"vp3-piece-chip" + (Piece?.Name === P.Name ? " active" : "")}
-              onClick={() => SelectPiece?.(P.Name)}
-            >
-              {P.Name}
-            </button>
-          ))}
+          {VisibleNodes.map(({ Piece: P }) =>
+          {
+            const AssignedObjMat = ObjectMaterialsMap?.[P.Name] || null;
+            return (
+              <button
+                key={P.Name}
+                type="button"
+                className={"vp3-piece-chip" + (Piece?.Name === P.Name ? " active" : "")}
+                data-assigned-material={AssignedObjMat?.id || ""}
+                onClick={() => SelectPiece?.(P.Name)}
+              >
+                {AssignedObjMat?.color && (
+                  <i
+                    style={{
+                      display: "inline-block",
+                      width: 8,
+                      height: 8,
+                      borderRadius: "50%",
+                      background: AssignedObjMat.color,
+                      marginRight: 5,
+                      border: "1px solid rgba(255,255,255,0.35)",
+                    }}
+                  />
+                )}
+                <span>{P.Name}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="vp3-right-note">
-          <MousePointerClick size={11} />
-          <span>Drag orbit · Right-click options</span>
-        </div>
+        {Piece && ObjectMaterialsMap?.[Piece.Name] && OpenContentBrowser ? (
+          <button
+            type="button"
+            className="vp3-active-mat-chip"
+            title="Click to browse or assign materials to this object"
+            onClick={() => OpenContentBrowser("Materials")}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "3px 8px",
+              borderRadius: 6,
+              background: "rgba(15, 23, 42, 0.85)",
+              border: "1px solid rgba(148, 163, 184, 0.25)",
+              color: "#e2e8f0",
+              fontSize: 11,
+              cursor: "pointer",
+            }}
+          >
+            <CompiledMaterialThumb Params={ObjectMaterialsMap[Piece.Name]} Size={18} />
+            <span>{ObjectMaterialsMap[Piece.Name].name}</span>
+          </button>
+        ) : (
+          <div className="vp3-right-note">
+            <MousePointerClick size={11} />
+            <span>Drag orbit · Drop material · Right-click</span>
+          </div>
+        )}
       </div>
     </div>
   );

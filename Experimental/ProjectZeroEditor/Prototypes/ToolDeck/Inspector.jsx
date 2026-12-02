@@ -7,7 +7,7 @@
 //   • Scene pieces, OpenPBR material slots, UV islands, Bake maps, Plants, Physics bodies → Sectioned Inspector (+ Workspace Layer badges).
 
 import React from "react";
-import { RotateCcw, MousePointerClick, Check, ArrowUpRight, Layers } from "lucide-react";
+import { RotateCcw, MousePointerClick, Check, ArrowUpRight, Layers, Copy, Plus, FolderOpen } from "lucide-react";
 import { Fields } from "./Fields.jsx";
 import { Thumb } from "./Outliner.jsx";
 import { PlantPreview } from "./PlantPreview.jsx";
@@ -16,8 +16,10 @@ import { FolderInspector } from "./FolderInspector.jsx";
 import { LayerInspector } from "./LayerInspector.jsx";
 import { MaterialInspector } from "./MaterialInspector.jsx";
 import { BakingInspector } from "./BakingInspector.jsx";
-import { PropertyGroup, MetricTrio } from "./InspectorControls.jsx";
+import { PropertyGroup, MetricTrio, FilterSelect } from "./InspectorControls.jsx";
 import { WorkspaceMeta } from "./WorkspaceCollections.js";
+import { CompiledMaterialThumb } from "./MaterialShaderCompiler.js";
+import { ProceduralSurfaceNames } from "./MaterialProfileEngine.js";
 import "./Inspector.css";
 
 function Hero({ Spec, Chosen, Read })
@@ -101,6 +103,15 @@ export function Inspector({
   OpenContentBrowser = null,
   SaveMaterialToProject = null,
   MaterialRequestedTab = null,
+  ObjectMaterialsMap = {},
+  AssignMaterialToObject = null,
+  CopyObjectPbrStack = null,
+  PastePbrStackToObject = null,
+  AddPbrStackToObject = null,
+  CopyActivePbrStack = null,
+  PastePbrStack = null,
+  AddPbrStack = null,
+  PbrStackClipboard = null,
 })
 {
   // 1. Explicit Workspace Collection inspection (from Scene "Workspace layers" or from non-Scene Outliner's FolderOpen button)
@@ -239,6 +250,10 @@ export function Inspector({
               RebuildStackFromParameters={RebuildStackFromParameters}
               OpenContentBrowser={OpenContentBrowser}
               SaveMaterialToProject={SaveMaterialToProject}
+              CopyActivePbrStack={CopyActivePbrStack}
+              PastePbrStack={PastePbrStack}
+              AddPbrStack={AddPbrStack}
+              PbrStackClipboard={PbrStackClipboard}
               RequestedTab={MaterialRequestedTab}
             />
           </div>
@@ -404,6 +419,98 @@ export function Inspector({
             <Fields List={Section.Fields} Read={Read} Write={Write} />
           </PropertyGroup>
         ))}
+
+        {/* Scene Piece → Assigned Compiled Material & Full PBR LayerStack */}
+        {ScenePieceRow && AllMaterials.length > 0 && AssignMaterialToObject && (() =>
+        {
+          const ObjMat = ObjectMaterialsMap?.[Chosen.Name] || AllMaterials[0];
+          const MatOptions = AllMaterials.map((M) => ({
+            Key: M.id,
+            Label: M.name,
+            Sub: `${M.category} · ${M.profileTitle || M.label}`,
+          }));
+          return (
+            <PropertyGroup Title="Assigned Material & PBR LayerStack" RightNote={ObjMat?.profileTitle || "OPENPBR"}>
+              <div className="in-obj-mat-box" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <CompiledMaterialThumb Params={ObjMat} Size={44} Alt={ObjMat?.name || "Material"} />
+                  <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                    <strong style={{ fontSize: 12, color: "#f1f5f9" }}>{ObjMat?.name || "Default Surface"}</strong>
+                    <small style={{ fontSize: 10, color: "#94a3b8" }}>
+                      {ObjMat?.category || "Surface"} · {ProceduralSurfaceNames[ObjMat?.surfaceCode ?? 0] || "Homogeneous"} · R {Math.round((ObjMat?.roughness ?? 0.3) * 100)}% · M {Math.round((ObjMat?.metalness ?? 0) * 100)}%
+                    </small>
+                  </div>
+                </div>
+
+                <FilterSelect
+                  Label={`Assign material to ${Chosen.Name}`}
+                  Prefix="Assign:"
+                  Placeholder={`Filter ${AllMaterials.length} physical materials...`}
+                  Current={ObjMat?.id || AllMaterials[0]?.id}
+                  Options={MatOptions}
+                  AssignCurrent={(MatId) =>
+                  {
+                    const PickedMat = AllMaterials.find((M) => M.id === MatId);
+                    if (PickedMat) AssignMaterialToObject(Chosen.Name, PickedMat, "assign");
+                  }}
+                />
+
+                <div className="in-obj-mat-btns" style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                  {OpenContentBrowser && (
+                    <button
+                      type="button"
+                      className="mp-browse-btn primary"
+                      onClick={() => OpenContentBrowser("Materials")}
+                    >
+                      <FolderOpen size={11} />
+                      <span>Browse Materials</span>
+                    </button>
+                  )}
+                  {CopyObjectPbrStack && (
+                    <button
+                      type="button"
+                      className="mp-browse-btn in-copy-obj-stack-btn"
+                      onClick={() => CopyObjectPbrStack(Chosen.Name)}
+                    >
+                      <Copy size={11} />
+                      <span>Copy PBR Stack</span>
+                    </button>
+                  )}
+                  {PbrStackClipboard && PastePbrStackToObject && (
+                    <button
+                      type="button"
+                      className="mp-browse-btn in-paste-obj-stack-btn"
+                      onClick={() => PastePbrStackToObject(Chosen.Name)}
+                    >
+                      <Layers size={11} />
+                      <span>Paste Stack ({PbrStackClipboard.MaterialName})</span>
+                    </button>
+                  )}
+                  {PbrStackClipboard && AddPbrStackToObject && (
+                    <button
+                      type="button"
+                      className="mp-browse-btn in-add-obj-stack-btn"
+                      onClick={() => AddPbrStackToObject(Chosen.Name)}
+                    >
+                      <Plus size={11} />
+                      <span>+ Add PBR Stack</span>
+                    </button>
+                  )}
+                  {OpenWorkspace && (
+                    <button
+                      type="button"
+                      className="mp-browse-btn"
+                      onClick={() => OpenWorkspace("Material")}
+                    >
+                      <ArrowUpRight size={11} />
+                      <span>Edit in Material</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </PropertyGroup>
+          );
+        })()}
 
         {/* Scene Piece → Workspace Layer membership toggles */}
         {ScenePieceRow && Collections.length > 0 && (

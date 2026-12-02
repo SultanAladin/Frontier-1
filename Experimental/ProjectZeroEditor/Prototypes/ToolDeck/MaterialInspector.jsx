@@ -27,7 +27,8 @@ import {
 import {
   MaterialHeaderSelectorBar, MaterialParametersPanel,
 } from "./MaterialParametersPanel.jsx";
-import { ExportMaterialToml } from "./MaterialProfileEngine.js";
+import { ExportMaterialToml, CompilePbrLayerStackToParameters } from "./MaterialProfileEngine.js";
+import { CompiledMaterialViewport } from "./MaterialShaderCompiler.js";
 import "./MaterialInspector.css";
 
 const PreviewGeometries = ["Sphere", "Cloth", "Box", "Patch"];
@@ -65,6 +66,10 @@ export function MaterialInspector({
   RebuildStackFromParameters = null,
   OpenContentBrowser = null,
   SaveMaterialToProject = null,
+  CopyActivePbrStack = null,
+  PastePbrStack = null,
+  AddPbrStack = null,
+  PbrStackClipboard = null,
   RequestedTab = null,
 })
 {
@@ -227,6 +232,11 @@ export function MaterialInspector({
     return Lines.join("\n");
   }, [MaterialParameters, SlotName, PieceName, Layers.length, Generators.length, Variables.length, Summary]);
 
+  const CompiledPreviewParams = useMemo(
+    () => CompilePbrLayerStackToParameters(MaterialParameters || { name: SlotName, color: Summary.colour }, Layers, Generators, Variables),
+    [MaterialParameters, SlotName, Summary.colour, Layers, Generators, Variables],
+  );
+
   const CopyText = (Format, Text) =>
   {
     navigator.clipboard?.writeText?.(Text);
@@ -256,6 +266,10 @@ export function MaterialInspector({
           SelectMaterialFromLibrary={SelectMaterialFromLibrary}
           OpenContentBrowser={OpenContentBrowser}
           SaveMaterialToProject={SaveMaterialToProject}
+          CopyActivePbrStack={CopyActivePbrStack}
+          PastePbrStack={PastePbrStack}
+          AddPbrStack={AddPbrStack}
+          PbrStackClipboard={PbrStackClipboard}
         />
       )}
 
@@ -279,13 +293,16 @@ export function MaterialInspector({
         </div>
 
         <div className="mi-vp-center">
-          <div
-            className={"mi-specimen shape-" + PreviewShape.toLowerCase()}
-            style={IsolatedChannelStyle || { background: SphereBackground }}
-          >
-            {Isolation === "lit" && Summary.flakeDensity > 8 && <i className="mi-flake-glint" style={{ opacity: Math.min(0.85, Summary.flakeDensity / 110) }} />}
-            {Isolation === "lit" && Summary.sheen > 8 && <i className="mi-sheen-rim" style={{ boxShadow: `inset 0 0 22px ${Summary.sheenColour}88` }} />}
-          </div>
+          {Isolation === "lit" ? (
+            <div className={"mi-specimen mi-compiled-specimen shape-" + PreviewShape.toLowerCase()} style={{ overflow: "hidden", padding: 0 }}>
+              <CompiledMaterialViewport Params={CompiledPreviewParams} Width={248} Height={148} />
+            </div>
+          ) : (
+            <div
+              className={"mi-specimen shape-" + PreviewShape.toLowerCase()}
+              style={IsolatedChannelStyle || { background: SphereBackground }}
+            />
+          )}
         </div>
 
         <div className="mi-iso-strip" role="group" aria-label="Channel isolation">

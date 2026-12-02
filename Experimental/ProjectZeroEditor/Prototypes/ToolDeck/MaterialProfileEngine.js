@@ -1,9 +1,11 @@
 //============================================================================================================================================
 //                                                      MATERIALPROFILEENGINE.JS
 //============================================================================================================================================
-// 🧩 Physical OpenPBR & Procedural Material Profile Engine (57 physical surface profiles, ~95 normalized parameters,
-//    9 weave constructions, 4-bed mineral sand layers, multi-stop flake colour arrays, OpenPBR layer decomposition,
-//    optical PBR shaderball SVG synthesis, and .material TOML / JSON / GLSL serialization).
+// 🧩 Physical OpenPBR & Procedural Material Profile Engine (57 physical surface profiles, ~120 normalized parameters,
+//    60 procedural surface units, Outside->Inside OpenPBR LayerStack synthesis, bidirectional stack-to-shader compiler,
+//    portable PBR LayerStack clipboard/merge engine, compiled ShaderBall PNG previews, and .MaterialSpace TOML serialization).
+
+import { BakeCpuCompiledShaderBallPngUrl } from "./MaterialShaderCompiler.js";
 
 export const DefaultMaterialParameters = {
   "category": "Paint",
@@ -6713,11 +6715,97 @@ export function AssignProfileColourReading(Params, ColourKey, Hex)
   return Next;
 }
 
-// Convert a normalized Texture Studio material into a multi-layer Outside → Inside OpenPBR stack + generators + variables
+export const ProceduralSurfaceNames = {
+  0: "4-Layer Cellular Metallic Flakes",
+  1: "Anisotropic Timber Grain",
+  2: "Directional Brushed Grain",
+  3: "Micro-Cast Mineral Grain",
+  4: "Interlaced Loom Textile Weave",
+  5: "Woodland Multi-Stop Camouflage",
+  6: "Concentric Lathe Turning Grooves",
+  7: "3K Carbon Tow Twill Weave",
+  8: "Polished Micro-Surface",
+  9: "Moulded Polymer Micro-Grain",
+  10: "Satin Micro-Beaded Finish",
+  11: "Natural Hide Grain & Crease Folds",
+  12: "Aggregate Concrete & Pores",
+  13: "Crystalline Veined Marble",
+  14: "Epidermal Pores & Melanin Scattering",
+  15: "Laid Cellulose Paper Fibres",
+  16: "Oxidized Patina & Verdigris Crust",
+  17: "Photovoltaic Silicon Fingers & Busbars",
+  18: "Hexagonal Aerodynamic Dimple Lattice",
+  19: "Interlocked Knit Yarn Loops",
+  20: "SMD LED Emitter Die & Gold Contacts",
+  21: "Corrugated & Spangled Sheet Metal",
+  22: "Glazed Ceramic Tile & Recessed Grout",
+  23: "Plutonic Feldspar-Quartz Granite",
+  24: "Domain-Warped Calcite Marble Veins",
+  25: "Porous Limestone & Travertine Beds",
+  26: "Troweled Architectural Stucco Plaster",
+  27: "Dicot Leaf Blade & Venation Network",
+  28: "Parallel Monocot Turf Blades",
+  29: "Gouged Directional Metal Scratches",
+  30: "Top-Grain Tanned Leather Hide",
+  31: "Lobed Leaf Epidermis & Guard Stomata",
+  32: "Parallel Ribbed Botanical Blade",
+  33: "Conical Petal Papillae",
+  34: "Dimpled Citrus & Achene Fruit Rind",
+  35: "Succulent Cactus Ribs & Felt Areoles",
+  36: "Fissured Cork Bark & Lenticels",
+  37: "4-Bed Wind-Rippled Silicate Sand",
+  38: "Stratified Mineral Granular Bed",
+  39: "Faceted Sour Sugar Crystal Coating",
+  40: "Pulled Satin Ribbon Confectionery",
+  41: "Aerated Honeycomb Toffee Grid",
+  42: "Glazed Nonpareil Confetti Beads",
+  43: "FR-4 Solder Mask, Copper Traces & Gold Vias",
+  44: "Stepped Silicon Wafer Dies & Scribe Lanes",
+  45: "Subpixel / Extruded Fin / Fiber Array",
+  46: "Perforated Hex RF Screen & Ruled Grating",
+  47: "Voxel Derez Dissolve Grid",
+  48: "Pahoehoe Basalt & Blackbody Magma Fissures",
+  49: "Reactive Hexagonal Energy Barrier",
+  50: "Rippled Liquid Dark Clearcoat",
+  51: "Rain-Streaked Smoked Architectural Glass",
+  52: "Rain-Slicked Asphalt & Specular Puddles",
+  53: "Crystalline Hoarfrost & Glint Snow",
+  54: "Submerged Caustic Reef Limestone",
+  55: "Oscillating Liquid Mercury Chrome",
+  56: "Anodized Thin-Film Interference Titanium",
+  57: "Phase-Shifting Titanium-Glass HMI",
+  58: "Scanning Lidar Topographic Grid",
+  59: "Gerstner Deep-Water Capillary Waves",
+};
+
+export function DescribeMaterialOptics(RawParams = {})
+{
+  const P = NormalizeMaterialEntry(RawParams);
+  const Badges = [];
+  if (P.metalness >= 0.65) Badges.push("Conductor");
+  else if (P.translucency >= 0.25) Badges.push("Refractive");
+  else Badges.push("Dielectric");
+
+  if (P.coat >= 0.2) Badges.push("Clearcoat");
+  if (P.flakes >= 0.08) Badges.push("Flakes");
+  if (P.iridescent || P.iridescence >= 0.1) Badges.push("Thin-Film");
+  if (P.woven || P.sheen >= 0.15 || P.surfaceCode === 4 || P.surfaceCode === 7 || P.surfaceCode === 19) Badges.push("Woven/Sheen");
+  if (P.anisotropy >= 0.12) Badges.push("Anisotropic");
+  if (P.scattering >= 0.12) Badges.push("Subsurface");
+  if (P.radianceStrength >= 0.05 || (P.surfaceCode >= 47 && P.surfaceCode <= 59)) Badges.push("Emissive");
+  if (P.surfaceCode > 0 && P.surfaceCode !== 8 && P.surfaceCode !== 9 && P.surfaceCode !== 10)
+  {
+    Badges.push(`Unit #${P.surfaceCode}`);
+  }
+  return Badges;
+}
+
+// Convert a normalized OpenPBR material into a full Outside → Inside OpenPBR LayerStack + generators + variables
 export function ConstructMaterialLayersFromParameters(Params = {})
 {
   const P = NormalizeMaterialEntry(Params);
   const Slug = String(P.id || "mat").replace(/[^a-z0-9_-]/gi, "");
+  const Code = Math.max(0, Math.min(59, Math.floor(Number(P.surfaceCode) || 0)));
   const Layers = [];
   const Generators = [];
   const Variables = [
@@ -6728,6 +6816,14 @@ export function ConstructMaterialLayersFromParameters(Params = {})
       Reading: P.color || "#3b82f6",
       Exposed: true,
       ExposedLabel: P.woven ? "Warp / Primary Dye" : "Primary Surface Colour",
+    },
+    {
+      Id: `var-${Slug}-sec`,
+      Name: `${P.name || "Surface"} Secondary Colour`,
+      Type: "colour",
+      Reading: P.secondaryColor || P.color || "#93c5fd",
+      Exposed: true,
+      ExposedLabel: P.woven ? "Weft / Secondary Dye" : "Secondary Accent Colour",
     },
     {
       Id: `var-${Slug}-rgh`,
@@ -6768,7 +6864,7 @@ export function ConstructMaterialLayersFromParameters(Params = {})
   }
 
   // 2. Thin-Film Iridescence Layer (if iridescent or iridescence > 0.04)
-  if (P.iridescent || (P.iridescence ?? 0) > 0.04)
+  if (P.iridescent || (P.iridescence ?? 0) > 0.04 || Code === 56)
   {
     Layers.push({
       Key: `mat-${Slug}-film`,
@@ -6820,25 +6916,27 @@ export function ConstructMaterialLayersFromParameters(Params = {})
       Locked: false,
       Parent: null,
       FillColour: P.colors?.[0] || P.secondaryColor || P.color,
-      Channels: { colour: true, flakeDensity: true, flakeSize: true, metallic: true, roughness: true },
+      Channels: { colour: true, flakeDensity: true, flakeSize: true, metallic: true, roughness: true, normal: true },
       ChannelSpecs: {
         colour: { Source: "field", GeneratorId: FlakeGenId, Reading: P.colors?.[0] || P.color },
         flakeDensity: { Source: "direct", Reading: Math.round(P.flakes * 100) },
         flakeSize: { Source: "direct", Reading: Math.min(100, Math.max(5, Math.round((P.flakeSize ?? 400) / 10))) },
         metallic: { Source: "direct", Reading: Math.round((P.flakeMetalnessMax ?? 0.95) * 100) },
         roughness: { Source: "direct", Reading: Math.round((P.flakeRoughnessMin ?? 0.14) * 100) },
+        normal: { Source: "field", GeneratorId: FlakeGenId, Reading: Math.round((P.flakeTilt ?? 0.22) * 100) },
       },
       Mask: null,
     });
   }
 
   // 4. Woven Microfibre / Sheen Layer (if woven or sheen > 0.1)
-  if (P.woven || (P.sheen ?? 0) > 0.1)
+  if (P.woven || (P.sheen ?? 0) > 0.1 || Code === 4 || Code === 7 || Code === 19)
   {
     const WeaveGenId = `gen-${Slug}-weave`;
+    const IsLoom = Boolean(P.woven || Code === 4 || Code === 7 || Code === 19);
     Generators.push({
       Id: WeaveGenId,
-      Name: `${(P.weavePattern || "twill").toUpperCase()} Loom Draft`,
+      Name: `${(P.weavePattern || (Code === 19 ? "knit" : "twill")).toUpperCase()} Loom Draft`,
       Procedure: "weave-interlace",
       Scale: Math.max(4, Math.min(40, Math.round((P.detailScale ?? 30) / 2))),
       Octaves: 3,
@@ -6852,7 +6950,7 @@ export function ConstructMaterialLayersFromParameters(Params = {})
     });
     Layers.push({
       Key: `mat-${Slug}-sheen`,
-      Name: P.woven ? `Woven ${P.weavePattern || "Twill"} Grazing` : "Microfibre Grazing Sheen",
+      Name: IsLoom ? `Woven ${P.weavePattern || (Code === 19 ? "Knit" : "Twill")} Grazing` : "Microfibre Grazing Sheen",
       Kind: "Sheen",
       Category: "Sheen",
       Blend: "Normal",
@@ -6861,19 +6959,23 @@ export function ConstructMaterialLayersFromParameters(Params = {})
       Locked: false,
       Parent: null,
       FillColour: P.sheenColor || P.warpColor || P.color,
-      Channels: { sheen: true, sheenColour: true, sheenRoughness: true, ...(P.woven ? { height: true } : {}) },
+      Channels: { sheen: true, sheenColour: true, sheenRoughness: true, ...(IsLoom ? { colour: true, height: true, normal: true } : {}) },
       ChannelSpecs: {
         sheen: { Source: "direct", Reading: Math.round(Math.max(0.25, P.sheen || 0.65) * 100) },
         sheenColour: { Source: "direct", Reading: P.sheenColor || P.color },
         sheenRoughness: { Source: "direct", Reading: Math.round((P.sheenRoughness ?? 0.55) * 100) },
-        ...(P.woven ? { height: { Source: "field", GeneratorId: WeaveGenId, Reading: Math.round((P.weaveRelief ?? 0.6) * 60) } } : {}),
+        ...(IsLoom ? {
+          colour: { Source: "field", GeneratorId: WeaveGenId, Reading: P.warpColor || P.color },
+          height: { Source: "field", GeneratorId: WeaveGenId, Reading: Math.round((P.weaveRelief ?? 0.6) * 60) },
+          normal: { Source: "field", GeneratorId: WeaveGenId, Reading: Math.round((P.weaveRelief ?? 0.6) * 55) },
+        } : {}),
       },
       Mask: null,
     });
   }
 
   // 5. Optional Directional Scratches Layer
-  if (P.metalScratches)
+  if (P.metalScratches || Code === 29)
   {
     const ScrGenId = `gen-${Slug}-scratches`;
     Generators.push({
@@ -6898,17 +7000,132 @@ export function ConstructMaterialLayersFromParameters(Params = {})
       Locked: false,
       Parent: null,
       FillColour: "#cbd5e1",
-      Channels: { roughness: true, height: true, metallic: true },
+      Channels: { roughness: true, height: true, metallic: true, normal: true },
       ChannelSpecs: {
         roughness: { Source: "field", GeneratorId: ScrGenId, Reading: 18 },
         height: { Source: "field", GeneratorId: ScrGenId, Reading: -24 },
         metallic: { Source: "direct", Reading: Math.round(Math.max(0.6, P.metalness || 0.85) * 100) },
+        normal: { Source: "field", GeneratorId: ScrGenId, Reading: 52 },
       },
       Mask: null,
     });
   }
 
-  // 6. Primary Surface Scattering Body Layer (always present at the bottom of Outside -> Inside stack)
+  // 6. Patina, Moisture & Edge Polish Weathering Layer
+  if ((P.oxidation ?? 0) > 0.05 || (P.moisture ?? 0) > 0.05 || (P.wear ?? 0) > 0.08)
+  {
+    const WeaGenId = `gen-${Slug}-weathering`;
+    Generators.push({
+      Id: WeaGenId,
+      Name: P.oxidation > 0.05 ? "Oxide & Verdigris Patina" : P.moisture > 0.05 ? "Damp Surface Film" : "Edge Polish Wear",
+      Procedure: "perlin-fbm",
+      Scale: Math.max(4, Math.min(42, Math.round((P.detailScale ?? 24) * 0.5))),
+      Octaves: 4,
+      Contrast: 66,
+      Distortion: 24,
+      Seed: (P.surfaceSeed ?? 17) + 9,
+      Stops: [
+        { Offset: 0, Colour: P.color || "#475569" },
+        { Offset: 100, Colour: P.secondaryColor || "#5eead4" },
+      ],
+    });
+    const WeaWeight = Math.max(P.oxidation || 0, P.moisture || 0, P.wear || 0);
+    Layers.push({
+      Key: `mat-${Slug}-weathering`,
+      Name: P.oxidation > 0.05 ? "Oxidation & Patina Crust" : P.moisture > 0.05 ? "Surface Moisture Film" : "Contact Polish & Wear",
+      Kind: "Detail",
+      Category: "Detail",
+      Blend: "Normal",
+      Opacity: Math.round(Math.min(100, Math.max(22, WeaWeight * 100))),
+      Visible: true,
+      Locked: false,
+      Parent: null,
+      FillColour: P.secondaryColor || P.color,
+      Channels: { colour: true, roughness: true, metallic: true, ao: true },
+      ChannelSpecs: {
+        colour: { Source: "field", GeneratorId: WeaGenId, Reading: P.secondaryColor || P.color, VariableId: `var-${Slug}-sec` },
+        roughness: { Source: "field", GeneratorId: WeaGenId, Reading: Math.round((P.oxidation > 0.05 ? 0.9 : P.moisture > 0.05 ? 0.18 : (P.wornRoughness ?? 0.22)) * 100) },
+        metallic: { Source: "direct", Reading: Math.round((P.oxidation > 0.05 ? 0.04 : (P.metalness ?? 0)) * 100) },
+        ao: { Source: "direct", Reading: Math.round((P.aoIntensity ?? 0.92) * 100) },
+      },
+      Mask: {
+        Enabled: true,
+        Preset: P.oxidation > 0.05 ? "Cavity Occlusion" : "Edge Curvature",
+        Invert: false,
+        Opacity: 85,
+        Blur: 8,
+        Contrast: 64,
+        Threshold: 48,
+      },
+    });
+  }
+
+  // 7. Dedicated Procedural Unit Structure Layer (for structural/architectural/engineering/botanical/sand/VFX units)
+  const HasStructuralUnit =
+    P.camouflage ||
+    (Code >= 1 && Code <= 59 && Code !== 4 && Code !== 7 && Code !== 8 && Code !== 9 && Code !== 10 && Code !== 19 && Code !== 29);
+
+  if (HasStructuralUnit)
+  {
+    const StructGenId = `gen-${Slug}-unit`;
+    const UnitTitle = P.camouflage
+      ? "Multi-Stop Woodland Camouflage"
+      : (ProceduralSurfaceNames[Code] || `Procedural Surface Unit #${Code}`);
+    const UnitEmits = Code === 20 || Code === 45 || (Code >= 47 && Code <= 59) || (P.radianceStrength ?? 0) > 0.04;
+    Generators.push({
+      Id: StructGenId,
+      Name: UnitTitle,
+      Procedure: Code >= 43 && Code <= 46 ? "bricks" : Code >= 37 && Code <= 38 ? "cells" : "noise",
+      Scale: Math.max(2, Math.min(64, Math.round(P.detailScale ?? 28))),
+      Octaves: 4,
+      Contrast: 76,
+      Warp: 22,
+      Seed: P.surfaceSeed ?? 17,
+      SurfaceCode: Code,
+      Stops: [
+        { Offset: 0, Colour: P.color || "#334155" },
+        { Offset: 50, Colour: P.secondaryColor || P.colors?.[0] || "#94a3b8" },
+        { Offset: 100, Colour: P.tertiaryColor || P.colors?.[1] || "#e2e8f0" },
+      ],
+    });
+    Layers.push({
+      Key: `mat-${Slug}-unit`,
+      Name: UnitTitle,
+      Kind: "Detail",
+      Category: "Detail",
+      Blend: "Normal",
+      Opacity: 100,
+      Visible: true,
+      Locked: false,
+      Parent: null,
+      SurfaceCode: Code,
+      FillColour: P.secondaryColor || P.colors?.[0] || P.color,
+      Channels: {
+        colour: true,
+        roughness: true,
+        metallic: true,
+        normal: true,
+        height: true,
+        occlusion: true,
+        ...(UnitEmits ? { emissive: true, emissiveIntensity: true } : {}),
+      },
+      ChannelSpecs: {
+        colour: { Source: "field", GeneratorId: StructGenId, Reading: P.secondaryColor || P.color, VariableId: `var-${Slug}-sec` },
+        roughness: { Source: "field", GeneratorId: StructGenId, Reading: Math.round((P.roughness ?? 0.35) * 100) },
+        metallic: { Source: "field", GeneratorId: StructGenId, Reading: Math.round((Code === 17 || Code === 43 || Code === 44 ? 0.88 : (P.metalness ?? 0)) * 100) },
+        normal: { Source: "field", GeneratorId: StructGenId, Reading: Math.round((P.reliefHeight ?? 0.65) * 100) },
+        height: { Source: "field", GeneratorId: StructGenId, Reading: Math.round((P.depth ?? 0.35) * 100) },
+        occlusion: { Source: "direct", Reading: Math.round((P.aoIntensity ?? 1.0) * 100) },
+        ...(UnitEmits ? {
+          emissive: { Source: "field", GeneratorId: StructGenId, Reading: P.radianceColour || P.tertiaryColor || "#38bdf8" },
+          emissiveIntensity: { Source: "direct", Reading: Math.round(Math.max(0.8, P.radianceStrength || 1.25) * 20) },
+        } : {}),
+      },
+      Mask: null,
+    });
+  }
+
+  // 8. Primary Surface Scattering Body Layer (always anchored at bottom of Outside -> Inside stack)
   const BodyChannels = {
     colour: true,
     roughness: true,
@@ -6916,6 +7133,7 @@ export function ConstructMaterialLayersFromParameters(Params = {})
     specular: true,
     ior: true,
     normal: true,
+    ao: true,
     ...(P.anisotropy > 0.04 ? { anisotropy: true, anisotropyAngle: true } : {}),
     ...(P.translucency > 0.03 || P.scattering > 0.03 ? { transmission: true, subsurface: true, subsurfaceColour: true } : {}),
     ...(P.radianceStrength > 0.02 ? { emissive: true, emissiveStrength: true } : {}),
@@ -6940,6 +7158,7 @@ export function ConstructMaterialLayersFromParameters(Params = {})
       specular: { Source: "direct", Reading: Math.round((P.specular ?? 1) * 100) },
       ior: { Source: "direct", Reading: Number((P.ior ?? 1.5).toFixed(2)) },
       normal: { Source: "direct", Reading: Math.round((P.reliefHeight ?? 0.5) * 100) },
+      ao: { Source: "direct", Reading: Math.round((P.aoIntensity ?? 1.0) * 100) },
       ...(P.anisotropy > 0.04 ? {
         anisotropy: { Source: "direct", Reading: Math.round(P.anisotropy * 100) },
         anisotropyAngle: { Source: "direct", Reading: Math.round(P.anisotropyRotation ?? 0) },
@@ -6960,78 +7179,519 @@ export function ConstructMaterialLayersFromParameters(Params = {})
   return { Layers, Generators, Variables };
 }
 
-// Optical PBR Shaderball SVG data-URI generator for ContentBrowser tiles and headers
+// ============================================================================
+// Bidirectional PBR LayerStack -> Compiled Shader Uniforms Evaluator
+// ============================================================================
+function ParseHexRgb(Hex, Fallback = [0.5, 0.5, 0.5])
+{
+  const Clean = String(Hex || "").trim().replace(/^#/, "");
+  if (Clean.length === 3)
+  {
+    const R = parseInt(Clean[0] + Clean[0], 16);
+    const G = parseInt(Clean[1] + Clean[1], 16);
+    const B = parseInt(Clean[2] + Clean[2], 16);
+    if (!Number.isNaN(R + G + B)) return [R / 255, G / 255, B / 255];
+  }
+  if (Clean.length >= 6)
+  {
+    const R = parseInt(Clean.slice(0, 2), 16);
+    const G = parseInt(Clean.slice(2, 4), 16);
+    const B = parseInt(Clean.slice(4, 6), 16);
+    if (!Number.isNaN(R + G + B)) return [R / 255, G / 255, B / 255];
+  }
+  return Fallback;
+}
+
+function FormatRgbHex([R, G, B])
+{
+  const Byte = (V) => Math.max(0, Math.min(255, Math.round(V * 255))).toString(16).padStart(2, "0");
+  return `#${Byte(R)}${Byte(G)}${Byte(B)}`;
+}
+
+function BlendRgbMode(Dst, Src, Mode, Weight)
+{
+  const W = Math.max(0, Math.min(1, Weight));
+  let Out = Src;
+  if (Mode === "Multiply") Out = [Dst[0] * Src[0], Dst[1] * Src[1], Dst[2] * Src[2]];
+  else if (Mode === "Screen") Out = [1 - (1 - Dst[0]) * (1 - Src[0]), 1 - (1 - Dst[1]) * (1 - Src[1]), 1 - (1 - Dst[2]) * (1 - Src[2])];
+  else if (Mode === "Add") Out = [Math.min(1, Dst[0] + Src[0]), Math.min(1, Dst[1] + Src[1]), Math.min(1, Dst[2] + Src[2])];
+  else if (Mode === "Overlay")
+  {
+    Out = Dst.map((D, I) => (D < 0.5 ? 2 * D * Src[I] : 1 - 2 * (1 - D) * (1 - Src[I])));
+  }
+  return [
+    Dst[0] + (Out[0] - Dst[0]) * W,
+    Dst[1] + (Out[1] - Dst[1]) * W,
+    Dst[2] + (Out[2] - Dst[2]) * W,
+  ];
+}
+
+export function CompilePbrLayerStackToParameters(BaseParams = {}, Layers = [], Generators = [], Variables = [])
+{
+  const Base = NormalizeMaterialEntry(BaseParams);
+  if (!Array.isArray(Layers) || Layers.length === 0)
+  {
+    return { ...Base, compiledLayerCount: 0, totalLayerCount: 0 };
+  }
+
+  const VarMap = new Map((Variables || []).map((V) => [V.Id, V.Reading !== undefined ? V.Reading : V.Value]));
+  const GenMap = new Map((Generators || []).map((G) => [G.Id, G]));
+  const GroupMap = new Map(Layers.filter((L) => L.Kind === "Folder" || L.Kind === "Group").map((L) => [L.Key, L]));
+
+  const IsLayerActive = (L) =>
+  {
+    if (!L || L.Visible === false || L.Kind === "Folder" || L.Kind === "Group") return false;
+    let CurParent = L.Parent ? GroupMap.get(L.Parent) : null;
+    const Seen = new Set();
+    while (CurParent && !Seen.has(CurParent.Key))
+    {
+      Seen.add(CurParent.Key);
+      if (CurParent.Visible === false) return false;
+      CurParent = CurParent.Parent ? GroupMap.get(CurParent.Parent) : null;
+    }
+    return true;
+  };
+
+  const ResolveReading = (Layer, ChKey) =>
+  {
+    const Spec = Layer.ChannelSpecs?.[ChKey];
+    if (!Spec) return undefined;
+    if ((Spec.Source === "variable" || Spec.VariableId) && Spec.Source === "variable" && VarMap.has(Spec.VariableId))
+    {
+      return VarMap.get(Spec.VariableId);
+    }
+    return Spec.Reading;
+  };
+
+  const Compiled = {
+    ...Base,
+    coat: 0,
+    flakes: 0,
+    iridescence: 0,
+    iridescent: false,
+    sheen: 0,
+    woven: false,
+    metalScratches: false,
+    translucency: 0,
+    scattering: 0,
+    radianceStrength: 0,
+  };
+
+  let BaseRgb = ParseHexRgb(Base.color, [0.23, 0.51, 0.96]);
+  let SecRgb = ParseHexRgb(Base.secondaryColor || Base.color, BaseRgb);
+  let Rough = Base.roughness ?? 0.3;
+  let Metal = Base.metalness ?? 0.0;
+  let HasUnitLayer = false;
+  let HasDefinedUnit = false;
+  let ActiveCount = 0;
+
+  for (let Idx = Layers.length - 1; Idx >= 0; Idx--)
+  {
+    const L = Layers[Idx];
+    if (L?.SurfaceCode !== undefined || String(L?.Key || "").endsWith("-unit"))
+    {
+      HasDefinedUnit = true;
+    }
+    if (!IsLayerActive(L)) continue;
+    ActiveCount++;
+
+    let ParentOpacity = 1;
+    if (L.Parent && GroupMap.has(L.Parent))
+    {
+      ParentOpacity = Math.max(0, Math.min(1, (GroupMap.get(L.Parent).Opacity ?? 100) / 100));
+    }
+    const MaskWeight = L.Mask?.Enabled ? Math.max(0.15, Math.min(1, (L.Mask.Opacity ?? 100) / 100)) * 0.72 : 1;
+    const W = Math.max(0, Math.min(1, ((L.Opacity ?? 100) / 100) * ParentOpacity * MaskWeight));
+    if (W <= 0.001) continue;
+
+    const Ch = L.Channels || {};
+    const Cat = L.Category || L.Kind || "Surface";
+
+    if (L.SurfaceCode !== undefined || String(L.Key || "").endsWith("-unit"))
+    {
+      HasUnitLayer = true;
+      if (L.SurfaceCode !== undefined) Compiled.surfaceCode = L.SurfaceCode;
+      if (L.MergedParameters)
+      {
+        Object.assign(Compiled, {
+          surfaceCode: L.MergedParameters.surfaceCode ?? Compiled.surfaceCode,
+          detailScale: L.MergedParameters.detailScale ?? Compiled.detailScale,
+          colors: L.MergedParameters.colors || Compiled.colors,
+          panelMode: L.MergedParameters.panelMode ?? Compiled.panelMode,
+          groutWidth: L.MergedParameters.groutWidth ?? Compiled.groutWidth,
+          tileStagger: L.MergedParameters.tileStagger ?? Compiled.tileStagger,
+        });
+      }
+    }
+
+    if (Cat === "Surface" || Cat === "Volume" || (Cat === "Detail" && !String(L.Key || "").endsWith("-unit")))
+    {
+      if (Ch.colour)
+      {
+        const ColHex = ResolveReading(L, "colour") || L.FillColour;
+        if (typeof ColHex === "string" && ColHex.startsWith("#"))
+        {
+          BaseRgb = BlendRgbMode(BaseRgb, ParseHexRgb(ColHex, BaseRgb), L.Blend || "Normal", W);
+        }
+      }
+      if (Ch.roughness)
+      {
+        const R = Number(ResolveReading(L, "roughness"));
+        if (Number.isFinite(R))
+        {
+          const NormR = R > 1 ? R / 100 : R;
+          Rough = Rough + (NormR - Rough) * W;
+        }
+      }
+      if (Ch.metallic)
+      {
+        const M = Number(ResolveReading(L, "metallic"));
+        if (Number.isFinite(M))
+        {
+          const NormM = M > 1 ? M / 100 : M;
+          Metal = Metal + (NormM - Metal) * W;
+        }
+      }
+      if (Ch.ior)
+      {
+        const IorVal = Number(ResolveReading(L, "ior"));
+        if (Number.isFinite(IorVal) && IorVal >= 1) Compiled.ior = IorVal;
+      }
+      if (Ch.specular)
+      {
+        const SpecVal = Number(ResolveReading(L, "specular"));
+        if (Number.isFinite(SpecVal)) Compiled.specular = SpecVal > 1 ? SpecVal / 100 : SpecVal;
+      }
+      if (Ch.anisotropy)
+      {
+        const AnisoVal = Number(ResolveReading(L, "anisotropy"));
+        if (Number.isFinite(AnisoVal)) Compiled.anisotropy = Math.max(Compiled.anisotropy, (AnisoVal > 1 ? AnisoVal / 100 : AnisoVal) * W);
+      }
+      if (Ch.anisotropyAngle)
+      {
+        const Ang = Number(ResolveReading(L, "anisotropyAngle"));
+        if (Number.isFinite(Ang)) Compiled.anisotropyRotation = Ang;
+      }
+      if (String(L.Key || "").includes("scratches"))
+      {
+        Compiled.metalScratches = true;
+      }
+    }
+    else if (String(L.Key || "").endsWith("-unit"))
+    {
+      if (Ch.colour)
+      {
+        const ColHex = ResolveReading(L, "colour") || L.FillColour;
+        if (typeof ColHex === "string" && ColHex.startsWith("#"))
+        {
+          SecRgb = BlendRgbMode(SecRgb, ParseHexRgb(ColHex, SecRgb), L.Blend || "Normal", W);
+        }
+      }
+      const Spec = L.ChannelSpecs?.colour;
+      if (Spec?.GeneratorId && GenMap.has(Spec.GeneratorId))
+      {
+        const Gen = GenMap.get(Spec.GeneratorId);
+        if (Number.isFinite(Gen.Scale) && Gen.Scale > 0)
+        {
+          Compiled.detailScale = Gen.Scale;
+        }
+      }
+    }
+
+    if (Cat === "Coat" || Ch.coat)
+    {
+      const CoatVal = Number(ResolveReading(L, "coat") ?? 100);
+      Compiled.coat = Math.min(1, Compiled.coat + ((CoatVal > 1 ? CoatVal / 100 : CoatVal) * W));
+      const Cr = Number(ResolveReading(L, "coatRoughness"));
+      if (Number.isFinite(Cr)) Compiled.coatRoughness = Cr > 1 ? Cr / 100 : Cr;
+      const Ci = Number(ResolveReading(L, "coatIor"));
+      if (Number.isFinite(Ci) && Ci >= 1) Compiled.coatIor = Ci;
+      const Peel = Number(ResolveReading(L, "coatNormal") ?? ResolveReading(L, "orangePeel"));
+      if (Number.isFinite(Peel)) Compiled.orangePeel = (Peel > 1 ? Peel / 100 : Peel) * W;
+    }
+
+    if (Cat === "ThinFilm" || Ch.iridescence)
+    {
+      const Iri = Number(ResolveReading(L, "iridescence") ?? 85);
+      Compiled.iridescence = Math.min(1, Compiled.iridescence + ((Iri > 1 ? Iri / 100 : Iri) * W));
+      Compiled.iridescent = Compiled.iridescence > 0.05;
+      const Nm = Number(ResolveReading(L, "iridescenceThickness") ?? ResolveReading(L, "filmThickness"));
+      if (Number.isFinite(Nm) && Nm > 10) Compiled.filmThickness = Nm;
+      const Ior = Number(ResolveReading(L, "iridescenceIor"));
+      if (Number.isFinite(Ior) && Ior >= 1) Compiled.iridescenceIOR = Ior;
+    }
+
+    if (Cat === "Flakes" || Ch.flakeDensity)
+    {
+      const Dens = Number(ResolveReading(L, "flakeDensity") ?? 45);
+      Compiled.flakes = Math.min(1, Compiled.flakes + ((Dens > 1 ? Dens / 100 : Dens) * W));
+      const Sz = Number(ResolveReading(L, "flakeSize"));
+      if (Number.isFinite(Sz) && Sz > 0) Compiled.flakeSize = Sz <= 100 ? Sz * 10 : Sz;
+      const ColHex = ResolveReading(L, "colour") || L.FillColour;
+      if (typeof ColHex === "string" && ColHex.startsWith("#"))
+      {
+        Compiled.colors = [ColHex, ...(Base.colors || []).slice(1)];
+      }
+    }
+
+    if (Cat === "Sheen" || Ch.sheen)
+    {
+      const Sh = Number(ResolveReading(L, "sheen") ?? 55);
+      Compiled.sheen = Math.min(1, Compiled.sheen + ((Sh > 1 ? Sh / 100 : Sh) * W));
+      const ShCol = ResolveReading(L, "sheenColour") || L.FillColour;
+      if (typeof ShCol === "string" && ShCol.startsWith("#")) Compiled.sheenColor = ShCol;
+      const ShR = Number(ResolveReading(L, "sheenRoughness"));
+      if (Number.isFinite(ShR)) Compiled.sheenRoughness = ShR > 1 ? ShR / 100 : ShR;
+      if (Ch.height || Ch.colour)
+      {
+        Compiled.woven = Boolean(Base.woven || Base.surfaceCode === 4 || Base.surfaceCode === 7);
+        const WarpHex = ResolveReading(L, "colour");
+        if (typeof WarpHex === "string" && WarpHex.startsWith("#")) Compiled.warpColor = WarpHex;
+      }
+    }
+
+    if (Ch.transmission || Ch.subsurface)
+    {
+      const Tr = Number(ResolveReading(L, "transmission"));
+      if (Number.isFinite(Tr)) Compiled.translucency = Math.min(1, Math.max(Compiled.translucency, (Tr > 1 ? Tr / 100 : Tr) * W));
+      const Sub = Number(ResolveReading(L, "subsurface"));
+      if (Number.isFinite(Sub)) Compiled.scattering = Math.min(1, Math.max(Compiled.scattering, (Sub > 1 ? Sub / 100 : Sub) * W));
+      const Att = ResolveReading(L, "subsurfaceColour") || L.FillColour;
+      if (typeof Att === "string" && Att.startsWith("#")) Compiled.attenuationColor = Att;
+    }
+
+    if (Ch.emissive || Ch.emissiveStrength)
+    {
+      const EmCol = ResolveReading(L, "emissive");
+      if (typeof EmCol === "string" && EmCol.startsWith("#")) Compiled.radianceColour = EmCol;
+      const EmStr = Number(ResolveReading(L, "emissiveStrength") ?? 1);
+      if (Number.isFinite(EmStr)) Compiled.radianceStrength = Math.max(Compiled.radianceStrength, EmStr * W);
+    }
+  }
+
+  if (HasDefinedUnit && !HasUnitLayer && Compiled.flakes <= 0.02 && !Compiled.woven)
+  {
+    Compiled.surfaceCode = 8;
+    Compiled.camouflage = false;
+  }
+  else if (Compiled.flakes > 0.04 && Compiled.surfaceCode === 8)
+  {
+    Compiled.surfaceCode = 0;
+  }
+
+  Compiled.color = FormatRgbHex(BaseRgb);
+  Compiled.secondaryColor = FormatRgbHex(SecRgb);
+  Compiled.roughness = Number(Math.max(0.02, Math.min(1, Rough)).toFixed(3));
+  Compiled.metalness = Number(Math.max(0, Math.min(1, Metal)).toFixed(3));
+  Compiled.compiledLayerCount = ActiveCount;
+  Compiled.totalLayerCount = Layers.filter((L) => L.Kind !== "Folder" && L.Kind !== "Group").length;
+  return Compiled;
+}
+
+// ============================================================================
+// Portable Full OpenPBR LayerStack Package (Copy / Paste / +Add Merge / Paint)
+// ============================================================================
+export function CreatePbrLayerStackPackage(RawParams = {}, ExistingLayers = null, ExistingGenerators = null, ExistingVariables = null)
+{
+  const Normalized = NormalizeMaterialEntry(RawParams);
+  const Synthesized = (Array.isArray(ExistingLayers) && ExistingLayers.length > 0)
+    ? {
+      Layers: JSON.parse(JSON.stringify(ExistingLayers)),
+      Generators: JSON.parse(JSON.stringify(ExistingGenerators || [])),
+      Variables: JSON.parse(JSON.stringify(ExistingVariables || [])),
+    }
+    : ConstructMaterialLayersFromParameters(Normalized);
+
+  const ActiveChannels = new Set();
+  for (const L of Synthesized.Layers)
+  {
+    for (const [Ch, On] of Object.entries(L.Channels || {}))
+    {
+      if (On) ActiveChannels.add(Ch);
+    }
+  }
+
+  return {
+    Schema: "openpbr-layerstack-v1",
+    SourceId: Normalized.id,
+    SourceName: Normalized.name,
+    Category: Normalized.category,
+    Profile: Normalized.profileKey,
+    SurfaceCode: Normalized.surfaceCode,
+    Parameters: Normalized,
+    Layers: Synthesized.Layers,
+    Generators: Synthesized.Generators,
+    Variables: Synthesized.Variables,
+    LayerCount: Synthesized.Layers.filter((L) => L.Kind !== "Folder" && L.Kind !== "Group").length,
+    ChannelList: Array.from(ActiveChannels),
+    Timestamp: Date.now(),
+  };
+}
+
+export function MergePbrLayerStackPackage(Target = {}, Package = {}, Options = {})
+{
+  if (!Package || !Array.isArray(Package.Layers)) return Target;
+  const Stamp = Math.random().toString(36).slice(2, 7);
+  const Prefix = `stk-${Stamp}`;
+  const GroupKey = `${Prefix}-grp`;
+  const WrapInGroup = Options.AsFolderGroup !== false;
+  const GroupOpacity = Options.BlendOpacity ?? 100;
+
+  const GenIdMap = new Map();
+  const RemappedGens = (Package.Generators || []).map((G) =>
+  {
+    const NextId = `${Prefix}-${G.Id}`;
+    GenIdMap.set(G.Id, NextId);
+    return { ...JSON.parse(JSON.stringify(G)), Id: NextId, Name: `${Package.SourceName} · ${G.Name}` };
+  });
+
+  const VarIdMap = new Map();
+  const RemappedVars = (Package.Variables || []).map((V) =>
+  {
+    const NextId = `${Prefix}-${V.Id}`;
+    VarIdMap.set(V.Id, NextId);
+    return { ...JSON.parse(JSON.stringify(V)), Id: NextId, Name: `${Package.SourceName} · ${V.Name}` };
+  });
+
+  const KeyMap = new Map();
+  for (const L of Package.Layers) KeyMap.set(L.Key, `${Prefix}-${L.Key}`);
+
+  const RemappedLayers = Package.Layers.map((Orig) =>
+  {
+    const Copy = JSON.parse(JSON.stringify(Orig));
+    Copy.Key = KeyMap.get(Orig.Key);
+    Copy.Parent = Orig.Parent && KeyMap.has(Orig.Parent)
+      ? KeyMap.get(Orig.Parent)
+      : (WrapInGroup ? GroupKey : null);
+    if (Copy.Key.endsWith("-unit"))
+    {
+      Copy.MergedParameters = Package.Parameters;
+    }
+    if (Copy.ChannelSpecs)
+    {
+      for (const Spec of Object.values(Copy.ChannelSpecs))
+      {
+        if (Spec.GeneratorId && GenIdMap.has(Spec.GeneratorId)) Spec.GeneratorId = GenIdMap.get(Spec.GeneratorId);
+        if (Spec.VariableId && VarIdMap.has(Spec.VariableId)) Spec.VariableId = VarIdMap.get(Spec.VariableId);
+      }
+    }
+    return Copy;
+  });
+
+  const GroupHeader = WrapInGroup ? [{
+    Key: GroupKey,
+    Name: `${Package.SourceName} (PBR Stack)`,
+    Kind: "Folder",
+    Category: "Folder",
+    Blend: "Normal",
+    Opacity: GroupOpacity,
+    Visible: true,
+    Locked: false,
+    Expanded: true,
+    Parent: null,
+    Channels: {},
+  }] : [];
+
+  return {
+    Layers: [...GroupHeader, ...RemappedLayers, ...(Target.Layers || [])],
+    Generators: [...RemappedGens, ...(Target.Generators || [])],
+    Variables: [...RemappedVars, ...(Target.Variables || [])],
+  };
+}
+
+export function ConvertPbrLayerStackToPaintLayers(Package = {}, StartingNumber = 10)
+{
+  if (!Package || !Array.isArray(Package.Layers)) return [];
+  const P = NormalizeMaterialEntry(Package.Parameters || {});
+  const Stamp = Math.random().toString(36).slice(2, 6);
+  const GroupKey = `pl-pbrgrp-${Stamp}`;
+  let Seq = StartingNumber;
+
+  const GroupRow = {
+    Key: GroupKey,
+    Name: `${Package.SourceName || P.name} · PBR Stack`,
+    Kind: "Folder",
+    Blend: "Normal",
+    Opacity: 100,
+    Visible: true,
+    Locked: false,
+    Expanded: true,
+    Parent: null,
+    Channels: { colour: true, roughness: true, metallic: true, normal: true, height: true, ao: true },
+  };
+
+  const ChildRows = Package.Layers
+    .filter((L) => L.Kind !== "Folder" && L.Kind !== "Group")
+    .map((L) =>
+    {
+      Seq += 1;
+      const Ch = L.Channels || {};
+      const Specs = L.ChannelSpecs || {};
+      const HasGen = Object.values(Specs).some((S) => S?.Source === "field");
+      const ColVal = typeof Specs.colour?.Reading === "string"
+        ? Specs.colour.Reading
+        : (typeof Specs.sheenColour?.Reading === "string" ? Specs.sheenColour.Reading : (L.FillColour || P.color));
+      const RoughVal = Number.isFinite(Number(Specs.roughness?.Reading))
+        ? Number(Specs.roughness.Reading)
+        : (Number.isFinite(Number(Specs.coatRoughness?.Reading)) ? Number(Specs.coatRoughness.Reading) : Math.round((P.roughness ?? 0.3) * 100));
+      const MetalVal = Number.isFinite(Number(Specs.metallic?.Reading))
+        ? Number(Specs.metallic.Reading)
+        : Math.round((P.metalness ?? 0) * 100);
+      const HeightVal = Number.isFinite(Number(Specs.height?.Reading))
+        ? Math.max(0, Math.min(100, 50 + Math.round(Number(Specs.height.Reading) * 0.5)))
+        : 50;
+      const NormalVal = Number.isFinite(Number(Specs.normal?.Reading))
+        ? Math.max(0, Math.min(100, Number(Specs.normal.Reading)))
+        : Math.round((P.reliefHeight ?? 0.5) * 100);
+
+      return {
+        Key: `pl-pbr-${Stamp}-${Seq}`,
+        Name: L.Name,
+        Kind: HasGen ? "Procedural" : "Fill",
+        Blend: L.Blend || "Normal",
+        Opacity: L.Opacity ?? 100,
+        Visible: L.Visible !== false,
+        Locked: false,
+        Parent: GroupKey,
+        FillColour: ColVal,
+        ProceduralPreset: HasGen ? (ProceduralSurfaceNames[P.surfaceCode] || L.Name) : undefined,
+        SourceMaterialId: P.id,
+        Channels: {
+          colour: Boolean(Ch.colour || Ch.sheenColour || Ch.subsurfaceColour),
+          roughness: Boolean(Ch.roughness || Ch.coatRoughness || Ch.sheenRoughness),
+          metallic: Boolean(Ch.metallic || Ch.flakeDensity),
+          normal: Boolean(Ch.normal || Ch.coatNormal),
+          height: Boolean(Ch.height),
+          ao: Boolean(Ch.ao),
+          emissive: Boolean(Ch.emissive),
+          coat: Boolean(Ch.coat),
+          coatRoughness: Boolean(Ch.coatRoughness),
+          opacity: true,
+        },
+        ChannelValues: {
+          colour: ColVal,
+          roughness: RoughVal,
+          metallic: MetalVal,
+          normal: NormalVal,
+          height: HeightVal,
+          ao: Number(Specs.ao?.Reading ?? 100),
+          emissive: typeof Specs.emissive?.Reading === "string" ? Specs.emissive.Reading : (P.radianceColour || "#000000"),
+          coat: Number(Specs.coat?.Reading ?? Math.round((P.coat ?? 0) * 100)),
+          coatRoughness: Number(Specs.coatRoughness?.Reading ?? Math.round((P.coatRoughness ?? 0.08) * 100)),
+          opacity: L.Opacity ?? 100,
+        },
+        Mask: L.Mask ? { ...L.Mask } : null,
+      };
+    });
+
+  return [GroupRow, ...ChildRows];
+}
+
+// Compiled Procedural ShaderBall + Pedestal PNG preview URL (replaces flat SVG circles)
 export function ConstructMaterialSphereSvgUrl(RawParams = {}, Size = 72)
 {
   const P = NormalizeMaterialEntry(RawParams);
-  const Col = P.color || "#64748b";
-  const Sec = P.secondaryColor || P.colors?.[0] || "#ffffff";
-  const Rough = Math.max(0.04, Math.min(1, Number(P.roughness ?? 0.35)));
-  const Metal = Math.max(0, Math.min(1, Number(P.metalness ?? 0)));
-  const Coat = Math.max(0, Math.min(1, Number(P.coat ?? 0)));
-  const Flakes = Math.max(0, Math.min(1, Number(P.flakes ?? 0)));
-  const Trans = Math.max(0, Math.min(1, Number(P.translucency ?? 0)));
-  const Glow = Math.max(0, Number(P.radianceStrength ?? 0));
-  const Uid = "ms-" + String(P.id || "x").replace(/[^a-zA-Z0-9_-]/g, "");
-
-  const SpecAlpha = Math.min(0.95, 0.22 + (1 - Rough) * 0.62 + Coat * 0.18).toFixed(2);
-  const RimAlpha = Math.min(0.75, 0.14 + Metal * 0.42 + Coat * 0.14).toFixed(2);
-  const LobeRx = (3.4 + Rough * 7.5).toFixed(1);
-  const LobeRy = (2.2 + Rough * 5.2).toFixed(1);
-  const LobeOpacity = Math.min(0.9, (1 - Rough * 0.72) * 0.62 + Coat * 0.28).toFixed(2);
-  const BodyOpacity = (1 - Trans * 0.48).toFixed(2);
-
-  let ExtraMarkup = "";
-  if (P.woven)
-  {
-    ExtraMarkup += `<g stroke="${P.weftColor || Sec}" stroke-opacity="0.24" stroke-width="1.1"><path d="M12 24h40M10 32h44M12 40h40M24 12v40M32 10v44M40 12v40"/></g>`;
-  }
-  if (Flakes > 0.08)
-  {
-    const FlakeCols = P.colors?.length ? P.colors : [Sec];
-    const Dots = [
-      [24, 26], [35, 22], [42, 31], [28, 38], [38, 41], [20, 34], [31, 30], [45, 25],
-    ];
-    ExtraMarkup += Dots.map(([X, Y], Idx) =>
-      `<circle cx="${X}" cy="${Y}" r="${(0.7 + Flakes * 0.8).toFixed(1)}" fill="${FlakeCols[Idx % FlakeCols.length]}" fill-opacity="${(0.35 + Flakes * 0.5).toFixed(2)}"/>`,
-    ).join("");
-  }
-  if (P.iridescent || (P.iridescence ?? 0) > 0.08)
-  {
-    ExtraMarkup += `<circle cx="32" cy="32" r="25.5" fill="none" stroke="#a855f7" stroke-opacity="0.38" stroke-width="2.2"/>`;
-  }
-  if (Coat > 0.25)
-  {
-    ExtraMarkup += `<path d="M15 24 A 21 21 0 0 1 46 16" fill="none" stroke="#ffffff" stroke-opacity="${(Coat * 0.42).toFixed(2)}" stroke-width="1.6" stroke-linecap="round"/>`;
-  }
-  if (Glow > 0.05)
-  {
-    ExtraMarkup += `<circle cx="32" cy="32" r="16" fill="${P.radianceColour || "#60a5fa"}" fill-opacity="${Math.min(0.65, Glow * 0.22).toFixed(2)}"/>`;
-  }
-
-  const Svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Size}" height="${Size}" viewBox="0 0 64 64">
-    <defs>
-      <clipPath id="${Uid}-clip"><circle cx="32" cy="32" r="27.5"/></clipPath>
-      <radialGradient id="${Uid}-g" cx="34%" cy="28%" r="72%">
-        <stop offset="0%" stop-color="${Sec}" stop-opacity="${SpecAlpha}"/>
-        <stop offset="30%" stop-color="${Col}" stop-opacity="${BodyOpacity}"/>
-        <stop offset="78%" stop-color="${Col}" stop-opacity="${(Number(BodyOpacity) * 0.78).toFixed(2)}"/>
-        <stop offset="100%" stop-color="#07090e" stop-opacity="0.96"/>
-      </radialGradient>
-      <radialGradient id="${Uid}-rim" cx="74%" cy="78%" r="56%">
-        <stop offset="0%" stop-color="#93c5fd" stop-opacity="${RimAlpha}"/>
-        <stop offset="68%" stop-color="#93c5fd" stop-opacity="0"/>
-      </radialGradient>
-    </defs>
-    <g clip-path="url(#${Uid}-clip)">
-      <circle cx="32" cy="32" r="28" fill="url(#${Uid}-g)"/>
-      ${ExtraMarkup}
-      <circle cx="32" cy="32" r="28" fill="url(#${Uid}-rim)"/>
-      <ellipse cx="23.5" cy="19.5" rx="${LobeRx}" ry="${LobeRy}" transform="rotate(-24 23.5 19.5)" fill="#ffffff" fill-opacity="${LobeOpacity}"/>
-    </g>
-    <circle cx="32" cy="32" r="27.5" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="0.9"/>
-  </svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(Svg)}`;
+  return BakeCpuCompiledShaderBallPngUrl(P, Size);
 }
 
 export function ExportMaterialToml(Params = {}, SlotName = "Material", PieceName = "Surface")
@@ -7047,6 +7707,7 @@ export function ExportMaterialToml(Params = {}, SlotName = "Material", PieceName
     `Name = "${P.name || SlotName}"`,
     `Category = "${P.category || "Paint"}"`,
     `Profile = "${P.profileKey || "paint"}"`,
+    `UnitCode = ${P.surfaceCode ?? 0}`,
     ``,
     `[Surface]`,
     `Colour = "${P.color}"`,

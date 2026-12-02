@@ -19,7 +19,9 @@ import {
 } from "./MaterialRepository.js";
 import {
   NormalizeMaterialEntry, ConstructMaterialSphereSvgUrl, ExportMaterialToml,
+  CreatePbrLayerStackPackage, ProceduralSurfaceNames,
 } from "./MaterialProfileEngine.js";
+import { CompiledMaterialThumb, CompiledMaterialViewport } from "./MaterialShaderCompiler.js";
 import { PatternMotifSvg, StampGraphicSvg, LoomDraftSeeds } from "./PatternStampPreview.jsx";
 import "./ContentBrowserSheet.css";
 
@@ -95,6 +97,12 @@ export function ContentBrowserSheet({
   ActiveMaterialParameters = null,
   ActivePieceName = "Surface",
   ActiveSlotName = "Body finish",
+  ScenePieces = [],
+  AssignMaterialToObject = null,
+  AddFullPbrStackToActive = null,
+  CopyPbrLayerStack = null,
+  PastePbrLayerStack = null,
+  PbrStackClipboard = null,
   ApplyMaterialToSlot,
   OpenMaterialInWorkspace,
   AddMaterialLayerInPaint,
@@ -122,6 +130,12 @@ export function ContentBrowserSheet({
   const [NotchOffsetPx, AssignNotchOffsetPx] = useState(0);
   const [DragHeightPct, AssignDragHeightPct] = useState(null);
   const [RenamingDraft, AssignRenamingDraft] = useState("");
+  const [ChosenTargetPiece, AssignChosenTargetPiece] = useState("");
+
+  useEffect(() =>
+  {
+    if (ActivePieceName) AssignChosenTargetPiece(ActivePieceName);
+  }, [ActivePieceName]);
 
   // Sync category automatically with workspace unless pinned or explicitly requested
   useEffect(() =>
@@ -510,7 +524,7 @@ export function ContentBrowserSheet({
   {
     if (Entry.Category === "Materials" && Entry.Material)
     {
-      return <img src={ConstructMaterialSphereSvgUrl(Entry.Material, Size)} alt={Entry.Name} draggable={false} />;
+      return <CompiledMaterialThumb Params={Entry.Material} Size={Size} Alt={Entry.Name} />;
     }
     if (Entry.Category === "Colours" && Entry.Colour)
     {
@@ -878,6 +892,17 @@ export function ContentBrowserSheet({
                       type="button"
                       className={"cb-tile" + (Chosen ? " selected" : "")}
                       style={StripStyle}
+                      draggable={Boolean(EntryObj.Category === "Materials" && EntryObj.Material)}
+                      onDragStart={(Ev) =>
+                      {
+                        if (EntryObj.Category === "Materials" && EntryObj.Material && Ev.dataTransfer)
+                        {
+                          const Payload = JSON.stringify(EntryObj.Material);
+                          Ev.dataTransfer.effectAllowed = "copy";
+                          Ev.dataTransfer.setData("application/x-frontier-material", Payload);
+                          Ev.dataTransfer.setData("text/frontier-material", Payload);
+                        }
+                      }}
                       onClick={() => AssignSelectedId(EntryObj.Id)}
                       onDoubleClick={() => TriggerPrimaryApply(EntryObj)}
                     >
@@ -913,6 +938,10 @@ export function ContentBrowserSheet({
                       <span>{CurrentEntry.Name}</span>
                       <span>{CurrentEntry.Colour.Hex}</span>
                     </div>
+                  ) : CurrentEntry.Category === "Materials" && CurrentEntry.Material ? (
+                    <div className="cb-details-hero cb-details-compiled-hero">
+                      <CompiledMaterialViewport Params={CurrentEntry.Material} Width={244} Height={138} />
+                    </div>
                   ) : (
                     <div className="cb-details-hero">
                       {RenderEntryThumb(CurrentEntry, 92)}
@@ -922,114 +951,235 @@ export function ContentBrowserSheet({
                   <h3>{CurrentEntry.Name}</h3>
 
                   {/* Material Details & Parameters */}
-                  {CurrentEntry.Category === "Materials" && CurrentEntry.Material && (
-                    <>
-                      <p className="cb-details-desc">
-                        {CurrentEntry.Material.description || CurrentEntry.Material.profileCaption || "Physical OpenPBR surface material."}
-                      </p>
-                      {CurrentEntry.Material.colors?.length > 1 && (
-                        <div
-                          className="cb-flake-bar"
-                          title="Flake / multi-tone colour array"
-                          style={{ background: `linear-gradient(90deg, ${CurrentEntry.Material.colors.join(", ")})` }}
-                        />
-                      )}
-                      <div className="cb-spec-grid">
-                        <div className="cb-spec-cell">
-                          <span>Profile</span>
-                          <strong>{CurrentEntry.Material.profileTitle || "OpenPBR"}</strong>
+                  {CurrentEntry.Category === "Materials" && CurrentEntry.Material && (() =>
+                  {
+                    const StackPkg = CreatePbrLayerStackPackage(CurrentEntry.Material);
+                    const TargetObjectName = ChosenTargetPiece || ActivePieceName;
+                    return (
+                      <>
+                        <p className="cb-details-desc">
+                          {CurrentEntry.Material.description || CurrentEntry.Material.profileCaption || "Physical OpenPBR surface material."}
+                        </p>
+                        {CurrentEntry.Material.colors?.length > 1 && (
+                          <div
+                            className="cb-flake-bar"
+                            title="Flake / multi-tone colour array"
+                            style={{ background: `linear-gradient(90deg, ${CurrentEntry.Material.colors.join(", ")})` }}
+                          />
+                        )}
+                        <div className="cb-spec-grid">
+                          <div className="cb-spec-cell">
+                            <span>Profile</span>
+                            <strong>{CurrentEntry.Material.profileTitle || "OpenPBR"}</strong>
+                          </div>
+                          <div className="cb-spec-cell">
+                            <span>GLSL Unit</span>
+                            <strong>{ProceduralSurfaceNames[CurrentEntry.Material.surfaceCode ?? 0] || "Homogeneous"}</strong>
+                          </div>
+                          <div className="cb-spec-cell">
+                            <span>Roughness</span>
+                            <strong>{Math.round((CurrentEntry.Material.roughness ?? 0.3) * 100)}%</strong>
+                          </div>
+                          <div className="cb-spec-cell">
+                            <span>Metalness</span>
+                            <strong>{Math.round((CurrentEntry.Material.metalness ?? 0) * 100)}%</strong>
+                          </div>
+                          <div className="cb-spec-cell">
+                            <span>Clearcoat</span>
+                            <strong>{Math.round((CurrentEntry.Material.coat ?? 0) * 100)}%</strong>
+                          </div>
+                          <div className="cb-spec-cell">
+                            <span>PBR Stack</span>
+                            <strong>{StackPkg.LayerCount} Layers · {StackPkg.ChannelList.length} Ch</strong>
+                          </div>
                         </div>
-                        <div className="cb-spec-cell">
-                          <span>Category</span>
-                          <strong>{CurrentEntry.Material.category}</strong>
-                        </div>
-                        <div className="cb-spec-cell">
-                          <span>Roughness</span>
-                          <strong>{Math.round((CurrentEntry.Material.roughness ?? 0.3) * 100)}%</strong>
-                        </div>
-                        <div className="cb-spec-cell">
-                          <span>Metalness</span>
-                          <strong>{Math.round((CurrentEntry.Material.metalness ?? 0) * 100)}%</strong>
-                        </div>
-                        <div className="cb-spec-cell">
-                          <span>Clearcoat</span>
-                          <strong>{Math.round((CurrentEntry.Material.coat ?? 0) * 100)}%</strong>
-                        </div>
-                        <div className="cb-spec-cell">
-                          <span>IOR / Flakes</span>
-                          <strong>{Number(CurrentEntry.Material.ior ?? 1.5).toFixed(2)} · {Math.round((CurrentEntry.Material.flakes ?? 0) * 100)}%</strong>
-                        </div>
-                      </div>
 
-                      <div className="cb-details-controls">
-                        <button
-                          type="button"
-                          className="primary"
-                          onClick={() => TriggerPrimaryApply(CurrentEntry)}
-                        >
-                          <Check size={12} />
-                          <span>Apply to {ActiveSlotName}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                          {
-                            OpenMaterialInWorkspace?.(CurrentEntry.Material);
-                            Announce(`Opened "${CurrentEntry.Name}" in Material workspace`);
-                          }}
-                        >
-                          <ArrowUpRight size={12} />
-                          <span>Open in Material Workspace</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                          {
-                            AddMaterialLayerInPaint?.(CurrentEntry.Material);
-                            Announce(`Added "${CurrentEntry.Name}" layer to Texture Paint`);
-                          }}
-                        >
-                          <LayersIcon size={12} />
-                          <span>Add Layer in Texture Paint</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                          {
-                            const DupId = `dup-${Date.now().toString(36).slice(-4)}`;
-                            const DupName = `${CurrentEntry.Name} Copy`;
-                            const DupRec = {
-                              Id: `proj-${DupId}`,
-                              Name: DupName,
-                              Category: "Materials",
-                              Origin: "Project",
-                              Group: CurrentEntry.Material.category,
-                              SubLabel: `Project · ${CurrentEntry.Material.profileTitle}`,
-                              Material: { ...CurrentEntry.Material, id: DupId, name: DupName },
-                            };
-                            UpdateProjectEntries?.([DupRec, ...ProjectEntries]);
-                            AssignSelectedId(DupRec.Id);
-                            Announce(`Duplicated "${DupName}" to Project`);
-                          }}
-                        >
-                          <Copy size={11} />
-                          <span>Duplicate to Project</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                          {
-                            const Payload = JSON.stringify({ Format: "Frontier.MaterialSpace.v2", Material: CurrentEntry.Material }, null, 2);
-                            TriggerDownload(Payload, `${CurrentEntry.Name.replace(/\s+/g, "_")}.material.json`, "application/json");
-                            Announce(`Exported ${CurrentEntry.Name}.material.json`);
-                          }}
-                        >
-                          <Download size={11} />
-                          <span>Export .material.json</span>
-                        </button>
-                      </div>
-                    </>
-                  )}
+                        {/* Scene Object Assignment Target Picker */}
+                        {ScenePieces.length > 0 && AssignMaterialToObject && (
+                          <div
+                            className="cb-assign-target-box"
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: 5,
+                              padding: "7px 8px",
+                              borderRadius: 6,
+                              background: "rgba(15, 23, 42, 0.55)",
+                              border: "1px solid rgba(148, 163, 184, 0.18)",
+                              marginBottom: 6,
+                            }}
+                          >
+                            <label style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 10, color: "#94a3b8" }}>
+                              <span>Target Scene Object</span>
+                              <select
+                                className="cb-target-object-select"
+                                aria-label="Target Scene Object"
+                                value={TargetObjectName}
+                                onChange={(Ev) => AssignChosenTargetPiece(Ev.target.value)}
+                                style={{
+                                  background: "#0f172a",
+                                  color: "#f1f5f9",
+                                  border: "1px solid rgba(148, 163, 184, 0.28)",
+                                  borderRadius: 4,
+                                  padding: "2px 6px",
+                                  fontSize: 11,
+                                  maxWidth: 145,
+                                }}
+                              >
+                                {ScenePieces.map((P) => (
+                                  <option key={P.Name} value={P.Name}>{P.Name}</option>
+                                ))}
+                              </select>
+                            </label>
+                            <button
+                              type="button"
+                              className="cb-assign-object-btn"
+                              onClick={() =>
+                              {
+                                AssignMaterialToObject(TargetObjectName, CurrentEntry.Material, "assign");
+                                Announce(`Assigned "${CurrentEntry.Name}" + PBR Stack to ${TargetObjectName}`);
+                              }}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                gap: 6,
+                                padding: "5px 8px",
+                                borderRadius: 5,
+                                background: "rgba(37, 99, 235, 0.22)",
+                                border: "1px solid rgba(59, 130, 246, 0.55)",
+                                color: "#dbeafe",
+                                fontSize: 11,
+                                fontWeight: 600,
+                                cursor: "pointer",
+                              }}
+                            >
+                              <Check size={12} />
+                              <span>Assign to {TargetObjectName}</span>
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="cb-details-controls">
+                          <button
+                            type="button"
+                            className="primary"
+                            onClick={() => TriggerPrimaryApply(CurrentEntry)}
+                          >
+                            <Check size={12} />
+                            <span>Apply to {ActiveSlotName}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="cb-add-pbr-stack-btn"
+                            onClick={() =>
+                            {
+                              if (AddFullPbrStackToActive)
+                              {
+                                AddFullPbrStackToActive(CurrentEntry.Material, TargetObjectName);
+                                Announce(`Added full ${StackPkg.LayerCount}-layer PBR stack "${CurrentEntry.Name}"`);
+                              }
+                              else
+                              {
+                                AddMaterialLayerInPaint?.(CurrentEntry.Material);
+                                Announce(`Added "${CurrentEntry.Name}" layer to Texture Paint`);
+                              }
+                            }}
+                          >
+                            <Plus size={12} />
+                            <span>+ Add Full PBR LayerStack ({StackPkg.LayerCount})</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="cb-copy-pbr-stack-btn"
+                            onClick={() =>
+                            {
+                              CopyPbrLayerStack?.(CurrentEntry.Material);
+                              Announce(`Copied "${CurrentEntry.Name}" Full PBR LayerStack (${StackPkg.LayerCount} layers)`);
+                            }}
+                          >
+                            <Copy size={12} />
+                            <span>Copy Full PBR LayerStack</span>
+                          </button>
+                          {PbrStackClipboard && PastePbrLayerStack && (
+                            <button
+                              type="button"
+                              className="cb-paste-pbr-stack-btn"
+                              onClick={() =>
+                              {
+                                PastePbrLayerStack(TargetObjectName);
+                                Announce(`Pasted PBR LayerStack "${PbrStackClipboard.MaterialName}" onto ${TargetObjectName}`);
+                              }}
+                            >
+                              <LayersIcon size={12} />
+                              <span>Paste Stack ({PbrStackClipboard.MaterialName})</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                            {
+                              OpenMaterialInWorkspace?.(CurrentEntry.Material);
+                              Announce(`Opened "${CurrentEntry.Name}" in Material workspace`);
+                            }}
+                          >
+                            <ArrowUpRight size={12} />
+                            <span>Open in Material Workspace</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                            {
+                              AddMaterialLayerInPaint?.(CurrentEntry.Material);
+                              Announce(`Added "${CurrentEntry.Name}" layer to Texture Paint`);
+                            }}
+                          >
+                            <LayersIcon size={12} />
+                            <span>Add Layer in Texture Paint</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                            {
+                              const DupId = `dup-${Date.now().toString(36).slice(-4)}`;
+                              const DupName = `${CurrentEntry.Name} Copy`;
+                              const DupRec = {
+                                Id: `proj-${DupId}`,
+                                Name: DupName,
+                                Category: "Materials",
+                                Origin: "Project",
+                                Group: CurrentEntry.Material.category,
+                                SubLabel: `Project · ${CurrentEntry.Material.profileTitle}`,
+                                Material: { ...CurrentEntry.Material, id: DupId, name: DupName },
+                              };
+                              UpdateProjectEntries?.([DupRec, ...ProjectEntries]);
+                              AssignSelectedId(DupRec.Id);
+                              Announce(`Duplicated "${DupName}" to Project`);
+                            }}
+                          >
+                            <Copy size={11} />
+                            <span>Duplicate to Project</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                            {
+                              const Payload = JSON.stringify({
+                                Format: "Frontier.MaterialSpace.v2",
+                                Material: CurrentEntry.Material,
+                                PbrLayerStack: StackPkg,
+                              }, null, 2);
+                              TriggerDownload(Payload, `${CurrentEntry.Name.replace(/\s+/g, "_")}.material.json`, "application/json");
+                              Announce(`Exported ${CurrentEntry.Name}.material.json`);
+                            }}
+                          >
+                            <Download size={11} />
+                            <span>Export .material.json</span>
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })()}
 
                   {/* Pattern Details */}
                   {CurrentEntry.Category === "Patterns" && CurrentEntry.Pattern && (

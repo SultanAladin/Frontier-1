@@ -15,11 +15,13 @@ import {
   Type, Shapes, Grid2x2, Orbit, Spline, Code2, Image as ImageIcon, Layers, Shield, Sun, Droplets,
   Check, Upload, Box, Diamond, FilePlus2, Send, SlidersHorizontal,
 } from "lucide-react";
+const LayersIcon = Layers;
 import { LayerSwatch, LoomDraftSeeds } from "./PatternStampPreview.jsx";
 import { ConstructFreshMask } from "./MaskInspectorPanel.jsx";
 import {
   OpenPbrChannelByKey, MaterialLayerCategories, ConstructBakeOutputPreviewUrl,
 } from "./ProceduralSurfaceEngine.js";
+import { CompiledMaterialThumb } from "./MaterialShaderCompiler.js";
 import "./LayerStack.css";
 
 const AddOptionsByWorkspace = {
@@ -345,6 +347,11 @@ export function LayerStack({
   MaterialVariables = [],
   StartBlankStack,
   OpenContentBrowser = null,
+  SlotMaterialsMap = {},
+  CopyActivePbrStack = null,
+  PastePbrStack = null,
+  AddPbrStack = null,
+  PbrStackClipboard = null,
 })
 {
   const [StatusFilter, AssignStatusFilter] = useState("All");
@@ -566,6 +573,7 @@ export function LayerStack({
             {MaterialSlots.map((Slot) =>
             {
               const Active = Slot.Id === ActiveMaterialSlotKey;
+              const CompiledSlotMat = SlotMaterialsMap?.[Slot.Id] || null;
               return (
                 <button
                   key={Slot.Id}
@@ -575,7 +583,11 @@ export function LayerStack({
                   className={"ls-mat-slot-chip" + (Active ? " on" : "")}
                   onClick={() => PickMaterialSlot?.(Slot.Id)}
                 >
-                  <i style={{ background: Slot.Start?.albedo || "#3b82f6" }} />
+                  {CompiledSlotMat ? (
+                    <CompiledMaterialThumb Params={CompiledSlotMat} Size={15} Alt={Slot.Name} />
+                  ) : (
+                    <i style={{ background: Slot.Start?.albedo || "#3b82f6" }} />
+                  )}
                   <span>{Slot.Name}</span>
                 </button>
               );
@@ -649,6 +661,61 @@ export function LayerStack({
           </div>
         </div>
       </div>
+
+      {/* Full PBR LayerStack Copy / Paste / +Add Strip (Material & Paint Workspaces) */}
+      {(WorkspaceKey === "Material" || WorkspaceKey === "Paint") && (CopyActivePbrStack || AddPbrStack || PastePbrStack) && (
+        <div
+          className="ls-pbr-stack-bar"
+          role="group"
+          aria-label="Full PBR LayerStack operations"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 4,
+            padding: "5px 10px",
+            borderBottom: "1px solid rgba(148, 163, 184, 0.12)",
+            background: "rgba(15, 23, 42, 0.36)",
+          }}
+        >
+          {CopyActivePbrStack && (
+            <button
+              type="button"
+              className="ls-mini-btn ls-copy-pbr-stack"
+              title="Copy full multi-layer OpenPBR LayerStack"
+              onClick={() => CopyActivePbrStack()}
+            >
+              <Copy size={10} />
+              <span>Copy PBR Stack</span>
+            </button>
+          )}
+          {PbrStackClipboard && PastePbrStack && (
+            <button
+              type="button"
+              className="ls-mini-btn ls-paste-pbr-stack"
+              title={`Replace stack with copied "${PbrStackClipboard.MaterialName}" (${PbrStackClipboard.LayerCount} layers)`}
+              onClick={() => PastePbrStack()}
+            >
+              <LayersIcon size={10} />
+              <span>Paste ({PbrStackClipboard.MaterialName})</span>
+            </button>
+          )}
+          {AddPbrStack && (
+            <button
+              type="button"
+              className="ls-mini-btn ls-add-pbr-stack"
+              title={
+                PbrStackClipboard
+                  ? `Non-destructively +Add copied "${PbrStackClipboard.MaterialName}" PBR LayerStack`
+                  : "Open ContentBrowser to +Add a full PBR LayerStack"
+              }
+              onClick={() => (PbrStackClipboard ? AddPbrStack() : OpenContentBrowser?.("Materials"))}
+            >
+              <Plus size={10} />
+              <span>{PbrStackClipboard ? `+ Add PBR Stack (${PbrStackClipboard.LayerCount})` : "+ Add PBR Stack"}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Stat filter tiles */}
       <div className="ls-stats" role="group" aria-label="Filter layers by status">

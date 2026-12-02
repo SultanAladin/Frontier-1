@@ -16,6 +16,7 @@ import {
 import { Pictures, Swatch, SphereStyle } from "./Thumbs.js";
 import { TargetableWorkspaces, WorkspaceMeta, PiecesInLevel } from "./WorkspaceCollections.js";
 import { LayerStack, BakeProjectStack } from "./LayerStack.jsx";
+import { CompiledMaterialThumb } from "./MaterialShaderCompiler.js";
 import "./Outliner.css";
 
 // A row's or hero's picture: generated render, painted swatch, material sphere or icon tile.
@@ -88,12 +89,20 @@ export function Outliner({
   ToggleLowSubTarget,
   OpenWorkspace,
   OpenContentBrowser = null,
+  SlotMaterialsMap = {},
+  ObjectMaterialsMap = {},
+  AssignMaterialToObject = null,
+  CopyActivePbrStack = null,
+  PastePbrStack = null,
+  AddPbrStack = null,
+  PbrStackClipboard = null,
 })
 {
   const [Query, AssignQuery] = useState("");
   const [Folded, AssignFolded] = useState({});
   const [Dragging, AssignDragging] = useState(null);
   const [Over, AssignOver] = useState(null);
+  const [MatDropOverRow, AssignMatDropOverRow] = useState(null);
   const [SceneFilter, AssignSceneFilter] = useState("All");
   const [ShowSceneFilterMenu, AssignShowSceneFilterMenu] = useState(false);
   const [ShowCreateLayerMenu, AssignShowCreateLayerMenu] = useState(false);
@@ -439,6 +448,11 @@ export function Outliner({
           StartBlankStack={StartBlankStack}
           PaintSetResolution={PaintSetResolution}
           OpenContentBrowser={OpenContentBrowser}
+          SlotMaterialsMap={SlotMaterialsMap}
+          CopyActivePbrStack={CopyActivePbrStack}
+          PastePbrStack={PastePbrStack}
+          AddPbrStack={AddPbrStack}
+          PbrStackClipboard={PbrStackClipboard}
         />
       ) : Dock.UsesBakeStack ? (
         <BakeProjectStack
@@ -506,16 +520,60 @@ export function Outliner({
               }
               const Off = !!Hidden[Each.Id];
               const Reorder = Dock.Reorder && !Needle;
+              const PieceRowName = Each.Id.startsWith("piece:") ? Each.Id.slice("piece:".length) : null;
+              const AssignedObjMat = PieceRowName ? ObjectMaterialsMap?.[PieceRowName] : null;
               return (
-                <div key={Each.Id} data-row={Each.Id} role="treeitem" aria-selected={Selected === Each.Id} tabIndex={0}
-                  className={"ol-row" + (Selected === Each.Id ? " selected" : "") + (Off ? " off" : "") + (Over === Each.Id && Dragging && Dragging !== Each.Id ? " drop" : "") + (Dragging === Each.Id ? " dragging" : "")}
+                <div key={Each.Id} data-row={Each.Id} data-assigned-material={AssignedObjMat?.id || ""} role="treeitem" aria-selected={Selected === Each.Id} tabIndex={0}
+                  className={
+                    "ol-row" +
+                    (Selected === Each.Id ? " selected" : "") +
+                    (Off ? " off" : "") +
+                    ((Over === Each.Id && Dragging && Dragging !== Each.Id) || MatDropOverRow === Each.Id ? " drop" : "") +
+                    (Dragging === Each.Id ? " dragging" : "")
+                  }
                   style={{ "--depth": Each.Depth }}
                   onClick={() => Select(Each.Id)}
                   draggable={Reorder}
                   onDragStart={Reorder ? (Event) => { AssignDragging(Each.Id); Event.dataTransfer.effectAllowed = "move"; Event.dataTransfer.setData("text/plain", Each.Id); } : undefined}
-                  onDragOver={Reorder ? (Event) => { Event.preventDefault(); if (Over !== Each.Id) AssignOver(Each.Id); } : undefined}
-                  onDrop={Reorder ? (Event) => { Event.preventDefault(); if (Dragging && Dragging !== Each.Id) Move(Dragging, Each.Id); AssignDragging(null); AssignOver(null); } : undefined}
-                  onDragEnd={Reorder ? () => { AssignDragging(null); AssignOver(null); } : undefined}
+                  onDragOver={(Event) =>
+                  {
+                    if (PieceRowName && AssignMaterialToObject && (Event.dataTransfer?.types?.includes("application/x-frontier-material") || Event.dataTransfer?.types?.includes("text/frontier-material")))
+                    {
+                      Event.preventDefault();
+                      Event.dataTransfer.dropEffect = "copy";
+                      if (MatDropOverRow !== Each.Id) AssignMatDropOverRow(Each.Id);
+                      return;
+                    }
+                    if (Reorder) { Event.preventDefault(); if (Over !== Each.Id) AssignOver(Each.Id); }
+                  }}
+                  onDragLeave={() => { if (MatDropOverRow === Each.Id) AssignMatDropOverRow(null); }}
+                  onDrop={(Event) =>
+                  {
+                    if (PieceRowName && AssignMaterialToObject)
+                    {
+                      const RawMat = Event.dataTransfer?.getData("application/x-frontier-material") || Event.dataTransfer?.getData("text/frontier-material");
+                      if (RawMat)
+                      {
+                        Event.preventDefault();
+                        AssignMatDropOverRow(null);
+                        try
+                        {
+                          const Parsed = JSON.parse(RawMat);
+                          AssignMaterialToObject(PieceRowName, Parsed, Event.shiftKey ? "add-stack" : "assign");
+                        }
+                        catch {}
+                        return;
+                      }
+                    }
+                    if (Reorder)
+                    {
+                      Event.preventDefault();
+                      if (Dragging && Dragging !== Each.Id) Move(Dragging, Each.Id);
+                      AssignDragging(null);
+                      AssignOver(null);
+                    }
+                  }}
+                  onDragEnd={Reorder ? () => { AssignDragging(null); AssignOver(null); AssignMatDropOverRow(null); } : undefined}
                 >
                   {Reorder ? <GripVertical size={12} className="ol-grip" /> : <span className="ol-fold placeholder" />}
                   {Each.Type === "WorkspaceCollection" ? (
@@ -527,8 +585,13 @@ export function Outliner({
                   )}
                   <span className="ol-identity">
                     <span className="ol-name">{Each.Name}</span>
-                    <small>{Each.Meta}</small>
+                    <small>{AssignedObjMat ? `${Each.Meta} · ${AssignedObjMat.name}` : Each.Meta}</small>
                   </span>
+                  {AssignedObjMat && (
+                    <span className="ol-obj-mat-thumb" title={`Assigned Material: ${AssignedObjMat.name}`} style={{ display: "inline-flex", marginRight: 4 }}>
+                      <CompiledMaterialThumb Params={AssignedObjMat} Size={18} Alt={AssignedObjMat.name} />
+                    </span>
+                  )}
                   <button type="button" className="ol-eye" aria-label={(Off ? "Show " : "Hide ") + Each.Name} aria-pressed={!Off}
                     onClick={(Event) => { Event.stopPropagation(); ToggleHidden(Each.Id); }}>
                     {Off ? <EyeOff size={13} /> : <Eye size={13} />}

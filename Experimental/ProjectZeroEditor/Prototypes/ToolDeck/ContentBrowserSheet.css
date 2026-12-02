@@ -633,6 +633,18 @@
   object-fit: contain;
 }
 
+.cb-details-hero.cb-details-compiled-hero {
+  padding: 0;
+  height: 140px;
+  overflow: hidden;
+}
+
+.cb-details-hero.cb-details-compiled-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .cb-details-swatch-hero {
   width: 100%;
   height: 76px;

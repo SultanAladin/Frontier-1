@@ -10,15 +10,16 @@
 
 import React, { useMemo } from "react";
 import {
-  FolderOpen, Plus, Sparkles, SlidersHorizontal, BookmarkPlus, Layers as LayersIcon, Trash2, RotateCcw,
+  FolderOpen, Plus, Sparkles, SlidersHorizontal, BookmarkPlus, Layers as LayersIcon, Trash2, RotateCcw, Copy,
 } from "lucide-react";
 import { Fields, Slide, Flip, Pick, Drop, Tint } from "./Fields.jsx";
 import { PropertyGroup, FilterSelect, MultiStopStrip } from "./InspectorControls.jsx";
 import {
   NormalizeMaterialEntry, ResolveMaterialProfile, QueryProfileControlReading,
   AssignProfileControlReading, AssignProfileColourReading, BasicWeaveDefinitions,
-  DefaultSandBed, ConstructMaterialSphereSvgUrl,
+  DefaultSandBed, ConstructMaterialSphereSvgUrl, ProceduralSurfaceNames,
 } from "./MaterialProfileEngine.js";
+import { CompiledMaterialThumb } from "./MaterialShaderCompiler.js";
 
 export function MaterialHeaderSelectorBar({
   ActiveParameters,
@@ -26,10 +27,13 @@ export function MaterialHeaderSelectorBar({
   SelectMaterialFromLibrary,
   OpenContentBrowser,
   SaveMaterialToProject,
+  CopyActivePbrStack = null,
+  PastePbrStack = null,
+  AddPbrStack = null,
+  PbrStackClipboard = null,
 })
 {
   const Safe = NormalizeMaterialEntry(ActiveParameters);
-  const SphereUrl = useMemo(() => ConstructMaterialSphereSvgUrl(Safe, 48), [Safe]);
   const PickerOptions = useMemo(
     () =>
       AllMaterials.map((Mat) => ({
@@ -43,9 +47,11 @@ export function MaterialHeaderSelectorBar({
   return (
     <div className="mp-top-bar">
       <div className="mp-top-identity">
-        <img src={SphereUrl} alt={Safe.name || "Material"} className="mp-top-sphere" width={40} height={40} />
+        <CompiledMaterialThumb Params={Safe} Size={42} Alt={Safe.name || "Material"} ClassName="mp-top-sphere" />
         <div className="mp-top-copy">
-          <span className="mp-top-kicker">{(Safe.category || "SURFACE").toUpperCase()} · {Safe.profileTitle || "OpenPBR"}</span>
+          <span className="mp-top-kicker">
+            {(Safe.category || "SURFACE").toUpperCase()} · {Safe.profileTitle || "OpenPBR"} · {ProceduralSurfaceNames[Safe.surfaceCode ?? 0] || "Homogeneous"}
+          </span>
           <strong>{Safe.name || "Custom Material"}</strong>
           {Safe.description && <small>{Safe.description}</small>}
         </div>
@@ -84,6 +90,39 @@ export function MaterialHeaderSelectorBar({
           >
             <BookmarkPlus size={12} />
             <span>Save to Project</span>
+          </button>
+        )}
+        {CopyActivePbrStack && (
+          <button
+            type="button"
+            className="mp-browse-btn mp-copy-stack-btn"
+            title="Copy full OpenPBR LayerStack to clipboard"
+            onClick={() => CopyActivePbrStack()}
+          >
+            <Copy size={12} />
+            <span>Copy PBR Stack</span>
+          </button>
+        )}
+        {PbrStackClipboard && PastePbrStack && (
+          <button
+            type="button"
+            className="mp-browse-btn mp-paste-stack-btn"
+            title={`Replace slot with copied PBR LayerStack (${PbrStackClipboard.MaterialName})`}
+            onClick={() => PastePbrStack()}
+          >
+            <LayersIcon size={12} />
+            <span>Paste Stack</span>
+          </button>
+        )}
+        {PbrStackClipboard && AddPbrStack && (
+          <button
+            type="button"
+            className="mp-browse-btn mp-add-stack-btn"
+            title={`Non-destructively +Add copied PBR LayerStack (${PbrStackClipboard.MaterialName})`}
+            onClick={() => AddPbrStack()}
+          >
+            <Plus size={12} />
+            <span>+ Add Stack</span>
           </button>
         )}
       </div>
