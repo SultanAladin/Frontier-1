@@ -169,15 +169,16 @@ function classifyClusterPrimitive(themeId, rawIndex, d, base)
     {
         if (cat === PrimitiveCategory.RoundedBox && (w >= 1100 || (w >= 350 && h >= 350)))
             return "layer-backdrop";
-        if (cx > 1200 || (cx > 210 && cx < 380 && cy < 138))
+        if (cx > 1200 || (cx > 290 && cx < 462 && cy < 138))
             return "layer-header-status";
-        if (cx >= 740 || cx < 60 || (cx > 535 && cx < 720))
+        if ((cat === PrimitiveCategory.SweptCircularArc && p0w >= 270.0) ||
+            cx >= 760.0 || cx < 135.0 || (cx > 615.0 && cx < 760.0))
             return "layer-aux-telemetry";
         if (cat === PrimitiveCategory.TaperedNeedle)
             return "layer-rpm-sweep";
         if (cat === PrimitiveCategory.SweptCircularArc && p1z >= 4.0)
             return "layer-rpm-sweep";
-        const distDial = Math.hypot(cx - 294.0, cy - 248.0);
+        const distDial = Math.hypot(cx - 376.0, cy - 248.0);
         if (cat === PrimitiveCategory.SweptCircularArc || distDial > 154.0)
             return "layer-rpm-scale";
         return "layer-speed-gear";

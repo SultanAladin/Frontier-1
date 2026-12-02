@@ -65,7 +65,7 @@ export class InstrumentClusterEncoder
             primaryColor: [0.068, 0.078, 0.096, 1.0], secondaryColor: [0.044, 0.050, 0.064, 1.0],
         });
 
-        const dialCx     = 294.0;
+        const dialCx     = 376.0;
         const dialCy     = 248.0;
         const sportCoral = [0.95, 0.31, 0.21, 1.0];
 
@@ -82,24 +82,38 @@ export class InstrumentClusterEncoder
 
         const flankTrack = [0.35, 0.41, 0.48, 0.88];
         const flankFill  = [0.97, 0.98, 1.00, 0.98];
+        const flankLbl   = [0.42, 0.49, 0.56, 0.92];
+        const flankIcon  = [0.44, 0.52, 0.60, 0.95];
+        const flankArcR  = 286.0;
+
+        // Mirrored Left Coolant Temperature Flank Gauge (concave '(' wrapping left side of Sport Dial)
+        const coolantC      = reading.coolantCelsius ?? 90.0;
+        const coolantTopRad = (180.0 + 21.5) * kDegToRad;
+        const coolantBotRad = (180.0 - 21.5) * kDegToRad;
+        const clampedTemp   = Math.max(0.0, Math.min(1.0, (coolantC - 40.0) / 80.0));
 
         ReusableClusterWidgets.appendCurvedFlankGauge(buf, {
-            arcCenterX: -258.0,
+            arcCenterX: dialCx,
             arcCenterY: dialCy,
-            arcRadiusPx: 292.0,
-            topAngleRad: -19.5 * kDegToRad,
-            bottomAngleRad: 19.5 * kDegToRad,
-            tickLeftOffsetPx: -6.0,
+            arcRadiusPx: flankArcR,
+            topAngleRad: coolantTopRad,
+            bottomAngleRad: coolantBotRad,
+            tickLeftOffsetPx: -8.0,
             tickRightOffsetPx: 2.0,
-            fillHalfWidthPx: 2.6,
-            fillGlareRadiusPx: 3.0,
-            normalizedFill01: Math.max(0.06, Math.min(1.0, (reading.coolantCelsius - 40.0) / 80.0)),
-            suppressNearZero: false,
+            fillHalfWidthPx: 2.8,
+            fillGlareRadiusPx: 3.5,
+            normalizedFill01: clampedTemp,
+            suppressNearZero: true,
             trackTint: flankTrack,
-            activeFillTint: flankFill,
+            activeFillTint: coolantC >= 108.0 ? sportCoral : flankFill,
         });
 
-        const rightArcR   = 292.0;
+        GaugeComponents.appendText(buf, typeface, "H", dialCx + Math.cos(coolantTopRad) * flankArcR - 18.0, dialCy + Math.sin(coolantTopRad) * flankArcR + 2.0, 16.5, flankLbl, "right", 0.0, 0.0, 0.0, [0, 0, 0, 0], 0.76);
+        GaugeComponents.appendText(buf, typeface, "C", dialCx + Math.cos(coolantBotRad) * flankArcR - 18.0, dialCy + Math.sin(coolantBotRad) * flankArcR - 2.0, 16.5, flankLbl, "right", 0.0, 0.0, 0.0, [0, 0, 0, 0], 0.76);
+        ReusableClusterWidgets.appendCoolantThermometerIcon(buf, dialCx - flankArcR - 46.0, dialCy - 14.0, 1.24, flankIcon);
+        GaugeComponents.appendText(buf, typeface, `${Math.round(coolantC)}^C`, dialCx - flankArcR - 46.0, dialCy + 18.0, 14.5, flankLbl, "center", 0.4, 0.0, 0.0, [0, 0, 0, 0], 0.80);
+
+        // Mirrored Right Fuel Reserve Flank Gauge (concave ')' wrapping right side of Sport Dial)
         const fuelTopRad  = -21.5 * kDegToRad;
         const fuelBotRad  =  21.5 * kDegToRad;
         const clampedFuel = Math.max(0.0, Math.min(1.0, reading.fuelLevel01));
@@ -107,7 +121,7 @@ export class InstrumentClusterEncoder
         ReusableClusterWidgets.appendCurvedFlankGauge(buf, {
             arcCenterX: dialCx,
             arcCenterY: dialCy,
-            arcRadiusPx: rightArcR,
+            arcRadiusPx: flankArcR,
             topAngleRad: fuelTopRad,
             bottomAngleRad: fuelBotRad,
             tickLeftOffsetPx: -2.0,
@@ -120,16 +134,16 @@ export class InstrumentClusterEncoder
             activeFillTint: clampedFuel <= 0.15 ? sportCoral : flankFill,
         });
 
-        const fuelLblTint = [0.42, 0.49, 0.56, 0.92];
-        GaugeComponents.appendText(buf, typeface, "F", dialCx + Math.cos(fuelTopRad) * rightArcR + 18.0, dialCy + Math.sin(fuelTopRad) * rightArcR + 2.0, 16.5, fuelLblTint, "left", 0.0, 0.0, 0.0, [0, 0, 0, 0], 0.76);
-        GaugeComponents.appendText(buf, typeface, "E", dialCx + Math.cos(fuelBotRad) * rightArcR + 18.0, dialCy + Math.sin(fuelBotRad) * rightArcR - 2.0, 16.5, fuelLblTint, "left", 0.0, 0.0, 0.0, [0, 0, 0, 0], 0.76);
-        ReusableClusterWidgets.appendFuelDispenserIcon(buf, dialCx + rightArcR + 46.0, dialCy - 14.0, 1.32, [0.44, 0.52, 0.60, 0.95], [0.06, 0.07, 0.09, 1.0], false);
+        GaugeComponents.appendText(buf, typeface, "F", dialCx + Math.cos(fuelTopRad) * flankArcR + 18.0, dialCy + Math.sin(fuelTopRad) * flankArcR + 2.0, 16.5, flankLbl, "left", 0.0, 0.0, 0.0, [0, 0, 0, 0], 0.76);
+        GaugeComponents.appendText(buf, typeface, "E", dialCx + Math.cos(fuelBotRad) * flankArcR + 18.0, dialCy + Math.sin(fuelBotRad) * flankArcR - 2.0, 16.5, flankLbl, "left", 0.0, 0.0, 0.0, [0, 0, 0, 0], 0.76);
+        ReusableClusterWidgets.appendFuelDispenserIcon(buf, dialCx + flankArcR + 46.0, dialCy - 14.0, 1.32, flankIcon, [0.06, 0.07, 0.09, 1.0], false);
+        GaugeComponents.appendText(buf, typeface, `${Math.round(clampedFuel * 100)}%`, dialCx + flankArcR + 46.0, dialCy + 18.0, 14.5, flankLbl, "center", 0.4, 0.0, 0.0, [0, 0, 0, 0], 0.80);
 
         ReusableClusterWidgets.appendLateralLoadTarget(buf, typeface, {
-            centerX: 992.0,
+            centerX: 1004.0,
             centerY: 248.0,
             outerRadiusPx: 104.0,
-            titleAnchorX: 790.0,
+            titleAnchorX: 816.0,
             titleCenterY: 114.0,
             peakReadoutCenterY: 434.0,
             smoothedLateralG: sGLat,

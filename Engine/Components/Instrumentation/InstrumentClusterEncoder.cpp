@@ -117,7 +117,7 @@ void InstrumentClusterEncoder::EncodeSportChronoGForce(
     Backdrop.SecondaryColor = { 0.044f, 0.050f, 0.064f, 1.0f };
     ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Backdrop);
 
-    const float DialCx = 294.0f;
+    const float DialCx = 376.0f;
     const float DialCy = 248.0f;
     const RgbaColor SportCoral { 0.95f, 0.31f, 0.21f, 1.0f };
 
@@ -134,24 +134,51 @@ void InstrumentClusterEncoder::EncodeSportChronoGForce(
 
     const RgbaColor FlankTrackColor { 0.35f, 0.41f, 0.48f, 0.88f };
     const RgbaColor FlankFillColor  { 0.97f, 0.98f, 1.00f, 0.98f };
+    const RgbaColor FlankLabelTint  { 0.42f, 0.49f, 0.56f, 0.92f };
+    const RgbaColor FlankIconTint   { 0.44f, 0.52f, 0.60f, 0.95f };
+    const float     FlankArcR       = 286.0f;
+
+    // Mirrored Left Coolant Temperature Flank Gauge (concave '(' wrapping left side of Sport Dial)
+    const float CoolantTopRad  = (180.0f + 21.5f) * DegToRad;
+    const float CoolantBotRad  = (180.0f - 21.5f) * DegToRad;
+    const float ClampedCoolant = std::clamp((Reading.CoolantTempCelsius - 40.0f) / 80.0f, 0.0f, 1.0f);
 
     CurvedFlankGaugeDescriptor LeftCoolantBar {};
-    LeftCoolantBar.ArcCenterX        = -258.0f;
+    LeftCoolantBar.ArcCenterX        = DialCx;
     LeftCoolantBar.ArcCenterY        = DialCy;
-    LeftCoolantBar.ArcRadiusPx       = 292.0f;
-    LeftCoolantBar.TopAngleRad       = -19.5f * DegToRad;
-    LeftCoolantBar.BottomAngleRad    =  19.5f * DegToRad;
-    LeftCoolantBar.TickLeftOffsetPx  = -6.0f;
+    LeftCoolantBar.ArcRadiusPx       = FlankArcR;
+    LeftCoolantBar.TopAngleRad       = CoolantTopRad;
+    LeftCoolantBar.BottomAngleRad    = CoolantBotRad;
+    LeftCoolantBar.TickLeftOffsetPx  = -8.0f;
     LeftCoolantBar.TickRightOffsetPx =  2.0f;
-    LeftCoolantBar.FillHalfWidthPx   =  2.6f;
-    LeftCoolantBar.FillGlareRadiusPx =  3.0f;
-    LeftCoolantBar.NormalizedFill01  = std::clamp((Reading.CoolantTempCelsius - 40.0f) / 80.0f, 0.06f, 1.0f);
-    LeftCoolantBar.SuppressNearZero  = false;
+    LeftCoolantBar.FillHalfWidthPx   =  2.8f;
+    LeftCoolantBar.FillGlareRadiusPx =  3.5f;
+    LeftCoolantBar.NormalizedFill01  = ClampedCoolant;
+    LeftCoolantBar.SuppressNearZero  = true;
     LeftCoolantBar.TrackTint         = FlankTrackColor;
-    LeftCoolantBar.ActiveFillTint    = FlankFillColor;
+    LeftCoolantBar.ActiveFillTint    = (Reading.CoolantTempCelsius >= 108.0f) ? SportCoral : FlankFillColor;
     ReusableClusterWidgets::AppendCurvedFlankGauge(OutBuffer, LeftCoolantBar);
 
-    const float RightArcR   = 292.0f;
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "H",
+        DialCx + std::cos(CoolantTopRad) * FlankArcR - 18.0f, DialCy + std::sin(CoolantTopRad) * FlankArcR + 2.0f,
+        16.5f, FlankLabelTint, TextHorizontalAlign::Right, 0.0f, 0.0f, 0.0f, {}, 0.76f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "C",
+        DialCx + std::cos(CoolantBotRad) * FlankArcR - 18.0f, DialCy + std::sin(CoolantBotRad) * FlankArcR - 2.0f,
+        16.5f, FlankLabelTint, TextHorizontalAlign::Right, 0.0f, 0.0f, 0.0f, {}, 0.76f);
+
+    ReusableClusterWidgets::AppendCoolantThermometerIcon(
+        OutBuffer, DialCx - FlankArcR - 46.0f, DialCy - 14.0f, 1.24f, FlankIconTint);
+
+    char TempReadoutBuf[16] {};
+    std::snprintf(TempReadoutBuf, sizeof(TempReadoutBuf), "%d^C", static_cast<int>(std::lround(Reading.CoolantTempCelsius)));
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, TempReadoutBuf,
+        DialCx - FlankArcR - 46.0f, DialCy + 18.0f, 14.5f, FlankLabelTint,
+        TextHorizontalAlign::Center, 0.4f, 0.0f, 0.0f, {}, 0.80f);
+
+    // Mirrored Right Fuel Reserve Flank Gauge (concave ')' wrapping right side of Sport Dial)
     const float FuelTopRad  = -21.5f * DegToRad;
     const float FuelBotRad  =  21.5f * DegToRad;
     const float ClampedFuel = std::clamp(Reading.FuelFraction01, 0.0f, 1.0f);
@@ -159,7 +186,7 @@ void InstrumentClusterEncoder::EncodeSportChronoGForce(
     CurvedFlankGaugeDescriptor RightFuelBar {};
     RightFuelBar.ArcCenterX        = DialCx;
     RightFuelBar.ArcCenterY        = DialCy;
-    RightFuelBar.ArcRadiusPx       = RightArcR;
+    RightFuelBar.ArcRadiusPx       = FlankArcR;
     RightFuelBar.TopAngleRad       = FuelTopRad;
     RightFuelBar.BottomAngleRad    = FuelBotRad;
     RightFuelBar.TickLeftOffsetPx  = -2.0f;
@@ -172,25 +199,31 @@ void InstrumentClusterEncoder::EncodeSportChronoGForce(
     RightFuelBar.ActiveFillTint    = (ClampedFuel <= 0.15f) ? SportCoral : FlankFillColor;
     ReusableClusterWidgets::AppendCurvedFlankGauge(OutBuffer, RightFuelBar);
 
-    const RgbaColor FuelLabelTint { 0.42f, 0.49f, 0.56f, 0.92f };
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "F",
-        DialCx + std::cos(FuelTopRad) * RightArcR + 18.0f, DialCy + std::sin(FuelTopRad) * RightArcR + 2.0f,
-        16.5f, FuelLabelTint, TextHorizontalAlign::Left, 0.0f, 0.0f, 0.0f, {}, 0.76f);
+        DialCx + std::cos(FuelTopRad) * FlankArcR + 18.0f, DialCy + std::sin(FuelTopRad) * FlankArcR + 2.0f,
+        16.5f, FlankLabelTint, TextHorizontalAlign::Left, 0.0f, 0.0f, 0.0f, {}, 0.76f);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "E",
-        DialCx + std::cos(FuelBotRad) * RightArcR + 18.0f, DialCy + std::sin(FuelBotRad) * RightArcR - 2.0f,
-        16.5f, FuelLabelTint, TextHorizontalAlign::Left, 0.0f, 0.0f, 0.0f, {}, 0.76f);
+        DialCx + std::cos(FuelBotRad) * FlankArcR + 18.0f, DialCy + std::sin(FuelBotRad) * FlankArcR - 2.0f,
+        16.5f, FlankLabelTint, TextHorizontalAlign::Left, 0.0f, 0.0f, 0.0f, {}, 0.76f);
 
     ReusableClusterWidgets::AppendFuelDispenserIcon(
-        OutBuffer, DialCx + RightArcR + 46.0f, DialCy - 14.0f, 1.32f,
-        { 0.44f, 0.52f, 0.60f, 0.95f }, { 0.06f, 0.07f, 0.09f, 1.0f }, false);
+        OutBuffer, DialCx + FlankArcR + 46.0f, DialCy - 14.0f, 1.32f,
+        FlankIconTint, { 0.06f, 0.07f, 0.09f, 1.0f }, false);
+
+    char FuelPctBuf[16] {};
+    std::snprintf(FuelPctBuf, sizeof(FuelPctBuf), "%d%%", static_cast<int>(std::lround(ClampedFuel * 100.0f)));
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, FuelPctBuf,
+        DialCx + FlankArcR + 46.0f, DialCy + 18.0f, 14.5f, FlankLabelTint,
+        TextHorizontalAlign::Center, 0.4f, 0.0f, 0.0f, {}, 0.80f);
 
     LateralLoadTargetDescriptor LoadTarget {};
-    LoadTarget.CenterX               = 992.0f;
+    LoadTarget.CenterX               = 1004.0f;
     LoadTarget.CenterY               = 248.0f;
     LoadTarget.OuterRadiusPx         = 104.0f;
-    LoadTarget.TitleAnchorX          = 790.0f;
+    LoadTarget.TitleAnchorX          = 816.0f;
     LoadTarget.TitleCenterY          = 114.0f;
     LoadTarget.PeakReadoutCenterY    = 434.0f;
     LoadTarget.SmoothedLateralG      = SmoothedLateralG;
