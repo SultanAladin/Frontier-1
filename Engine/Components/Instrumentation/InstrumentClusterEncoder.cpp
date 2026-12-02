@@ -44,7 +44,7 @@ void InstrumentClusterEncoder::BeginBootSequence() noexcept
 {
     BootSequenceActive_ = true;
     BootElapsedSeconds_ = 0.0f;
-    ActiveBootPhase_    = ClusterBootPhase::DisplayApertureWake;
+    ActiveBootPhase_    = ClusterBootPhase::BlackScreenStartup;
 }
 
 void InstrumentClusterEncoder::SkipBootSequence() noexcept
@@ -125,7 +125,27 @@ void InstrumentClusterEncoder::EncodeSurface(
 
         if (BootReading.BootSequenceActive)
         {
-            ActiveBootPhase_                    = BootReading.ActivePhase;
+            ActiveBootPhase_ = BootReading.ActivePhase;
+
+            // Stage 1 (0.00..2.35 s): Pure black-screen bespoke OS startup — cluster is NOT loaded yet
+            if (!BootReading.RenderClusterSurface)
+            {
+                ReusableClusterWidgets::AppendThemeStartupScreen(
+                    OutBuffer,
+                    Typeface,
+                    Configuration.ClusterTheme,
+                    BootReading.ElapsedBootSeconds);
+
+                BootElapsedSeconds_ += Dt;
+                if (BootElapsedSeconds_ >= BootDurationSeconds)
+                {
+                    BootSequenceActive_ = false;
+                    ActiveBootPhase_    = ClusterBootPhase::Inactive;
+                }
+                return;
+            }
+
+            // Stage 2 (2.35..4.00 s): OS startup completed — load actual cluster & calibrate gauges cleanly
             DisplayRpm                          = BootReading.CalibratedRpm;
             DisplaySpeedKph                     = BootReading.CalibratedSpeedKph;
             DisplayLatG                         = BootReading.CalibratedLateralG;
@@ -134,8 +154,12 @@ void InstrumentClusterEncoder::EncodeSurface(
             EffectiveReading.ActiveGear         = BootReading.CalibratedGear;
             EffectiveReading.CoolantTempCelsius = BootReading.CalibratedCoolantCelsius;
             EffectiveReading.FuelFraction01     = BootReading.CalibratedFuel01;
-            EffectiveReading.EscIntervening     = BootReading.BulbCheckIlluminated || Reading.EscIntervening;
             EffectiveConfiguration.DriveProfile = BootReading.CalibratedDriveProfile;
+        }
+        else
+        {
+            BootSequenceActive_ = false;
+            ActiveBootPhase_    = ClusterBootPhase::Inactive;
         }
     }
 
@@ -169,14 +193,10 @@ void InstrumentClusterEncoder::EncodeSurface(
 
     if (BootSequenceActive_ && BootReading.BootSequenceActive)
     {
-        BootDiagnosticOverlayDescriptor OverlayDesc {};
-        OverlayDesc.ThemeVariant       = Configuration.ClusterTheme;
-        OverlayDesc.ActivePhase        = BootReading.ActivePhase;
-        OverlayDesc.ElapsedBootSeconds = BootReading.ElapsedBootSeconds;
-        OverlayDesc.OverallProgress01  = BootReading.OverallProgress01;
-        OverlayDesc.ApertureOpen01     = BootReading.ApertureOpen01;
-        OverlayDesc.SweepEnvelope01    = BootReading.SweepEnvelope01;
-        ReusableClusterWidgets::AppendBootDiagnosticOverlay(OutBuffer, Typeface, OverlayDesc);
+        ReusableClusterWidgets::AppendClusterEmergenceVeil(
+            OutBuffer,
+            Configuration.ClusterTheme,
+            BootReading.ClusterReveal01);
 
         BootElapsedSeconds_ += Dt;
         if (BootElapsedSeconds_ >= BootDurationSeconds)

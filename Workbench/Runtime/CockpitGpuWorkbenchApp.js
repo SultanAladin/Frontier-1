@@ -865,9 +865,11 @@ class CockpitGpuWorkbench
         bootBtn?.classList.toggle("active", booting);
         if (bootLbl)
         {
+            const pct   = Math.round(this.cluEncoder.getBootProgress01() * 100);
+            const phase = this.cluEncoder.getActiveBootPhase();
             bootLbl.textContent = booting
-                ? `OS Self-Check Running · ${Math.round(this.cluEncoder.getBootProgress01() * 100)}%`
-                : "Ignition · OS System Check (Key: I)";
+                ? ((phase === 1) ? `Black-Screen OS Startup · ${pct}%` : `Loading Cluster & Sweep · ${pct}%`)
+                : "Ignition · Bespoke OS Startup (Key: I)";
         }
     }
 

@@ -2291,22 +2291,24 @@ int main()
                   << MichromaSheet.InspectActiveTypefaceLabel() << " & "
                   << PoppinsSheet.InspectActiveTypefaceLabel() << ", 1024x1024 SDF).\n";
 
-        // 5. Verify Power-On Diagnostic Checklist & Full-Scale Calibration Sweep Across All 4 Cluster Themes
+        // 5. Verify 4 Bespoke Pure-Black OS Startup Screens (0.00..2.35 s) -> Unobstructed Cluster Load-In & Calibration (2.35..4.00 s)
         const ClusterDesignTheme AllThemes[4] = {
             ClusterDesignTheme::SportChronoGForce,
             ClusterDesignTheme::ApexHockeyRibbon,
             ClusterDesignTheme::LuxuryFiligreeMedallion,
             ClusterDesignTheme::CobaltDualDialShowcase,
         };
+        uint32_t StartupCountsAtMidpoint[4] {};
+
         for (int ThemeIdx = 0; ThemeIdx < 4; ++ThemeIdx)
         {
             InstrumentClusterEncoder BootEncoder {};
             BootEncoder.Initialize();
             BootEncoder.BeginBootSequence();
             if (!BootEncoder.QueryBootSequenceActive() ||
-                BootEncoder.QueryActiveBootPhase() != ClusterBootPhase::DisplayApertureWake)
+                BootEncoder.QueryActiveBootPhase() != ClusterBootPhase::BlackScreenStartup)
             {
-                std::cerr << "[FAIL] BeginBootSequence did not enter DisplayApertureWake!\n";
+                std::cerr << "[FAIL] BeginBootSequence did not enter BlackScreenStartup!\n";
                 return 1;
             }
 
@@ -2321,30 +2323,69 @@ int main()
             HmiInteractiveConfiguration BootConfiguration = Config;
             BootConfiguration.ClusterTheme = AllThemes[ThemeIdx];
 
-            bool SawChecklist = false;
-            bool SawSweep     = false;
-            bool SawBanner    = false;
+            bool SawBlackStartup    = false;
+            bool SawMaterialize     = false;
+            bool SawGaugeCalibSweep = false;
 
-            for (int Tick = 0; Tick < 80; ++Tick)
+            for (int Tick = 0; Tick < 86; ++Tick)
             {
                 BootRead.ElapsedSeconds = static_cast<double>(Tick) * 0.05;
                 BootEncoder.EncodeSurface(ClusterBuffer, Typeface, BootRead, BootConfiguration);
 
-                const ClusterBootPhase Phase = BootEncoder.QueryActiveBootPhase();
-                if (Phase == ClusterBootPhase::DiagnosticChecklist) SawChecklist = true;
-                if (Phase == ClusterBootPhase::ActuatorCalibrationSweep) SawSweep = true;
-                if (Phase == ClusterBootPhase::TelemetryReadyBanner) SawBanner = true;
-
-                // Emit reference renders for SportChronoGForce checklist (t ~ 1.00s) & CobaltDualDial sweep peak (t ~ 2.15s)
-                if (ThemeIdx == 0 && Tick == 20)
+                const auto Entries = ClusterBuffer.InspectEntries();
+                if (Entries.empty())
                 {
-                    RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.03f, 0.035f, 0.045f, 1.0f }, RgbaOut);
-                    if (!WriteUncompressedRgbaPng(OutDir / "ClusterBootDiagnosticsRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
+                    std::cerr << "[FAIL] Empty primitive buffer during boot sequence!\n";
+                    return 1;
+                }
+                for (const auto& Entry : Entries)
+                {
+                    const float* Floats = Entry.BoundsCenterHalf;
+                    for (int F = 0; F < 24; ++F)
+                    {
+                        if (!std::isfinite(Floats[F]))
+                        {
+                            std::cerr << "[FAIL] Non-finite float in boot sequence primitive!\n";
+                            return 1;
+                        }
+                    }
+                }
+
+                const ClusterBootPhase Phase = BootEncoder.QueryActiveBootPhase();
+                if (Phase == ClusterBootPhase::BlackScreenStartup)
+                {
+                    SawBlackStartup = true;
+                    // Verify pure #000000 black OLED canvas (no cluster rendered behind)
+                    if (Entries[0].PrimaryRgba[0] != 0.0f ||
+                        Entries[0].PrimaryRgba[1] != 0.0f ||
+                        Entries[0].PrimaryRgba[2] != 0.0f ||
+                        Entries[0].PrimaryRgba[3] < 0.999f)
+                    {
+                        std::cerr << "[FAIL] BlackScreenStartup first primitive is not pure #000000 black!\n";
+                        return 1;
+                    }
+                }
+                if (Phase == ClusterBootPhase::ClusterMaterialize)    SawMaterialize     = true;
+                if (Phase == ClusterBootPhase::GaugeCalibrationSweep) SawGaugeCalibSweep = true;
+
+                // Capture all 4 bespoke pure-black OS startup screens at T = 1.45 s (Tick == 29)
+                if (Tick == 29)
+                {
+                    StartupCountsAtMidpoint[ThemeIdx] = ClusterBuffer.QueryInstanceCount();
+                    RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.0f, 0.0f, 0.0f, 1.0f }, RgbaOut);
+                    const std::filesystem::path PreviewPath = std::filesystem::path("/tmp") / ("startup_theme_" + std::to_string(ThemeIdx) + ".png");
+                    if (!WriteUncompressedRgbaPng(PreviewPath, ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
+                    {
+                        return 1;
+                    }
+                    if (ThemeIdx == 0 && !WriteUncompressedRgbaPng(OutDir / "ClusterBootDiagnosticsRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
                     {
                         return 1;
                     }
                 }
-                if (ThemeIdx == 3 && Tick == 43)
+
+                // Capture unobstructed post-startup cluster load-in & full-scale gauge calibration at T = 3.10 s (Tick == 62)
+                if (ThemeIdx == 3 && Tick == 62)
                 {
                     RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.018f, 0.028f, 0.044f, 1.0f }, RgbaOut);
                     if (!WriteUncompressedRgbaPng(OutDir / "ClusterBootCalibrationSweepRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
@@ -2354,13 +2395,28 @@ int main()
                 }
             }
 
-            if (!SawChecklist || !SawSweep || !SawBanner || BootEncoder.QueryBootSequenceActive())
+            if (!SawBlackStartup || !SawMaterialize || !SawGaugeCalibSweep || BootEncoder.QueryBootSequenceActive())
             {
-                std::cerr << "[FAIL] Boot sequence lifecycle failed for theme index " << ThemeIdx << "!\n";
+                std::cerr << "[FAIL] Two-stage OS startup -> cluster load-in lifecycle failed for theme index " << ThemeIdx << "!\n";
                 return 1;
             }
         }
-        std::cout << "[PASS] Power-On ECU Diagnostic Checklist & Full-Scale Calibration Sweep verified across all 4 Cluster Themes.\n";
+
+        // Verify all 4 themes have distinct bespoke OS startup compositions (not a shared template)
+        for (int A = 0; A < 4; ++A)
+        {
+            for (int B = A + 1; B < 4; ++B)
+            {
+                if (StartupCountsAtMidpoint[A] == StartupCountsAtMidpoint[B])
+                {
+                    std::cerr << "[FAIL] Themes " << A << " and " << B << " produced identical startup primitive counts!\n";
+                    return 1;
+                }
+            }
+        }
+        std::cout << "[PASS] 4 Bespoke Pure-Black OS Startup Screens -> Unobstructed Cluster Load-In verified ("
+                  << StartupCountsAtMidpoint[0] << ", " << StartupCountsAtMidpoint[1] << ", "
+                  << StartupCountsAtMidpoint[2] << ", " << StartupCountsAtMidpoint[3] << " startup primitives).\n";
     }
 
     std::cout << "[PASS] Emitted 14 deterministic PNG renders in " << OutDir.string() << "\n";

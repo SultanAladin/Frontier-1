@@ -162,30 +162,20 @@ struct DirectionalHeaderStripDescriptor
 
 enum class ClusterBootPhase : uint8_t
 {
-    Inactive                 = 0u,
-    DisplayApertureWake      = 1u,
-    DiagnosticChecklist      = 2u,
-    ActuatorCalibrationSweep = 3u,
-    TelemetryReadyBanner     = 4u,
-};
-
-struct ClusterBootThemeColors
-{
-    RgbaColor PrimaryAccentTint    { 0.95f, 0.31f, 0.21f, 1.00f };
-    RgbaColor SecondaryAccentTint  { 0.18f, 0.90f, 0.56f, 1.00f };
-    RgbaColor PanelSurfaceTint     { 0.036f, 0.044f, 0.058f, 0.94f };
-    RgbaColor PanelBorderTint      { 0.34f, 0.42f, 0.52f, 0.78f };
-    float     TopBannerCenterY     = 40.0f;
-    bool      EnableChamferCorners = false;
+    Inactive               = 0u,
+    BlackScreenStartup     = 1u, // 0.00..2.35s: Pure black OLED screen with bespoke per-cluster startup & diagnostics
+    ClusterMaterialize     = 2u, // 2.35..2.85s: Startup finished; cluster emerges cleanly from black
+    GaugeCalibrationSweep  = 3u, // 2.85..4.00s: Unobstructed full-scale gauge calibration settling into live telemetry
 };
 
 struct ClusterBootCalibrationReading
 {
     ClusterBootPhase    ActivePhase              = ClusterBootPhase::Inactive;
     bool                BootSequenceActive       = false;
+    bool                RenderClusterSurface     = true;
     float               ElapsedBootSeconds       = 0.0f;
     float               OverallProgress01        = 1.0f;
-    float               ApertureOpen01           = 1.0f;
+    float               ClusterReveal01          = 1.0f;
     float               SweepEnvelope01          = 0.0f;
     float               LiveBlend01              = 1.0f;
     float               CalibratedRpm            = 850.0f;
@@ -198,17 +188,6 @@ struct ClusterBootCalibrationReading
     int32_t             CalibratedGear           = 0;
     VehicleDriveProfile CalibratedDriveProfile   = VehicleDriveProfile::Sport;
     bool                CalibrationRedlineAlert  = false;
-    bool                BulbCheckIlluminated     = false;
-};
-
-struct BootDiagnosticOverlayDescriptor
-{
-    ClusterDesignTheme ThemeVariant       = ClusterDesignTheme::SportChronoGForce;
-    ClusterBootPhase   ActivePhase        = ClusterBootPhase::Inactive;
-    float              ElapsedBootSeconds = 0.0f;
-    float              OverallProgress01  = 0.0f;
-    float              ApertureOpen01     = 1.0f;
-    float              SweepEnvelope01    = 0.0f;
 };
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -343,9 +322,6 @@ public:
         float                          CenterY,
         float                          StepPx);
 
-    [[nodiscard]] static ClusterBootThemeColors ResolveBootThemeColors(
-        ClusterDesignTheme ThemeVariant) noexcept;
-
     [[nodiscard]] static ClusterBootCalibrationReading ComputeBootCalibrationReading(
         float                              ElapsedBootSeconds,
         float                              TotalBootDurationSeconds,
@@ -365,10 +341,36 @@ public:
         float                      ExtentPx,
         const RgbaColor&           SymbolTint);
 
-    static void AppendBootDiagnosticOverlay(
-        InstrumentPrimitiveBuffer&             Buffer,
-        const ProceduralTypefaceSheet&         Typeface,
-        const BootDiagnosticOverlayDescriptor& Descriptor);
+    static void AppendSportChronoStartupScreen(
+        InstrumentPrimitiveBuffer&     Buffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          ElapsedBootSeconds);
+
+    static void AppendTrackRibbonStartupScreen(
+        InstrumentPrimitiveBuffer&     Buffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          ElapsedBootSeconds);
+
+    static void AppendHorologicalStartupScreen(
+        InstrumentPrimitiveBuffer&     Buffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          ElapsedBootSeconds);
+
+    static void AppendCobaltDualStartupScreen(
+        InstrumentPrimitiveBuffer&     Buffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          ElapsedBootSeconds);
+
+    static void AppendThemeStartupScreen(
+        InstrumentPrimitiveBuffer&     Buffer,
+        const ProceduralTypefaceSheet& Typeface,
+        ClusterDesignTheme             ThemeVariant,
+        float                          ElapsedBootSeconds);
+
+    static void AppendClusterEmergenceVeil(
+        InstrumentPrimitiveBuffer& Buffer,
+        ClusterDesignTheme         ThemeVariant,
+        float                      ClusterReveal01);
 };
 
 } // namespace Frontier::Components::Instrumentation

@@ -12,7 +12,7 @@ export class InstrumentClusterEncoder
 {
     static WidthPx             = 1280;
     static HeightPx            = 480;
-    static BootDurationSeconds = 3.40;
+    static BootDurationSeconds = 4.00;
 
     constructor()
     {
@@ -97,6 +97,28 @@ export class InstrumentClusterEncoder
             if (bootCal.bootSequenceActive)
             {
                 this.activeBootPhase = bootCal.activePhase;
+
+                // Stage 1 (0.00..2.35 s): Pure black-screen bespoke OS startup — cluster is NOT loaded yet
+                if (!bootCal.renderClusterSurface)
+                {
+                    buf.bootOverlayStartIndex = 1;
+                    ReusableClusterWidgets.appendThemeStartupScreen(
+                        buf,
+                        typeface,
+                        config.clusterTheme ?? 0,
+                        bootCal.elapsedBootSeconds
+                    );
+
+                    this.bootElapsedSeconds += dt;
+                    if (this.bootElapsedSeconds >= InstrumentClusterEncoder.BootDurationSeconds)
+                    {
+                        this.bootSequenceActive = false;
+                        this.activeBootPhase    = 0;
+                    }
+                    return;
+                }
+
+                // Stage 2 (2.35..4.00 s): OS startup completed — load actual cluster & calibrate gauges cleanly
                 dispRpm   = bootCal.calibratedRpm;
                 dispSpd   = bootCal.calibratedSpeedKph;
                 dispGLat  = bootCal.calibratedLateralG;
@@ -109,12 +131,16 @@ export class InstrumentClusterEncoder
                     coolantTempCelsius: bootCal.calibratedCoolantCelsius,
                     fuelLevel01: bootCal.calibratedFuel01,
                     fuelFraction01: bootCal.calibratedFuel01,
-                    rightSignalActive: Boolean(bootCal.bulbCheckIlluminated || reading.rightSignalActive),
                 };
                 effConfig = {
                     ...config,
                     driveProfile: bootCal.calibratedDriveProfile,
                 };
+            }
+            else
+            {
+                this.bootSequenceActive = false;
+                this.activeBootPhase    = 0;
             }
         }
 
@@ -142,14 +168,11 @@ export class InstrumentClusterEncoder
         if (this.bootSequenceActive && bootCal && bootCal.bootSequenceActive)
         {
             buf.bootOverlayStartIndex = buf.count;
-            ReusableClusterWidgets.appendBootDiagnosticOverlay(buf, typeface, {
-                themeId: config.clusterTheme ?? 0,
-                activePhase: bootCal.activePhase,
-                elapsedBootSeconds: bootCal.elapsedBootSeconds,
-                overallProgress01: bootCal.overallProgress01,
-                apertureOpen01: bootCal.apertureOpen01,
-                sweepEnvelope01: bootCal.sweepEnvelope01,
-            });
+            ReusableClusterWidgets.appendClusterEmergenceVeil(
+                buf,
+                config.clusterTheme ?? 0,
+                bootCal.clusterReveal01
+            );
 
             this.bootElapsedSeconds += dt;
             if (this.bootElapsedSeconds >= InstrumentClusterEncoder.BootDurationSeconds)

@@ -18,7 +18,7 @@ class InstrumentClusterEncoder
 public:
     static constexpr uint32_t DefaultWidthPx      = 1280u;
     static constexpr uint32_t DefaultHeightPx     = 480u;
-    static constexpr float    BootDurationSeconds = 3.40f;
+    static constexpr float    BootDurationSeconds = 4.00f;
 
     void Initialize() noexcept;
 

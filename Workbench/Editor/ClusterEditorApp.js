@@ -436,12 +436,13 @@ async function bootClusterEditor()
         triggerBootBtn.classList.toggle("booting", booting);
         if (booting)
         {
-            const pct = Math.round(renderer.cluEncoder.getBootProgress01() * 100);
-            triggerBootLabelEl.textContent = `Check ${pct}%`;
+            const pct   = Math.round(renderer.cluEncoder.getBootProgress01() * 100);
+            const phase = renderer.cluEncoder.getActiveBootPhase();
+            triggerBootLabelEl.textContent = (phase === 1) ? `OS Boot ${pct}%` : `Cluster ${pct}%`;
         }
         else
         {
-            triggerBootLabelEl.textContent = "Init / Check";
+            triggerBootLabelEl.textContent = "OS Startup";
         }
     }
 
@@ -861,10 +862,10 @@ async function bootClusterEditor()
                 )}
 
                 <section class="property-card">
-                    <h3><span>OS Power-On &amp; ECU Self-Checks</span><small>3.4S POST</small></h3>
+                    <h3><span>Bespoke OS Startup &amp; Cluster Load</span><small>4.0S BOOT</small></h3>
                     <div class="card-actions">
-                        <button type="button" id="InspReplayBootBtn">Replay OS Init &amp; System Check (I)</button>
-                        <button type="button" id="InspToggleAutoBootBtn">${editorState.autoBootOnSwitch ? "Auto-Init on Switch: ON" : "Auto-Init on Switch: OFF"}</button>
+                        <button type="button" id="InspReplayBootBtn">Replay Black-Screen OS Startup (I)</button>
+                        <button type="button" id="InspToggleAutoBootBtn">${editorState.autoBootOnSwitch ? "Auto-Startup on Switch: ON" : "Auto-Startup on Switch: OFF"}</button>
                     </div>
                 </section>
 
@@ -1785,6 +1786,7 @@ async function bootClusterEditor()
     let fpsSmoothed   = 60.0;
     let uiTickAccum   = 0.0;
     let wasBootActive = renderer.cluEncoder.isBootActive();
+    let prevBootPhase = renderer.cluEncoder.getActiveBootPhase();
 
     function animationLoop(nowMs)
     {
@@ -1797,12 +1799,14 @@ async function bootClusterEditor()
         syncBootToolbarButton();
 
         const nowBootActive = renderer.cluEncoder.isBootActive();
-        if (wasBootActive && !nowBootActive)
+        const nowBootPhase  = renderer.cluEncoder.getActiveBootPhase();
+        if ((wasBootActive && !nowBootActive) || (prevBootPhase === 1 && nowBootPhase !== 1))
         {
             renderOutliner();
             renderInspector();
         }
         wasBootActive = nowBootActive;
+        prevBootPhase = nowBootPhase;
 
         uiTickAccum += dt;
         if (uiTickAccum >= 0.12)
