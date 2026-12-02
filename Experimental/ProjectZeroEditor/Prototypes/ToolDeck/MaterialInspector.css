@@ -425,3 +425,55 @@
   line-height: 1.45;
   overflow-x: auto;
 }
+
+/* Selected Channel Strip inside Material Inspector */
+.mi-sel-ch-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px;
+  margin-bottom: 4px;
+  border-radius: 11px;
+  background: #0d0e12;
+  border: 1px solid #23252d;
+}
+.mi-sel-ch-tag {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid #272933;
+  background: #14151b;
+  color: #a1a1aa;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mi-sel-ch-tag:hover {
+  border-color: #3b82f6;
+  color: #f4f4f5;
+}
+.mi-sel-ch-tag.driven {
+  color: #cbd5e1;
+  border-color: #323645;
+}
+.mi-sel-ch-tag.on {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: #3b82f6;
+  color: #93c5fd;
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.18);
+}
+.mi-sel-ch-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
+}
+.mi-sel-ch-diamond {
+  color: #60a5fa;
+  font-size: 9px;
+}
+

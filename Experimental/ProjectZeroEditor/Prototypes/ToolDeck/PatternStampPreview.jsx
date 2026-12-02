@@ -1177,6 +1177,13 @@ export function LayerSwatch({ WorkspaceKey, Layer, Generators = [], MaskView = f
         </>
       )}
       {Category === "Fill" && <rect x="3" y="3" width="30" height="30" rx="6" fill={C1} />}
+      {Category === "Filter" && (
+        <>
+          <rect x="3" y="3" width="30" height="30" rx="6" fill="#0d0f15" stroke={C1} strokeWidth="1.4" />
+          <path d="M5 31 L31 5 L31 31 Z" fill={C1} fillOpacity="0.42" />
+          <path d="M7 27 Q 17 25 18 18 T 29 9" fill="none" stroke="#f8fafc" strokeWidth="2.1" strokeLinecap="round" />
+        </>
+      )}
       {Category === "Text" && (
         <>
           <rect x="3" y="3" width="30" height="30" rx="6" fill="#101218" stroke={C1} strokeWidth="1.5" />

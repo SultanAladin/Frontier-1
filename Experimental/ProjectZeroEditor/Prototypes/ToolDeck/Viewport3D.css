@@ -1,0 +1,272 @@
+/*==========================================================================================================================================
+                                                             VIEWPORT3D.CSS
+============================================================================================================================================
+  🧩 Shared interactive 3D PBR + MatCap viewport across all 17 workspaces in ToolDeck's monochrome dark + #3b82f6 blue theme. */
+
+.vp3 {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 280px;
+  overflow: hidden;
+  background: radial-gradient(120% 95% at 50% 32%, #1b1e26 0%, #0e1015 62%, #08090c 100%);
+  user-select: none;
+  cursor: grab;
+}
+.vp3:active {
+  cursor: grabbing;
+}
+
+.vp3-canvas,
+.vp3-fallback-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Top shading & viewport controls HUD */
+.vp3-hud-top {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.vp3-hud-cluster {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.vp3-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(11, 12, 16, 0.84);
+  backdrop-filter: blur(8px);
+}
+.vp3-seg button {
+  height: 23px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #a1a1aa;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.2px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.vp3-seg button:hover {
+  color: #f4f4f5;
+}
+.vp3-seg button.on {
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.vp3-matcaps {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(11, 12, 16, 0.84);
+  backdrop-filter: blur(8px);
+}
+.vp3-mc-dot {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  transition: transform 110ms ease, border-color 110ms ease;
+}
+.vp3-mc-dot:hover {
+  transform: scale(1.12);
+}
+.vp3-mc-dot.on {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
+}
+
+.vp3-toggles {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(11, 12, 16, 0.84);
+  backdrop-filter: blur(8px);
+}
+.vp3-toggles button {
+  height: 23px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #a1a1aa;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  cursor: pointer;
+}
+.vp3-toggles button:hover {
+  color: #f4f4f5;
+}
+.vp3-toggles button.on {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+}
+
+/* Active tool / command toast indicator */
+.vp3-tool-toast {
+  position: absolute;
+  top: 44px;
+  left: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(12, 13, 17, 0.76);
+  color: #d4d4d8;
+  font-size: 10px;
+  pointer-events: none;
+}
+.vp3-tool-toast strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* Floating 2D Pattern / Stamp PiP card inside the shared 3D viewport */
+.vp3-pip {
+  position: absolute;
+  right: 12px;
+  bottom: 40px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(12, 13, 18, 0.88);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+.vp3-pip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 9.5px;
+  color: #a1a1aa;
+}
+.vp3-pip-head button {
+  border: 0;
+  background: transparent;
+  color: #93c5fd;
+  font-size: 9.5px;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+/* Bottom status & visible layer roster strip */
+.vp3-hud-bottom {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.vp3-layer-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  background: rgba(11, 13, 18, 0.86);
+  color: #dbeafe;
+  font-size: 10.2px;
+  pointer-events: auto;
+}
+.vp3-layer-tag.isolated {
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+}
+.vp3-layer-tag small {
+  color: #93c5fd;
+  font-size: 9.8px;
+}
+
+.vp3-piece-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 58%;
+  overflow-x: auto;
+  pointer-events: auto;
+  scrollbar-width: none;
+}
+.vp3-piece-chip {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(13, 14, 19, 0.82);
+  color: #cbd5e1;
+  font-size: 9.8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vp3-piece-chip:hover {
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.vp3-piece-chip.active {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: #3b82f6;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.vp3-right-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(11, 12, 16, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: #8b8f99;
+  font-size: 9.6px;
+}

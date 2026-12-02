@@ -24,6 +24,7 @@ import {
   BlendModes, LayerSwatch, PatternMotifSvg, StampGraphicSvg,
   MotifPrimitiveRegistry, LoomDraftSeeds, SurfaceFinishProfiles, NonDestructiveModifierRegistry,
 } from "./PatternStampPreview.jsx";
+import { MaskInspectorPanel } from "./MaskInspectorPanel.jsx";
 import "./LayerInspector.css";
 
 const PaintOpenPbrChannels = [
@@ -743,6 +744,28 @@ export function LayerInspector({
                       Slide("Tracking", "Tracking", -4, 24, Layer.Tracking ?? 2, "px"),
                       Tint("FillColour", "Letter colour", Layer.FillColour || "#f8fafc"),
                       Drop("Projection", "Projection", ["Tangent planar", "UV0 · Primary"], Layer.Projection || "Tangent planar"),
+                    ]}
+                    Read={ReadLayer}
+                    Write={WriteLayer}
+                  />
+                </PropertyGroup>
+              )}
+
+              {Layer.Kind === "Filter" && (
+                <PropertyGroup Title="Non-Destructive Adjustment Filter" RightNote="FILTER">
+                  <Fields
+                    List={[
+                      Drop(
+                        "FilterType",
+                        "Adjustment pass",
+                        ["Levels & contrast", "HSL & colour tint", "Surface blur", "Sharpen crisp", "Height → normal boost"],
+                        Layer.FilterType || "Levels & contrast",
+                      ),
+                      Slide("FilterExposure", "Exposure / lift", -100, 100, Layer.FilterExposure ?? 0, "%"),
+                      Slide("FilterContrast", "Contrast", -100, 100, Layer.FilterContrast ?? 24, "%"),
+                      Slide("FilterSaturation", "Saturation shift", -100, 100, Layer.FilterSaturation ?? 0, "%"),
+                      Slide("FilterBlur", "Kernel radius", 0, 32, Layer.FilterBlur ?? 0, "px"),
+                      Tint("FillColour", "Tint grade", Layer.FillColour || "#60a5fa"),
                     ]}
                     Read={ReadLayer}
                     Write={WriteLayer}
@@ -1764,97 +1787,22 @@ export function LayerInspector({
 
           {/* ======================================================== SHARED NON-DESTRUCTIVE MASK TAB */}
           {Tab === "Mask" && (
-            <PropertyGroup Title="Non-destructive layer mask" RightNote={Layer.Mask ? Layer.Mask.Mode.toUpperCase() : "UNMASKED"}>
-              {!Layer.Mask ? (
-                <>
-                  <p className="ic-hint">Attach a procedural noise, radial vignette, stripe stencil, painted mask, or baked curvature generator.</p>
-                  <OperationRow
-                    Buttons={[
-                      {
-                        Label: "+ Procedural Noise Mask",
-                        Tone: "accent",
-                        Symbol: Plus,
-                        Run: () =>
-                        {
-                          PatchLayer({ Mask: { Mode: "Noise", Threshold: 36, Softness: 28, Frequency: 6, Seed: 17, Balance: 50, Contrast: 55, Blur: 1, Invert: false, Strokes: 0 } }, `Added noise mask to ${Layer.Name}`);
-                          SelectTarget("mask");
-                        },
-                      },
-                      {
-                        Label: "+ Smart Curvature",
-                        Symbol: Sparkles,
-                        Run: () =>
-                        {
-                          PatchLayer({ Mask: { Mode: "Generator", Generator: "Curvature", Threshold: 44, Balance: 46, Contrast: 68, Blur: 1, Invert: false, Strokes: 0 } }, `Added curvature mask to ${Layer.Name}`);
-                          SelectTarget("mask");
-                        },
-                      },
-                    ]}
-                  />
-                </>
-              ) : (
-                <>
-                  <FilterSelect
-                    Label="Mask evaluation mode"
-                    Prefix="Mode:"
-                    Options={[
-                      { Key: "Noise", Label: "Procedural Noise", Sub: "Organic wear, chipping & breakup" },
-                      { Key: "Radial", Label: "Radial Vignette", Sub: "Smooth centre-to-edge falloff" },
-                      { Key: "Stripe", Label: "Directional Stripe", Sub: "Angled stencil bands" },
-                      { Key: "Coverage", Label: "Painted Mask", Sub: "Hand-brushed grayscale mask" },
-                      { Key: "Generator", Label: "Baked Support Map", Sub: "AO, Curvature, Cavity, Thickness, Dust" },
-                    ]}
-                    Current={Layer.Mask.Mode || "Noise"}
-                    AssignCurrent={(Mode) => WriteMask("Mode", Mode)}
-                  />
-
-                  {Layer.Mask.Mode === "Generator" && (
-                    <Fields
-                      Compact
-                      List={[
-                        Drop("Generator", "Support output", ["Curvature", "Occlusion · dirt", "Cavity", "Top-down dust", "Thickness"], Layer.Mask.Generator || "Curvature"),
-                      ]}
-                      Read={ReadMask}
-                      Write={WriteMask}
-                    />
-                  )}
-
-                  <Fields
-                    Compact
-                    List={[
-                      Slide("Threshold", "Mask threshold", 0, 100, Layer.Mask.Threshold ?? Layer.Mask.Balance ?? 42, "%"),
-                      Slide("Softness", "Feather softness", 0, 100, Layer.Mask.Softness ?? Layer.Mask.Contrast ?? 32, "%"),
-                      Slide("Frequency", "Spatial frequency", 1, 24, Layer.Mask.Frequency ?? 6, "×"),
-                      Slide("Seed", "Random seed", 1, 999, Layer.Mask.Seed ?? 17),
-                      Flip("Invert", "Invert mask output", Boolean(Layer.Mask.Invert)),
-                    ]}
-                    Read={ReadMask}
-                    Write={WriteMask}
-                  />
-
-                  <OperationRow
-                    Buttons={[
-                      {
-                        Label: `+ Stroke Mask (${Layer.Mask.Strokes ?? 0})`,
-                        Tone: "accent",
-                        Symbol: Paintbrush,
-                        Run: () => PatchMask({ Strokes: (Layer.Mask.Strokes || 0) + 1 }),
-                      },
-                      {
-                        Label: "Delete Mask",
-                        Tone: "danger",
-                        Symbol: Trash2,
-                        Run: () =>
-                        {
-                          PatchLayer({ Mask: null }, `Removed mask from ${Layer.Name}`);
-                          SelectTarget("layer");
-                        },
-                      },
-                    ]}
-                  />
-                </>
-              )}
-            </PropertyGroup>
+            <MaskInspectorPanel
+              Layer={Layer}
+              LayerColour={Layer.FillColour || Layer.PrimaryColour || "#3b82f6"}
+              DirectMaskTarget={SelectedTarget === "mask"}
+              AssignMask={(NextMask, Note) =>
+              {
+                PatchLayer({ Mask: NextMask }, Note);
+                if (NextMask && SelectedTarget !== "mask") SelectTarget("mask");
+                if (!NextMask && SelectedTarget === "mask") SelectTarget("layer");
+              }}
+              ReturnToLayer={() =>
+              {
+                SelectTarget("layer");
+                AssignTab(Tabs[0].Key);
+              }}
+            />
           )}
         </>
       )}

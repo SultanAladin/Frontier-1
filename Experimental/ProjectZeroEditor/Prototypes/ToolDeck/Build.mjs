@@ -32,8 +32,11 @@ const Bundle = Output.outputFiles.find((File) => File.path.endsWith(".js")).text
 const Style = Output.outputFiles.find((File) => File.path.endsWith(".css")).text;
 const Fonts = (fs.readFileSync(path.join(Editor, "index.html"), "utf8").match(/@font-face\{font-family:'DM Sans'[^}]*\}/g) || []).join("\n");
 const Page = path.join(Folder, "ToolDeck.html");
+const SafeBundle = Bundle
+  .replaceAll("</script", "<\\/script")
+  .replace(/&&(?=(lt|gt|amp|quot|apos)\b)/g, "&& ");
 fs.writeFileSync(
   Page,
-  `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Frontier — Tool deck prototype</title><style>${Fonts}\n${Style}</style></head><body><div id="Preview"></div><script>${Bundle.replaceAll("</script", "<\\/script")}</script></body></html>\n`,
+  `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Frontier — Tool deck prototype</title><style>${Fonts}\n${Style}</style></head><body><div id="Preview"></div><script>${SafeBundle}</script></body></html>\n`,
 );
 console.log(`Built ToolDeck.html (${(fs.statSync(Page).size / 1024).toFixed(0)} KiB, fonts ${Fonts ? "embedded" : "missing"}).`);

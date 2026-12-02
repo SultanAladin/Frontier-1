@@ -17,6 +17,7 @@ import {
   PropertyGroup, MetricTrio, SectionTabs, ChannelSelector, MultiStopStrip, FilterSelect,
 } from "./InspectorControls.jsx";
 import { BlendModes } from "./PatternStampPreview.jsx";
+import { MaskInspectorPanel, ConstructFreshMask } from "./MaskInspectorPanel.jsx";
 import { SphereStyle } from "./Thumbs.js";
 import {
   OpenPbrChannelList, OpenPbrChannelByKey, MaterialLayerCategories,
@@ -292,24 +293,14 @@ export function MaterialInspector({
       {/* ========================================== TAB 1: MODULAR LAYER & CHANNELS ========================================== */}
       {Tab === "channels" && ActiveLayer && (
         <div className="mi-pane">
-          {SelectedTarget === "mask" && ActiveLayer.Mask ? (
-            <PropertyGroup Title={`Layer mask · ${ActiveLayer.Name}`} RightNote={ActiveLayer.Mask.Mode}>
-              <Fields
-                List={[
-                  Pick("Mode", "Mask generator", ["Noise", "Radial", "Stripe", "Curvature"], ActiveLayer.Mask.Mode || "Noise"),
-                  Slide("Threshold", "Threshold", 0, 100, ActiveLayer.Mask.Threshold ?? 40, "%"),
-                  Slide("Softness", "Feather softness", 0, 100, ActiveLayer.Mask.Softness ?? 30, "%"),
-                  Slide("Frequency", "Spatial frequency", 1, 24, ActiveLayer.Mask.Frequency ?? 6, "×"),
-                  Slide("Seed", "Random seed", 1, 999, ActiveLayer.Mask.Seed ?? 17),
-                  Flip("Invert", "Invert mask", !!ActiveLayer.Mask.Invert),
-                ]}
-                Read={(K, St) => ActiveLayer.Mask?.[K] ?? St}
-                Write={(K, Val) => UpdateLayer?.(ActiveLayer.Key, { Mask: { ...ActiveLayer.Mask, [K]: Val } }, `Updated ${ActiveLayer.Name} mask`)}
-              />
-              <button type="button" className="mi-wide-btn" onClick={() => PickTarget?.("layer")}>
-                Return to {ActiveLayer.Name} channels
-              </button>
-            </PropertyGroup>
+          {SelectedTarget === "mask" ? (
+            <MaskInspectorPanel
+              Layer={ActiveLayer}
+              LayerColour={Summary.colour}
+              DirectMaskTarget
+              AssignMask={(NextMask, Note) => UpdateLayer?.(ActiveLayer.Key, { Mask: NextMask }, Note)}
+              ReturnToLayer={() => PickTarget?.("layer")}
+            />
           ) : (
             <>
               <PropertyGroup Title="Selected stack layer" RightNote={ActiveLayer.Kind}>
@@ -335,16 +326,15 @@ export function MaterialInspector({
                     className="mi-action-chip"
                     onClick={() =>
                     {
-                      if (ActiveLayer.Mask) PickTarget?.("mask");
-                      else
+                      if (!ActiveLayer.Mask)
                       {
-                        UpdateLayer?.(ActiveLayer.Key, { Mask: { Mode: "Noise", Threshold: 42, Softness: 30, Frequency: 6, Seed: 19, Invert: false } }, `Added mask to ${ActiveLayer.Name}`);
-                        PickTarget?.("mask");
+                        UpdateLayer?.(ActiveLayer.Key, { Mask: ConstructFreshMask("smart-edge") }, `Added mask to ${ActiveLayer.Name}`);
                       }
+                      PickTarget?.("mask");
                     }}
                   >
                     <CircleDashed size={12} />
-                    <span>{ActiveLayer.Mask ? `Edit ${ActiveLayer.Mask.Mode} mask` : "Add procedural mask"}</span>
+                    <span>{ActiveLayer.Mask ? `Edit ${ActiveLayer.Mask.Mode} mask` : "Add layer mask"}</span>
                   </button>
                   {ActiveLayer.Kind === "PatternOverlay" && OpenWorkspace && (
                     <button type="button" className="mi-action-chip primary" onClick={() => OpenWorkspace("Pattern")}>
@@ -372,29 +362,64 @@ export function MaterialInspector({
                   Label="Enabled OpenPBR channels"
                   Channels={OpenPbrChannelList.map((Ch) => ({ Key: Ch.Key, Label: Ch.Label, Sub: Ch.Short }))}
                   ActiveKeys={EnabledKeys}
-                  AssignActiveKeys={AssignEnabledChannels}
+                  AssignActiveKeys={(NextKeys) =>
+                  {
+                    AssignEnabledChannels(NextKeys);
+                    if (NextKeys.length > EnabledKeys.length)
+                    {
+                      const Added = NextKeys.find((K) => !EnabledKeys.includes(K));
+                      if (Added) AssignFocusedChannel?.(Added);
+                    }
+                  }}
                   AddLabel="Channel"
                 />
               </PropertyGroup>
 
-              {/* Per-Channel Modular Authoring Cards */}
-              {EnabledKeys.map((ChKey) =>
+              {/* Dedicated Selected Channel Strip + Focused Authoring Box */}
+              {EnabledKeys.length > 0 && (() =>
               {
+                const ChKey = EnabledKeys.includes(ActiveChannelKey) ? ActiveChannelKey : EnabledKeys[0];
                 const Def = OpenPbrChannelByKey[ChKey];
                 if (!Def) return null;
                 const Spec = ActiveLayer.ChannelSpecs?.[ChKey] || { Source: "direct", Reading: Def.DefaultReading };
                 const Source = Spec.Source || "direct";
                 const LinkedVar = Variables.find((V) => V.Id === Spec.VariableId) || null;
                 const LinkedGen = Generators.find((G) => G.Id === Spec.GeneratorId) || Generators[0] || null;
-                const Focused = ActiveChannelKey === ChKey;
 
                 return (
                   <PropertyGroup
-                    key={ChKey}
-                    Title={Def.Label}
-                    RightNote={LinkedVar ? `◇ ${LinkedVar.Name}` : Source}
-                    DefaultOpen={Focused || EnabledKeys.length <= 4}
+                    Title={`Selected channel · ${Def.Label}`}
+                    RightNote={LinkedVar ? `◇ ${LinkedVar.Name}` : Source.toUpperCase()}
+                    DefaultOpen
                   >
+                    {/* Clickable OpenPBR channel selector strip inside Inspector */}
+                    <div className="mi-sel-ch-strip" role="tablist" aria-label="Select active layer channel">
+                      {EnabledKeys.map((EntryKey) =>
+                      {
+                        const EntryDef = OpenPbrChannelByKey[EntryKey];
+                        const EntrySpec = ActiveLayer.ChannelSpecs?.[EntryKey] || {};
+                        const Driven = (EntrySpec.Source && EntrySpec.Source !== "direct") || !!EntrySpec.VariableId;
+                        const SelectedCh = EntryKey === ChKey;
+                        return (
+                          <button
+                            key={EntryKey}
+                            type="button"
+                            role="tab"
+                            aria-selected={SelectedCh}
+                            className={"mi-sel-ch-tag" + (SelectedCh ? " on" : "") + (Driven ? " driven" : "")}
+                            title={`${EntryDef?.Label || EntryKey}${EntrySpec.Source && EntrySpec.Source !== "direct" ? ` · ${EntrySpec.Source}` : ""}`}
+                            onClick={() => AssignFocusedChannel?.(EntryKey)}
+                          >
+                            {EntryDef?.KindType === "colour" && (
+                              <i className="mi-sel-ch-dot" style={{ background: String(EntrySpec.Reading || EntryDef.DefaultReading || "#3b82f6") }} />
+                            )}
+                            {Driven && <span className="mi-sel-ch-diamond">◇</span>}
+                            <span>{EntryDef?.Short || EntryKey.slice(0, 3)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     <div className="mi-ch-head-bar">
                       <FilterSelect
                         Label="Input source"
@@ -553,7 +578,7 @@ export function MaterialInspector({
                     )}
                   </PropertyGroup>
                 );
-              })}
+              })()}
             </>
           )}
         </div>

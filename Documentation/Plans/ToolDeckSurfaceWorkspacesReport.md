@@ -84,6 +84,24 @@ Upgraded all four surface authoring workspaces from template/preset browsers int
 5. **✅ Synchronized Left + Right Surface & Volume `Bake` Workbench (`LayerStack.jsx`, `BakingInspector.jsx`)**:
    - **Left Dock (`BakeProjectStack`)**: 3 workflow modes (`Surface maps`, `Material patch`, `Volume SDF`), `Low UV targets` sub-piece checklist + `High detail source`, quick output sets (`PBR set`, `Wear masks`, `Normals`, `All 18`, `None`), and a 2-column **18-Output Live Visual Swatch Grid** with corner `[✓]` batch toggles.
    - **Right Dock (`BakingInspector`)**: Synchronized 1:1 with the Left Dock, live procedural UV/SDF preview reacting immediately to contrast, inversion, `+Y/-Y` normal orientation, and slice depth, ray hit/miss/chart telemetry, per-output resolution overrides, non-destructive post-bake filter (`Contrast`, `Blur`, `Invert`), BVH cage projection, and `.fvol` 3D SDF iso-contour slice viewer.
-   - Rebuilt `ToolDeck.html` (`1009 KiB`, embedded fonts), passed strict `BannedWordsVocabulary.md` scan (`0` violations), and verified **175 / 175 interactive `happy-dom` assertions across all 17 workspaces with zero runtime errors**.
+
+---
+
+## 🌐 Shared 3D PBR + MatCap Viewport, Selected-Channel Inspector Box, Paint `+ Add` Menu & Visual Mask Inspector
+
+1. **✅ Outliner De-Clutter + Focused Selected-Channel Box (`LayerStack.jsx`, `MaterialInspector.jsx`)**:
+   - Removed the inline abbreviated channel strip (`Col`, `Rgh`, `Met`, `Spc`, `◇ IOR`, etc.) from Material Outliner rows so every Outliner row stays compact and uncluttered.
+   - Moved the clickable OpenPBR channel selector strip into `MaterialInspector` inside a single focused **`Selected channel · ...`** box, displaying only the active channel's input source, `◇` variable binding, generator/ramp sheet, and remap controls at a time.
+2. **✅ Unified Visual Mask Inspector (`MaskInspectorPanel.jsx`, `MaskInspectorPanel.css`, `ProceduralSurfaceEngine.js`)**:
+   - Shared across `Material`, `Texture paint`, `Pattern`, and `Stamp` (both when clicking a layer's Outliner mask thumbnail and in the `Mask` tab):
+     - **Live Procedural Mask Preview Hero** (`Alpha` | `Overlay` rubylith | `Result` masked preview) with live active-coverage % telemetry, quick `Invert`, `Seed`, and `Reset` actions, and 6 one-click starter masks (`White Mask`, `Black Mask`, `Smart Edge Wear`, `AO Crevice Dirt`, `Procedural Field`, `Top-Down Gradient`).
+     - **7 Primary Mask Evaluation Modes** (`Smart Curvature & AO`, `14-Algorithm Procedural 2D Field`, `3D Position Gradient`, `Brush & Stencil Paint`, `Radial Vignette`, `Repeating Stripe Stencil`, `Colour / Surface ID`), **stackable non-destructive Mask Sub-Modifiers** (`Grunge Breakup`, `Levels Clamp`, `Gaussian Feather`, `Edge Rim Boost`), and an interactive cubic Hermite **`<FalloffCurve />`** transfer curve + `Density`, `Expand / Choke`, `Feather`, and `Invert`.
+3. **✅ Expanded `Texture paint` `+ Add` Menu (`LayerStack.jsx`, `LayerInspector.jsx`, `PatternStampPreview.jsx`)**:
+   - `+ Add` in `Texture paint` now creates `Paint layer`, `Fill layer`, `Generator layer`, `Decal layer`, `Material layer`, **`Adjustment filter`** (`Levels & contrast`, `HSL & colour tint`, `Surface blur`, `Sharpen crisp`, `Height → normal boost`), `Text stencil`, `Layer group`, plus direct **`Layer mask (paintable)`**, **`Smart mask (edge / AO)`**, and **`Procedural noise mask`** attachments onto the selected layer.
+4. **✅ Shared Interactive 3D PBR + MatCap Viewport (`Viewport3D.jsx`, `Viewport3D.css`, `Preview.jsx`)**:
+   - Hardware WebGL 3D scene renderer (with GLSL OpenPBR GGX + Clearcoat shading, **6 spherical MatCap rigs** [`Neutral Slate`, `Sculpt Red Wax`, `Gloss Ceramic`, `Automotive Chrome`, `Warm Alabaster`, `Normal Diagnostic`], `Clay`, `UV Checker`, `Wireframe`, `Grid`, `Turntable`, orbit/pan/zoom, camera presets, 3D click-to-select, and automatic SVG 3D projection fallback).
+   - **Shared Persistent Viewport + Layer-Driven Object Visibility**: All **17 workspaces** share the exact same persistent 3D viewport and camera state, dynamically enabling/disabling 3D scene objects according to which Workspace Layer(s), `Isolate` toggle, or Scene Outliner visibility flags are active (for example, switching between `UV · Vehicles`, `UV · Trackside Props`, and `UV · Terrain Tiles` immediately enables only those respective 3D objects in the viewport).
+   - Rebuilt `ToolDeck.html` (`1061 KiB`, embedded fonts) and verified **288 / 288 automated `happy-dom` assertions across all 17 workspaces with zero runtime errors**.
+
 
 

@@ -26,9 +26,11 @@ import {
   SeedCollectionsForLevel, ActiveCollectionsForWorkspace, LoadedPiecesForCollections, WorkspaceMeta,
 } from "./WorkspaceCollections.js";
 import {
-  SeedMaterialDocument, SeedMaterialStack, SeedPaintStack, SeedPatternStack, SeedStampStack, PatternMotifSvg, StampGraphicSvg,
+  SeedMaterialDocument, SeedMaterialStack, SeedPaintStack, SeedPatternStack, SeedStampStack,
 } from "./PatternStampPreview.jsx";
 import { CreateNewLayer, BakeOutputFlatList } from "./LayerStack.jsx";
+import { ResolveMaterialStackSummary } from "./ProceduralSurfaceEngine.js";
+import { Viewport3D } from "./Viewport3D.jsx";
 import "./TyrePlugin.js";
 import "./Preview.css";
 
@@ -64,75 +66,12 @@ function LevelSwitcher({ Current, Choose, Close })
   );
 }
 
-function Viewport({
-  Echo, Workspace, Debug, Piece, Picked, Open,
-  WorkspaceLayerBundle, LoadedCount = 0, Isolated = false,
-  StackLayers = [], SelectedLayer = null,
-})
-{
-  const DownAt = useRef(null);
-  const Symbol = Echo?.Symbol || Workspace.Symbol;
-  const PrimaryLayer = WorkspaceLayerBundle?.Primary;
-  const ShowPatternSheet = Workspace.Key === "Pattern" && StackLayers.length > 0;
-  const ShowStampSheet = Workspace.Key === "Stamp" && StackLayers.length > 0;
-
-  return (
-    <div
-      className="pv-viewport"
-      onPointerDown={(Event) => { if (Event.button === 2) DownAt.current = { X: Event.clientX, Y: Event.clientY }; }}
-      onContextMenu={(Event) =>
-      {
-        Event.preventDefault();
-        if (DownAt.current && Math.hypot(Event.clientX - DownAt.current.X, Event.clientY - DownAt.current.Y) > 5) return;
-        Open({ X: Event.clientX, Y: Event.clientY });
-      }}
-    >
-      <div className="pv-floor" />
-
-      {ShowPatternSheet || ShowStampSheet ? (
-        <div className="pv-sheet">
-          <div className="pv-sheet-frame">
-            {ShowPatternSheet ? (
-              <PatternMotifSvg Layers={StackLayers} Repeat={Debug === "Design" ? 1 : 3} Size={210} />
-            ) : (
-              <StampGraphicSvg Layers={StackLayers} Backdrop="#1a2744" Size={210} />
-            )}
-          </div>
-          <strong>{Echo ? Echo.Label : Workspace.Label}</strong>
-          <span>{Piece ? `${Piece.Name} · ${SelectedLayer?.Name || "Stack"}` : Workspace.Note}</span>
-        </div>
-      ) : (
-        <div className="pv-echo" key={(Echo?.Workspace || Workspace.Key) + (Echo?.Tool || "") + (Echo?.Count || 0)}>
-          <Symbol size={46} strokeWidth={1.1} />
-          <strong>{Echo ? Echo.Label : Workspace.Label}</strong>
-          <span>{Echo ? `${Echo.Mode === "Command" ? "Ran" : Echo.Mode === "Toggle" ? "Switched" : "Active tool"} · ${Workspace.Label}` : Workspace.Note}</span>
-        </div>
-      )}
-
-      <div className="pv-corner">
-        Perspective · {Piece ? Piece.Name : "Nothing selected"}
-        {Workspace.Key !== "Scene" && PrimaryLayer ? ` · ${PrimaryLayer.Name}` : ""}
-        {Picked && Workspace.Key !== "Scene" ? ` · ${Picked.Name}` : ""}
-      </div>
-
-      {Workspace.Key !== "Scene" && PrimaryLayer && (
-        <div className={"pv-layer-pill" + (Isolated ? " isolated" : "")}>
-          {Isolated ? <Focus size={11} /> : <Layers size={11} />}
-          <span>
-            {WorkspaceLayerBundle.Mode === "multi"
-              ? `${WorkspaceLayerBundle.Shown.length} ${WorkspaceMeta(Workspace.Key).Short} layers`
-              : PrimaryLayer.Name}
-            {" · "}{LoadedCount} piece{LoadedCount === 1 ? "" : "s"}
-            {Isolated ? " · Isolated" : ""}
-          </span>
-        </div>
-      )}
-
-      {Debug && <div className="pv-debug"><i />Debug · {Debug}</div>}
-      <div className="pv-right-hint"><MousePointerClick size={12} />Right-click viewport or tool for split-view settings</div>
-    </div>
-  );
-}
+const CameraPresetsOrder = [
+  { Key: "persp", Label: "Perspective" },
+  { Key: "front", Label: "Front" },
+  { Key: "side", Label: "Right side" },
+  { Key: "top", Label: "Top ortho" },
+];
 
 function SeedStackForWorkspace(WorkspaceKey, Piece, SlotKey = "paint")
 {
@@ -208,6 +147,8 @@ function Preview()
     Object.fromEntries(BakeOutputFlatList.map((O) => [O.Id, !["worldNormal", "bevelNormal", "subsurface", "position", "uvLayout", "wireframe", "volumeSdf"].includes(O.Id)])),
   );
   const [BakeSubTargetsMap, AssignBakeSubTargetsMap] = useState({});
+  const [CamPresetIdx, AssignCamPresetIdx] = useState(0);
+  const [CameraPresetCommand, AssignCameraPresetCommand] = useState(null);
 
   const Workspace = Workspaces.find((Each) => Each.Key === Current) || Workspaces[0];
   const Level = Levels.find((Each) => Each.Key === LevelKey) || Levels[0];
@@ -398,6 +339,33 @@ function Preview()
   };
   const SelectedStackLayer = StackLayers.find((L) => L.Key === StackSelection.Key) || StackLayers[0] || null;
   const StackHistory = StackHistoryMap[StackScope] || [{ Id: "init", Label: `Loaded ${ActivePiece?.Name || Workspace.Label} stack`, When: "Initial", Snapshot: StackLayers }];
+
+  // Live OpenPBR shading parameters for the active piece in the shared 3D Viewport
+  const ActiveSurfaceSummary = useMemo(() =>
+  {
+    const MatScope = `${LevelKey}|Material|${ActivePiece?.Name || "surface"}|${ActiveMaterialSlotKey}`;
+    const MatDoc = SeedMaterialDocument(ActivePiece, ActiveMaterialSlotKey);
+    const MatLayers = StacksMap[MatScope] || MatDoc.Layers;
+    const MatGens = MaterialGensMap[MatScope] || MatDoc.Generators;
+    const MatVars = MaterialVarsMap[MatScope] || MatDoc.Variables;
+    const Resolved = ResolveMaterialStackSummary(MatLayers, MatGens, MatVars);
+
+    if (Workspace.Key === "Paint" && SelectedStackLayer?.FillColour)
+    {
+      return {
+        Colour: SelectedStackLayer.FillColour,
+        Roughness: (SelectedStackLayer.Roughness ?? 34) / 100,
+        Metallic: (SelectedStackLayer.Metallic ?? 10) / 100,
+        Coat: (SelectedStackLayer.Coat ?? 45) / 100,
+      };
+    }
+    return {
+      Colour: Resolved.colour,
+      Roughness: Resolved.roughness / 100,
+      Metallic: Resolved.metallic / 100,
+      Coat: Resolved.coat / 100,
+    };
+  }, [LevelKey, ActivePiece, ActiveMaterialSlotKey, StacksMap, MaterialGensMap, MaterialVarsMap, Workspace.Key, SelectedStackLayer]);
 
   const LowSubTargets = BakeSubTargetsMap[MatPieceKey] || SeedLowSubTargets(ActivePiece);
   const ToggleLowSubTarget = (SubId) =>
@@ -669,8 +637,27 @@ function Preview()
           </header>
           <div className="pv-construct">
             <button type="button" className="pv-construct-button"><span className="pv-blob" />Construct<small>Ctrl+A</small></button>
-            <button type="button" className="pv-square" aria-label="Fit"><LayoutGrid size={13} /></button>
-            <button type="button" className="pv-perspective"><Cue size={12} />Perspective<ChevronDown size={13} /></button>
+            <button
+              type="button"
+              className="pv-square"
+              aria-label="Fit"
+              title="Frame active selection in 3D viewport"
+              onClick={() => AssignCameraPresetCommand({ Kind: "fit", Stamp: Date.now() })}
+            >
+              <LayoutGrid size={13} />
+            </button>
+            <button
+              type="button"
+              className="pv-perspective"
+              onClick={() =>
+              {
+                const NextIdx = (CamPresetIdx + 1) % CameraPresetsOrder.length;
+                AssignCamPresetIdx(NextIdx);
+                AssignCameraPresetCommand({ Kind: CameraPresetsOrder[NextIdx].Key, Stamp: Date.now() });
+              }}
+            >
+              <Cue size={12} />{CameraPresetsOrder[CamPresetIdx].Label}<ChevronDown size={13} />
+            </button>
             <span className="pv-spacer" />
             <button type="button" className="pv-round" aria-label="Split"><Columns2 size={13} /></button>
             <button type="button" className="pv-round" aria-label="Statistics"><ChartColumn size={13} /></button>
@@ -685,18 +672,33 @@ function Preview()
             <strong>{ActivePiece ? ActivePiece.Name : Level.Name}</strong>
           </div>
           <ToolDeck ref={Deck} Report={Report} />
-          <Viewport
-            Echo={Echo && Echo.Workspace === Workspace.Key ? Echo : null}
+          <Viewport3D
+            Level={Level}
             Workspace={Workspace}
             Debug={Debug}
+            Echo={Echo && Echo.Workspace === Workspace.Key ? Echo : null}
             Piece={ActivePiece}
-            Picked={Dock.UsesLayerStack ? SelectedStackLayer : (Selected && !Selected.Folder ? Selected : null)}
-            Open={OpenPanel}
+            LoadedPieces={LoadedPieces}
+            HiddenHere={HiddenHere}
             WorkspaceLayerBundle={WorkspaceLayerBundle}
-            LoadedCount={LoadedPieces.length}
             Isolated={!!IsolatedMap[FilterScopeKey]}
             StackLayers={StackLayers}
             SelectedLayer={SelectedStackLayer}
+            ActiveSurfaceSummary={ActiveSurfaceSummary}
+            CameraPresetCommand={CameraPresetCommand}
+            SelectPiece={(PieceName) =>
+            {
+              AssignInspectingColKey(null);
+              if (Workspace.Key === "Scene")
+              {
+                AssignScenePicks((Prev) => ({ ...Prev, [LevelKey]: `piece:${PieceName}` }));
+              }
+              else
+              {
+                AssignTargetPieces((Prev) => ({ ...Prev, [FilterScopeKey]: PieceName }));
+              }
+            }}
+            OpenContextMenu={OpenPanel}
           />
         </section>
 

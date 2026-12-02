@@ -711,3 +711,288 @@ export function ConstructBakeOutputPreviewUrl(OutputKey, Params = {}, Size = 68)
   }
   return `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Size} ${Size}">${Rects.join("")}</svg>`)}`;
 }
+
+//============================================================================================================================================
+//  COMPOSABLE LAYER MASK EVALUATION & LIVE PREVIEW SYNTHESIS
+//============================================================================================================================================
+
+export const MaskEvaluationModes = [
+  { Key: "Generator", Label: "Smart Curvature & AO", Sub: "Edge wear, cavity crevices, occlusion dirt & thickness" },
+  { Key: "Noise", Label: "Procedural 2D Field", Sub: "14 algorithms: Perlin fBM, Voronoi cracks, scratches, splatter" },
+  { Key: "Position", Label: "3D Position Gradient", Sub: "Top-down snow/dust, bottom-up mud, directional axis" },
+  { Key: "Coverage", Label: "Brush & Stencil Paint", Sub: "Hand-brushed reveal/conceal dabs with stroke counter" },
+  { Key: "Radial", Label: "Radial Vignette", Sub: "Smooth centre-to-edge circular or elliptical falloff" },
+  { Key: "Stripe", Label: "Repeating Stripe Stencil", Sub: "Angled masking bands with adjustable duty cycle" },
+  { Key: "ColourPick", Label: "Colour / Surface ID", Sub: "Isolate underlying pigment or region by tolerance" },
+];
+
+export const MaskSubModifierTypes = [
+  { Key: "grunge", Label: "Grunge Breakup", DefaultBlend: "Multiply", DefaultWeight: 55 },
+  { Key: "levels", Label: "Levels Clamp", DefaultBlend: "Normal", DefaultWeight: 100 },
+  { Key: "feather", Label: "Gaussian Feather", DefaultBlend: "Normal", DefaultWeight: 45 },
+  { Key: "edgeBoost", Label: "Edge Rim Boost", DefaultBlend: "Add", DefaultWeight: 40 },
+];
+
+function SampleMaskHermiteCurve(Points, T)
+{
+  const X = Math.max(0, Math.min(1, T));
+  if (!Array.isArray(Points) || Points.length < 2) return X;
+  const Sorted = [...Points].sort((A, B) => A[0] - B[0]);
+  if (X <= Sorted[0][0]) return Math.max(0, Math.min(1, Sorted[0][1]));
+  if (X >= Sorted[Sorted.length - 1][0]) return Math.max(0, Math.min(1, Sorted[Sorted.length - 1][1]));
+  for (let At = 0; At < Sorted.length - 1; At++)
+  {
+    const [X0, Y0] = Sorted[At], [X1, Y1] = Sorted[At + 1];
+    if (X >= X0 && X <= X1)
+    {
+      const Span = Math.max(1e-5, X1 - X0);
+      const U = (X - X0) / Span;
+      const P0 = Sorted[Math.max(0, At - 1)];
+      const P3 = Sorted[Math.min(Sorted.length - 1, At + 2)];
+      const M0 = ((Y1 - P0[1]) / Math.max(1e-4, X1 - P0[0])) * Span * 0.5;
+      const M1 = ((P3[1] - Y0) / Math.max(1e-4, P3[0] - X0)) * Span * 0.5;
+      const U2 = U * U, U3 = U2 * U;
+      return Math.max(0, Math.min(1, (2 * U3 - 3 * U2 + 1) * Y0 + (U3 - 2 * U2 + U) * M0 + (-2 * U3 + 3 * U2) * Y1 + (U3 - U2) * M1));
+    }
+  }
+  return X;
+}
+
+export function EvaluateLayerMaskAt(Mask, U, V)
+{
+  if (!Mask) return 1;
+  const Mode = Mask.Mode || "Noise";
+  const Seed = Number(Mask.Seed ?? 17);
+  const Freq = Math.max(1, Number(Mask.Frequency ?? 6));
+  const Threshold = Math.max(0, Math.min(1, Number(Mask.Threshold ?? Mask.Balance ?? 45) / 100));
+  const Softness = Math.max(0.02, Math.min(1, Number(Mask.Softness ?? Mask.Contrast ?? 32) / 100));
+
+  let Alpha = 0.5;
+
+  if (Mode === "Generator")
+  {
+    const GenKind = Mask.Generator || "Curvature";
+    const Grunge = Math.max(0, Math.min(1, Number(Mask.Grunge ?? 32) / 100));
+    const Breakup = SampleProceduralScalar({ Procedure: "fbm-perlin", Scale: Freq, Octaves: 3, Seed }, U, V);
+    const PanelX = Math.min(Math.abs(U - 0.14), Math.abs(U - 0.86), Math.abs(U - 0.5));
+    const PanelY = Math.min(Math.abs(V - 0.14), Math.abs(V - 0.86), Math.abs(V - 0.5));
+    const SeamDist = Math.min(PanelX, PanelY);
+    if (GenKind === "Occlusion · dirt" || GenKind === "Cavity")
+    {
+      const Crevice = Math.max(0, 1 - SeamDist * 10);
+      Alpha = Crevice * (1 - Grunge * 0.5) + Breakup * Grunge * 0.7;
+    }
+    else if (GenKind === "Top-down dust")
+    {
+      Alpha = Math.max(0, Math.min(1, (1 - V) * 1.15 - Grunge * 0.35 + Breakup * Grunge * 0.6));
+    }
+    else if (GenKind === "Thickness")
+    {
+      const CenterDist = Math.hypot(U - 0.5, V - 0.5);
+      Alpha = Math.max(0, Math.min(1, 1 - CenterDist * 1.45 + (Breakup - 0.5) * Grunge * 0.4));
+    }
+    else
+    {
+      const EdgeSignal = Math.max(0, 1 - SeamDist * 9);
+      Alpha = EdgeSignal * (0.7 + Breakup * 0.55) * (1 - Grunge * 0.25) + Breakup * Grunge * 0.25;
+    }
+  }
+  else if (Mode === "Position")
+  {
+    const Axis = Mask.Axis || "Top-Down (+Y)";
+    const TiltRad = (Number(Mask.Angle ?? 0) * Math.PI) / 180;
+    const Ru = (U - 0.5) * Math.cos(TiltRad) - (V - 0.5) * Math.sin(TiltRad) + 0.5;
+    const Rv = (U - 0.5) * Math.sin(TiltRad) + (V - 0.5) * Math.cos(TiltRad) + 0.5;
+    if (Axis.startsWith("Bottom")) Alpha = Rv;
+    else if (Axis.startsWith("Front")) Alpha = Ru;
+    else if (Axis.startsWith("Radial")) Alpha = 1 - Math.min(1, Math.hypot(U - 0.5, V - 0.5) * 1.65);
+    else Alpha = 1 - Rv;
+    const Breakup = SampleProceduralScalar({ Procedure: "fbm-perlin", Scale: Freq, Octaves: 3, Seed }, U, V);
+    const Grit = Math.max(0, Math.min(1, Number(Mask.Grunge ?? 20) / 100));
+    Alpha = Alpha * (1 - Grit * 0.5) + Breakup * Grit * 0.65;
+  }
+  else if (Mode === "Radial")
+  {
+    const Dist = Math.hypot((U - 0.5) * 1.85, (V - 0.5) * 1.85);
+    Alpha = Math.max(0, Math.min(1, 1 - Dist));
+  }
+  else if (Mode === "Stripe")
+  {
+    const AngleRad = (Number(Mask.Angle ?? 35) * Math.PI) / 180;
+    const Proj = U * Math.cos(AngleRad) + V * Math.sin(AngleRad);
+    const Phase = ((Proj * Freq) % 1 + 1) % 1;
+    Alpha = 0.5 + 0.5 * Math.sin(Phase * Math.PI * 2);
+  }
+  else if (Mode === "Coverage")
+  {
+    const BaseFill = Mask.BaseFill === "black" ? 0.06 : Mask.BaseFill === "white" ? 0.94 : 0.22;
+    const Strokes = Math.max(0, Number(Mask.Strokes ?? 2));
+    let DabAcc = BaseFill;
+    for (let S = 0; S < Math.min(10, Strokes); S++)
+    {
+      const Cx = 0.22 + ((S * 0.27 + Seed * 0.03) % 0.58);
+      const Cy = 0.24 + ((S * 0.37 + Seed * 0.07) % 0.54);
+      const D = Math.hypot(U - Cx, V - Cy);
+      const Dab = Math.max(0, 1 - D / (0.16 + Softness * 0.18));
+      DabAcc = Mask.BaseFill === "white" ? Math.min(1, Math.max(0, DabAcc - Dab * 0.72)) : Math.min(1, DabAcc + Dab * 0.72);
+    }
+    Alpha = DabAcc;
+  }
+  else if (Mode === "ColourPick")
+  {
+    const Field = SampleProceduralScalar({ Procedure: "voronoi", Scale: Math.max(2, Freq * 0.75), Octaves: 2, Seed }, U, V);
+    const Tol = Math.max(0.05, Number(Mask.Tolerance ?? 35) / 100);
+    Alpha = Math.max(0, 1 - Math.abs(Field - Threshold) / Tol);
+  }
+  else
+  {
+    // Procedural 2D Field (14 algorithms!)
+    const Proc = Mask.Procedure || "fbm-perlin";
+    Alpha = SampleProceduralScalar(
+      {
+        Procedure: Proc,
+        Scale: Freq,
+        Octaves: Number(Mask.Octaves ?? 4),
+        Distortion: Number(Mask.Distortion ?? 16),
+        Seed,
+      },
+      U,
+      V,
+    );
+  }
+
+  // Threshold / Softness windowing
+  if (Mode !== "Coverage" && Mode !== "ColourPick")
+  {
+    const HalfSpan = Math.max(0.03, Softness * 0.55);
+    Alpha = (Alpha - (1 - Threshold - HalfSpan)) / (HalfSpan * 2);
+    Alpha = Math.max(0, Math.min(1, Alpha));
+  }
+
+  // Stackable sub-modifiers
+  if (Array.isArray(Mask.Passes))
+  {
+    for (const Sub of Mask.Passes)
+    {
+      if (!Sub || Sub.Enabled === false) continue;
+      const W = Math.max(0, Math.min(1, Number(Sub.Weight ?? 50) / 100));
+      if (Sub.Type === "grunge")
+      {
+        const G = SampleProceduralScalar({ Procedure: "cell-cracks", Scale: Freq * 1.4, Seed: Seed + 31 }, U, V);
+        const Blended = Sub.Blend === "Add" ? Math.min(1, Alpha + G * 0.65) : Alpha * (0.25 + G * 0.85);
+        Alpha = Alpha * (1 - W) + Blended * W;
+      }
+      else if (Sub.Type === "levels")
+      {
+        const Contrasted = Math.max(0, Math.min(1, (Alpha - 0.5) * (1 + W * 2.2) + 0.5));
+        Alpha = Contrasted;
+      }
+      else if (Sub.Type === "feather")
+      {
+        Alpha = Alpha * (1 - W * 0.45) + 0.5 * (W * 0.45);
+      }
+      else if (Sub.Type === "edgeBoost")
+      {
+        const Border = Math.max(0, 1 - Math.min(U, 1 - U, V, 1 - V) * 7);
+        Alpha = Math.min(1, Alpha + Border * W * 0.75);
+      }
+    }
+  }
+
+  // Cubic Hermite transfer curve
+  if (Array.isArray(Mask.CurvePoints) && Mask.CurvePoints.length >= 2)
+  {
+    Alpha = SampleMaskHermiteCurve(Mask.CurvePoints, Alpha);
+  }
+
+  // Choke / Expand (-50..+50)
+  const Choke = Number(Mask.Choke ?? 0) / 100;
+  if (Math.abs(Choke) > 0.005)
+  {
+    Alpha = Math.max(0, Math.min(1, Alpha + Choke * 0.55));
+  }
+
+  // Invert & Global Density
+  if (Mask.Invert) Alpha = 1 - Alpha;
+  const Density = Math.max(0, Math.min(1, Number(Mask.Density ?? 100) / 100));
+  Alpha = 1 - Density + Alpha * Density;
+  return Math.max(0, Math.min(1, Alpha));
+}
+
+export function ConstructMaskPreviewUrl(Mask, LayerHex = "#3b82f6", ViewMode = "alpha", Size = 96)
+{
+  const LayerRgb = ParseHexRgb(LayerHex || "#3b82f6");
+  const PixelAt = (U, V) =>
+  {
+    const A = EvaluateLayerMaskAt(Mask, U, V);
+    const Checker = ((Math.floor(U * 12) + Math.floor(V * 12)) % 2) === 0 ? 28 : 18;
+    if (ViewMode === "rubylith")
+    {
+      // Classic rubylith red mask overlay where masked-out (A=0) shows red overlay and revealed (A=1) shows surface
+      const MaskRed = 1 - A;
+      return [
+        Math.round(Checker * A + 225 * MaskRed * 0.78),
+        Math.round(Checker * A + 36 * MaskRed * 0.25),
+        Math.round(Checker * A + 56 * MaskRed * 0.3),
+      ];
+    }
+    if (ViewMode === "result")
+    {
+      return [
+        Math.round(Checker * (1 - A) + LayerRgb[0] * A),
+        Math.round(Checker * (1 - A) + LayerRgb[1] * A),
+        Math.round(Checker * (1 - A) + LayerRgb[2] * A),
+      ];
+    }
+    const G = Math.round(A * 245 + 6);
+    return [G, G, G];
+  };
+
+  try
+  {
+    if (typeof document !== "undefined")
+    {
+      const Canvas = document.createElement("canvas");
+      Canvas.width = Size;
+      Canvas.height = Size;
+      const Context = Canvas.getContext?.("2d");
+      if (Context && typeof Context.createImageData === "function")
+      {
+        const Buffer = Context.createImageData(Size, Size);
+        const Pixels = Buffer.data;
+        for (let Y = 0; Y < Size; Y++)
+        {
+          for (let X = 0; X < Size; X++)
+          {
+            const [R, G, B] = PixelAt(X / Size, Y / Size);
+            const Offset = (Y * Size + X) * 4;
+            Pixels[Offset] = R;
+            Pixels[Offset + 1] = G;
+            Pixels[Offset + 2] = B;
+            Pixels[Offset + 3] = 255;
+          }
+        }
+        Context.putImageData(Buffer, 0, 0);
+        const Url = Canvas.toDataURL("image/png");
+        if (Url && Url.startsWith("data:image/")) return Url;
+      }
+    }
+  }
+  catch
+  {
+    // Fall back to deterministic SVG preview in headless DOM.
+  }
+
+  const Grid = 10;
+  const Cell = Size / Grid;
+  const Rects = [];
+  for (let Y = 0; Y < Grid; Y++)
+  {
+    for (let X = 0; X < Grid; X++)
+    {
+      const [R, G, B] = PixelAt((X + 0.5) / Grid, (Y + 0.5) / Grid);
+      Rects.push(`<rect x="${(X * Cell).toFixed(1)}" y="${(Y * Cell).toFixed(1)}" width="${(Cell + 0.4).toFixed(1)}" height="${(Cell + 0.4).toFixed(1)}" fill="${RgbToHex([R, G, B])}"/>`);
+    }
+  }
+  return `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Size} ${Size}">${Rects.join("")}</svg>`)}`;
+}

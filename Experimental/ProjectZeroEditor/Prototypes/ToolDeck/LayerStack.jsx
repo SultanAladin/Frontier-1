@@ -13,9 +13,10 @@ import {
   FolderPlus, Plus, Search, ChevronDown, ChevronRight, GripVertical, Eye, EyeOff, Lock, LockOpen,
   ArrowUp, ArrowDown, Copy, CircleDashed, Trash2, Sparkles, Brush, PaintBucket, Gem, Sticker, Folder,
   Type, Shapes, Grid2x2, Orbit, Spline, Code2, Image as ImageIcon, Layers, Shield, Sun, Droplets,
-  Check, Upload, Box, Diamond, FilePlus2, Send,
+  Check, Upload, Box, Diamond, FilePlus2, Send, SlidersHorizontal,
 } from "lucide-react";
 import { LayerSwatch, LoomDraftSeeds } from "./PatternStampPreview.jsx";
+import { ConstructFreshMask } from "./MaskInspectorPanel.jsx";
 import {
   OpenPbrChannelByKey, MaterialLayerCategories, ConstructBakeOutputPreviewUrl,
 } from "./ProceduralSurfaceEngine.js";
@@ -34,13 +35,17 @@ const AddOptionsByWorkspace = {
     { Category: "Folder", Label: "Layer group", Hint: "Group with shared opacity & mask", Symbol: Folder },
   ],
   Paint: [
-    { Category: "Paint", Label: "Paint layer", Hint: "Blank multi-channel raster stroke layer", Symbol: Brush },
-    { Category: "Fill", Label: "Fill layer", Hint: "Uniform or procedural OpenPBR fill", Symbol: PaintBucket },
-    { Category: "Material", Label: "Linked material", Hint: "Live OpenPBR slot from Material workspace", Symbol: Gem },
-    { Category: "Generator", Label: "Smart generator", Hint: "Curvature, AO, cavity or top-down wear", Symbol: Sparkles },
-    { Category: "Decal", Label: "Stamp decal", Hint: "Planar or UV sticker from Stamp workspace", Symbol: Sticker },
+    { Category: "Paint", Label: "Paint layer", Hint: "Blank multi-channel hand-brushed stroke layer", Symbol: Brush },
+    { Category: "Fill", Label: "Fill layer", Hint: "Uniform or procedural OpenPBR channel fill", Symbol: PaintBucket },
+    { Category: "Generator", Label: "Generator layer", Hint: "Smart curvature, AO, cavity or procedural wear", Symbol: Sparkles },
+    { Category: "Decal", Label: "Decal layer", Hint: "Planar, camera or UV projected stamp decal", Symbol: Sticker },
+    { Category: "Material", Label: "Material layer", Hint: "Live OpenPBR slot from Material workspace", Symbol: Gem },
+    { Category: "Filter", Label: "Adjustment filter", Hint: "Levels, HSL tint, blur or height-to-normal pass", Symbol: SlidersHorizontal },
     { Category: "Text", Label: "Text stencil", Hint: "Projected UV or tangent typography", Symbol: Type },
-    { Category: "Folder", Label: "Layer group", Hint: "Group with shared mask & blend", Symbol: Folder },
+    { Category: "Mask:white", MaskPreset: "white", Label: "Layer mask (paintable)", Hint: "Attach reveal/conceal brush mask to selected layer", Symbol: CircleDashed },
+    { Category: "Mask:smart-edge", MaskPreset: "smart-edge", Label: "Smart mask (edge / AO)", Hint: "Attach curvature & cavity smart mask to selected layer", Symbol: Sparkles },
+    { Category: "Mask:field-noise", MaskPreset: "field-noise", Label: "Procedural noise mask", Hint: "Attach Voronoi / Perlin breakup mask to selected layer", Symbol: Grid2x2 },
+    { Category: "Folder", Label: "Layer group", Hint: "Folder with shared blend & mask", Symbol: Folder },
   ],
   Pattern: [
     { Category: "Motif", Label: "Parametric motif", Hint: "18 primitives: polygon, star, arc, leaf, cog", Symbol: Shapes },
@@ -275,14 +280,43 @@ export function CreateNewLayer(WorkspaceKey, Category, Index = 1)
   }
 
   return {
-    Key, Name: `${Category} layer ${Index}`, Kind: Category, Blend: "Normal", Opacity: 100, Visible: true, Locked: false, Parent: null,
-    FillColour: Category === "Generator" ? "#94a3b8" : "#3b82f6", SecondaryColour: "#111827",
-    Roughness: 36, Metallic: Category === "Material" ? 60 : 0, Height: 8, Coat: 25, Tiling: 1, Triplanar: Category === "Generator",
-    GeneratorType: "Edge wear", Balance: 45, Contrast: 60, Grunge: 30, StrokeCount: Category === "Paint" ? 1 : 0,
-    MaterialPreset: "Body finish · slot 0", Projection: "Tangent planar", DecalScale: 100, DecalAngle: 0, DepthLimit: 60,
-    StampText: Category === "Text" ? "74" : "", Font: "DM Sans", FontSize: 42, Tracking: 2,
+    Key,
+    Name: Category === "Filter" ? `Adjustment ${Index}` : `${Category} layer ${Index}`,
+    Kind: Category,
+    Blend: Category === "Filter" ? "Overlay" : "Normal",
+    Opacity: 100,
+    Visible: true,
+    Locked: false,
+    Parent: null,
+    FillColour: Category === "Generator" ? "#94a3b8" : Category === "Filter" ? "#60a5fa" : "#3b82f6",
+    SecondaryColour: "#111827",
+    Roughness: 36,
+    Metallic: Category === "Material" ? 60 : 0,
+    Height: 8,
+    Coat: 25,
+    Tiling: 1,
+    Triplanar: Category === "Generator",
+    GeneratorType: "Edge wear",
+    Balance: 45,
+    Contrast: 60,
+    Grunge: 30,
+    StrokeCount: Category === "Paint" ? 1 : 0,
+    FilterType: "Levels & contrast",
+    FilterExposure: 0,
+    FilterContrast: 24,
+    FilterSaturation: 0,
+    FilterBlur: 0,
+    MaterialPreset: "Body finish · slot 0",
+    Projection: "Tangent planar",
+    DecalScale: 100,
+    DecalAngle: 0,
+    DepthLimit: 60,
+    StampText: Category === "Text" ? "74" : "",
+    Font: "DM Sans",
+    FontSize: 42,
+    Tracking: 2,
     Channels: DefaultChannels,
-    Mask: Category === "Generator" ? { Mode: "Generator", Generator: "Curvature", Balance: 46, Contrast: 65, Blur: 1, Invert: false, Strokes: 0 } : null,
+    Mask: Category === "Generator" ? ConstructFreshMask("smart-edge") : null,
   };
 }
 
@@ -443,6 +477,16 @@ export function LayerStack({
     ApplyChange(`Duplicated ${Selected.Name}`, Next, CopyKey, "layer");
   };
 
+  const AttachMaskPresetToSelected = (MaskPreset) =>
+  {
+    const TargetLayer = Selected || Layers[0];
+    if (!TargetLayer) return;
+    const FreshMask = ConstructFreshMask(MaskPreset);
+    const Next = Layers.map((Each) => (Each.Key === TargetLayer.Key ? { ...Each, Mask: FreshMask } : Each));
+    AssignAddOpen(false);
+    ApplyChange(`Added ${MaskPreset} mask to ${TargetLayer.Name}`, Next, TargetLayer.Key, "mask");
+  };
+
   const ToggleOrInspectMask = () =>
   {
     if (!Selected) return;
@@ -451,9 +495,7 @@ export function LayerStack({
       PickLayer(Selected.Key, SelectedTarget === "mask" ? "layer" : "mask");
       return;
     }
-    const FreshMask = WorkspaceKey === "Paint"
-      ? { Mode: "Coverage", Generator: "Curvature", Balance: 50, Contrast: 55, Blur: 1, Invert: false, Strokes: 1 }
-      : { Mode: "Noise", Threshold: 35, Softness: 28, Frequency: 6, Seed: 17, Invert: false };
+    const FreshMask = ConstructFreshMask(WorkspaceKey === "Paint" ? "white" : "field-noise");
     const Next = Layers.map((Each) => (Each.Key === Selected.Key ? { ...Each, Mask: FreshMask } : Each));
     ApplyChange(`Added mask to ${Selected.Name}`, Next, Selected.Key, "mask");
   };
@@ -575,7 +617,12 @@ export function LayerStack({
                 {
                   const Sym = Entry.Symbol;
                   return (
-                    <button key={Entry.Category} type="button" role="menuitem" onClick={() => AddLayerOfCategory(Entry.Category)}>
+                    <button
+                      key={Entry.Category}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => (Entry.MaskPreset ? AttachMaskPresetToSelected(Entry.MaskPreset) : AddLayerOfCategory(Entry.Category))}
+                    >
                       <span className="ls-add-sym"><Sym size={13} /></span>
                       <span>
                         <strong>{Entry.Label}</strong>
@@ -755,35 +802,6 @@ export function LayerStack({
                   {Layer.Locked ? <Lock size={11} /> : <LockOpen size={11} />}
                 </button>
               </div>
-
-              {/* Inline clickable OpenPBR channel strip for Material stack rows */}
-              {WorkspaceKey === "Material" && Layer.Kind !== "Folder" && EnabledChKeys.length > 0 && (
-                <div className="ls-ch-strip" role="group" aria-label={`${Layer.Name} channels`}>
-                  {EnabledChKeys.map((ChKey) =>
-                  {
-                    const Def = OpenPbrChannelByKey[ChKey];
-                    const Spec = Layer.ChannelSpecs?.[ChKey] || {};
-                    const Driven = (Spec.Source && Spec.Source !== "direct") || !!Spec.VariableId;
-                    const ActiveCh = RowSelected && SelectedChannelKey === ChKey;
-                    return (
-                      <button
-                        key={ChKey}
-                        type="button"
-                        className={"ls-ch-tag" + (ActiveCh ? " on" : "") + (Driven ? " driven" : "")}
-                        title={`${Def?.Label || ChKey}${Spec.Source && Spec.Source !== "direct" ? ` · ${Spec.Source}` : ""}`}
-                        onClick={() =>
-                        {
-                          PickLayer(Layer.Key, "layer");
-                          PickLayerChannel?.(ChKey);
-                        }}
-                      >
-                        {Driven && <span className="ls-ch-diamond">◇</span>}
-                        <span>{Def?.Short || ChKey.slice(0, 3)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           );
         })}
