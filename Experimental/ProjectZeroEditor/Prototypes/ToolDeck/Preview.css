@@ -35,6 +35,28 @@ button {
   gap: 2px;
   background: #262626;
   justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+.pv-browser-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1a1a1a;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 500;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.pv-browser-chip:hover,
+.pv-browser-chip.on {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: rgba(59, 130, 246, 0.6);
+  color: #f8fafc;
 }
 .pv-full .pv-editor,
 .pv-compact .pv-editor {

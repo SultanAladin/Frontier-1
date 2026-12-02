@@ -87,6 +87,7 @@ export function Outliner({
   LowSubTargets = [],
   ToggleLowSubTarget,
   OpenWorkspace,
+  OpenContentBrowser = null,
 })
 {
   const [Query, AssignQuery] = useState("");
@@ -437,6 +438,7 @@ export function Outliner({
           MaterialVariables={MaterialVariables}
           StartBlankStack={StartBlankStack}
           PaintSetResolution={PaintSetResolution}
+          OpenContentBrowser={OpenContentBrowser}
         />
       ) : Dock.UsesBakeStack ? (
         <BakeProjectStack

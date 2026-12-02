@@ -93,6 +93,14 @@ export function Inspector({
   UpdatePaintCustomChannels = null,
   StampWorkspaceLayers = [],
   PatternWorkspaceLayers = [],
+  MaterialParameters = null,
+  AllMaterials = [],
+  UpdateMaterialParameters = null,
+  SelectMaterialFromLibrary = null,
+  RebuildStackFromParameters = null,
+  OpenContentBrowser = null,
+  SaveMaterialToProject = null,
+  MaterialRequestedTab = null,
 })
 {
   // 1. Explicit Workspace Collection inspection (from Scene "Workspace layers" or from non-Scene Outliner's FolderOpen button)
@@ -224,6 +232,14 @@ export function Inspector({
               UpdateVariables={UpdateMaterialVariables}
               ResetMaterial={ResetStack}
               OpenWorkspace={OpenWorkspace}
+              MaterialParameters={MaterialParameters}
+              AllMaterials={AllMaterials}
+              UpdateMaterialParameters={UpdateMaterialParameters}
+              SelectMaterialFromLibrary={SelectMaterialFromLibrary}
+              RebuildStackFromParameters={RebuildStackFromParameters}
+              OpenContentBrowser={OpenContentBrowser}
+              SaveMaterialToProject={SaveMaterialToProject}
+              RequestedTab={MaterialRequestedTab}
             />
           </div>
           <footer className="in-footer">
@@ -260,6 +276,7 @@ export function Inspector({
             UpdatePaintCustomChannels={UpdatePaintCustomChannels}
             StampWorkspaceLayers={StampWorkspaceLayers}
             PatternWorkspaceLayers={PatternWorkspaceLayers}
+            OpenContentBrowser={OpenContentBrowser}
           />
         </div>
         <footer className="in-footer">

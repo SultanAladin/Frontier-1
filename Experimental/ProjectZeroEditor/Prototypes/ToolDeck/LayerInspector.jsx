@@ -14,8 +14,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Layers as LayersIcon, SlidersHorizontal, Paintbrush, CircleDashed, History as HistoryIcon, Shapes, Type,
   Plus, Trash2, Sparkles, RotateCcw, Orbit, AlignStartVertical, AlignCenterVertical, AlignEndVertical,
-  AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, Spline, ArrowUpRight, Copy, HardDrive,
+  AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, Spline, ArrowUpRight, Copy, HardDrive, FolderOpen,
 } from "lucide-react";
+import { MaterialRepository } from "./MaterialRepository.js";
 import { Fields, Slide, Flip, Pick, Drop, Tint, Entry } from "./Fields.jsx";
 import {
   PropertyGroup, MetricTrio, SectionTabs, FilterSelect, ChannelSelector, FalloffCurve, OperationRow, MultiStopStrip,
@@ -66,10 +67,15 @@ const BrushPresets = [
 
 const EmbeddedMaterials = [
   { Key: "Body finish · slot 0", Label: "Body finish · slot 0", Sub: "Linked Material workspace", Colour: "#1d3c78", Rough: 16, Metal: 68, Coat: 92 },
-  { Key: "Painted alloy", Label: "Painted alloy", Sub: "Satin automotive", Colour: "#3b82f6", Rough: 28, Metal: 45, Coat: 60 },
-  { Key: "Brushed structural steel", Label: "Brushed structural steel", Sub: "Raw conductor", Colour: "#94a3b8", Rough: 32, Metal: 100, Coat: 0 },
-  { Key: "Anodized titanium", Label: "Anodized titanium", Sub: "Satin aerospace", Colour: "#56637a", Rough: 30, Metal: 95, Coat: 15 },
-  { Key: "Cabin Alcantara", Label: "Cabin Alcantara", Sub: "Matte microfibre", Colour: "#33302c", Rough: 88, Metal: 0, Coat: 0 },
+  ...MaterialRepository.map((Mat) => ({
+    Key: Mat.name,
+    Label: Mat.name,
+    Sub: `${Mat.category} · ${Mat.profileTitle || Mat.label}`,
+    Colour: Mat.color || "#3b82f6",
+    Rough: Math.round((Mat.roughness ?? 0.3) * 100),
+    Metal: Math.round((Mat.metalness ?? 0) * 100),
+    Coat: Math.round((Mat.coat ?? 0) * 100),
+  })),
 ];
 
 const SmartGenerators = [
@@ -146,6 +152,7 @@ export function LayerInspector({
   UpdatePaintCustomChannels = null,
   StampWorkspaceLayers = [],
   PatternWorkspaceLayers = [],
+  OpenContentBrowser = null,
 })
 {
   const WorkspaceKey = ExplicitWorkspaceKey || Workspace?.Key || "Paint";
@@ -723,6 +730,12 @@ export function LayerInspector({
                     Read={ReadLayer}
                     Write={WriteLayer}
                   />
+                  {OpenContentBrowser && (
+                    <button type="button" className="li-wide-btn primary" onClick={() => OpenContentBrowser("Materials")}>
+                      <FolderOpen size={12} />
+                      <span>Browse Materials in ContentBrowser ({MaterialRepository.length})</span>
+                    </button>
+                  )}
                   {OpenWorkspace && (
                     <button type="button" className="li-wide-btn" onClick={() => OpenWorkspace("Material")}>
                       Author slot stack in Material workspace

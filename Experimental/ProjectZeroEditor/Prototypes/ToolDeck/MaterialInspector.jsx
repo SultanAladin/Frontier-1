@@ -10,7 +10,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  RotateCcw, Layers as LayersIcon, Sparkles, Sliders, Download, Plus, Shuffle, Trash2, Diamond, ArrowUpRight, Copy, Check, CircleDashed,
+  RotateCcw, Layers as LayersIcon, Sparkles, Sliders, SlidersHorizontal, Download, Plus, Shuffle, Trash2, Diamond, ArrowUpRight, Copy, Check, CircleDashed,
 } from "lucide-react";
 import { Fields, Slide, Flip, Pick, Drop, Tint, Entry } from "./Fields.jsx";
 import {
@@ -24,6 +24,10 @@ import {
   ProceduralGeneratorProcedures, ChannelSourceOptions, ConstructGeneratorEntry,
   ConstructFieldRasterUrl, ResolveMaterialStackSummary,
 } from "./ProceduralSurfaceEngine.js";
+import {
+  MaterialHeaderSelectorBar, MaterialParametersPanel,
+} from "./MaterialParametersPanel.jsx";
+import { ExportMaterialToml } from "./MaterialProfileEngine.js";
 import "./MaterialInspector.css";
 
 const PreviewGeometries = ["Sphere", "Cloth", "Box", "Patch"];
@@ -54,6 +58,14 @@ export function MaterialInspector({
   UpdateVariables,
   ResetMaterial,
   OpenWorkspace,
+  MaterialParameters = null,
+  AllMaterials = [],
+  UpdateMaterialParameters = null,
+  SelectMaterialFromLibrary = null,
+  RebuildStackFromParameters = null,
+  OpenContentBrowser = null,
+  SaveMaterialToProject = null,
+  RequestedTab = null,
 })
 {
   const [Tab, AssignTab] = useState("channels");
@@ -73,6 +85,11 @@ export function MaterialInspector({
   {
     if (FocusedChannelKey) AssignTab("channels");
   }, [FocusedChannelKey]);
+
+  useEffect(() =>
+  {
+    if (RequestedTab?.Tab) AssignTab(RequestedTab.Tab);
+  }, [RequestedTab?.Stamp]);
 
   const Summary = useMemo(
     () => ResolveMaterialStackSummary(Layers, Generators, Variables),
@@ -203,8 +220,12 @@ export function MaterialInspector({
       `clearcoat = ${(Summary.coat / 100).toFixed(3)}`,
       `transmission = ${(Summary.transmission / 100).toFixed(3)}`,
     ];
+    if (MaterialParameters)
+    {
+      return `${ExportMaterialToml(MaterialParameters, SlotName, PieceName)}\n\n[stack]\nlayers = ${Layers.length}\ngenerators = ${Generators.length}\nvariables = ${Variables.length}`;
+    }
     return Lines.join("\n");
-  }, [SlotName, PieceName, Layers.length, Generators.length, Variables.length, Summary]);
+  }, [MaterialParameters, SlotName, PieceName, Layers.length, Generators.length, Variables.length, Summary]);
 
   const CopyText = (Format, Text) =>
   {
@@ -227,6 +248,16 @@ export function MaterialInspector({
         <h1>{SlotName}</h1>
         <p>Modular OpenPBR stack · {Summary.ActiveLayerTotal} active layers · {Summary.ActiveChannelTotal} channel inputs</p>
       </header>
+
+      {MaterialParameters && AllMaterials.length > 0 && (
+        <MaterialHeaderSelectorBar
+          ActiveParameters={MaterialParameters}
+          AllMaterials={AllMaterials}
+          SelectMaterialFromLibrary={SelectMaterialFromLibrary}
+          OpenContentBrowser={OpenContentBrowser}
+          SaveMaterialToProject={SaveMaterialToProject}
+        />
+      )}
 
       {/* Live Multi-Layer OpenPBR Optical Stage */}
       <div className={"mi-viewport rig-" + LightingRig.toLowerCase()}>
@@ -284,11 +315,23 @@ export function MaterialInspector({
         }}
         Tabs={[
           { Key: "channels", Label: "Channels", Symbol: LayersIcon, Count: EnabledKeys.length },
+          { Key: "parameters", Label: "Parameters", Symbol: SlidersHorizontal },
           { Key: "fields", Label: "Fields", Symbol: Sparkles, Count: Generators.length },
           { Key: "variables", Label: "Variables", Symbol: Sliders, Count: Variables.length },
           { Key: "export", Label: "Export", Symbol: Download },
         ]}
       />
+
+      {/* ========================================== TAB 0: TUNED PROFILE & FULL PHYSICAL PARAMETERS ========================================== */}
+      {Tab === "parameters" && MaterialParameters && (
+        <MaterialParametersPanel
+          Parameters={MaterialParameters}
+          UpdateParameters={UpdateMaterialParameters}
+          RebuildStackFromParameters={RebuildStackFromParameters}
+          Variables={Variables}
+          UpdateVariables={UpdateVariables}
+        />
+      )}
 
       {/* ========================================== TAB 1: MODULAR LAYER & CHANNELS ========================================== */}
       {Tab === "channels" && ActiveLayer && (
@@ -816,7 +859,7 @@ export function MaterialInspector({
               <button
                 type="button"
                 className="mi-action-chip"
-                onClick={() => CopyText("json", JSON.stringify({ SlotName, PieceName, Layers, Generators, Variables }, null, 2))}
+                onClick={() => CopyText("json", JSON.stringify({ SlotName, PieceName, MaterialParameters, Layers, Generators, Variables }, null, 2))}
               >
                 {CopiedFormat === "json" ? <Check size={11} /> : <Copy size={11} />}
                 <span>{CopiedFormat === "json" ? "Copied JSON" : "Copy JSON v2"}</span>

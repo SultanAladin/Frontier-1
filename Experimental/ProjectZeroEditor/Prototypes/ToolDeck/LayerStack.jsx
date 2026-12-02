@@ -11,7 +11,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import {
   FolderPlus, Plus, Search, ChevronDown, ChevronRight, GripVertical, Eye, EyeOff, Lock, LockOpen,
-  ArrowUp, ArrowDown, Copy, CircleDashed, Trash2, Sparkles, Brush, PaintBucket, Gem, Sticker, Folder,
+  ArrowUp, ArrowDown, Copy, CircleDashed, Trash2, Sparkles, Brush, PaintBucket, Gem, Sticker, Folder, FolderOpen,
   Type, Shapes, Grid2x2, Orbit, Spline, Code2, Image as ImageIcon, Layers, Shield, Sun, Droplets,
   Check, Upload, Box, Diamond, FilePlus2, Send, SlidersHorizontal,
 } from "lucide-react";
@@ -344,6 +344,7 @@ export function LayerStack({
   MaterialGenerators = [],
   MaterialVariables = [],
   StartBlankStack,
+  OpenContentBrowser = null,
 })
 {
   const [StatusFilter, AssignStatusFilter] = useState("All");
@@ -548,11 +549,18 @@ export function LayerStack({
         <div className="ls-mat-slots">
           <div className="ls-mat-slots-head">
             <span>MATERIAL SLOTS · {PieceName || "Surface"}</span>
-            {AddMaterialSlot && (
-              <button type="button" className="ls-mini-btn" onClick={AddMaterialSlot} title="Create new clean OpenPBR material slot">
-                <Plus size={11} />New slot
-              </button>
-            )}
+            <div style={{ display: "inline-flex", gap: 4 }}>
+              {AddMaterialSlot && (
+                <button type="button" className="ls-mini-btn" onClick={AddMaterialSlot} title="Create new clean OpenPBR material slot">
+                  <Plus size={11} />New slot
+                </button>
+              )}
+              {OpenContentBrowser && (
+                <button type="button" className="ls-mini-btn ls-browse-btn" onClick={() => OpenContentBrowser("Materials")} title="Browse all 168 physical materials in ContentBrowser">
+                  <FolderOpen size={11} />Browse
+                </button>
+              )}
+            </div>
           </div>
           <div className="ls-mat-slot-strip" role="listbox" aria-label="Material slots">
             {MaterialSlots.map((Slot) =>

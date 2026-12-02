@@ -13,7 +13,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Pencil, FlaskConical, Play, Box, ChevronDown, Columns2, ChartColumn, LayoutGrid,
-  Command as Cue, PanelsLeftRight, Check, Plus, MousePointerClick, Focus, Layers,
+  Command as Cue, PanelsLeftRight, Check, Plus, MousePointerClick, Focus, Layers, FolderOpen,
 } from "lucide-react";
 import { ToolDeck } from "./ToolDeck.jsx";
 import { Workspaces } from "./Decks.js";
@@ -32,6 +32,9 @@ import { CreateNewLayer, BakeOutputFlatList } from "./LayerStack.jsx";
 import { ResolveMaterialStackSummary } from "./ProceduralSurfaceEngine.js";
 import { Viewport3D } from "./Viewport3D.jsx";
 import { DefaultPaintSettings } from "./PaintChannelDecalSettings.jsx";
+import { MaterialRepository, MaterialById } from "./MaterialRepository.js";
+import { NormalizeMaterialEntry, ConstructMaterialLayersFromParameters } from "./MaterialProfileEngine.js";
+import { ContentBrowserSheet } from "./ContentBrowserSheet.jsx";
 import "./TyrePlugin.js";
 import "./Preview.css";
 
@@ -106,6 +109,18 @@ function SeedLowSubTargets(Piece)
   ];
 }
 
+function SeedMaterialParametersForSlot(SlotKey = "paint")
+{
+  const Lower = String(SlotKey || "paint").toLowerCase();
+  if (Lower.includes("glass") || Lower.includes("lens")) return MaterialById["crystal-glass"] || MaterialRepository[0];
+  if (Lower.includes("trim") || Lower.includes("plastic")) return MaterialById["piano-black"] || MaterialRepository[0];
+  if (Lower.includes("alloy") || Lower.includes("metal") || Lower.includes("wheel")) return MaterialById["liquid-silver"] || MaterialRepository[0];
+  if (Lower.includes("rubber") || Lower.includes("tyre")) return MaterialById["performance-rubber"] || MaterialRepository[0];
+  if (Lower.includes("fabric") || Lower.includes("cloth") || Lower.includes("seat")) return MaterialById["woven-fabric"] || MaterialRepository[0];
+  if (Lower.includes("ceramic") || Lower.includes("brake")) return MaterialById["carbon-ceramic"] || MaterialRepository[0];
+  return MaterialById["racing-green"] || MaterialRepository[0];
+}
+
 function Preview()
 {
   const Deck = useRef(null);
@@ -139,6 +154,12 @@ function Preview()
   const [CustomMaterialSlots, AssignCustomMaterialSlots] = useState({});
   const [MaterialGensMap, AssignMaterialGensMap] = useState({});
   const [MaterialVarsMap, AssignMaterialVarsMap] = useState({});
+  const [MaterialParamsByScope, AssignMaterialParamsByScope] = useState({});
+  const [ProjectBrowserEntries, AssignProjectBrowserEntries] = useState([]);
+  const [BrowserOpen, AssignBrowserOpen] = useState(false);
+  const [BrowserHeightMode, AssignBrowserHeightMode] = useState("split");
+  const [BrowserRequestedCat, AssignBrowserRequestedCat] = useState(null);
+  const [MaterialRequestedTab, AssignMaterialRequestedTab] = useState(null);
   const [FocusedChannelMap, AssignFocusedChannelMap] = useState({});
   const [PaintSettingsMap, AssignPaintSettingsMap] = useState({});
   const [PaintCustomChannelsMap, AssignPaintCustomChannelsMap] = useState({});
@@ -334,6 +355,187 @@ function Preview()
   );
   const MaterialGenerators = Workspace.Key === "Material" ? (MaterialGensMap[StackScope] || DefaultMaterialDoc?.Generators || []) : [];
   const MaterialVariables = Workspace.Key === "Material" ? (MaterialVarsMap[StackScope] || DefaultMaterialDoc?.Variables || []) : [];
+  const ActiveMaterialScopeKey = `${LevelKey}|Material|${ActivePiece?.Name || "surface"}|${ActiveMaterialSlotKey}`;
+  const ActiveMaterialParameters = useMemo(
+    () => MaterialParamsByScope[ActiveMaterialScopeKey] || SeedMaterialParametersForSlot(ActiveMaterialSlotKey),
+    [MaterialParamsByScope, ActiveMaterialScopeKey, ActiveMaterialSlotKey],
+  );
+  const AllAvailableMaterials = useMemo(
+    () => [
+      ...ProjectBrowserEntries.filter((E) => E.Category === "Materials" && E.Material).map((E) => E.Material),
+      ...MaterialRepository,
+    ],
+    [ProjectBrowserEntries],
+  );
+
+  const OpenContentBrowser = (CategoryName = null) =>
+  {
+    if (CategoryName) AssignBrowserRequestedCat(CategoryName);
+    AssignBrowserOpen(true);
+  };
+
+  const ApplyMaterialToActiveSlot = (MatSpec, SyncStack = true) =>
+  {
+    const Norm = NormalizeMaterialEntry(MatSpec);
+    AssignMaterialParamsByScope((Prev) => ({ ...Prev, [ActiveMaterialScopeKey]: Norm }));
+    if (SyncStack)
+    {
+      const Decomposed = ConstructMaterialLayersFromParameters(Norm);
+      AssignStacksMap((Prev) => ({ ...Prev, [ActiveMaterialScopeKey]: Decomposed.Layers }));
+      AssignMaterialGensMap((Prev) => ({ ...Prev, [ActiveMaterialScopeKey]: Decomposed.Generators }));
+      AssignMaterialVarsMap((Prev) => ({ ...Prev, [ActiveMaterialScopeKey]: Decomposed.Variables }));
+      if (Decomposed.Layers[0]?.Key)
+      {
+        AssignStackSelections((Prev) => ({
+          ...Prev,
+          [ActiveMaterialScopeKey]: { Key: Decomposed.Layers[0].Key, Target: "layer" },
+        }));
+      }
+    }
+    if (ActiveMaterialSlot?.Id)
+    {
+      const SlotScope = `${ActivePiece?.Name || ""}/${ActiveMaterialSlot.Id}`;
+      AssignNumbers((Prev) => ({
+        ...Prev,
+        [`Material|${SlotScope}|albedo`]: Norm.color,
+        [`Material|${SlotScope}|roughness`]: Math.round((Norm.roughness ?? 0.3) * 100),
+        [`Material|${SlotScope}|metallic`]: Math.round((Norm.metalness ?? 0) * 100),
+      }));
+    }
+  };
+
+  const SaveMaterialToProject = (MatSpec) =>
+  {
+    const Norm = NormalizeMaterialEntry(MatSpec || ActiveMaterialParameters);
+    const CopyId = `saved-${Date.now().toString(36).slice(-4)}`;
+    const SavedName = Norm.name || `${ActivePiece?.Name || "Surface"} · ${ActiveMaterialSlot?.Name || "Finish"}`;
+    const SavedMat = { ...Norm, id: CopyId, name: SavedName };
+    const RecordEntry = {
+      Id: `proj-${CopyId}`,
+      Name: SavedName,
+      Category: "Materials",
+      Origin: "Project",
+      Group: SavedMat.category || "Paint",
+      SubLabel: `Project · ${SavedMat.profileTitle || "OpenPBR"}`,
+      Material: SavedMat,
+    };
+    AssignProjectBrowserEntries((Prev) => [RecordEntry, ...Prev]);
+  };
+
+  const OpenMaterialInWorkspace = (MatSpec) =>
+  {
+    ApplyMaterialToActiveSlot(MatSpec, true);
+    Deck.current?.OpenWorkspace("Material");
+    AssignMaterialRequestedTab({ Tab: "parameters", Stamp: Date.now() });
+  };
+
+  const AddMaterialLayerInPaint = (MatSpec) =>
+  {
+    const Norm = NormalizeMaterialEntry(MatSpec);
+    const PaintScope = `${LevelKey}|Paint|${ActivePiece?.Name || "surface"}`;
+    const ExistingPaint = StacksMap[PaintScope] || SeedPaintStack(ActivePiece);
+    const Fresh = CreateNewLayer("Paint", "Material", ExistingPaint.length + 1);
+    const Merged = {
+      ...Fresh,
+      Name: Norm.name || "Material layer",
+      MaterialPreset: Norm.name,
+      FillColour: Norm.color || "#3b82f6",
+      Roughness: Math.round((Norm.roughness ?? 0.3) * 100),
+      Metallic: Math.round((Norm.metalness ?? 0) * 100),
+      Coat: Math.round((Norm.coat ?? 0) * 100),
+    };
+    const Next = [Merged, ...ExistingPaint];
+    AssignStacksMap((Prev) => ({ ...Prev, [PaintScope]: Next }));
+    AssignStackSelections((Prev) => ({ ...Prev, [PaintScope]: { Key: Merged.Key, Target: "layer" } }));
+    Deck.current?.OpenWorkspace("Paint");
+  };
+
+  const ApplyPatternFromBrowser = (PatSpec, TargetMode = "pattern") =>
+  {
+    if (TargetMode === "paint-decal")
+    {
+      const PaintScope = `${LevelKey}|Paint|${ActivePiece?.Name || "surface"}`;
+      const Existing = StacksMap[PaintScope] || SeedPaintStack(ActivePiece);
+      const Fresh = CreateNewLayer("Paint", "Decal", Existing.length + 1);
+      const Merged = {
+        ...Fresh,
+        Name: `Decal · ${PatSpec.Name}`,
+        DecalSourceKind: "pattern",
+        FillColour: PatSpec.FillColour || "#3b82f6",
+      };
+      AssignStacksMap((Prev) => ({ ...Prev, [PaintScope]: [Merged, ...Existing] }));
+      AssignStackSelections((Prev) => ({ ...Prev, [PaintScope]: { Key: Merged.Key, Target: "layer" } }));
+      Deck.current?.OpenWorkspace("Paint");
+      return;
+    }
+    const PatScope = `${LevelKey}|Pattern|${ActivePiece?.Name || "surface"}`;
+    const Existing = StacksMap[PatScope] || SeedPatternStack(ActivePiece);
+    const Fresh = CreateNewLayer("Pattern", PatSpec.Kind || "Motif", Existing.length + 1);
+    const Merged = {
+      ...Fresh,
+      Name: PatSpec.Name,
+      Motif: PatSpec.Motif || "hexagon",
+      FillColour: PatSpec.FillColour || "#3b82f6",
+      StrokeEnabled: Boolean(PatSpec.StrokeEnabled),
+      StrokeColour: PatSpec.StrokeColour || "#dbeafe",
+      Scale: PatSpec.Scale || 78,
+      WarpColour: PatSpec.WarpColour || Fresh.WarpColour,
+      WeftColour: PatSpec.WeftColour || Fresh.WeftColour,
+    };
+    AssignStacksMap((Prev) => ({ ...Prev, [PatScope]: [Merged, ...Existing] }));
+    AssignStackSelections((Prev) => ({ ...Prev, [PatScope]: { Key: Merged.Key, Target: "layer" } }));
+    Deck.current?.OpenWorkspace("Pattern");
+  };
+
+  const ApplyStampFromBrowser = (StampSpec, TargetMode = "stamp") =>
+  {
+    if (TargetMode === "paint-decal")
+    {
+      const PaintScope = `${LevelKey}|Paint|${ActivePiece?.Name || "surface"}`;
+      const Existing = StacksMap[PaintScope] || SeedPaintStack(ActivePiece);
+      const Fresh = CreateNewLayer("Paint", "Decal", Existing.length + 1);
+      const Merged = {
+        ...Fresh,
+        Name: `Decal · ${StampSpec.Name}`,
+        DecalSourceKind: "stamp",
+        StampGlyph: StampSpec.StampText || StampSpec.Name,
+        FillColour: StampSpec.FillColour || "#2563eb",
+      };
+      AssignStacksMap((Prev) => ({ ...Prev, [PaintScope]: [Merged, ...Existing] }));
+      AssignStackSelections((Prev) => ({ ...Prev, [PaintScope]: { Key: Merged.Key, Target: "layer" } }));
+      Deck.current?.OpenWorkspace("Paint");
+      return;
+    }
+    const StampScope = `${LevelKey}|Stamp|${ActivePiece?.Name || "surface"}`;
+    const Existing = StacksMap[StampScope] || SeedStampStack(ActivePiece);
+    const Fresh = CreateNewLayer("Stamp", StampSpec.Kind || "Vector", Existing.length + 1);
+    const Merged = {
+      ...Fresh,
+      Name: StampSpec.Name,
+      Shape: StampSpec.Shape || "hexagon",
+      Motif: StampSpec.Shape || "hexagon",
+      FillColour: StampSpec.FillColour || "#2563eb",
+      StrokeColour: StampSpec.StrokeColour || "#f8fafc",
+      StampText: StampSpec.StampText || "74",
+      TextRuns: [{ Id: "sr-1", Text: StampSpec.StampText || "74", Font: StampSpec.Font || "DM Sans", Size: StampSpec.FontSize || 42, Weight: 800, Colour: StampSpec.StrokeColour || "#f8fafc" }],
+    };
+    AssignStacksMap((Prev) => ({ ...Prev, [StampScope]: [Merged, ...Existing] }));
+    AssignStackSelections((Prev) => ({ ...Prev, [StampScope]: { Key: Merged.Key, Target: "layer" } }));
+    Deck.current?.OpenWorkspace("Stamp");
+  };
+
+  const ApplyColourFromBrowser = (Hex) =>
+  {
+    if (Workspace.Key === "Material")
+    {
+      ApplyMaterialToActiveSlot({ ...ActiveMaterialParameters, color: Hex }, true);
+    }
+    else if (SelectedStackLayer)
+    {
+      UpdateStackLayer(SelectedStackLayer.Key, { FillColour: Hex }, `Applied colour ${Hex}`);
+    }
+  };
+
   const FocusedChannelKey = FocusedChannelMap[StackScope] || null;
   const PaintScopeKey = `${LevelKey}|Paint|${ActivePiece?.Name || "surface"}`;
   const CurrentPaintSettings = PaintSettingsMap[PaintScopeKey] || DefaultPaintSettings;
@@ -495,6 +697,12 @@ function Preview()
       ChangeStackLayers(SeedDoc.Layers);
       AssignMaterialGensMap((Prev) => ({ ...Prev, [StackScope]: SeedDoc.Generators }));
       AssignMaterialVarsMap((Prev) => ({ ...Prev, [StackScope]: SeedDoc.Variables }));
+      AssignMaterialParamsByScope((Prev) =>
+      {
+        const Copy = { ...Prev };
+        delete Copy[StackScope];
+        return Copy;
+      });
       PickStackLayer(SeedDoc.Layers[0]?.Key, "layer");
       RecordStackHistory("Reset material stack", SeedDoc.Layers);
       return;
@@ -644,6 +852,7 @@ function Preview()
               LowSubTargets={LowSubTargets}
               ToggleLowSubTarget={ToggleLowSubTarget}
               OpenWorkspace={(TargetWsKey) => Deck.current?.OpenWorkspace(TargetWsKey)}
+              OpenContentBrowser={OpenContentBrowser}
             />
           </aside>
         )}
@@ -687,6 +896,16 @@ function Preview()
               <Cue size={12} />{CameraPresetsOrder[CamPresetIdx].Label}<ChevronDown size={13} />
             </button>
             <span className="pv-spacer" />
+            <button
+              type="button"
+              className={"pv-browser-chip" + (BrowserOpen ? " on" : "")}
+              aria-pressed={BrowserOpen}
+              title="Toggle ContentBrowser & 168-Material Repository"
+              onClick={() => AssignBrowserOpen((O) => !O)}
+            >
+              <FolderOpen size={12} />
+              <span>Materials · Browser</span>
+            </button>
             <button type="button" className="pv-round" aria-label="Split"><Columns2 size={13} /></button>
             <button type="button" className="pv-round" aria-label="Statistics"><ChartColumn size={13} /></button>
             <button type="button" className="pv-round" aria-label="Layout"><PanelsLeftRight size={13} /></button>
@@ -807,9 +1026,42 @@ function Preview()
               }}
               StampWorkspaceLayers={StampWorkspaceLayers}
               PatternWorkspaceLayers={PatternWorkspaceLayers}
+              MaterialParameters={ActiveMaterialParameters}
+              AllMaterials={AllAvailableMaterials}
+              UpdateMaterialParameters={(NextParams) => ApplyMaterialToActiveSlot(NextParams, true)}
+              SelectMaterialFromLibrary={(ChosenMat) => ApplyMaterialToActiveSlot(ChosenMat, true)}
+              RebuildStackFromParameters={(ParamsToSync) => ApplyMaterialToActiveSlot(ParamsToSync || ActiveMaterialParameters, true)}
+              OpenContentBrowser={OpenContentBrowser}
+              SaveMaterialToProject={SaveMaterialToProject}
+              MaterialRequestedTab={MaterialRequestedTab}
             />
           </aside>
         )}
+
+        <ContentBrowserSheet
+          WorkspaceKey={Workspace.Key}
+          Open={BrowserOpen}
+          HeightMode={BrowserHeightMode}
+          RequestedCategory={BrowserRequestedCat}
+          ToggleOpen={(NextVal) =>
+          {
+            const Resolved = typeof NextVal === "boolean" ? NextVal : !BrowserOpen;
+            AssignBrowserOpen(Resolved);
+            if (!Resolved) AssignBrowserRequestedCat(null);
+          }}
+          AssignHeightMode={AssignBrowserHeightMode}
+          ProjectEntries={ProjectBrowserEntries}
+          UpdateProjectEntries={AssignProjectBrowserEntries}
+          ActiveMaterialParameters={ActiveMaterialParameters}
+          ActivePieceName={ActivePiece?.Name || "Surface"}
+          ActiveSlotName={ActiveMaterialSlot?.Name || "Body finish"}
+          ApplyMaterialToSlot={(Mat) => ApplyMaterialToActiveSlot(Mat, true)}
+          OpenMaterialInWorkspace={OpenMaterialInWorkspace}
+          AddMaterialLayerInPaint={AddMaterialLayerInPaint}
+          ApplyPatternEntry={ApplyPatternFromBrowser}
+          ApplyStampEntry={ApplyStampFromBrowser}
+          ApplyColourHex={ApplyColourFromBrowser}
+        />
       </div>
 
       {Panel && (
