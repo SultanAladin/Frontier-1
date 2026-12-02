@@ -1325,6 +1325,7 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/Workspaces/ParametricSketcher/Document/SketcherReferenceSurface.cpp
     Engine/Workspaces/ParametricSketcher/Document/SketcherScene.cpp
     Engine/Workspaces/ParametricSketcher/Document/SketcherSpecimen.cpp
+    Engine/Workspaces/ParametricSketcher/Document/SolidArcProductionEquipment.cpp
     Engine/DistanceFieldSpace/CompiledSurfaceField.cpp
     Engine/DistanceFieldSpace/LocalSignedDistanceVolume.cpp
     Engine/SpatialAcceleration/ClusterPyramid.cpp
@@ -1873,6 +1874,7 @@ if(BUILD_TESTING)
     frontier_register_exhibit(SketcherDocumentValidation                Exhibits/ParametricSketcher/SketcherDocumentValidation.cpp)
     frontier_register_exhibit(SketcherViewportValidation                Exhibits/ParametricSketcher/SketcherViewportValidation.cpp)
     frontier_register_exhibit(SolidArcUnifiedContainerValidation        Exhibits/ParametricSketcher/SolidArcUnifiedContainerValidation.cpp)
+    frontier_register_exhibit(SolidArcProductionEquipmentValidation     Exhibits/ParametricSketcher/SolidArcProductionEquipmentValidation.cpp)
     add_executable(SerializationValidation Exhibits/SerializationValidation.cpp)
     target_include_directories(SerializationValidation PRIVATE "${CMAKE_SOURCE_DIR}/ExternalPackages/stb")
     target_compile_definitions(SerializationValidation PRIVATE "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\"")

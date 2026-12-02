@@ -4,6 +4,7 @@ EngineContent/FontsArchives/
 
 # Local transient scratchpad & shutdown logs
 _ClaudeScratch/
+.venv/
 Logs/
 
 # Build & packaged output directories
