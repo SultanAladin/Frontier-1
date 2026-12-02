@@ -78,7 +78,7 @@ struct ConcentricSportDialDescriptor
 {
     float               CenterX          = 294.0f;
     float               CenterY          = 248.0f;
-    float               SmoothedRpm      = 850.0f;
+    float               SmoothedRpm      = 0.0f;
     float               MaximumRpm       = 8500.0f;
     float               SmoothedSpeedKph = 0.0f;
     int32_t             ActiveGear       = 0;
@@ -111,7 +111,7 @@ struct VerticalIndicatorColumnDescriptor
 
 struct CurvedRibbonTachometerDescriptor
 {
-    float SmoothedRpm        = 3200.0f;
+    float SmoothedRpm        = 0.0f;
     bool  RedlineAlertActive = false;
 };
 
@@ -130,24 +130,25 @@ struct OctagonalGearReadoutDescriptor
     float   CenterY      = 314.0f;
     float   GuideLineY   = 318.0f;
     float   CaptionY     = 444.0f;
-    int32_t ActiveGear   = 1;
+    int32_t ActiveGear   = 0;
 };
 
 struct HorologicalMedallionDescriptor
 {
-    float CenterX          = 640.0f;
-    float CenterY          = 264.0f;
-    float InnerRadiusPx    = 110.0f;
-    float OuterRadiusPx    = 216.0f;
-    float SmoothedRpm      = 3100.0f;
-    float SmoothedSpeedKph = 98.0f;
+    float   CenterX          = 640.0f;
+    float   CenterY          = 264.0f;
+    float   InnerRadiusPx    = 110.0f;
+    float   OuterRadiusPx    = 216.0f;
+    float   SmoothedRpm      = 0.0f;
+    float   SmoothedSpeedKph = 0.0f;
+    int32_t ActiveGear       = 0;
 };
 
 struct NeonRadarDialDescriptor
 {
     float CenterX             = 258.0f;
     float CenterY             = 246.0f;
-    float NormalizedSweep01   = 0.5f;
+    float NormalizedSweep01   = 0.0f;
     bool  EnableRedlineSector = false;
 };
 

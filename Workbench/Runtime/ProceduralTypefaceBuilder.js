@@ -633,19 +633,27 @@ export class ProceduralTypefaceSheet
 
             const inkLeft   = -(m.actualBoundingBoxLeft ?? 0.0);
             const inkRight  = (m.actualBoundingBoxRight ?? advSubPx);
+            const inkTop    = baselineY - (m.actualBoundingBoxAscent ?? targetCapSubPx);
+            const inkBottom = baselineY + (m.actualBoundingBoxDescent ?? 0.0);
             const halfReach = Math.max(
                 Math.abs(inkLeft - 0.5 * advSubPx),
                 Math.abs(inkRight - 0.5 * advSubPx),
                 0.5 * advSubPx
             ) + 12.0;
+            const halfReachY = Math.max(
+                Math.abs(inkTop - 0.5 * subCellPx),
+                Math.abs(inkBottom - 0.5 * subCellPx),
+                0.5 * targetCapSubPx
+            ) + 14.0;
             const maxHalfSub = 0.5 * (subInteriorPx - 16.0);
             const aspectX    = Math.max(1.0, halfReach / maxHalfSub);
+            const aspectY    = Math.max(1.0, halfReachY / maxHalfSub);
 
             ctx.save();
-            ctx.translate(0.5 * subCellPx, 0.0);
-            ctx.scale(1.0 / aspectX, 1.0);
+            ctx.translate(0.5 * subCellPx, 0.5 * subCellPx);
+            ctx.scale(1.0 / aspectX, 1.0 / aspectY);
             ctx.fillStyle = "#ffffff";
-            ctx.fillText(renderChar, -0.5 * advSubPx, baselineY);
+            ctx.fillText(renderChar, -0.5 * advSubPx, 0.5 * targetCapSubPx);
             ctx.restore();
 
             const img = ctx.getImageData(0, 0, subCellPx, subCellPx).data;
@@ -664,7 +672,7 @@ export class ProceduralTypefaceSheet
                 uvMaxY: (baseY + padPx + (cellPx - 2 * padPx)) / W,
                 advanceRatio,
                 quadWidthRatio: defaultQuadRatio * aspectX,
-                quadHeightRatio: defaultQuadRatio,
+                quadHeightRatio: defaultQuadRatio * aspectY,
                 populated,
             };
 

@@ -33,14 +33,15 @@ enum class HmiPageCategory : uint8_t
     CabinClimate          = 2u,  // Dual-zone cabin temperature, animated Bezier cabin air streams, seat heat & HUD setup
     CameraTelemetry       = 3u,  // Zero-readback GPU camera viewport + Ackermann Bezier guidelines + 4-ch oscilloscope
     MediaAcoustics        = 4u,  // Spinning vinyl LP, FM/DAB radio tuner, 24-band spectrum & 2D cabin soundstage
-    AppLauncherHome       = 5u,  // 12-icon tactile squircle Android Automotive application launcher grid
-    VehicleCustomizerApp  = 6u,  // Interactive Car Studio: Exterior/Ambient Lights, Air Suspension & Seating Arrangement
-    EditorialFeedApp      = 7u,  // Interactive Automotive Magazine & Discover Feed reader with likes/bookmarks
-    ApplicationMarketApp  = 8u,  // Interactive Automotive App Store with live animated download/install progress
-    ArcadeRacerApp        = 9u,  // Playable 60-FPS 3-lane Neon Highway Racer mini-game with Play Again loop
-    ThemeStudioApp        = 10u, // Live Instrument Cluster, Cockpit Widget & Ambient Theme Studio
-    TelemetryStorageApp   = 11u, // Vehicle Drive Recorder, ECU Dyno Logs & Media File Browser
-    Count                 = 12u,
+    AppLauncherHome       = 5u,  // Full-bleed Android Material You tablet home screen, widgets & 12 squircle apps
+    VehicleCustomizerApp  = 6u,  // Interactive Android Car Settings: Lights, Air Suspension & Seating Arrangement
+    EditorialFeedApp      = 7u,  // Interactive Android Discover Magazine & Feed reader with direct story selection
+    ApplicationMarketApp  = 8u,  // Interactive Android Play Market with live animated download/install progress
+    ArcadeRacerApp        = 9u,  // Playable 60-FPS 3-lane Apex GT Rush game with direct lane & nitro touch controls
+    AppearanceThemeApp    = 10u, // Live Instrument Cluster, Cockpit Widget & Ambient Appearance Settings
+    TelemetryStorageApp   = 11u, // Android Files browser for Drive Recorder, ECU Dyno Logs & Lossless Media
+    RecentAppsOverview    = 12u, // Android Recents multitasking app switcher overview
+    Count                 = 13u,
 };
 
 enum class VehicleCustomizerSection : uint8_t
@@ -98,11 +99,11 @@ enum class DashboardWidgetLayout : uint8_t
 {
     CircularComplications    = 0u, // 8 Watch-Ultra circular liquid/radar/thermal/V2X/compass/SOS complications
     HorologicalComplications = 1u, // 16 Horological & Biometric Watch-Ultra complications (4x4 matrix)
-    EvDynamicsCards          = 2u, // 6 EV Charging, Fuel/Oil Ring, Roll Clinometer & Liquid-Lightning cards
+    EvDynamicsCards          = 2u, // 6 EV Charging, Fuel/Oil Ring, Roll Clinometer & Liquid-Lightning tiles
     VehicleTelltaleGrid      = 3u, // 43 ISO glowing vehicle informational telltale lamps (9x5 matrix)
-    BentoTelemetryCards      = 4u, // Dark-glass bento forecast curve, reaction bar, 3-wedge risk & recovery cards
-    HybridDriverDock         = 5u, // Compact left complications + right bento status cards + transient popups
-    TransientPopupsOnly      = 6u, // Clean display; only 1-5s animated self-destructing warning/fuel/chat popups
+    BentoTelemetryCards      = 4u, // Dark-glass bento forecast curve, reaction bar, 3-wedge risk & recovery tiles
+    HybridDriverDock         = 5u, // Compact left complications + right bento status tiles + transient alerts
+    TransientPopupsOnly      = 6u, // Clean display; only 1-5s animated self-destructing warning/fuel/chat alerts
     Hidden                   = 7u, // All dashboard display widgets on standby
     Count                    = 8u,
 };
@@ -120,96 +121,110 @@ enum class DashboardPopupKind : uint8_t
 
 enum class HmiTouchCommand : uint8_t
 {
-    None                      = 0u,
-    SelectPageNavigation      = 1u,
-    SelectPageDynamics        = 2u,
-    SelectPageClimate         = 3u,
-    SelectPageCamera          = 4u,
-    SelectPageMedia           = 5u,
-    SelectDriveComfort        = 6u,
-    SelectDriveSport          = 7u,
-    SelectDriveTrack          = 8u,
-    SelectDriveDrift          = 9u,
-    ToggleStabilityEsc        = 10u,
-    ToggleTractionTcs         = 11u,
-    ToggleAeroWing            = 12u,
-    CycleClusterTheme         = 13u,
-    DriverTempUp              = 14u,
-    DriverTempDown            = 15u,
-    PassengerTempUp           = 16u,
-    PassengerTempDown         = 17u,
-    FanSpeedStep              = 18u,
-    ToggleSeatHeatLeft        = 19u,
-    ToggleSeatHeatRight       = 20u,
-    ToggleWindshieldHud       = 21u,
-    CycleCameraSource         = 22u,
-    RouteZoomIn               = 23u,
-    RouteZoomOut              = 24u,
-    ToggleMediaPlayback       = 25u,
-    NextMediaTrack            = 26u,
-    OpenAppLauncherGrid       = 27u,
-    AndroidNavigateBack       = 28u,
-    LaunchCarCustomizerApp    = 29u,
-    LaunchEditorialFeedApp    = 30u,
-    LaunchAppMarketStore      = 31u,
-    LaunchArcadeGameApp       = 32u,
-    LaunchThemeStudioApp      = 33u,
-    LaunchStorageFilesApp     = 34u,
-    SelectCustomizerLighting  = 35u,
-    SelectCustomizerSuspension= 36u,
-    SelectCustomizerSeating   = 37u,
-    CycleHeadlampMode         = 38u,
-    ToggleDaytimeSignature    = 39u,
-    ToggleWelcomeCarpet       = 40u,
-    SelectAmbientSwatch0      = 41u,
-    SelectAmbientSwatch1      = 42u,
-    SelectAmbientSwatch2      = 43u,
-    SelectAmbientSwatch3      = 44u,
-    SelectAmbientSwatch4      = 45u,
-    SelectRideHeightLow       = 46u,
-    SelectRideHeightNormal    = 47u,
-    SelectRideHeightLift      = 48u,
-    ToggleAntiRollBar         = 49u,
-    SelectSeatingSport        = 50u,
-    SelectSeatingLounge       = 51u,
-    SelectSeatingCargo        = 52u,
-    SelectSeatingCamp         = 53u,
-    SeatReclineDecrease       = 54u,
-    SeatReclineIncrease       = 55u,
-    SeatSlideForward          = 56u,
-    SeatSlideRearward         = 57u,
-    CycleSeatMassageMode      = 58u,
-    FeedPreviousStory         = 59u,
-    FeedNextStory             = 60u,
-    FeedToggleLike            = 61u,
-    FeedToggleBookmark        = 62u,
-    FeedToggleReader          = 63u,
-    MarketFilterAll           = 64u,
-    MarketFilterDriving       = 65u,
-    MarketFilterMedia         = 66u,
-    MarketActionSlot0         = 67u,
-    MarketActionSlot1         = 68u,
-    MarketActionSlot2         = 69u,
-    MarketActionSlot3         = 70u,
-    MarketActionSlot4         = 71u,
-    MarketActionSlot5         = 72u,
-    ArcadeSteerLeft           = 73u,
-    ArcadeSteerRight          = 74u,
-    ArcadeTriggerBoost        = 75u,
-    ArcadePlayAgain           = 76u,
-    ThemeSelectCluster0       = 77u,
-    ThemeSelectCluster1       = 78u,
-    ThemeSelectCluster2       = 79u,
-    ThemeSelectCluster3       = 80u,
-    ThemeSelectCluster4       = 81u,
-    ThemeCycleDashWidgets     = 82u,
-    RadioStepStationDown      = 83u,
-    RadioStepStationUp        = 84u,
-    StorageSelectSlot0        = 85u,
-    StorageSelectSlot1        = 86u,
-    StorageSelectSlot2        = 87u,
-    StorageSelectSlot3        = 88u,
-    StorageSelectSlot4        = 89u,
+    None                       = 0u,
+    SelectPageNavigation       = 1u,
+    SelectPageDynamics         = 2u,
+    SelectPageClimate          = 3u,
+    SelectPageCamera           = 4u,
+    SelectPageMedia            = 5u,
+    SelectDriveComfort         = 6u,
+    SelectDriveSport           = 7u,
+    SelectDriveTrack           = 8u,
+    SelectDriveDrift           = 9u,
+    ToggleStabilityEsc         = 10u,
+    ToggleTractionTcs          = 11u,
+    ToggleAeroWing             = 12u,
+    CycleClusterTheme          = 13u,
+    DriverTempUp               = 14u,
+    DriverTempDown             = 15u,
+    PassengerTempUp            = 16u,
+    PassengerTempDown          = 17u,
+    FanSpeedStep               = 18u,
+    ToggleSeatHeatLeft         = 19u,
+    ToggleSeatHeatRight        = 20u,
+    ToggleWindshieldHud        = 21u,
+    CycleCameraSource          = 22u,
+    RouteZoomIn                = 23u,
+    RouteZoomOut               = 24u,
+    ToggleMediaPlayback        = 25u,
+    NextMediaTrack             = 26u,
+    OpenAppLauncherGrid        = 27u,
+    AndroidNavigateBack        = 28u,
+    LaunchCarCustomizerApp     = 29u,
+    LaunchEditorialFeedApp     = 30u,
+    LaunchApplicationMarket    = 31u,
+    LaunchArcadeGameApp        = 32u,
+    LaunchAppearanceApp        = 33u,
+    LaunchStorageFilesApp      = 34u,
+    SelectCustomizerLighting   = 35u,
+    SelectCustomizerSuspension = 36u,
+    SelectCustomizerSeating    = 37u,
+    CycleHeadlampMode          = 38u,
+    ToggleDaytimeSignature     = 39u,
+    ToggleWelcomeCarpet        = 40u,
+    SelectAmbientSwatch0       = 41u,
+    SelectAmbientSwatch1       = 42u,
+    SelectAmbientSwatch2       = 43u,
+    SelectAmbientSwatch3       = 44u,
+    SelectAmbientSwatch4       = 45u,
+    SelectRideHeightLow        = 46u,
+    SelectRideHeightNormal     = 47u,
+    SelectRideHeightLift       = 48u,
+    ToggleAntiRollBar          = 49u,
+    SelectSeatingSport         = 50u,
+    SelectSeatingLounge        = 51u,
+    SelectSeatingCargo         = 52u,
+    SelectSeatingCamp          = 53u,
+    SeatReclineDecrease        = 54u,
+    SeatReclineIncrease        = 55u,
+    SeatSlideForward           = 56u,
+    SeatSlideRearward          = 57u,
+    CycleSeatMassageMode       = 58u,
+    FeedPreviousStory          = 59u,
+    FeedNextStory              = 60u,
+    FeedToggleLike             = 61u,
+    FeedToggleBookmark         = 62u,
+    FeedToggleReader           = 63u,
+    MarketFilterAll            = 64u,
+    MarketFilterDriving        = 65u,
+    MarketFilterMedia          = 66u,
+    MarketTriggerSlot0         = 67u,
+    MarketTriggerSlot1         = 68u,
+    MarketTriggerSlot2         = 69u,
+    MarketTriggerSlot3         = 70u,
+    MarketTriggerSlot4         = 71u,
+    MarketTriggerSlot5         = 72u,
+    ArcadeSteerLeft            = 73u,
+    ArcadeSteerRight           = 74u,
+    ArcadeTriggerBoost         = 75u,
+    ArcadePlayAgain            = 76u,
+    ThemeSelectCluster0        = 77u,
+    ThemeSelectCluster1        = 78u,
+    ThemeSelectCluster2        = 79u,
+    ThemeSelectCluster3        = 80u,
+    ThemeSelectCluster4        = 81u,
+    ThemeCycleDashWidgets      = 82u,
+    RadioStepStationDown       = 83u,
+    RadioStepStationUp         = 84u,
+    StorageSelectSlot0         = 85u,
+    StorageSelectSlot1         = 86u,
+    StorageSelectSlot2         = 87u,
+    StorageSelectSlot3         = 88u,
+    StorageSelectSlot4         = 89u,
+    OpenRecentAppsOverview     = 90u,
+    SelectHeadlampOff          = 91u,
+    SelectHeadlampLow          = 92u,
+    SelectHeadlampMatrix       = 93u,
+    SelectHeadlampLaser        = 94u,
+    SuspensionSoften           = 95u,
+    SuspensionStiffen          = 96u,
+    FeedSelectStory0           = 97u,
+    FeedSelectStory1           = 98u,
+    FeedSelectStory2           = 99u,
+    FeedSelectStory3           = 100u,
+    ArcadeSelectLane0          = 101u,
+    ArcadeSelectLane1          = 102u,
+    ArcadeSelectLane2          = 103u,
 };
 
 enum class HudTouchCommand : uint8_t
@@ -226,11 +241,11 @@ enum class HudTouchCommand : uint8_t
 
 struct WheelInstrumentCorner
 {
-    float TreadTemperatureCelsius = 68.0f; // [degC] - Live Pacejka surface tread temperature
-    float BrakeTemperatureCelsius = 210.0f;// [degC] - Brake rotor thermal reading
-    float PressureBar             = 2.35f; // [bar]  - Cold/hot tyre inflation pressure
-    float CombinedSlipRatio       = 0.04f; // [0..1] - Normalized combined longitudinal/lateral slip
-    float VerticalLoadNewtons     = 3400.0f;// [N]   - Instantaneous vertical contact load
+    float TreadTemperatureCelsius = 32.0f;  // [degC] - Ambient parked surface tread temperature
+    float BrakeTemperatureCelsius = 36.0f;  // [degC] - Ambient parked brake rotor thermal reading
+    float PressureBar             = 2.35f;  // [bar]  - Cold tyre inflation pressure
+    float CombinedSlipRatio       = 0.0f;   // [0..1] - Normalized combined longitudinal/lateral slip
+    float VerticalLoadNewtons     = 3400.0f;// [N]    - Static vertical contact load
 };
 
 struct NavigationTurnReading
@@ -239,8 +254,8 @@ struct NavigationTurnReading
     float       TurnAngleDegrees     = 42.0f;  // [deg] - Positive = right turn, negative = left turn
     uint32_t    SpeedLimitKph        = 120u;   // [km/h]- Posted road speed limit
     float       LeadVehicleMeters    = 38.0f;  // [m]   - Radar lead-vehicle headway
-    std::string NextStreetLabel      = "APEX CIRCUIT SECTOR 2";
-    std::string EtaLabel             = "04:18 REM";
+    std::string NextStreetLabel      = "Grand Boulevard North";
+    std::string EtaLabel             = "14 min";
 };
 
 struct AugmentedRealityHudReading
@@ -251,9 +266,9 @@ struct AugmentedRealityHudReading
     float FuelStationForwardMeters    = 168.0f; // [m]   - Forward distance X to fuel station entrance
     float FuelStationLateralMeters    = -8.2f;  // [m]   - Lateral offset Y (-right side pit/station bay)
     bool  LeadVehicleDetected         = true;   // [-]   - Radar/vision target locked ahead in lane
-    float LeadVehicleForwardMeters    = 75.0f;  // [m]   - Forward distance X (e.g. "75 M AHEAD")
+    float LeadVehicleForwardMeters    = 75.0f;  // [m]   - Forward distance X
     float LeadVehicleLateralMeters    = 0.0f;   // [m]   - Lateral offset Y in vehicle frame
-    float LeadVehicleClosingKph       = -8.0f;  // [km/h]- Relative speed (negative = closing)
+    float LeadVehicleClosingKph       = 0.0f;   // [km/h]- Relative speed
     bool  OncomingLaneThreatActive    = false;  // [-]   - Vehicle in opposing lane / wrong-way collision threat
     float OncomingForwardMeters       = 112.0f; // [m]   - Forward distance to oncoming vehicle
     float OncomingLateralMeters       = 2.6f;   // [m]   - Lateral offset Y of oncoming vehicle
@@ -277,9 +292,9 @@ struct HmiInteractiveConfiguration
     bool                       MediaPlaying             = true;
     float                      DriverTempCelsius        = 20.5f; // [degC]
     float                      PassengerTempCelsius     = 21.5f; // [degC]
-    uint32_t                   CabinFanLevel            = 4u;    // [0..7]
-    uint32_t                   LeftSeatHeatLevel        = 2u;    // [0..3]
-    uint32_t                   RightSeatHeatLevel       = 1u;    // [0..3]
+    uint32_t                   CabinFanLevel            = 3u;    // [0..7]
+    uint32_t                   LeftSeatHeatLevel        = 1u;    // [0..3]
+    uint32_t                   RightSeatHeatLevel       = 0u;    // [0..3]
     float                      SuspensionStiffness01    = 0.68f; // [0..1]
     float                      HudBrightness01          = 0.90f; // [0..1]
     float                      HudElevationOffset01     = 0.50f; // [0..1]
@@ -290,12 +305,12 @@ struct HmiInteractiveConfiguration
     HmiTouchCommand            HoveredCommand           = HmiTouchCommand::None;
     HudTouchCommand            HoveredHudCommand        = HudTouchCommand::None;
     DashboardWidgetLayout      WidgetLayout             = DashboardWidgetLayout::HybridDriverDock;
-    float                      PopupLifetimeSeconds     = 3.5f;  // [1.0..5.0 s] before transient popup self-destructs
+    float                      PopupLifetimeSeconds     = 3.5f;  // [1.0..5.0 s] before transient alert self-destructs
     bool                       FuelStationRouteActive   = false;
     bool                       HazardAlertDismissed     = false;
     float                      TouchPulse01             = 0.0f;  // [0..1]
 
-    // Android Automotive App Suite interactive fields
+    // Android Application Suite interactive parameters
     VehicleCustomizerSection   CustomizerSection        = VehicleCustomizerSection::ExteriorCabinLighting;
     ExteriorHeadlampMode       HeadlampMode             = ExteriorHeadlampMode::MatrixAuto;
     bool                       DaytimeSignatureAmber    = false;
@@ -338,20 +353,20 @@ struct HmiInteractiveConfiguration
 
 struct VehicleInstrumentReading
 {
-    float                                SpeedKph                = 0.0f;    // [km/h]
-    float                                EngineRpm               = 850.0f;  // [rpm]
+    float                                SpeedKph                = 0.0f;    // [km/h] - Default 0 at startup
+    float                                EngineRpm               = 0.0f;    // [rpm]  - Default 0 at startup
     float                                RedlineRpm              = 7200.0f; // [rpm]
     float                                MaximumRpm              = 8500.0f; // [rpm]
-    int32_t                              ActiveGear              = 1;       // [-1=R, 0=N, 1..6]
+    int32_t                              ActiveGear              = 0;       // [-1=R, 0=N (Neutral default), 1..6]
     bool                                 ShiftInProgress         = false;
     float                                Throttle01              = 0.0f;    // [0..1]
     float                                Brake01                 = 0.0f;    // [0..1]
     float                                SteeringNormalized      = 0.0f;    // [-1..+1]
     float                                TurboBoostBar           = 0.0f;    // [bar]
-    float                                EngineTorqueNm          = 240.0f;  // [N*m]
-    float                                EnginePowerKw           = 95.0f;   // [kW]
+    float                                EngineTorqueNm          = 0.0f;    // [N*m]  - Default 0 at startup
+    float                                EnginePowerKw           = 0.0f;    // [kW]   - Default 0 at startup
     float                                CoolantTempCelsius      = 89.0f;   // [degC]
-    float                                OilTempCelsius          = 98.0f;   // [degC]
+    float                                OilTempCelsius          = 94.0f;   // [degC]
     float                                FuelFraction01          = 0.78f;   // [0..1]
     float                                EstimatedRangeKm        = 342.0f;  // [km]
     float                                OdometerKm              = 1284.6f; // [km]

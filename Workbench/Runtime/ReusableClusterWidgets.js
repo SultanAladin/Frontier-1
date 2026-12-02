@@ -744,23 +744,26 @@ export const ReusableClusterWidgets = {
         });
 
         const speedSweep01 = desc.smoothedSpeedKph / 240.0;
-        const rpmIdleSweep = (desc.smoothedSpeedKph < 4.0) ? ((desc.smoothedRpm - 750.0) / 7200.0) : 0.0;
-        const activeFrac   = Math.max(0.015, Math.min(1.0, Math.max(speedSweep01, rpmIdleSweep)));
+        const rpmIdleSweep = (desc.smoothedSpeedKph < 4.0) ? (desc.smoothedRpm / 8000.0) : 0.0;
+        const activeFrac   = Math.max(0.0, Math.min(1.0, Math.max(speedSweep01, rpmIdleSweep)));
         const activeSweep  = fullSweep * activeFrac;
         const needleRad    = startRad + activeSweep;
 
-        GaugeComponents.appendCircularArc(buf, {
-            centerX: dialCx, centerY: dialCy, innerRadiusPx: innerR, outerRadiusPx: outerR,
-            startAngleRad: startRad, sweepAngleRad: activeSweep, filigreeMode: 2.0,
-            startColor: [0.66, 0.52, 0.35, 1.0], endColor: [1.00, 0.90, 0.74, 1.0],
-        });
+        if (activeFrac > 0.004)
+        {
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: dialCx, centerY: dialCy, innerRadiusPx: innerR, outerRadiusPx: outerR,
+                startAngleRad: startRad, sweepAngleRad: activeSweep, filigreeMode: 2.0,
+                startColor: [0.66, 0.52, 0.35, 1.0], endColor: [1.00, 0.90, 0.74, 1.0],
+            });
 
-        GaugeComponents.appendCircularArc(buf, {
-            centerX: dialCx, centerY: dialCy, innerRadiusPx: outerR + 1.5, outerRadiusPx: outerR + 4.5,
-            startAngleRad: startRad + 10.0 * kDegToRad, sweepAngleRad: Math.max(0.02, activeSweep - 10.0 * kDegToRad),
-            haloRadiusPx: 5.5,
-            startColor: [0.52, 0.41, 0.27, 0.45], endColor: [1.00, 0.99, 0.96, 1.0],
-        });
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: dialCx, centerY: dialCy, innerRadiusPx: outerR + 1.5, outerRadiusPx: outerR + 4.5,
+                startAngleRad: startRad + 10.0 * kDegToRad, sweepAngleRad: Math.max(0.02, activeSweep - 10.0 * kDegToRad),
+                haloRadiusPx: 5.5,
+                startColor: [0.52, 0.41, 0.27, 0.45], endColor: [1.00, 0.99, 0.96, 1.0],
+            });
+        }
 
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: dialCx, centerY: dialCy, widthPx: innerR * 2.0 + 2.0, heightPx: innerR * 2.0 + 2.0,
@@ -777,11 +780,24 @@ export const ReusableClusterWidgets = {
 
         const spdStr = String(Math.max(0, Math.round(desc.smoothedSpeedKph)));
         GaugeComponents.appendText(
-            buf, typeface, spdStr, dialCx, dialCy - 18.0, 88.0,
+            buf, typeface, spdStr, dialCx, dialCy - 22.0, 84.0,
             [0.94, 0.88, 0.78, 0.98], "center", 7.5, -0.175, 0.08, [0.88, 0.72, 0.48, 0.35], 0.93);
         GaugeComponents.appendText(
-            buf, typeface, "km/h", dialCx, dialCy + 52.0, 16.5,
+            buf, typeface, "km/h", dialCx, dialCy + 42.0, 15.5,
             [0.52, 0.44, 0.34, 0.92], "center", 2.8, -0.075, 0.0, [0, 0, 0, 0], 0.96);
+
+        const gVal = desc.activeGear ?? 0;
+        const gSlots = ["R", "N", gVal > 0 ? this.formatTransmissionGearLabel(gVal) : "D"];
+        const selSlot = gVal < 0 ? 0 : (gVal === 0 ? 1 : 2);
+        for (let s = 0; s < 3; s++)
+        {
+            const sel = s === selSlot;
+            GaugeComponents.appendText(
+                buf, typeface, gSlots[s], dialCx + (s - 1) * 28.0, dialCy + 76.0,
+                sel ? 19.0 : 14.5,
+                sel ? [0.98, 0.90, 0.74, 1.0] : [0.38, 0.33, 0.27, 0.82],
+                "center", 0.0, sel ? 0.02 : -0.02, 0.0, [0, 0, 0, 0], 0.94);
+        }
     },
 
     appendNeonRadarDial(buf, desc)
@@ -1259,7 +1275,7 @@ export const ReusableClusterWidgets = {
         const duration                = Math.max(totalBootDurationSeconds, 3.0);
         const liveCoolant             = liveReading.coolantCelsius ?? liveReading.coolantTempCelsius ?? 90.0;
         const liveFuel                = Math.max(0.0, Math.min(1.0, liveReading.fuelLevel01 ?? liveReading.fuelFraction01 ?? 0.7));
-        const liveGear                = liveReading.activeGear ?? 1;
+        const liveGear                = liveReading.activeGear ?? 0;
         const liveProfile             = liveConfiguration.driveProfile ?? 1;
 
         if (elapsedBootSeconds < 0.0 || elapsedBootSeconds >= duration)

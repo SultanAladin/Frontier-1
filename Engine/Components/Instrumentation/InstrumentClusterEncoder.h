@@ -60,10 +60,11 @@ private:
         bool                               RedlineFlashActive);
 
     void EncodeLuxuryFiligreeMedallion(
-        InstrumentPrimitiveBuffer&     OutBuffer,
-        const ProceduralTypefaceSheet& Typeface,
-        float                          SmoothedRpm,
-        float                          SmoothedSpeedKph);
+        InstrumentPrimitiveBuffer&      OutBuffer,
+        const ProceduralTypefaceSheet&  Typeface,
+        const VehicleInstrumentReading& Reading,
+        float                           SmoothedRpm,
+        float                           SmoothedSpeedKph);
 
     void EncodeCobaltDualDialShowcase(
         InstrumentPrimitiveBuffer&      OutBuffer,
@@ -87,7 +88,7 @@ private:
     DampedScalarMotion GearScalePulse_        {};
     PeakHoldIndicator  PeakRpmTracker_        {};
     PeakHoldIndicator  PeakCombinedGTracker_  {};
-    int32_t            PreviousGear_          = 1;
+    int32_t            PreviousGear_          = 0;
     bool               BootSequenceActive_    = false;
     float              BootElapsedSeconds_    = 0.0f;
     ClusterBootPhase   ActiveBootPhase_       = ClusterBootPhase::Inactive;

@@ -1,14 +1,14 @@
 /*============================================================================================================================================
                                                     CENTERCONSOLEHMIENCODER.H
 ============================================================================================================================================*/
-// 🧩 Modular GPU primitive encoder for Surface 3: Touch-interactive Android-Automotive Center-Console Tablet HMI OS & App Suite
+// 🧩 Modular GPU primitive encoder for Surface 3: Full-bleed Android 14 Material You Tablet OS & Interactive Application Suite
 
 #pragma once
 
+#include "Engine/Components/Instrumentation/GraphicalInterfaceWidgets.h"
 #include "Engine/Components/Instrumentation/InstrumentPrimitiveBuffer.h"
 #include "Engine/Components/Instrumentation/InstrumentSpringMotion.h"
 #include "Engine/Components/Instrumentation/ModularGaugeComponents.h"
-#include "Engine/Components/Instrumentation/ReusableHmiAppWidgets.h"
 #include "Engine/Components/Instrumentation/VehicleInstrumentReading.h"
 
 #include <array>
@@ -54,97 +54,79 @@ private:
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
 
     void EncodeVehicleDynamicsPage(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
 
     void EncodeCabinClimatePage(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
 
     void EncodeCameraTelemetryPage(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
 
     void EncodeMediaAcousticsPage(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
 
     void EncodeAppLauncherPage(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
 
     void EncodeVehicleCustomizerPage(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
 
     void EncodeEditorialFeedPage(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
 
     void EncodeApplicationMarketPage(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
 
     void EncodeArcadeRacerPage(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
 
-    void EncodeThemeStudioPage(
+    void EncodeAppearanceThemePage(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
 
     void EncodeTelemetryStoragePage(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
         const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              OriginX,
-        float                              OriginY);
+        const HmiInteractiveConfiguration& Configuration);
+
+    void EncodeRecentAppsOverviewPage(
+        InstrumentPrimitiveBuffer&         OutBuffer,
+        const ProceduralTypefaceSheet&     Typeface,
+        const VehicleInstrumentReading&    Reading,
+        const HmiInteractiveConfiguration& Configuration);
 
     DampedScalarMotion          PageSlideMotion_     {};
     DampedScalarMotion          ArcadeLaneMotion_    {};

@@ -372,6 +372,7 @@ class CockpitGpuWorkbench
         this.syncTypefaceTexture();
 
         this.hmiTypefaceTex = gl.createTexture();
+        await this.hmiTypeface.activatePreset("poppins");
         gl.bindTexture(gl.TEXTURE_2D, this.hmiTypefaceTex);
         gl.texImage2D(
             gl.TEXTURE_2D, 0, gl.RGBA8,

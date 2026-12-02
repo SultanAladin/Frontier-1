@@ -16,13 +16,13 @@ export class InstrumentClusterEncoder
 
     constructor()
     {
-        this.rpmSpring          = new SpringDamperSolver(25.0, 0.76, 850.0);
+        this.rpmSpring          = new SpringDamperSolver(25.0, 0.76, 0.0);
         this.speedSpring        = new SpringDamperSolver(18.0, 0.86, 0.0);
         this.boostSpring        = new SpringDamperSolver(19.0, 0.80, 0.0);
         this.gLatSpring         = new SpringDamperSolver(16.0, 0.78, 0.0);
         this.gLonSpring         = new SpringDamperSolver(16.0, 0.78, 0.0);
-        this.rpmPeak            = new PeakHoldTracker(1.30, 1100.0);
-        this.gPeak              = new PeakHoldTracker(2.40, 0.35);
+        this.rpmPeak            = new PeakHoldTracker(1.30, 0.0);
+        this.gPeak              = new PeakHoldTracker(2.40, 0.0);
         this.bootSequenceActive = false;
         this.bootElapsedSeconds = 0.0;
         this.activeBootPhase    = 0;
@@ -155,7 +155,7 @@ export class InstrumentClusterEncoder
                 this.encodeApexHockeyRibbon(buf, typeface, effReading, effConfig, dispRpm, dispSpd, shiftCue);
                 break;
             case 2:
-                this.encodeLuxuryFiligreeMedallion(buf, typeface, dispRpm, dispSpd);
+                this.encodeLuxuryFiligreeMedallion(buf, typeface, effReading, dispRpm, dispSpd);
                 break;
             case 3:
                 this.encodeCobaltDualDialShowcase(buf, typeface, effReading, dispRpm, dispSpd);
@@ -393,7 +393,7 @@ export class InstrumentClusterEncoder
             [0.74, 0.77, 0.82, 0.94], "right", 0.8, -0.008, 0.0, [0, 0, 0, 0], 1.04);
     }
 
-    encodeLuxuryFiligreeMedallion(buf, typeface, sRpm, sSpd)
+    encodeLuxuryFiligreeMedallion(buf, typeface, reading, sRpm, sSpd)
     {
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: 640.0, centerY: 240.0, widthPx: 1280.0, heightPx: 480.0,
@@ -413,6 +413,7 @@ export class InstrumentClusterEncoder
             outerRadiusPx: 216.0,
             smoothedRpm: sRpm,
             smoothedSpeedKph: sSpd,
+            activeGear: reading.activeGear ?? 0,
         });
     }
 

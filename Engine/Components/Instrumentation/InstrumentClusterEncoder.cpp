@@ -34,7 +34,7 @@ void InstrumentClusterEncoder::Initialize() noexcept
     GearScalePulse_        = {};
     PeakRpmTracker_        = {};
     PeakCombinedGTracker_  = {};
-    PreviousGear_          = 1;
+    PreviousGear_          = 0;
     BootSequenceActive_    = false;
     BootElapsedSeconds_    = 0.0f;
     ActiveBootPhase_       = ClusterBootPhase::Inactive;
@@ -179,7 +179,7 @@ void InstrumentClusterEncoder::EncodeSurface(
             break;
 
         case ClusterDesignTheme::LuxuryFiligreeMedallion:
-            EncodeLuxuryFiligreeMedallion(OutBuffer, Typeface, DisplayRpm, DisplaySpeedKph);
+            EncodeLuxuryFiligreeMedallion(OutBuffer, Typeface, EffectiveReading, DisplayRpm, DisplaySpeedKph);
             break;
 
         case ClusterDesignTheme::CobaltDualDialShowcase:
@@ -503,10 +503,11 @@ void InstrumentClusterEncoder::EncodeApexHockeyRibbon(
 }
 
 void InstrumentClusterEncoder::EncodeLuxuryFiligreeMedallion(
-    InstrumentPrimitiveBuffer&     OutBuffer,
-    const ProceduralTypefaceSheet& Typeface,
-    float                          SmoothedRpm,
-    float                          SmoothedSpeedKph)
+    InstrumentPrimitiveBuffer&      OutBuffer,
+    const ProceduralTypefaceSheet&  Typeface,
+    const VehicleInstrumentReading& Reading,
+    float                           SmoothedRpm,
+    float                           SmoothedSpeedKph)
 {
     const float WidthF  = static_cast<float>(OutBuffer.QueryWidthPx());
     const float HeightF = static_cast<float>(OutBuffer.QueryHeightPx());
@@ -540,6 +541,7 @@ void InstrumentClusterEncoder::EncodeLuxuryFiligreeMedallion(
     Medallion.OuterRadiusPx    = 216.0f;
     Medallion.SmoothedRpm      = SmoothedRpm;
     Medallion.SmoothedSpeedKph = SmoothedSpeedKph;
+    Medallion.ActiveGear       = Reading.ActiveGear;
     ReusableClusterWidgets::AppendHorologicalMedallion(OutBuffer, Typeface, Medallion);
 }
 

@@ -1147,37 +1147,40 @@ void ReusableClusterWidgets::AppendHorologicalMedallion(
 
     const float SpeedSweep01 = Descriptor.SmoothedSpeedKph / 240.0f;
     const float RpmIdleSweep = (Descriptor.SmoothedSpeedKph < 4.0f)
-        ? ((Descriptor.SmoothedRpm - 750.0f) / 7200.0f)
+        ? (Descriptor.SmoothedRpm / 8000.0f)
         : 0.0f;
-    const float ActiveFrac  = std::clamp(std::max(SpeedSweep01, RpmIdleSweep), 0.015f, 1.0f);
+    const float ActiveFrac  = std::clamp(std::max(SpeedSweep01, RpmIdleSweep), 0.0f, 1.0f);
     const float ActiveSweep = FullSweep * ActiveFrac;
     const float NeedleRad   = StartRad + ActiveSweep;
 
-    RadialArcParameters LitMandala {};
-    LitMandala.CenterX          = DialCx;
-    LitMandala.CenterY          = DialCy;
-    LitMandala.InnerRadiusPx    = InnerR;
-    LitMandala.OuterRadiusPx    = OuterR;
-    LitMandala.StartAngleRad    = StartRad;
-    LitMandala.SweepAngleRad    = ActiveSweep;
-    LitMandala.FiligreeMode     = 2.0f;
-    LitMandala.RoundCapsEnabled = false;
-    LitMandala.StartColor       = { 0.66f, 0.52f, 0.35f, 1.0f };
-    LitMandala.EndColor         = { 1.00f, 0.90f, 0.74f, 1.0f };
-    ModularGaugeComponents::AppendRadialArc(Buffer, LitMandala);
+    if (ActiveFrac > 0.004f)
+    {
+        RadialArcParameters LitMandala {};
+        LitMandala.CenterX          = DialCx;
+        LitMandala.CenterY          = DialCy;
+        LitMandala.InnerRadiusPx    = InnerR;
+        LitMandala.OuterRadiusPx    = OuterR;
+        LitMandala.StartAngleRad    = StartRad;
+        LitMandala.SweepAngleRad    = ActiveSweep;
+        LitMandala.FiligreeMode     = 2.0f;
+        LitMandala.RoundCapsEnabled = false;
+        LitMandala.StartColor       = { 0.66f, 0.52f, 0.35f, 1.0f };
+        LitMandala.EndColor         = { 1.00f, 0.90f, 0.74f, 1.0f };
+        ModularGaugeComponents::AppendRadialArc(Buffer, LitMandala);
 
-    RadialArcParameters LitOuterRim {};
-    LitOuterRim.CenterX          = DialCx;
-    LitOuterRim.CenterY          = DialCy;
-    LitOuterRim.InnerRadiusPx    = OuterR + 1.5f;
-    LitOuterRim.OuterRadiusPx    = OuterR + 4.5f;
-    LitOuterRim.StartAngleRad    = StartRad + 10.0f * DegToRad;
-    LitOuterRim.SweepAngleRad    = std::max(0.02f, ActiveSweep - 10.0f * DegToRad);
-    LitOuterRim.HaloRadiusPx     = 5.5f;
-    LitOuterRim.RoundCapsEnabled = false;
-    LitOuterRim.StartColor       = { 0.52f, 0.41f, 0.27f, 0.45f };
-    LitOuterRim.EndColor         = { 1.00f, 0.99f, 0.96f, 1.00f };
-    ModularGaugeComponents::AppendRadialArc(Buffer, LitOuterRim);
+        RadialArcParameters LitOuterRim {};
+        LitOuterRim.CenterX          = DialCx;
+        LitOuterRim.CenterY          = DialCy;
+        LitOuterRim.InnerRadiusPx    = OuterR + 1.5f;
+        LitOuterRim.OuterRadiusPx    = OuterR + 4.5f;
+        LitOuterRim.StartAngleRad    = StartRad + 10.0f * DegToRad;
+        LitOuterRim.SweepAngleRad    = std::max(0.02f, ActiveSweep - 10.0f * DegToRad);
+        LitOuterRim.HaloRadiusPx     = 5.5f;
+        LitOuterRim.RoundCapsEnabled = false;
+        LitOuterRim.StartColor       = { 0.52f, 0.41f, 0.27f, 0.45f };
+        LitOuterRim.EndColor         = { 1.00f, 0.99f, 0.96f, 1.00f };
+        ModularGaugeComponents::AppendRadialArc(Buffer, LitOuterRim);
+    }
 
     PanelBoxParameters VelvetCenter {};
     VelvetCenter.CenterX        = DialCx;
@@ -1202,12 +1205,31 @@ void ReusableClusterWidgets::AppendHorologicalMedallion(
     std::snprintf(SpeedDigits, sizeof(SpeedDigits), "%d", std::max(0, static_cast<int>(std::lround(Descriptor.SmoothedSpeedKph))));
     ModularGaugeComponents::AppendCharacterRun(
         Buffer, Typeface, SpeedDigits,
-        DialCx, DialCy - 18.0f, 88.0f, { 0.94f, 0.88f, 0.78f, 0.98f },
+        DialCx, DialCy - 22.0f, 84.0f, { 0.94f, 0.88f, 0.78f, 0.98f },
         TextHorizontalAlign::Center, 7.5f, -0.175f, 0.08f, { 0.88f, 0.72f, 0.48f, 0.35f }, 0.93f);
     ModularGaugeComponents::AppendCharacterRun(
         Buffer, Typeface, "km/h",
-        DialCx, DialCy + 52.0f, 16.5f, { 0.52f, 0.44f, 0.34f, 0.92f },
+        DialCx, DialCy + 42.0f, 15.5f, { 0.52f, 0.44f, 0.34f, 0.92f },
         TextHorizontalAlign::Center, 2.8f, -0.075f, 0.0f, {}, 0.96f);
+
+    const char* HorologicalGearLabels[3] = { "R", "N", "D" };
+    char ActiveDriveBuf[8] {};
+    if (Descriptor.ActiveGear > 0)
+    {
+        FormatTransmissionGearLabel(Descriptor.ActiveGear, ActiveDriveBuf);
+        HorologicalGearLabels[2] = ActiveDriveBuf;
+    }
+    const int SelectedSlot = (Descriptor.ActiveGear < 0) ? 0 : ((Descriptor.ActiveGear == 0) ? 1 : 2);
+    for (int Slot = 0; Slot < 3; ++Slot)
+    {
+        const bool Selected = (Slot == SelectedSlot);
+        ModularGaugeComponents::AppendCharacterRun(
+            Buffer, Typeface, HorologicalGearLabels[Slot],
+            DialCx + static_cast<float>(Slot - 1) * 28.0f, DialCy + 76.0f,
+            Selected ? 19.0f : 14.5f,
+            Selected ? RgbaColor{ 0.98f, 0.90f, 0.74f, 1.0f } : RgbaColor{ 0.38f, 0.33f, 0.27f, 0.82f },
+            TextHorizontalAlign::Center, 0.0f, Selected ? 0.02f : -0.02f, 0.0f, {}, 0.94f);
+    }
 }
 
 void ReusableClusterWidgets::AppendNeonRadarDial(

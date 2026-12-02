@@ -1379,25 +1379,31 @@ bool ProceduralTypefaceSheet::LoadTrueTypeMemory(
         }
 
         const float CenterFontX = 0.5f * AdvanceUnits;
-        float MaxHalfExcursionUnits = 0.45f * CapHeightUnits;
+        const float CenterFontY = 0.50f * CapHeightUnits;
+        float MaxHalfExcursionUnits  = 0.45f * CapHeightUnits;
+        float MaxHalfExcursionYUnits = 0.50f * CapHeightUnits;
         for (const StrokeSegment& Seg : FontEdges)
         {
-            MaxHalfExcursionUnits = std::max(MaxHalfExcursionUnits, std::fabs(Seg.Ax - CenterFontX));
-            MaxHalfExcursionUnits = std::max(MaxHalfExcursionUnits, std::fabs(Seg.Bx - CenterFontX));
+            MaxHalfExcursionUnits  = std::max(MaxHalfExcursionUnits,  std::fabs(Seg.Ax - CenterFontX));
+            MaxHalfExcursionUnits  = std::max(MaxHalfExcursionUnits,  std::fabs(Seg.Bx - CenterFontX));
+            MaxHalfExcursionYUnits = std::max(MaxHalfExcursionYUnits, std::fabs(Seg.Ay - CenterFontY));
+            MaxHalfExcursionYUnits = std::max(MaxHalfExcursionYUnits, std::fabs(Seg.By - CenterFontY));
         }
 
-        const float RequiredSpanEm = (2.0f * MaxHalfExcursionUnits) / CapHeightUnits + 0.18f;
-        const float AspectX        = std::max(1.0f, RequiredSpanEm / SpanYEm);
-        const float SpanXEm        = SpanYEm * AspectX;
+        const float RequiredSpanEm  = (2.0f * MaxHalfExcursionUnits) / CapHeightUnits + 0.18f;
+        const float RequiredSpanYEm = (2.0f * MaxHalfExcursionYUnits) / CapHeightUnits + 0.24f;
+        const float AspectX         = std::max(1.0f, RequiredSpanEm / SpanYEm);
+        const float AspectY         = std::max(1.0f, RequiredSpanYEm / SpanYEm);
+        const float SpanXEm         = SpanYEm * AspectX;
+        const float EffectiveSpanYEm= SpanYEm * AspectY;
 
         Metric.QuadWidthRatio  = SpanXEm;
-        Metric.QuadHeightRatio = SpanYEm;
+        Metric.QuadHeightRatio = EffectiveSpanYEm;
         Metric.Populated       = true;
 
         // Convert font-unit edges directly into cell texel coordinates [0..CellPx]
-        const float CenterFontY = 0.50f * CapHeightUnits;
         const float ScaleX      = InnerPx / (SpanXEm * CapHeightUnits);
-        const float ScaleY      = InnerPx / (SpanYEm * CapHeightUnits);
+        const float ScaleY      = InnerPx / (EffectiveSpanYEm * CapHeightUnits);
 
         CellTexelEdges.clear();
         CellTexelEdges.reserve(FontEdges.size());

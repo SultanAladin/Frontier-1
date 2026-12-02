@@ -76,7 +76,7 @@ class TabletHmiStandaloneApp
         if (params.has("app"))
         {
             const appNum = Number(params.get("app"));
-            if (!Number.isNaN(appNum) && appNum >= 0 && appNum <= 11)
+            if (!Number.isNaN(appNum) && appNum >= 0 && appNum <= 12)
                 this.config.activePage = appNum;
         }
     }
@@ -205,6 +205,15 @@ class TabletHmiStandaloneApp
             const hit = this.hmiEncoder.resolveTouch(u, v);
             this.config.hoveredCommand = hit.command;
             this.canvas.classList.toggle("interactive-touch", hit.command !== HmiCommand.None);
+            if ((e.buttons & 1) !== 0 && (
+                hit.command === HmiCommand.SliderDamperScrub ||
+                hit.command === HmiCommand.SliderSeatReclineScrub ||
+                hit.command === HmiCommand.SliderSeatSlideScrub ||
+                hit.command === HmiCommand.SliderMediaProgressScrub ||
+                hit.command === HmiCommand.SoundstagePadTouch))
+            {
+                CenterConsoleHmiEncoder.applyTouchResult(hit, this.config);
+            }
         });
 
         this.canvas.addEventListener("pointerdown", e => {
