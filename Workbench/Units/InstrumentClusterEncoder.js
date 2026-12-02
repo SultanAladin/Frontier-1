@@ -10,24 +10,58 @@ const kDegToRad = Math.PI / 180.0;
 
 export class InstrumentClusterEncoder
 {
-    static WidthPx  = 1280;
-    static HeightPx = 480;
+    static WidthPx             = 1280;
+    static HeightPx            = 480;
+    static BootDurationSeconds = 3.40;
 
     constructor()
     {
-        this.rpmSpring   = new SpringDamperSolver(25.0, 0.76, 850.0);
-        this.speedSpring = new SpringDamperSolver(18.0, 0.86, 0.0);
-        this.boostSpring = new SpringDamperSolver(19.0, 0.80, 0.0);
-        this.gLatSpring  = new SpringDamperSolver(16.0, 0.78, 0.0);
-        this.gLonSpring  = new SpringDamperSolver(16.0, 0.78, 0.0);
-        this.rpmPeak     = new PeakHoldTracker(1.30, 1100.0);
-        this.gPeak       = new PeakHoldTracker(2.40, 0.35);
+        this.rpmSpring          = new SpringDamperSolver(25.0, 0.76, 850.0);
+        this.speedSpring        = new SpringDamperSolver(18.0, 0.86, 0.0);
+        this.boostSpring        = new SpringDamperSolver(19.0, 0.80, 0.0);
+        this.gLatSpring         = new SpringDamperSolver(16.0, 0.78, 0.0);
+        this.gLonSpring         = new SpringDamperSolver(16.0, 0.78, 0.0);
+        this.rpmPeak            = new PeakHoldTracker(1.30, 1100.0);
+        this.gPeak              = new PeakHoldTracker(2.40, 0.35);
+        this.bootSequenceActive = false;
+        this.bootElapsedSeconds = 0.0;
+        this.activeBootPhase    = 0;
+    }
+
+    beginBootSequence()
+    {
+        this.bootSequenceActive = true;
+        this.bootElapsedSeconds = 0.0;
+        this.activeBootPhase    = 1;
+    }
+
+    skipBootSequence()
+    {
+        this.bootSequenceActive = false;
+        this.bootElapsedSeconds = InstrumentClusterEncoder.BootDurationSeconds;
+        this.activeBootPhase    = 0;
+    }
+
+    isBootActive()
+    {
+        return this.bootSequenceActive;
+    }
+
+    getBootProgress01()
+    {
+        if (!this.bootSequenceActive) return 1.0;
+        return Math.max(0.0, Math.min(1.0, this.bootElapsedSeconds / InstrumentClusterEncoder.BootDurationSeconds));
+    }
+
+    getActiveBootPhase()
+    {
+        return this.activeBootPhase;
     }
 
     encodeSurface(buf, typeface, reading, config)
     {
         buf.resetCycle();
-        const dt       = reading.deltaSeconds;
+        const dt       = Math.max(1.0 / 240.0, Math.min(0.05, reading.deltaSeconds || (1.0 / 60.0)));
         const sRpm     = Math.max(0.0, this.rpmSpring.advance(reading.engineRpm, dt));
         const sSpd     = Math.max(0.0, this.speedSpring.advance(reading.speedKph, dt));
         this.boostSpring.advance(reading.turboBoostBar, dt);
@@ -35,25 +69,94 @@ export class InstrumentClusterEncoder
         const sGLon    = this.gLonSpring.advance(reading.longitudinalG, dt);
         this.rpmPeak.advance(sRpm, dt);
         const pGComb   = this.gPeak.advance(Math.hypot(sGLat, sGLon), dt);
-        const shiftCue = sRpm >= reading.redlineRpm * 0.95;
+
+        let dispRpm        = sRpm;
+        let dispSpd        = sSpd;
+        let dispGLat       = sGLat;
+        let dispGLon       = sGLon;
+        let dispPeakG      = pGComb;
+        let effReading     = reading;
+        let effConfig      = config;
+        let bootCal        = null;
+
+        if (this.bootSequenceActive)
+        {
+            bootCal = ReusableClusterWidgets.computeBootCalibrationReading(
+                this.bootElapsedSeconds,
+                InstrumentClusterEncoder.BootDurationSeconds,
+                config.clusterTheme ?? 0,
+                reading,
+                config,
+                sRpm,
+                sSpd,
+                sGLat,
+                sGLon,
+                pGComb
+            );
+
+            if (bootCal.bootSequenceActive)
+            {
+                this.activeBootPhase = bootCal.activePhase;
+                dispRpm   = bootCal.calibratedRpm;
+                dispSpd   = bootCal.calibratedSpeedKph;
+                dispGLat  = bootCal.calibratedLateralG;
+                dispGLon  = bootCal.calibratedLongitudinalG;
+                dispPeakG = bootCal.calibratedPeakG;
+                effReading = {
+                    ...reading,
+                    activeGear: bootCal.calibratedGear,
+                    coolantCelsius: bootCal.calibratedCoolantCelsius,
+                    coolantTempCelsius: bootCal.calibratedCoolantCelsius,
+                    fuelLevel01: bootCal.calibratedFuel01,
+                    fuelFraction01: bootCal.calibratedFuel01,
+                    rightSignalActive: Boolean(bootCal.bulbCheckIlluminated || reading.rightSignalActive),
+                };
+                effConfig = {
+                    ...config,
+                    driveProfile: bootCal.calibratedDriveProfile,
+                };
+            }
+        }
+
+        const shiftCue = Boolean(bootCal?.calibrationRedlineAlert) || (dispRpm >= reading.redlineRpm * 0.95);
 
         switch (config.clusterTheme)
         {
             case 0:
-                this.encodeSportChronoGForce(buf, typeface, reading, config, sRpm, sSpd, sGLat, sGLon, pGComb);
+                this.encodeSportChronoGForce(buf, typeface, effReading, effConfig, dispRpm, dispSpd, dispGLat, dispGLon, dispPeakG);
                 break;
             case 1:
-                this.encodeApexHockeyRibbon(buf, typeface, reading, config, sRpm, sSpd, shiftCue);
+                this.encodeApexHockeyRibbon(buf, typeface, effReading, effConfig, dispRpm, dispSpd, shiftCue);
                 break;
             case 2:
-                this.encodeLuxuryFiligreeMedallion(buf, typeface, sRpm, sSpd);
+                this.encodeLuxuryFiligreeMedallion(buf, typeface, dispRpm, dispSpd);
                 break;
             case 3:
-                this.encodeCobaltDualDialShowcase(buf, typeface, reading, sRpm, sSpd);
+                this.encodeCobaltDualDialShowcase(buf, typeface, effReading, dispRpm, dispSpd);
                 break;
             default:
-                this.encodeSportChronoGForce(buf, typeface, reading, config, sRpm, sSpd, sGLat, sGLon, pGComb);
+                this.encodeSportChronoGForce(buf, typeface, effReading, effConfig, dispRpm, dispSpd, dispGLat, dispGLon, dispPeakG);
                 break;
+        }
+
+        if (this.bootSequenceActive && bootCal && bootCal.bootSequenceActive)
+        {
+            buf.bootOverlayStartIndex = buf.count;
+            ReusableClusterWidgets.appendBootDiagnosticOverlay(buf, typeface, {
+                themeId: config.clusterTheme ?? 0,
+                activePhase: bootCal.activePhase,
+                elapsedBootSeconds: bootCal.elapsedBootSeconds,
+                overallProgress01: bootCal.overallProgress01,
+                apertureOpen01: bootCal.apertureOpen01,
+                sweepEnvelope01: bootCal.sweepEnvelope01,
+            });
+
+            this.bootElapsedSeconds += dt;
+            if (this.bootElapsedSeconds >= InstrumentClusterEncoder.BootDurationSeconds)
+            {
+                this.bootSequenceActive = false;
+                this.activeBootPhase    = 0;
+            }
         }
     }
 

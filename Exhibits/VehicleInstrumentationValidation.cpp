@@ -2290,8 +2290,79 @@ int main()
         std::cout << "[PASS] Modular ReusableClusterWidgets & Custom TrueType (.ttf) SDF Font Loader verified ("
                   << MichromaSheet.InspectActiveTypefaceLabel() << " & "
                   << PoppinsSheet.InspectActiveTypefaceLabel() << ", 1024x1024 SDF).\n";
+
+        // 5. Verify Power-On Diagnostic Checklist & Full-Scale Calibration Sweep Across All 4 Cluster Themes
+        const ClusterDesignTheme AllThemes[4] = {
+            ClusterDesignTheme::SportChronoGForce,
+            ClusterDesignTheme::ApexHockeyRibbon,
+            ClusterDesignTheme::LuxuryFiligreeMedallion,
+            ClusterDesignTheme::CobaltDualDialShowcase,
+        };
+        for (int ThemeIdx = 0; ThemeIdx < 4; ++ThemeIdx)
+        {
+            InstrumentClusterEncoder BootEncoder {};
+            BootEncoder.Initialize();
+            BootEncoder.BeginBootSequence();
+            if (!BootEncoder.QueryBootSequenceActive() ||
+                BootEncoder.QueryActiveBootPhase() != ClusterBootPhase::DisplayApertureWake)
+            {
+                std::cerr << "[FAIL] BeginBootSequence did not enter DisplayApertureWake!\n";
+                return 1;
+            }
+
+            VehicleInstrumentReading BootRead = Reading;
+            BootRead.EngineRpm          = 2850.0f;
+            BootRead.SpeedKph           = 96.0f;
+            BootRead.ActiveGear         = 4;
+            BootRead.FuelFraction01     = 0.68f;
+            BootRead.CoolantTempCelsius = 90.0f;
+            BootRead.DeltaSeconds       = 0.05f;
+
+            HmiInteractiveConfiguration BootConfiguration = Config;
+            BootConfiguration.ClusterTheme = AllThemes[ThemeIdx];
+
+            bool SawChecklist = false;
+            bool SawSweep     = false;
+            bool SawBanner    = false;
+
+            for (int Tick = 0; Tick < 80; ++Tick)
+            {
+                BootRead.ElapsedSeconds = static_cast<double>(Tick) * 0.05;
+                BootEncoder.EncodeSurface(ClusterBuffer, Typeface, BootRead, BootConfiguration);
+
+                const ClusterBootPhase Phase = BootEncoder.QueryActiveBootPhase();
+                if (Phase == ClusterBootPhase::DiagnosticChecklist) SawChecklist = true;
+                if (Phase == ClusterBootPhase::ActuatorCalibrationSweep) SawSweep = true;
+                if (Phase == ClusterBootPhase::TelemetryReadyBanner) SawBanner = true;
+
+                // Emit reference renders for SportChronoGForce checklist (t ~ 1.00s) & CobaltDualDial sweep peak (t ~ 2.15s)
+                if (ThemeIdx == 0 && Tick == 20)
+                {
+                    RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.03f, 0.035f, 0.045f, 1.0f }, RgbaOut);
+                    if (!WriteUncompressedRgbaPng(OutDir / "ClusterBootDiagnosticsRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
+                    {
+                        return 1;
+                    }
+                }
+                if (ThemeIdx == 3 && Tick == 43)
+                {
+                    RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.018f, 0.028f, 0.044f, 1.0f }, RgbaOut);
+                    if (!WriteUncompressedRgbaPng(OutDir / "ClusterBootCalibrationSweepRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
+                    {
+                        return 1;
+                    }
+                }
+            }
+
+            if (!SawChecklist || !SawSweep || !SawBanner || BootEncoder.QueryBootSequenceActive())
+            {
+                std::cerr << "[FAIL] Boot sequence lifecycle failed for theme index " << ThemeIdx << "!\n";
+                return 1;
+            }
+        }
+        std::cout << "[PASS] Power-On ECU Diagnostic Checklist & Full-Scale Calibration Sweep verified across all 4 Cluster Themes.\n";
     }
 
-    std::cout << "[PASS] Emitted 12 deterministic PNG renders in " << OutDir.string() << "\n";
+    std::cout << "[PASS] Emitted 14 deterministic PNG renders in " << OutDir.string() << "\n";
     return 0;
 }

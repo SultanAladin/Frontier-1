@@ -424,6 +424,9 @@ class CockpitGpuWorkbench
         this.widgetEncoder.spawnPopup(DashboardPopupKind.FuelLowWarning, "Fuel Reserve Low", "6.2L Left  -  32 km Range  -  Oasis 168 m", 3.4);
         this.widgetEncoder.spawnPopup(DashboardPopupKind.CrewChatMessage, "Convoy Crew Chat", "Lead Car: Sector 2 clear, apex line open", 4.6);
 
+        // Run power-on OS initialization & ECU self-check sequence on the 3D instrument cluster binnacle on launch
+        this.cluEncoder.beginBootSequence();
+
         requestAnimationFrame(ts => this.tick(ts));
     }
 
@@ -527,8 +530,14 @@ class CockpitGpuWorkbench
         document.querySelectorAll("[data-cluster]").forEach(btn => {
             btn.addEventListener("click", () => {
                 this.config.clusterTheme = Number(btn.dataset.cluster);
+                this.cluEncoder.beginBootSequence();
                 this.syncUiButtons();
             });
+        });
+
+        document.getElementById("BtnClusterBootCheck")?.addEventListener("click", () => {
+            this.cluEncoder.beginBootSequence();
+            this.syncUiButtons();
         });
 
         document.querySelectorAll("[data-hmipage]").forEach(btn => {
@@ -687,10 +696,11 @@ class CockpitGpuWorkbench
                     this.syncUiButtons();
                 }
             }
-            if (e.code === "Digit1") { this.config.clusterTheme = 0; this.syncUiButtons(); }
-            if (e.code === "Digit2") { this.config.clusterTheme = 1; this.syncUiButtons(); }
-            if (e.code === "Digit3") { this.config.clusterTheme = 2; this.syncUiButtons(); }
-            if (e.code === "Digit4") { this.config.clusterTheme = 3; this.syncUiButtons(); }
+            if (e.code === "Digit1") { this.config.clusterTheme = 0; this.cluEncoder.beginBootSequence(); this.syncUiButtons(); }
+            if (e.code === "Digit2") { this.config.clusterTheme = 1; this.cluEncoder.beginBootSequence(); this.syncUiButtons(); }
+            if (e.code === "Digit3") { this.config.clusterTheme = 2; this.cluEncoder.beginBootSequence(); this.syncUiButtons(); }
+            if (e.code === "Digit4") { this.config.clusterTheme = 3; this.cluEncoder.beginBootSequence(); this.syncUiButtons(); }
+            if (e.code === "KeyI")   { this.cluEncoder.beginBootSequence(); this.syncUiButtons(); }
             if (e.code === "KeyU")   { this.config.widgetLayout = (this.config.widgetLayout + 1) % 8; this.syncUiButtons(); }
             if (e.code === "KeyF")   { this.config.fuelStationRouteActive = !this.config.fuelStationRouteActive; this.syncUiButtons(); }
             if (e.code === "KeyL")   { this.config.scenarioLeadCar = !this.config.scenarioLeadCar; this.syncUiButtons(); }
@@ -749,7 +759,10 @@ class CockpitGpuWorkbench
                 const hit = this.hmiEncoder.resolveTouch(surfHit.u, surfHit.v);
                 if (hit.command !== HmiCommand.None)
                 {
+                    const prevTheme = this.config.clusterTheme;
                     CenterConsoleHmiEncoder.applyTouchResult(hit, this.config);
+                    if (this.config.clusterTheme !== prevTheme)
+                        this.cluEncoder.beginBootSequence();
                     this.syncUiButtons();
                     return;
                 }
@@ -845,6 +858,17 @@ class CockpitGpuWorkbench
         document.getElementById("BtnArOncoming")?.classList.toggle("danger-active", this.config.scenarioOncoming || this.simulator.reading.arHud.oncomingThreatActive);
         document.getElementById("BtnArLowFuel")?.classList.toggle("warn-active", this.simulator.reading.fuelLevel01 <= 0.16);
         document.getElementById("BtnArAnimal")?.classList.toggle("warn-active", this.config.scenarioAnimal);
+
+        const bootBtn = document.getElementById("BtnClusterBootCheck");
+        const bootLbl = document.getElementById("LblClusterBootCheck");
+        const booting = this.cluEncoder.isBootActive();
+        bootBtn?.classList.toggle("active", booting);
+        if (bootLbl)
+        {
+            bootLbl.textContent = booting
+                ? `OS Self-Check Running · ${Math.round(this.cluEncoder.getBootProgress01() * 100)}%`
+                : "Ignition · OS System Check (Key: I)";
+        }
     }
 
     renderInstrumentFbo(targetFbo, primitiveBuffer, clearAlpha, useLockedHmiFont = false)

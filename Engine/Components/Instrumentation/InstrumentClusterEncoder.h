@@ -7,6 +7,7 @@
 
 #include "Engine/Components/Instrumentation/InstrumentPrimitiveBuffer.h"
 #include "Engine/Components/Instrumentation/InstrumentSpringMotion.h"
+#include "Engine/Components/Instrumentation/ReusableClusterWidgets.h"
 #include "Engine/Components/Instrumentation/VehicleInstrumentReading.h"
 
 namespace Frontier::Components::Instrumentation
@@ -15,10 +16,21 @@ namespace Frontier::Components::Instrumentation
 class InstrumentClusterEncoder
 {
 public:
-    static constexpr uint32_t DefaultWidthPx  = 1280u;
-    static constexpr uint32_t DefaultHeightPx = 480u;
+    static constexpr uint32_t DefaultWidthPx      = 1280u;
+    static constexpr uint32_t DefaultHeightPx     = 480u;
+    static constexpr float    BootDurationSeconds = 3.40f;
 
     void Initialize() noexcept;
+
+    void BeginBootSequence() noexcept;
+
+    void SkipBootSequence() noexcept;
+
+    [[nodiscard]] bool QueryBootSequenceActive() const noexcept;
+
+    [[nodiscard]] float QueryBootProgress01() const noexcept;
+
+    [[nodiscard]] ClusterBootPhase QueryActiveBootPhase() const noexcept;
 
     void EncodeSurface(
         InstrumentPrimitiveBuffer&         OutBuffer,
@@ -69,6 +81,9 @@ private:
     PeakHoldIndicator  PeakRpmTracker_        {};
     PeakHoldIndicator  PeakCombinedGTracker_  {};
     int32_t            PreviousGear_          = 1;
+    bool               BootSequenceActive_    = false;
+    float              BootElapsedSeconds_    = 0.0f;
+    ClusterBootPhase   ActiveBootPhase_       = ClusterBootPhase::Inactive;
 };
 
 } // namespace Frontier::Components::Instrumentation

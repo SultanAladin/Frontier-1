@@ -35,6 +35,42 @@ void InstrumentClusterEncoder::Initialize() noexcept
     PeakRpmTracker_        = {};
     PeakCombinedGTracker_  = {};
     PreviousGear_          = 1;
+    BootSequenceActive_    = false;
+    BootElapsedSeconds_    = 0.0f;
+    ActiveBootPhase_       = ClusterBootPhase::Inactive;
+}
+
+void InstrumentClusterEncoder::BeginBootSequence() noexcept
+{
+    BootSequenceActive_ = true;
+    BootElapsedSeconds_ = 0.0f;
+    ActiveBootPhase_    = ClusterBootPhase::DisplayApertureWake;
+}
+
+void InstrumentClusterEncoder::SkipBootSequence() noexcept
+{
+    BootSequenceActive_ = false;
+    BootElapsedSeconds_ = BootDurationSeconds;
+    ActiveBootPhase_    = ClusterBootPhase::Inactive;
+}
+
+bool InstrumentClusterEncoder::QueryBootSequenceActive() const noexcept
+{
+    return BootSequenceActive_;
+}
+
+float InstrumentClusterEncoder::QueryBootProgress01() const noexcept
+{
+    if (!BootSequenceActive_)
+    {
+        return 1.0f;
+    }
+    return std::clamp(BootElapsedSeconds_ / BootDurationSeconds, 0.0f, 1.0f);
+}
+
+ClusterBootPhase InstrumentClusterEncoder::QueryActiveBootPhase() const noexcept
+{
+    return ActiveBootPhase_;
 }
 
 void InstrumentClusterEncoder::EncodeSurface(
@@ -64,31 +100,90 @@ void InstrumentClusterEncoder::EncodeSurface(
     }
     (void)GearScalePulse_.AdvanceMotion(1.0f, 26.0f, 0.62f, Dt);
 
+    float                       DisplayRpm        = SmoothedRpm;
+    float                       DisplaySpeedKph   = SmoothedSpeed;
+    float                       DisplayLatG       = SmoothedLatG;
+    float                       DisplayLonG       = SmoothedLonG;
+    float                       DisplayPeakG      = PeakCombinedG;
+    VehicleInstrumentReading    EffectiveReading       = Reading;
+    HmiInteractiveConfiguration EffectiveConfiguration = Configuration;
+    ClusterBootCalibrationReading BootReading          {};
+
+    if (BootSequenceActive_)
+    {
+        BootReading = ReusableClusterWidgets::ComputeBootCalibrationReading(
+            BootElapsedSeconds_,
+            BootDurationSeconds,
+            Configuration.ClusterTheme,
+            Reading,
+            Configuration,
+            SmoothedRpm,
+            SmoothedSpeed,
+            SmoothedLatG,
+            SmoothedLonG,
+            PeakCombinedG);
+
+        if (BootReading.BootSequenceActive)
+        {
+            ActiveBootPhase_                    = BootReading.ActivePhase;
+            DisplayRpm                          = BootReading.CalibratedRpm;
+            DisplaySpeedKph                     = BootReading.CalibratedSpeedKph;
+            DisplayLatG                         = BootReading.CalibratedLateralG;
+            DisplayLonG                         = BootReading.CalibratedLongitudinalG;
+            DisplayPeakG                        = BootReading.CalibratedPeakG;
+            EffectiveReading.ActiveGear         = BootReading.CalibratedGear;
+            EffectiveReading.CoolantTempCelsius = BootReading.CalibratedCoolantCelsius;
+            EffectiveReading.FuelFraction01     = BootReading.CalibratedFuel01;
+            EffectiveReading.EscIntervening     = BootReading.BulbCheckIlluminated || Reading.EscIntervening;
+            EffectiveConfiguration.DriveProfile = BootReading.CalibratedDriveProfile;
+        }
+    }
+
     const bool RedlineFlash =
-        (SmoothedRpm >= Reading.RedlineRpm) &&
-        (std::sin(static_cast<float>(Reading.ElapsedSeconds) * 32.0f) > -0.10f);
+        BootReading.CalibrationRedlineAlert ||
+        ((DisplayRpm >= Reading.RedlineRpm) &&
+         (std::sin(static_cast<float>(Reading.ElapsedSeconds) * 32.0f) > -0.10f));
 
     switch (Configuration.ClusterTheme)
     {
         case ClusterDesignTheme::SportChronoGForce:
-            EncodeSportChronoGForce(OutBuffer, Typeface, Reading, Configuration, SmoothedRpm, SmoothedSpeed, SmoothedLatG, SmoothedLonG, PeakCombinedG);
+            EncodeSportChronoGForce(OutBuffer, Typeface, EffectiveReading, EffectiveConfiguration, DisplayRpm, DisplaySpeedKph, DisplayLatG, DisplayLonG, DisplayPeakG);
             break;
 
         case ClusterDesignTheme::ApexHockeyRibbon:
-            EncodeApexHockeyRibbon(OutBuffer, Typeface, Reading, Configuration, SmoothedRpm, SmoothedSpeed, RedlineFlash);
+            EncodeApexHockeyRibbon(OutBuffer, Typeface, EffectiveReading, EffectiveConfiguration, DisplayRpm, DisplaySpeedKph, RedlineFlash);
             break;
 
         case ClusterDesignTheme::LuxuryFiligreeMedallion:
-            EncodeLuxuryFiligreeMedallion(OutBuffer, Typeface, SmoothedRpm, SmoothedSpeed);
+            EncodeLuxuryFiligreeMedallion(OutBuffer, Typeface, DisplayRpm, DisplaySpeedKph);
             break;
 
         case ClusterDesignTheme::CobaltDualDialShowcase:
-            EncodeCobaltDualDialShowcase(OutBuffer, Typeface, Reading, SmoothedRpm, SmoothedSpeed);
+            EncodeCobaltDualDialShowcase(OutBuffer, Typeface, EffectiveReading, DisplayRpm, DisplaySpeedKph);
             break;
 
         default:
-            EncodeSportChronoGForce(OutBuffer, Typeface, Reading, Configuration, SmoothedRpm, SmoothedSpeed, SmoothedLatG, SmoothedLonG, PeakCombinedG);
+            EncodeSportChronoGForce(OutBuffer, Typeface, EffectiveReading, EffectiveConfiguration, DisplayRpm, DisplaySpeedKph, DisplayLatG, DisplayLonG, DisplayPeakG);
             break;
+    }
+
+    if (BootSequenceActive_ && BootReading.BootSequenceActive)
+    {
+        BootDiagnosticOverlayDescriptor OverlayDesc {};
+        OverlayDesc.ThemeVariant       = Configuration.ClusterTheme;
+        OverlayDesc.ActivePhase        = BootReading.ActivePhase;
+        OverlayDesc.ElapsedBootSeconds = BootReading.ElapsedBootSeconds;
+        OverlayDesc.OverallProgress01  = BootReading.OverallProgress01;
+        OverlayDesc.ApertureOpen01     = BootReading.ApertureOpen01;
+        OverlayDesc.SweepEnvelope01    = BootReading.SweepEnvelope01;
+        ReusableClusterWidgets::AppendBootDiagnosticOverlay(OutBuffer, Typeface, OverlayDesc);
+
+        BootElapsedSeconds_ += Dt;
+        if (BootElapsedSeconds_ >= BootDurationSeconds)
+        {
+            BootSequenceActive_ = false;
+            ActiveBootPhase_    = ClusterBootPhase::Inactive;
+        }
     }
 }
 

@@ -849,6 +849,48 @@ body.resizing * {
   color: #d8d8d8;
 }
 
+.boot-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 29px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid #2ee58f40;
+  background: #13221b;
+  color: #8af4be;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  white-space: nowrap;
+}
+
+.boot-trigger-btn:hover {
+  background: #183024;
+  border-color: #2ee58f80;
+  color: #c2fbe0;
+}
+
+.boot-trigger-btn .boot-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2ee58f;
+  box-shadow: 0 0 6px #2ee58faa;
+}
+
+.boot-trigger-btn.booting {
+  background: #2b1d10;
+  border-color: #ffb45488;
+  color: #ffd394;
+}
+
+.boot-trigger-btn.booting .boot-dot {
+  background: #ffb454;
+  box-shadow: 0 0 8px #ffb454cc;
+}
+
 .viewport-tool-divider {
   flex: none;
   width: 1px;

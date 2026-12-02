@@ -160,6 +160,57 @@ struct DirectionalHeaderStripDescriptor
     std::string_view StatusHeadline = "2018.01.31    12:36       16^C";
 };
 
+enum class ClusterBootPhase : uint8_t
+{
+    Inactive                 = 0u,
+    DisplayApertureWake      = 1u,
+    DiagnosticChecklist      = 2u,
+    ActuatorCalibrationSweep = 3u,
+    TelemetryReadyBanner     = 4u,
+};
+
+struct ClusterBootThemeColors
+{
+    RgbaColor PrimaryAccentTint    { 0.95f, 0.31f, 0.21f, 1.00f };
+    RgbaColor SecondaryAccentTint  { 0.18f, 0.90f, 0.56f, 1.00f };
+    RgbaColor PanelSurfaceTint     { 0.036f, 0.044f, 0.058f, 0.94f };
+    RgbaColor PanelBorderTint      { 0.34f, 0.42f, 0.52f, 0.78f };
+    float     TopBannerCenterY     = 40.0f;
+    bool      EnableChamferCorners = false;
+};
+
+struct ClusterBootCalibrationReading
+{
+    ClusterBootPhase    ActivePhase              = ClusterBootPhase::Inactive;
+    bool                BootSequenceActive       = false;
+    float               ElapsedBootSeconds       = 0.0f;
+    float               OverallProgress01        = 1.0f;
+    float               ApertureOpen01           = 1.0f;
+    float               SweepEnvelope01          = 0.0f;
+    float               LiveBlend01              = 1.0f;
+    float               CalibratedRpm            = 850.0f;
+    float               CalibratedSpeedKph       = 0.0f;
+    float               CalibratedCoolantCelsius = 90.0f;
+    float               CalibratedFuel01         = 0.5f;
+    float               CalibratedLateralG       = 0.0f;
+    float               CalibratedLongitudinalG  = 0.0f;
+    float               CalibratedPeakG          = 0.0f;
+    int32_t             CalibratedGear           = 0;
+    VehicleDriveProfile CalibratedDriveProfile   = VehicleDriveProfile::Sport;
+    bool                CalibrationRedlineAlert  = false;
+    bool                BulbCheckIlluminated     = false;
+};
+
+struct BootDiagnosticOverlayDescriptor
+{
+    ClusterDesignTheme ThemeVariant       = ClusterDesignTheme::SportChronoGForce;
+    ClusterBootPhase   ActivePhase        = ClusterBootPhase::Inactive;
+    float              ElapsedBootSeconds = 0.0f;
+    float              OverallProgress01  = 0.0f;
+    float              ApertureOpen01     = 1.0f;
+    float              SweepEnvelope01    = 0.0f;
+};
+
 //------------------------------------------------------------------------------------------------------------------------
 //                                           REUSABLE CLUSTER WIDGET ENCODERS
 //------------------------------------------------------------------------------------------------------------------------
@@ -291,6 +342,33 @@ public:
         float                          OriginX,
         float                          CenterY,
         float                          StepPx);
+
+    [[nodiscard]] static ClusterBootThemeColors ResolveBootThemeColors(
+        ClusterDesignTheme ThemeVariant) noexcept;
+
+    [[nodiscard]] static ClusterBootCalibrationReading ComputeBootCalibrationReading(
+        float                              ElapsedBootSeconds,
+        float                              TotalBootDurationSeconds,
+        ClusterDesignTheme                 ThemeVariant,
+        const VehicleInstrumentReading&    LiveReading,
+        const HmiInteractiveConfiguration& LiveConfiguration,
+        float                              LiveSmoothedRpm,
+        float                              LiveSmoothedSpeedKph,
+        float                              LiveSmoothedLateralG,
+        float                              LiveSmoothedLongitudinalG,
+        float                              LivePeakCombinedG) noexcept;
+
+    static void AppendCheckSymbol(
+        InstrumentPrimitiveBuffer& Buffer,
+        float                      CenterX,
+        float                      CenterY,
+        float                      ExtentPx,
+        const RgbaColor&           SymbolTint);
+
+    static void AppendBootDiagnosticOverlay(
+        InstrumentPrimitiveBuffer&             Buffer,
+        const ProceduralTypefaceSheet&         Typeface,
+        const BootDiagnosticOverlayDescriptor& Descriptor);
 };
 
 } // namespace Frontier::Components::Instrumentation

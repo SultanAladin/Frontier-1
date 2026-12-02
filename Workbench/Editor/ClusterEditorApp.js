@@ -79,8 +79,9 @@ function parseInitialUrlParams()
 
     const rawView = (params.get("view") || params.get("dim") || "2d").trim().toUpperCase();
     const dimension = rawView === "3D" ? "3D" : "2D";
+    const skipInitialBoot = params.get("noboot") === "1";
 
-    return { pageMeta, dimension };
+    return { pageMeta, dimension, skipInitialBoot };
 }
 
 function loadJsonStorage(key, fallback)
@@ -110,7 +111,7 @@ function saveJsonStorage(key, value)
 
 async function bootClusterEditor()
 {
-    const { pageMeta: initialPage, dimension: initialDim } = parseInitialUrlParams();
+    const { pageMeta: initialPage, dimension: initialDim, skipInitialBoot } = parseInitialUrlParams();
 
     const canvas = document.getElementById("ClusterViewportCanvas");
     const renderer = new ClusterGpuRenderer(canvas);
@@ -144,6 +145,7 @@ async function bootClusterEditor()
         showSafeGuides: false,
         showLayerBounds: true,
         showCheckerboard: true,
+        autoBootOnSwitch: true,
 
         outlinerSearch: "",
         outlinerFilter: "All",      // "All" | "Pages" | "Scales" | "Readouts" | "Telemetry" | "Backdrop"
@@ -238,6 +240,8 @@ async function bootClusterEditor()
     const viewportFontSelectEl = document.getElementById("ViewportFontSelect");
     const loadCustomFontBtn    = document.getElementById("LoadCustomFontBtn");
     const customFontInputEl    = document.getElementById("CustomFontFileInput");
+    const triggerBootBtn       = document.getElementById("TriggerBootBtn");
+    const triggerBootLabelEl   = document.getElementById("TriggerBootLabel");
 
     const customFontRegistry   = [];
     let applyFontToEditorShell = false;
@@ -425,7 +429,36 @@ async function bootClusterEditor()
         viewportStatusPageEl.textContent = `PAGE ${page.code} / ${page.shortName.toUpperCase()}`;
     }
 
-    function selectClusterPage(themeId, applyPageDefaults = true)
+    function syncBootToolbarButton()
+    {
+        if (!triggerBootBtn || !triggerBootLabelEl) return;
+        const booting = renderer.cluEncoder.isBootActive();
+        triggerBootBtn.classList.toggle("booting", booting);
+        if (booting)
+        {
+            const pct = Math.round(renderer.cluEncoder.getBootProgress01() * 100);
+            triggerBootLabelEl.textContent = `Check ${pct}%`;
+        }
+        else
+        {
+            triggerBootLabelEl.textContent = "Init / Check";
+        }
+    }
+
+    function triggerClusterBoot(announceToast = false)
+    {
+        renderer.cluEncoder.beginBootSequence();
+        syncBootToolbarButton();
+        if (announceToast)
+        {
+            const page = getActivePageMeta();
+            showToast(`Running OS Init & ECU Diagnostics · ${page.shortName}`);
+        }
+    }
+
+    triggerBootBtn?.addEventListener("click", () => triggerClusterBoot(true));
+
+    function selectClusterPage(themeId, applyPageDefaults = true, playBoot = editorState.autoBootOnSwitch)
     {
         const page = ClusterPageCatalogue[clamp(themeId, 0, ClusterPageCatalogue.length - 1)];
         editorState.authored.config.clusterTheme = page.themeId;
@@ -440,8 +473,9 @@ async function bootClusterEditor()
             editorState.authored.config.driveProfile = page.defaultProfile;
         }
 
+        renderer.cluEncoder.skipBootSequence();
         renderer.snapEncoderSprings(renderer.composeManualReading(1 / 60, editorState.authored));
-        // Perform immediate synchronous analysis pass so Outliner & Inspector show fresh layer counts immediately
+        // Perform immediate synchronous analysis pass so Outliner & Inspector show fresh steady-state layer counts immediately
         renderer.cluEncoder.encodeSurface(
             renderer.cluBuffer,
             renderer.typeface,
@@ -459,6 +493,9 @@ async function bootClusterEditor()
         renderOutliner();
         renderInspector();
         renderPagesDrawerCards();
+
+        if (playBoot)
+            triggerClusterBoot(false);
     }
 
     function setViewportDimension(dim)
@@ -824,6 +861,14 @@ async function bootClusterEditor()
                 )}
 
                 <section class="property-card">
+                    <h3><span>OS Power-On &amp; ECU Self-Checks</span><small>3.4S POST</small></h3>
+                    <div class="card-actions">
+                        <button type="button" id="InspReplayBootBtn">Replay OS Init &amp; System Check (I)</button>
+                        <button type="button" id="InspToggleAutoBootBtn">${editorState.autoBootOnSwitch ? "Auto-Init on Switch: ON" : "Auto-Init on Switch: OFF"}</button>
+                    </div>
+                </section>
+
+                <section class="property-card">
                     <h3><span>Typography &amp; Custom Font</span><small>${escapeHtml(atlasDim)} SDF</small></h3>
                     <label class="field">
                         <span><span>Active GPU Typeface</span><b>${escapeHtml(renderer.typeface.activeFontLabel)}</b></span>
@@ -913,6 +958,8 @@ async function bootClusterEditor()
             inspectorContainerEl.querySelectorAll("[data-rpm-preset]").forEach(btn => {
                 btn.addEventListener("click", () => {
                     if (editorState.mode !== "EDIT") setTelemetryMode("EDIT");
+                    renderer.cluEncoder.skipBootSequence();
+                    syncBootToolbarButton();
                     s.engineRpm = Number(btn.dataset.rpmPreset);
                     s.speedKph  = Number(btn.dataset.spdPreset);
                     s.activeGear= Number(btn.dataset.gearPreset);
@@ -920,6 +967,15 @@ async function bootClusterEditor()
                     renderer.snapEncoderSprings(renderer.composeManualReading(1 / 60, s));
                     renderInspector();
                 });
+            });
+
+            document.getElementById("InspReplayBootBtn")?.addEventListener("click", () => {
+                triggerClusterBoot(true);
+            });
+            document.getElementById("InspToggleAutoBootBtn")?.addEventListener("click", () => {
+                editorState.autoBootOnSwitch = !editorState.autoBootOnSwitch;
+                renderInspector();
+                showToast(`Auto-Init on Page Switch: ${editorState.autoBootOnSwitch ? "Enabled" : "Disabled"}`);
             });
 
             document.getElementById("InspDriveProfileSelect")?.addEventListener("change", e => {
@@ -950,6 +1006,8 @@ async function bootClusterEditor()
             });
 
             const updateHeroReadout = () => {
+                renderer.cluEncoder.skipBootSequence();
+                syncBootToolbarButton();
                 const rpmEl = document.getElementById("InspHeroRpm");
                 const sgEl  = document.getElementById("InspHeroSpeedGear");
                 const gLbl  = s.activeGear < 0 ? "R" : (s.activeGear === 0 ? "N" : String(s.activeGear));
@@ -1175,7 +1233,7 @@ async function bootClusterEditor()
             `);
         }
 
-        if (editorState.showLayerBounds && editorState.selectedNodeId.startsWith("layer-"))
+        if (!renderer.cluEncoder.isBootActive() && editorState.showLayerBounds && editorState.selectedNodeId.startsWith("layer-"))
         {
             const layerDef = ClusterLayerDefinitions.find(d => d.id === editorState.selectedNodeId);
             const sum      = renderer.cluBuffer.layerSummaries.get(editorState.selectedNodeId);
@@ -1503,6 +1561,10 @@ async function bootClusterEditor()
         showToast(`Exported cluster-${page.slug}-diagnostics.json`);
     }
 
+    document.getElementById("CcReplayBootBtn")?.addEventListener("click", () => {
+        document.getElementById("ControlCenterDrawer").hidden = true;
+        triggerClusterBoot(true);
+    });
     document.getElementById("CcExportJsonBtn").addEventListener("click", exportClusterDiagnosticsJson);
     document.getElementById("CcResetAllOverridesBtn").addEventListener("click", () => {
         for (const p of ClusterPageCatalogue)
@@ -1688,6 +1750,10 @@ async function bootClusterEditor()
             editorState.showLayerBounds = !editorState.showLayerBounds;
             syncGuideAndBoundButtons();
         }
+        else if (e.key.toLowerCase() === "i")
+        {
+            triggerClusterBoot(true);
+        }
         else if (e.key >= "1" && e.key <= "4")
         {
             selectClusterPage(Number(e.key) - 1, true);
@@ -1713,11 +1779,12 @@ async function bootClusterEditor()
     //--------------------------------------------------------------------------------------------------------------------
 
     setViewportDimension(initialDim);
-    selectClusterPage(initialPage.themeId, false);
+    selectClusterPage(initialPage.themeId, false, !skipInitialBoot);
 
-    let prevNow      = performance.now();
-    let fpsSmoothed  = 60.0;
-    let uiTickAccum  = 0.0;
+    let prevNow       = performance.now();
+    let fpsSmoothed   = 60.0;
+    let uiTickAccum   = 0.0;
+    let wasBootActive = renderer.cluEncoder.isBootActive();
 
     function animationLoop(nowMs)
     {
@@ -1727,6 +1794,15 @@ async function bootClusterEditor()
 
         const { reading } = renderer.renderFrame(dt, editorState);
         update2DOverlaySvg();
+        syncBootToolbarButton();
+
+        const nowBootActive = renderer.cluEncoder.isBootActive();
+        if (wasBootActive && !nowBootActive)
+        {
+            renderOutliner();
+            renderInspector();
+        }
+        wasBootActive = nowBootActive;
 
         uiTickAccum += dt;
         if (uiTickAccum >= 0.12)

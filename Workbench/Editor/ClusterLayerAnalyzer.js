@@ -149,8 +149,11 @@ function parseHexToRgb01(hex)
     return [((n >> 16) & 255) / 255.0, ((n >> 8) & 255) / 255.0, (n & 255) / 255.0];
 }
 
-function classifyClusterPrimitive(themeId, rawIndex, d, base)
+function classifyClusterPrimitive(themeId, rawIndex, d, base, bootOverlayStartIndex = -1)
 {
+    if (bootOverlayStartIndex >= 0 && rawIndex >= bootOverlayStartIndex)
+        return "layer-header-status";
+
     const cx  = d[base + 0];
     const cy  = d[base + 1];
     const hx  = d[base + 2];
@@ -278,7 +281,7 @@ export class LayeredClusterBuffer extends InstrumentPrimitiveBuffer
         for (let i = 0; i < nRaw; i++)
         {
             const base    = i * 24;
-            const layerId = classifyClusterPrimitive(themeId, i, rawD, base);
+            const layerId = classifyClusterPrimitive(themeId, i, rawD, base, this.bootOverlayStartIndex);
             this.rawLayerIds[i] = layerId;
 
             const summary = this.layerSummaries.get(layerId);

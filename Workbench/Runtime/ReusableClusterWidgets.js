@@ -923,4 +923,513 @@ export const ReusableClusterWidgets = {
             }
         }
     },
+
+    resolveBootThemeColors(themeId)
+    {
+        switch (themeId)
+        {
+            case 0:
+                return {
+                    primaryAccentTint:    [0.95, 0.31, 0.21, 1.00],
+                    secondaryAccentTint:  [0.18, 0.90, 0.56, 1.00],
+                    panelSurfaceTint:     [0.036, 0.044, 0.058, 0.94],
+                    panelBorderTint:      [0.38, 0.46, 0.56, 0.80],
+                    topBannerCenterY:     38.0,
+                    enableChamferCorners: false,
+                };
+            case 1:
+                return {
+                    primaryAccentTint:    [0.98, 0.38, 0.14, 1.00],
+                    secondaryAccentTint:  [0.20, 0.92, 0.56, 1.00],
+                    panelSurfaceTint:     [0.022, 0.022, 0.028, 0.95],
+                    panelBorderTint:      [0.62, 0.28, 0.16, 0.84],
+                    topBannerCenterY:     38.0,
+                    enableChamferCorners: true,
+                };
+            case 2:
+                return {
+                    primaryAccentTint:    [0.92, 0.76, 0.44, 1.00],
+                    secondaryAccentTint:  [0.34, 0.76, 0.96, 1.00],
+                    panelSurfaceTint:     [0.034, 0.030, 0.040, 0.94],
+                    panelBorderTint:      [0.74, 0.58, 0.32, 0.82],
+                    topBannerCenterY:     38.0,
+                    enableChamferCorners: false,
+                };
+            case 3:
+            default:
+                return {
+                    primaryAccentTint:    [0.16, 0.88, 1.00, 1.00],
+                    secondaryAccentTint:  [0.20, 0.92, 0.62, 1.00],
+                    panelSurfaceTint:     [0.028, 0.048, 0.078, 0.94],
+                    panelBorderTint:      [0.18, 0.72, 0.96, 0.86],
+                    topBannerCenterY:     68.0,
+                    enableChamferCorners: true,
+                };
+        }
+    },
+
+    computeBootCalibrationReading(
+        elapsedBootSeconds,
+        totalBootDurationSeconds,
+        themeId,
+        liveReading,
+        liveConfiguration,
+        liveSmoothedRpm,
+        liveSmoothedSpeedKph,
+        liveSmoothedLateralG,
+        liveSmoothedLongitudinalG,
+        livePeakCombinedG)
+    {
+        const smoothStep01 = (edge0, edge1, x) => {
+            const span = Math.max(edge1 - edge0, 1e-5);
+            const t    = Math.max(0.0, Math.min(1.0, (x - edge0) / span));
+            return t * t * (3.0 - 2.0 * t);
+        };
+        const easeInOutQuint = (x) => {
+            const t = Math.max(0.0, Math.min(1.0, x));
+            return t < 0.5 ? (16.0 * t * t * t * t * t) : (1.0 - Math.pow(-2.0 * t + 2.0, 5.0) * 0.5);
+        };
+
+        const duration    = Math.max(totalBootDurationSeconds, 0.5);
+        const liveCoolant = liveReading.coolantCelsius ?? liveReading.coolantTempCelsius ?? 90.0;
+        const liveFuel    = Math.max(0.0, Math.min(1.0, liveReading.fuelLevel01 ?? liveReading.fuelFraction01 ?? 0.7));
+
+        if (elapsedBootSeconds < 0.0 || elapsedBootSeconds >= duration)
+        {
+            return {
+                activePhase: 0,
+                bootSequenceActive: false,
+                elapsedBootSeconds: duration,
+                overallProgress01: 1.0,
+                apertureOpen01: 1.0,
+                sweepEnvelope01: 0.0,
+                liveBlend01: 1.0,
+                calibratedRpm: liveSmoothedRpm,
+                calibratedSpeedKph: liveSmoothedSpeedKph,
+                calibratedCoolantCelsius: liveCoolant,
+                calibratedFuel01: liveFuel,
+                calibratedLateralG: liveSmoothedLateralG,
+                calibratedLongitudinalG: liveSmoothedLongitudinalG,
+                calibratedPeakG: livePeakCombinedG,
+                calibratedGear: liveReading.activeGear ?? 1,
+                calibratedDriveProfile: liveConfiguration.driveProfile ?? 1,
+                calibrationRedlineAlert: false,
+                bulbCheckIlluminated: false,
+            };
+        }
+
+        const t              = elapsedBootSeconds;
+        const apertureOpen01 = smoothStep01(0.00, 0.46, t);
+        let activePhase      = 4;
+        if (t < 0.46) activePhase = 1;
+        else if (t < 1.66) activePhase = 2;
+        else if (t < 2.84) activePhase = 3;
+
+        let sweep01 = 0.0;
+        if (t >= 1.62 && t < 2.20)
+            sweep01 = easeInOutQuint((t - 1.62) / 0.58);
+        else if (t >= 2.20 && t < 2.82)
+            sweep01 = 1.0 - easeInOutQuint((t - 2.20) / 0.62);
+
+        const liveBlend = smoothStep01(2.24, 2.86, t);
+        const maxDialRpm = (themeId === 1 || themeId === 3)
+            ? 9000.0
+            : (themeId === 2 ? 8000.0 : Math.max(8000.0, liveReading.maximumRpm || 8500.0));
+        const maxDialSpeedKph = themeId === 3 ? 180.0 : (themeId === 1 ? 299.0 : 260.0);
+
+        const calibratedRpm      = (sweep01 * maxDialRpm) * (1.0 - liveBlend) + liveSmoothedRpm * liveBlend;
+        const calibratedSpeedKph = (sweep01 * maxDialSpeedKph) * (1.0 - liveBlend) + liveSmoothedSpeedKph * liveBlend;
+
+        let sensorBar01 = 0.0;
+        if (t >= 0.56 && t < 1.38) sensorBar01 = smoothStep01(0.56, 1.24, t);
+        else if (t >= 1.38 && t < 2.24) sensorBar01 = 1.0;
+        else if (t >= 2.24) sensorBar01 = 1.0 - liveBlend;
+
+        const testCoolantC             = 40.0 + sensorBar01 * 74.0;
+        const calibratedCoolantCelsius = testCoolantC * (1.0 - liveBlend) + liveCoolant * liveBlend;
+        const calibratedFuel01         = sensorBar01 * (1.0 - liveBlend) + liveFuel * liveBlend;
+
+        let orbitLatG = 0.0, orbitLonG = 0.0, orbitPeakG = 0.0;
+        if (t >= 1.66 && t < 2.72)
+        {
+            const orbitPhase = (t - 1.66) / 1.06;
+            const orbitAmp   = Math.sin(orbitPhase * kPi);
+            const orbitAngle = -0.5 * kPi + orbitPhase * 2.0 * kPi;
+            orbitLatG  = Math.cos(orbitAngle) * orbitAmp;
+            orbitLonG  = Math.sin(orbitAngle) * orbitAmp;
+            orbitPeakG = smoothStep01(1.66, 2.18, t);
+        }
+
+        const gearSteps = [-1, 0, 1, 2, 3, 4, 5, 6];
+        let calibratedGear = liveReading.activeGear ?? 1;
+        if (t < 0.62) calibratedGear = 0;
+        else if (t < 2.48) calibratedGear = gearSteps[Math.max(0, Math.min(7, Math.floor((t - 0.62) / 0.23)))];
+
+        let calibratedDriveProfile = liveConfiguration.driveProfile ?? 1;
+        if (t >= 0.72 && t < 1.68)
+            calibratedDriveProfile = Math.max(0, Math.min(3, Math.floor((t - 0.72) / 0.24)));
+
+        return {
+            activePhase,
+            bootSequenceActive: true,
+            elapsedBootSeconds: t,
+            overallProgress01: Math.max(0.0, Math.min(1.0, t / duration)),
+            apertureOpen01,
+            sweepEnvelope01: sweep01,
+            liveBlend01: liveBlend,
+            calibratedRpm,
+            calibratedSpeedKph,
+            calibratedCoolantCelsius,
+            calibratedFuel01,
+            calibratedLateralG: orbitLatG * (1.0 - liveBlend) + liveSmoothedLateralG * liveBlend,
+            calibratedLongitudinalG: orbitLonG * (1.0 - liveBlend) + liveSmoothedLongitudinalG * liveBlend,
+            calibratedPeakG: orbitPeakG * (1.0 - liveBlend) + livePeakCombinedG * liveBlend,
+            calibratedGear,
+            calibratedDriveProfile,
+            calibrationRedlineAlert: (t >= 2.08 && t <= 2.30),
+            bulbCheckIlluminated: (t >= 0.28 && t <= 1.68),
+        };
+    },
+
+    appendCheckSymbol(buf, centerX, centerY, extentPx, symbolTint)
+    {
+        const s  = extentPx;
+        const x0 = centerX - 0.42 * s, y0 = centerY + 0.04 * s;
+        const x1 = centerX - 0.10 * s, y1 = centerY + 0.36 * s;
+        const x2 = centerX + 0.46 * s, y2 = centerY - 0.34 * s;
+        const w  = Math.max(1.5, 0.19 * s);
+        GaugeComponents.appendOrientedBar(buf, x0, y0, x1, y1, w, symbolTint, w * 0.45, 2.0);
+        GaugeComponents.appendOrientedBar(buf, x1, y1, x2, y2, w, symbolTint, w * 0.45, 2.0);
+    },
+
+    appendBootDiagnosticOverlay(buf, typeface, desc)
+    {
+        if (!desc || !desc.activePhase) return;
+
+        const smoothStep01 = (edge0, edge1, x) => {
+            const span = Math.max(edge1 - edge0, 1e-5);
+            const t    = Math.max(0.0, Math.min(1.0, (x - edge0) / span));
+            return t * t * (3.0 - 2.0 * t);
+        };
+        const scaleAlpha = (rgba, aMul) => [rgba[0], rgba[1], rgba[2], Math.max(0.0, Math.min(1.0, rgba[3] * aMul))];
+
+        const widthF  = buf.widthPx || 1280.0;
+        const heightF = buf.heightPx || 480.0;
+        const t       = desc.elapsedBootSeconds;
+        const colors  = this.resolveBootThemeColors(desc.themeId);
+
+        // Subtle full-binnacle obsidian dim veil during POST checklist [0.00..1.78s]
+        if (t < 1.78)
+        {
+            const veilAlpha = 0.68 * (1.0 - smoothStep01(1.48, 1.78, t));
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: 0.5 * widthF, centerY: 0.5 * heightF, widthPx: widthF, heightPx: heightF,
+                cornerRadiusPx: 16.0,
+                primaryColor: [0.006, 0.008, 0.014, veilAlpha],
+                secondaryColor: [0.006, 0.008, 0.014, veilAlpha],
+            });
+        }
+
+        // 1. Bespoke per-theme radial / ribbon wake trace rings [0.05..1.88s]
+        if (t >= 0.05 && t < 1.88)
+        {
+            const wakeFade  = smoothStep01(0.05, 0.22, t) * (1.0 - smoothStep01(1.48, 1.88, t));
+            const wakeSweep = smoothStep01(0.06, 1.18, t);
+
+            if (desc.themeId === 0)
+            {
+                GaugeComponents.appendCircularArc(buf, {
+                    centerX: 376.0, centerY: 248.0, innerRadiusPx: 233.0, outerRadiusPx: 236.0,
+                    startAngleRad: -0.5 * kPi, sweepAngleRad: 2.0 * kPi * wakeSweep,
+                    haloRadiusPx: 6.0, roundCaps: true,
+                    startColor: scaleAlpha(colors.primaryAccentTint, 0.35 * wakeFade),
+                    endColor: scaleAlpha(colors.primaryAccentTint, 0.95 * wakeFade),
+                });
+                GaugeComponents.appendCircularArc(buf, {
+                    centerX: 1004.0, centerY: 248.0, innerRadiusPx: 110.5, outerRadiusPx: 113.0,
+                    startAngleRad: 0.5 * kPi - t * 2.6, sweepAngleRad: 1.45 * kPi * wakeSweep,
+                    haloRadiusPx: 5.0, roundCaps: true,
+                    startColor: scaleAlpha(colors.secondaryAccentTint, 0.25 * wakeFade),
+                    endColor: scaleAlpha(colors.primaryAccentTint, 0.90 * wakeFade),
+                });
+            }
+            else if (desc.themeId === 1)
+            {
+                const maxSt = wakeSweep * 9.0;
+                let prev    = this.evaluateCurvedRibbonRails(0.0);
+                for (let seg = 1; seg <= 18; seg++)
+                {
+                    const cur = this.evaluateCurvedRibbonRails(maxSt * (seg / 18.0));
+                    GaugeComponents.appendOrientedBar(
+                        buf, prev.tx, prev.ty, cur.tx, cur.ty, 2.2,
+                        scaleAlpha(colors.primaryAccentTint, 0.85 * wakeFade), 0.8, 5.0);
+                    prev = cur;
+                }
+            }
+            else if (desc.themeId === 2)
+            {
+                GaugeComponents.appendCircularArc(buf, {
+                    centerX: 640.0, centerY: 264.0, innerRadiusPx: 222.5, outerRadiusPx: 225.0,
+                    startAngleRad: -0.5 * kPi + t * 1.4, sweepAngleRad: 2.0 * kPi * wakeSweep,
+                    haloRadiusPx: 6.0, roundCaps: true,
+                    startColor: scaleAlpha(colors.secondaryAccentTint, 0.35 * wakeFade),
+                    endColor: scaleAlpha(colors.primaryAccentTint, 0.95 * wakeFade),
+                });
+                GaugeComponents.appendCircularArc(buf, {
+                    centerX: 640.0, centerY: 264.0, innerRadiusPx: 230.0, outerRadiusPx: 231.8,
+                    startAngleRad: 0.5 * kPi - t * 1.8, sweepAngleRad: -1.65 * kPi * wakeSweep,
+                    haloRadiusPx: 4.5, roundCaps: true,
+                    startColor: scaleAlpha(colors.primaryAccentTint, 0.25 * wakeFade),
+                    endColor: scaleAlpha(colors.secondaryAccentTint, 0.88 * wakeFade),
+                });
+            }
+            else
+            {
+                const centersX = [258.0, 1022.0];
+                for (let dIdx = 0; dIdx < 2; dIdx++)
+                {
+                    const dir = dIdx === 0 ? 1.0 : -1.0;
+                    GaugeComponents.appendCircularArc(buf, {
+                        centerX: centersX[dIdx], centerY: 246.0, innerRadiusPx: 201.0, outerRadiusPx: 203.8,
+                        startAngleRad: -0.5 * kPi + dir * t * 2.2, sweepAngleRad: dir * 1.75 * kPi * wakeSweep,
+                        haloRadiusPx: 6.0, roundCaps: true,
+                        startColor: scaleAlpha(colors.primaryAccentTint, 0.25 * wakeFade),
+                        endColor: scaleAlpha(colors.primaryAccentTint, 0.96 * wakeFade),
+                    });
+                }
+            }
+        }
+
+        // 2. Photonic OLED Aperture Wake Curtains & Horizontal Ignition Scanlines [0.00..0.54s]
+        if (t < 0.54)
+        {
+            const openFrac  = desc.apertureOpen01;
+            const halfGapPx = 2.0 + openFrac * (0.5 * heightF + 6.0);
+            const curtainH  = Math.max(0.0, 0.5 * heightF - halfGapPx);
+            const scanFade  = 1.0 - smoothStep01(0.36, 0.54, t);
+
+            if (curtainH > 0.5)
+            {
+                GaugeComponents.appendRoundedPanel(buf, {
+                    centerX: 0.5 * widthF, centerY: 0.5 * curtainH, widthPx: widthF, heightPx: curtainH,
+                    primaryColor: [0.006, 0.008, 0.012, 0.99], secondaryColor: [0.006, 0.008, 0.012, 0.99],
+                });
+                GaugeComponents.appendRoundedPanel(buf, {
+                    centerX: 0.5 * widthF, centerY: heightF - 0.5 * curtainH, widthPx: widthF, heightPx: curtainH,
+                    primaryColor: [0.006, 0.008, 0.012, 0.99], secondaryColor: [0.006, 0.008, 0.012, 0.99],
+                });
+            }
+
+            const topScanY = Math.max(4.0, Math.min(heightF - 4.0, 0.5 * heightF - halfGapPx));
+            const botScanY = Math.max(4.0, Math.min(heightF - 4.0, 0.5 * heightF + halfGapPx));
+            const scanTint = scaleAlpha(colors.primaryAccentTint, 0.92 * scanFade);
+            GaugeComponents.appendOrientedBar(buf, 40.0, topScanY, widthF - 40.0, topScanY, 2.2, scanTint, 0.8, 7.0);
+            GaugeComponents.appendOrientedBar(buf, 40.0, botScanY, widthF - 40.0, botScanY, 2.2, scanTint, 0.8, 7.0);
+        }
+
+        // 3. Center 6-Channel ECU Diagnostic Self-Check Panel [0.14..1.78s]
+        if (t >= 0.14 && t < 1.78)
+        {
+            const panelAlpha = smoothStep01(0.14, 0.30, t) * (1.0 - smoothStep01(1.56, 1.78, t));
+            const entryLift  = (1.0 - smoothStep01(0.14, 0.34, t)) * 14.0 - smoothStep01(1.54, 1.78, t) * 28.0;
+
+            const panelCx = 0.5 * widthF;
+            const panelCy = 246.0 + entryLift;
+            const panelW  = 512.0;
+            const panelH  = 296.0;
+            const leftX   = panelCx - 0.5 * panelW;
+            const rightX  = panelCx + 0.5 * panelW;
+            const topY    = panelCy - 0.5 * panelH;
+
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: panelCx, centerY: panelCy, widthPx: panelW, heightPx: panelH,
+                cornerRadiusPx: colors.enableChamferCorners ? 20.0 : 16.0,
+                borderThicknessPx: 1.6, chamferCorners: colors.enableChamferCorners,
+                haloRadiusPx: 10.0, gradientMode: 1.0,
+                primaryColor: scaleAlpha(colors.panelSurfaceTint, panelAlpha),
+                secondaryColor: scaleAlpha(colors.panelBorderTint, panelAlpha),
+            });
+
+            GaugeComponents.appendOrientedBar(
+                buf, leftX + 26.0, topY + 1.5, rightX - 26.0, topY + 1.5,
+                2.4, scaleAlpha(colors.primaryAccentTint, 0.96 * panelAlpha), 0.6, 5.5);
+
+            const titles = [
+                "CHRONO TELEMETRY ECU v4.2",
+                "TRACK RIBBON ECU v4.2",
+                "HOROLOGICAL CALIBRE v4.2",
+                "COBALT DUAL-BUS ECU v4.2",
+            ];
+            const headerTitle     = titles[desc.themeId] || titles[0];
+            const checkProgress01 = smoothStep01(0.24, 1.48, t);
+            const pctStr          = `POST ${String(Math.round(checkProgress01 * 100)).padStart(2, "0")}%`;
+
+            GaugeComponents.appendText(
+                buf, typeface, headerTitle, leftX + 24.0, topY + 25.0, 15.0,
+                scaleAlpha([0.96, 0.98, 1.00, 1.00], panelAlpha), "left", 1.2, 0.01, 0.0, [0, 0, 0, 0], 0.90);
+            GaugeComponents.appendText(
+                buf, typeface, pctStr, rightX - 24.0, topY + 25.0, 14.0,
+                scaleAlpha(colors.primaryAccentTint, panelAlpha), "right", 1.0, 0.01, 0.0, [0, 0, 0, 0], 0.90);
+            GaugeComponents.appendText(
+                buf, typeface, "POWER-ON DIAGNOSTICS  //  CAN-FD 8.0M  //  ASIL-D CRC",
+                leftX + 24.0, topY + 45.0, 10.5,
+                scaleAlpha([0.56, 0.64, 0.74, 0.92], panelAlpha), "left", 0.9, 0.0, 0.0, [0, 0, 0, 0], 0.88);
+
+            const barLeftX  = leftX + 24.0;
+            const barRightX = rightX - 24.0;
+            const barY      = topY + 61.0;
+            GaugeComponents.appendOrientedBar(
+                buf, barLeftX, barY, barRightX, barY, 3.4,
+                scaleAlpha([0.16, 0.20, 0.26, 0.90], panelAlpha), 1.6, 0.0);
+            if (checkProgress01 > 0.01)
+            {
+                const fillEndX = barLeftX + (barRightX - barLeftX) * checkProgress01;
+                GaugeComponents.appendOrientedBar(
+                    buf, barLeftX, barY, fillEndX, barY, 3.4,
+                    scaleAlpha(colors.primaryAccentTint, panelAlpha), 1.6, 4.5);
+            }
+
+            const rows = [
+                { title: "01  POWERTRAIN CAN-FD",   detail: "8.0M SYNC", code:  3, sub: 0.0 },
+                { title: "02  IGNITION INJECTION",  detail: "ECU LOCK",  code:  5, sub: 0.0 },
+                { title: "03  THERMAL OIL CIRCUIT", detail: "90^C NOM",  code:  6, sub: 0.0 },
+                { title: "04  FUEL BOOST RAIL",     detail: "4.2 BAR",   code:  0, sub: 2.0 },
+                { title: "05  ABS ESC DYNAMICS",    detail: "4CH ARMED", code:  0, sub: 0.0 },
+                { title: "06  OPTICAL ACTUATORS",   detail: "SWEEP RDY", code: 11, sub: 1.0 },
+            ];
+            const verifiedEmerald = [0.18, 0.92, 0.56, 1.00];
+            const scanningAmber   = [1.00, 0.68, 0.18, 1.00];
+
+            for (let rIdx = 0; rIdx < 6; rIdx++)
+            {
+                const rowStartT = 0.28 + rIdx * 0.18;
+                const rowEndT   = rowStartT + 0.20;
+                const rowProg   = Math.max(0.0, Math.min(1.0, (t - rowStartT) / (rowEndT - rowStartT)));
+                const rowY      = topY + 86.0 + rIdx * 26.5;
+                const iconCx    = leftX + 34.0;
+
+                if (rowProg >= 1.0)
+                {
+                    GaugeComponents.appendRoundedPanel(buf, {
+                        centerX: iconCx, centerY: rowY, widthPx: 16.0, heightPx: 16.0,
+                        cornerRadiusPx: 8.0, haloRadiusPx: 3.5,
+                        primaryColor: scaleAlpha([0.10, 0.42, 0.28, 0.95], panelAlpha),
+                        secondaryColor: scaleAlpha([0.10, 0.42, 0.28, 0.95], panelAlpha),
+                    });
+                    this.appendCheckSymbol(buf, iconCx, rowY, 9.5, scaleAlpha(verifiedEmerald, panelAlpha));
+                }
+                else if (rowProg > 0.0)
+                {
+                    GaugeComponents.appendCircularArc(buf, {
+                        centerX: iconCx, centerY: rowY, innerRadiusPx: 5.6, outerRadiusPx: 7.8,
+                        startAngleRad: t * 11.0, sweepAngleRad: 4.2, haloRadiusPx: 3.0, roundCaps: true,
+                        startColor: scaleAlpha(scanningAmber, 0.35 * panelAlpha),
+                        endColor: scaleAlpha(scanningAmber, panelAlpha),
+                    });
+                }
+                else
+                {
+                    const idleCol = scaleAlpha([0.28, 0.34, 0.42, 0.72], panelAlpha);
+                    GaugeComponents.appendCircularArc(buf, {
+                        centerX: iconCx, centerY: rowY, innerRadiusPx: 5.8, outerRadiusPx: 7.2,
+                        startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi,
+                        startColor: idleCol, endColor: idleCol,
+                    });
+                }
+
+                const titleTint = rowProg >= 1.0
+                    ? [0.92, 0.96, 1.00, 0.98]
+                    : (rowProg > 0.0 ? [1.00, 0.88, 0.62, 0.98] : [0.44, 0.50, 0.58, 0.82]);
+                GaugeComponents.appendText(
+                    buf, typeface, rows[rIdx].title, leftX + 54.0, rowY, 12.8,
+                    scaleAlpha(titleTint, panelAlpha), "left", 0.7, 0.0, 0.0, [0, 0, 0, 0], 0.88);
+                GaugeComponents.appendText(
+                    buf, typeface, rows[rIdx].detail, rightX - 78.0, rowY, 11.8,
+                    scaleAlpha([0.56, 0.65, 0.76, 0.90], panelAlpha), "right", 0.6, 0.0, 0.0, [0, 0, 0, 0], 0.86);
+
+                const statusWord = rowProg >= 1.0 ? "OK" : (rowProg > 0.0 ? "TEST" : "WAIT");
+                const statusTint = rowProg >= 1.0 ? verifiedEmerald : (rowProg > 0.0 ? scanningAmber : [0.36, 0.42, 0.50, 0.78]);
+                GaugeComponents.appendText(
+                    buf, typeface, statusWord, rightX - 24.0, rowY, 12.4,
+                    scaleAlpha(statusTint, panelAlpha), "right", 0.8, 0.01, 0.0, [0, 0, 0, 0], 0.88);
+
+                const lampX    = panelCx - 135.0 + rIdx * 54.0;
+                const lampY    = topY + panelH - 25.0;
+                const verified = rowProg >= 1.0;
+                const lampTint = verified
+                    ? scaleAlpha(verifiedEmerald, 0.36 * panelAlpha)
+                    : scaleAlpha((rIdx % 2 === 0) ? [0.98, 0.32, 0.22, 0.96] : scanningAmber, panelAlpha);
+                GaugeComponents.appendComplicationGlyph(
+                    buf, 28, lampX, lampY, 22.0, 22.0,
+                    lampTint, lampTint, 0.0, verified ? 0.15 : 0.72, rows[rIdx].code, rows[rIdx].sub);
+            }
+        }
+
+        // 4. Compact Top Calibration Sweep & Telemetry Ready Banner [1.62..3.40s]
+        if (t >= 1.62)
+        {
+            const bannerAlpha     = smoothStep01(1.62, 1.82, t) * (1.0 - smoothStep01(3.04, 3.40, t));
+            const slideUpPx       = smoothStep01(3.02, 3.40, t) * 18.0;
+            const bannerCx        = 0.5 * widthF;
+            const bannerCy        = colors.topBannerCenterY - slideUpPx;
+            const bannerW         = 476.0;
+            const bannerH         = 44.0;
+            const sweepDone       = t >= 2.82;
+            const verifiedEmerald = [0.18, 0.92, 0.56, 1.00];
+            const bannerAccent    = sweepDone ? verifiedEmerald : colors.primaryAccentTint;
+
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: bannerCx, centerY: bannerCy, widthPx: bannerW, heightPx: bannerH,
+                cornerRadiusPx: colors.enableChamferCorners ? 14.0 : 22.0,
+                borderThicknessPx: 1.4, chamferCorners: colors.enableChamferCorners,
+                haloRadiusPx: 6.0, gradientMode: 1.0,
+                primaryColor: scaleAlpha(colors.panelSurfaceTint, bannerAlpha),
+                secondaryColor: scaleAlpha(bannerAccent, 0.78 * bannerAlpha),
+            });
+
+            const symbolCx = bannerCx - 0.5 * bannerW + 26.0;
+            if (sweepDone)
+            {
+                GaugeComponents.appendRoundedPanel(buf, {
+                    centerX: symbolCx, centerY: bannerCy - 3.0, widthPx: 17.0, heightPx: 17.0,
+                    cornerRadiusPx: 8.5, haloRadiusPx: 4.0,
+                    primaryColor: scaleAlpha([0.10, 0.44, 0.28, 0.96], bannerAlpha),
+                    secondaryColor: scaleAlpha([0.10, 0.44, 0.28, 0.96], bannerAlpha),
+                });
+                this.appendCheckSymbol(buf, symbolCx, bannerCy - 3.0, 10.0, scaleAlpha(verifiedEmerald, bannerAlpha));
+            }
+            else
+            {
+                GaugeComponents.appendCircularArc(buf, {
+                    centerX: symbolCx, centerY: bannerCy - 3.0, innerRadiusPx: 5.8, outerRadiusPx: 8.2,
+                    startAngleRad: t * 9.5, sweepAngleRad: 4.4, haloRadiusPx: 3.5, roundCaps: true,
+                    startColor: scaleAlpha(colors.primaryAccentTint, 0.30 * bannerAlpha),
+                    endColor: scaleAlpha(colors.primaryAccentTint, bannerAlpha),
+                });
+            }
+
+            const bannerText = sweepDone
+                ? "ALL 6 DIAGNOSTICS NOMINAL  //  READY"
+                : "GAUGE CALIBRATION SWEEP  //  6/6 OK";
+            GaugeComponents.appendText(
+                buf, typeface, bannerText, symbolCx + 18.0, bannerCy - 3.5, 12.8,
+                scaleAlpha([0.95, 0.98, 1.00, 1.00], bannerAlpha), "left", 0.8, 0.01, 0.0, [0, 0, 0, 0], 0.88);
+
+            const sweepPct01 = sweepDone ? 1.0 : smoothStep01(1.62, 2.82, t);
+            GaugeComponents.appendText(
+                buf, typeface, `${Math.round(sweepPct01 * 100)}%`,
+                bannerCx + 0.5 * bannerW - 20.0, bannerCy - 3.5, 12.4,
+                scaleAlpha(bannerAccent, bannerAlpha), "right", 0.6, 0.01, 0.0, [0, 0, 0, 0], 0.88);
+
+            const stripX0 = bannerCx - 0.5 * bannerW + 22.0;
+            const stripX1 = bannerCx + 0.5 * bannerW - 22.0;
+            const stripY  = bannerCy + 13.5;
+            GaugeComponents.appendOrientedBar(
+                buf, stripX0, stripY, stripX1, stripY, 2.2,
+                scaleAlpha([0.16, 0.20, 0.26, 0.85], bannerAlpha), 1.0, 0.0);
+            GaugeComponents.appendOrientedBar(
+                buf, stripX0, stripY, stripX0 + (stripX1 - stripX0) * sweepPct01, stripY, 2.2,
+                scaleAlpha(bannerAccent, bannerAlpha), 1.0, 3.5);
+        }
+    },
 };

@@ -1436,4 +1436,692 @@ void ReusableClusterWidgets::AppendIsoTelltaleStrip(
     }
 }
 
+namespace
+{
+
+float EvaluateSmoothStep01(float Edge0, float Edge1, float X) noexcept
+{
+    const float Span = std::max(Edge1 - Edge0, 1.0e-5f);
+    const float T    = std::clamp((X - Edge0) / Span, 0.0f, 1.0f);
+    return T * T * (3.0f - 2.0f * T);
+}
+
+float EvaluateEaseInOutQuint(float X) noexcept
+{
+    const float T = std::clamp(X, 0.0f, 1.0f);
+    return (T < 0.5f)
+        ? (16.0f * T * T * T * T * T)
+        : (1.0f - std::pow(-2.0f * T + 2.0f, 5.0f) * 0.5f);
+}
+
+RgbaColor ScaleTintAlpha(const RgbaColor& Tint, float AlphaScale) noexcept
+{
+    return { Tint.Red, Tint.Green, Tint.Blue, std::clamp(Tint.Alpha * AlphaScale, 0.0f, 1.0f) };
+}
+
+} // namespace
+
+ClusterBootThemeColors ReusableClusterWidgets::ResolveBootThemeColors(
+    ClusterDesignTheme ThemeVariant) noexcept
+{
+    ClusterBootThemeColors Colors {};
+    switch (ThemeVariant)
+    {
+        case ClusterDesignTheme::SportChronoGForce:
+            Colors.PrimaryAccentTint    = { 0.95f, 0.31f, 0.21f, 1.00f };
+            Colors.SecondaryAccentTint  = { 0.18f, 0.90f, 0.56f, 1.00f };
+            Colors.PanelSurfaceTint     = { 0.036f, 0.044f, 0.058f, 0.94f };
+            Colors.PanelBorderTint      = { 0.38f, 0.46f, 0.56f, 0.80f };
+            Colors.TopBannerCenterY     = 38.0f;
+            Colors.EnableChamferCorners = false;
+            break;
+
+        case ClusterDesignTheme::ApexHockeyRibbon:
+            Colors.PrimaryAccentTint    = { 0.98f, 0.38f, 0.14f, 1.00f };
+            Colors.SecondaryAccentTint  = { 0.20f, 0.92f, 0.56f, 1.00f };
+            Colors.PanelSurfaceTint     = { 0.022f, 0.022f, 0.028f, 0.95f };
+            Colors.PanelBorderTint      = { 0.62f, 0.28f, 0.16f, 0.84f };
+            Colors.TopBannerCenterY     = 38.0f;
+            Colors.EnableChamferCorners = true;
+            break;
+
+        case ClusterDesignTheme::LuxuryFiligreeMedallion:
+            Colors.PrimaryAccentTint    = { 0.92f, 0.76f, 0.44f, 1.00f };
+            Colors.SecondaryAccentTint  = { 0.34f, 0.76f, 0.96f, 1.00f };
+            Colors.PanelSurfaceTint     = { 0.034f, 0.030f, 0.040f, 0.94f };
+            Colors.PanelBorderTint      = { 0.74f, 0.58f, 0.32f, 0.82f };
+            Colors.TopBannerCenterY     = 38.0f;
+            Colors.EnableChamferCorners = false;
+            break;
+
+        case ClusterDesignTheme::CobaltDualDialShowcase:
+        default:
+            Colors.PrimaryAccentTint    = { 0.16f, 0.88f, 1.00f, 1.00f };
+            Colors.SecondaryAccentTint  = { 0.20f, 0.92f, 0.62f, 1.00f };
+            Colors.PanelSurfaceTint     = { 0.028f, 0.048f, 0.078f, 0.94f };
+            Colors.PanelBorderTint      = { 0.18f, 0.72f, 0.96f, 0.86f };
+            Colors.TopBannerCenterY     = 68.0f;
+            Colors.EnableChamferCorners = true;
+            break;
+    }
+    return Colors;
+}
+
+ClusterBootCalibrationReading ReusableClusterWidgets::ComputeBootCalibrationReading(
+    float                              ElapsedBootSeconds,
+    float                              TotalBootDurationSeconds,
+    ClusterDesignTheme                 ThemeVariant,
+    const VehicleInstrumentReading&    LiveReading,
+    const HmiInteractiveConfiguration& LiveConfiguration,
+    float                              LiveSmoothedRpm,
+    float                              LiveSmoothedSpeedKph,
+    float                              LiveSmoothedLateralG,
+    float                              LiveSmoothedLongitudinalG,
+    float                              LivePeakCombinedG) noexcept
+{
+    ClusterBootCalibrationReading Out {};
+    const float Duration = std::max(TotalBootDurationSeconds, 0.5f);
+
+    if (ElapsedBootSeconds < 0.0f || ElapsedBootSeconds >= Duration)
+    {
+        Out.ActivePhase              = ClusterBootPhase::Inactive;
+        Out.BootSequenceActive       = false;
+        Out.ElapsedBootSeconds       = Duration;
+        Out.OverallProgress01        = 1.0f;
+        Out.ApertureOpen01           = 1.0f;
+        Out.SweepEnvelope01          = 0.0f;
+        Out.LiveBlend01              = 1.0f;
+        Out.CalibratedRpm            = LiveSmoothedRpm;
+        Out.CalibratedSpeedKph       = LiveSmoothedSpeedKph;
+        Out.CalibratedCoolantCelsius = LiveReading.CoolantTempCelsius;
+        Out.CalibratedFuel01         = std::clamp(LiveReading.FuelFraction01, 0.0f, 1.0f);
+        Out.CalibratedLateralG       = LiveSmoothedLateralG;
+        Out.CalibratedLongitudinalG  = LiveSmoothedLongitudinalG;
+        Out.CalibratedPeakG          = LivePeakCombinedG;
+        Out.CalibratedGear           = LiveReading.ActiveGear;
+        Out.CalibratedDriveProfile   = LiveConfiguration.DriveProfile;
+        Out.CalibrationRedlineAlert  = false;
+        Out.BulbCheckIlluminated     = false;
+        return Out;
+    }
+
+    const float T = ElapsedBootSeconds;
+    Out.BootSequenceActive = true;
+    Out.ElapsedBootSeconds = T;
+    Out.OverallProgress01  = std::clamp(T / Duration, 0.0f, 1.0f);
+    Out.ApertureOpen01     = EvaluateSmoothStep01(0.00f, 0.46f, T);
+
+    if (T < 0.46f)
+    {
+        Out.ActivePhase = ClusterBootPhase::DisplayApertureWake;
+    }
+    else if (T < 1.66f)
+    {
+        Out.ActivePhase = ClusterBootPhase::DiagnosticChecklist;
+    }
+    else if (T < 2.84f)
+    {
+        Out.ActivePhase = ClusterBootPhase::ActuatorCalibrationSweep;
+    }
+    else
+    {
+        Out.ActivePhase = ClusterBootPhase::TelemetryReadyBanner;
+    }
+
+    // Full-scale needle & ribbon sweep ceremony: 0 -> Peak (1.64..2.20s) -> Return (2.20..2.80s)
+    float Sweep01 = 0.0f;
+    if (T >= 1.62f && T < 2.20f)
+    {
+        Sweep01 = EvaluateEaseInOutQuint((T - 1.62f) / 0.58f);
+    }
+    else if (T >= 2.20f && T < 2.82f)
+    {
+        Sweep01 = 1.0f - EvaluateEaseInOutQuint((T - 2.20f) / 0.62f);
+    }
+    Out.SweepEnvelope01 = Sweep01;
+
+    // Cross-fade smoothly into live telemetry across [2.24..2.86s]
+    const float LiveBlend = EvaluateSmoothStep01(2.24f, 2.86f, T);
+    Out.LiveBlend01       = LiveBlend;
+
+    const float MaxDialRpm = (ThemeVariant == ClusterDesignTheme::ApexHockeyRibbon ||
+                              ThemeVariant == ClusterDesignTheme::CobaltDualDialShowcase)
+        ? 9000.0f
+        : ((ThemeVariant == ClusterDesignTheme::LuxuryFiligreeMedallion) ? 8000.0f : std::max(8000.0f, LiveReading.MaximumRpm));
+
+    const float MaxDialSpeedKph = (ThemeVariant == ClusterDesignTheme::CobaltDualDialShowcase)
+        ? 180.0f
+        : ((ThemeVariant == ClusterDesignTheme::ApexHockeyRibbon) ? 299.0f : 260.0f);
+
+    const float SweepRpm      = Sweep01 * MaxDialRpm;
+    const float SweepSpeedKph = Sweep01 * MaxDialSpeedKph;
+
+    Out.CalibratedRpm      = SweepRpm * (1.0f - LiveBlend) + LiveSmoothedRpm * LiveBlend;
+    Out.CalibratedSpeedKph = SweepSpeedKph * (1.0f - LiveBlend) + LiveSmoothedSpeedKph * LiveBlend;
+
+    // Auxiliary thermal & fuel bar diagnostic verification ramp during checklist + sweep
+    float SensorBar01 = 0.0f;
+    if (T >= 0.56f && T < 1.38f)
+    {
+        SensorBar01 = EvaluateSmoothStep01(0.56f, 1.24f, T);
+    }
+    else if (T >= 1.38f && T < 2.24f)
+    {
+        SensorBar01 = 1.0f;
+    }
+    else if (T >= 2.24f)
+    {
+        SensorBar01 = 1.0f - LiveBlend;
+    }
+
+    const float TestCoolantC     = 40.0f + SensorBar01 * 74.0f; // Sweeps 40^C -> 114^C (verifying high-temp warning tint)
+    const float LiveFuelClamped  = std::clamp(LiveReading.FuelFraction01, 0.0f, 1.0f);
+    Out.CalibratedCoolantCelsius = TestCoolantC * (1.0f - LiveBlend) + LiveReading.CoolantTempCelsius * LiveBlend;
+    Out.CalibratedFuel01         = SensorBar01 * (1.0f - LiveBlend) + LiveFuelClamped * LiveBlend;
+
+    // Inertial G-Meter 360-degree circular calibration trace during sweep phase
+    float OrbitLatG  = 0.0f;
+    float OrbitLonG  = 0.0f;
+    float OrbitPeakG = 0.0f;
+    if (T >= 1.66f && T < 2.72f)
+    {
+        const float OrbitPhase = (T - 1.66f) / 1.06f;
+        const float OrbitAmp   = std::sin(OrbitPhase * PiConst);
+        const float OrbitAngle = -0.5f * PiConst + OrbitPhase * 2.0f * PiConst;
+        OrbitLatG  = std::cos(OrbitAngle) * OrbitAmp;
+        OrbitLonG  = std::sin(OrbitAngle) * OrbitAmp;
+        OrbitPeakG = EvaluateSmoothStep01(1.66f, 2.18f, T);
+    }
+    Out.CalibratedLateralG      = OrbitLatG * (1.0f - LiveBlend) + LiveSmoothedLateralG * LiveBlend;
+    Out.CalibratedLongitudinalG = OrbitLonG * (1.0f - LiveBlend) + LiveSmoothedLongitudinalG * LiveBlend;
+    Out.CalibratedPeakG         = OrbitPeakG * (1.0f - LiveBlend) + LivePeakCombinedG * LiveBlend;
+
+    // Sequential transmission gear & drive-profile verification step
+    if (T < 0.62f)
+    {
+        Out.CalibratedGear = 0;
+    }
+    else if (T < 2.48f)
+    {
+        constexpr int32_t GearSteps[8] = { -1, 0, 1, 2, 3, 4, 5, 6 };
+        const int StepIdx  = std::clamp(static_cast<int>((T - 0.62f) / 0.23f), 0, 7);
+        Out.CalibratedGear = GearSteps[StepIdx];
+    }
+    else
+    {
+        Out.CalibratedGear = LiveReading.ActiveGear;
+    }
+
+    if (T >= 0.72f && T < 1.68f)
+    {
+        const int ProfileStep = std::clamp(static_cast<int>((T - 0.72f) / 0.24f), 0, 3);
+        Out.CalibratedDriveProfile = static_cast<VehicleDriveProfile>(ProfileStep);
+    }
+    else
+    {
+        Out.CalibratedDriveProfile = LiveConfiguration.DriveProfile;
+    }
+
+    Out.CalibrationRedlineAlert = (T >= 2.08f && T <= 2.30f);
+    Out.BulbCheckIlluminated    = (T >= 0.28f && T <= 1.68f);
+    return Out;
+}
+
+void ReusableClusterWidgets::AppendCheckSymbol(
+    InstrumentPrimitiveBuffer& Buffer,
+    float                      CenterX,
+    float                      CenterY,
+    float                      ExtentPx,
+    const RgbaColor&           SymbolTint)
+{
+    const float S  = ExtentPx;
+    const float X0 = CenterX - 0.42f * S;
+    const float Y0 = CenterY + 0.04f * S;
+    const float X1 = CenterX - 0.10f * S;
+    const float Y1 = CenterY + 0.36f * S;
+    const float X2 = CenterX + 0.46f * S;
+    const float Y2 = CenterY - 0.34f * S;
+    const float W  = std::max(1.5f, 0.19f * S);
+
+    ModularGaugeComponents::AppendOrientedBar(Buffer, X0, Y0, X1, Y1, W, SymbolTint, W * 0.45f, 2.0f);
+    ModularGaugeComponents::AppendOrientedBar(Buffer, X1, Y1, X2, Y2, W, SymbolTint, W * 0.45f, 2.0f);
+}
+
+void ReusableClusterWidgets::AppendBootDiagnosticOverlay(
+    InstrumentPrimitiveBuffer&             Buffer,
+    const ProceduralTypefaceSheet&         Typeface,
+    const BootDiagnosticOverlayDescriptor& Descriptor)
+{
+    if (Descriptor.ActivePhase == ClusterBootPhase::Inactive)
+    {
+        return;
+    }
+
+    const float WidthF  = static_cast<float>(Buffer.QueryWidthPx());
+    const float HeightF = static_cast<float>(Buffer.QueryHeightPx());
+    const float T       = Descriptor.ElapsedBootSeconds;
+    const ClusterBootThemeColors Colors = ResolveBootThemeColors(Descriptor.ThemeVariant);
+
+    // Subtle full-binnacle obsidian dim veil during POST checklist [0.05..1.78s] so wake rings & diagnostic text pop cleanly
+    if (T < 1.78f)
+    {
+        const float VeilAlpha = 0.68f * (1.0f - EvaluateSmoothStep01(1.48f, 1.78f, T));
+        PanelBoxParameters PostVeil {};
+        PostVeil.CenterX        = 0.5f * WidthF;
+        PostVeil.CenterY        = 0.5f * HeightF;
+        PostVeil.WidthPx        = WidthF;
+        PostVeil.HeightPx       = HeightF;
+        PostVeil.CornerRadiusPx = 16.0f;
+        PostVeil.PrimaryColor   = { 0.006f, 0.008f, 0.014f, VeilAlpha };
+        PostVeil.SecondaryColor = PostVeil.PrimaryColor;
+        ModularGaugeComponents::AppendRoundedPanel(Buffer, PostVeil);
+    }
+
+    // 1. Bespoke per-theme radial / ribbon wake trace rings during cold power-on & diagnostics [0.06..1.86s]
+    if (T >= 0.05f && T < 1.88f)
+    {
+        const float WakeFade  = EvaluateSmoothStep01(0.05f, 0.22f, T) * (1.0f - EvaluateSmoothStep01(1.48f, 1.88f, T));
+        const float WakeSweep = EvaluateSmoothStep01(0.06f, 1.18f, T);
+
+        if (Descriptor.ThemeVariant == ClusterDesignTheme::SportChronoGForce)
+        {
+            RadialArcParameters DialTrace {};
+            DialTrace.CenterX          = 376.0f;
+            DialTrace.CenterY          = 248.0f;
+            DialTrace.InnerRadiusPx    = 233.0f;
+            DialTrace.OuterRadiusPx    = 236.0f;
+            DialTrace.StartAngleRad    = -0.5f * PiConst;
+            DialTrace.SweepAngleRad    = 2.0f * PiConst * WakeSweep;
+            DialTrace.HaloRadiusPx     = 6.0f;
+            DialTrace.RoundCapsEnabled = true;
+            DialTrace.StartColor       = ScaleTintAlpha(Colors.PrimaryAccentTint, 0.35f * WakeFade);
+            DialTrace.EndColor         = ScaleTintAlpha(Colors.PrimaryAccentTint, 0.95f * WakeFade);
+            ModularGaugeComponents::AppendRadialArc(Buffer, DialTrace);
+
+            RadialArcParameters LoadTrace {};
+            LoadTrace.CenterX          = 1004.0f;
+            LoadTrace.CenterY          = 248.0f;
+            LoadTrace.InnerRadiusPx    = 110.5f;
+            LoadTrace.OuterRadiusPx    = 113.0f;
+            LoadTrace.StartAngleRad    = 0.5f * PiConst - T * 2.6f;
+            LoadTrace.SweepAngleRad    = 1.45f * PiConst * WakeSweep;
+            LoadTrace.HaloRadiusPx     = 5.0f;
+            LoadTrace.RoundCapsEnabled = true;
+            LoadTrace.StartColor       = ScaleTintAlpha(Colors.SecondaryAccentTint, 0.25f * WakeFade);
+            LoadTrace.EndColor         = ScaleTintAlpha(Colors.PrimaryAccentTint, 0.90f * WakeFade);
+            ModularGaugeComponents::AppendRadialArc(Buffer, LoadTrace);
+        }
+        else if (Descriptor.ThemeVariant == ClusterDesignTheme::ApexHockeyRibbon)
+        {
+            const float MaxStation = WakeSweep * 9.0f;
+            float PrevTx = 0.0f, PrevTy = 0.0f, PrevBx = 0.0f, PrevBy = 0.0f;
+            EvaluateCurvedRibbonRails(0.0f, PrevTx, PrevTy, PrevBx, PrevBy);
+            for (int Seg = 1; Seg <= 18; ++Seg)
+            {
+                const float St = MaxStation * (static_cast<float>(Seg) / 18.0f);
+                float CurTx = 0.0f, CurTy = 0.0f, CurBx = 0.0f, CurBy = 0.0f;
+                EvaluateCurvedRibbonRails(St, CurTx, CurTy, CurBx, CurBy);
+                ModularGaugeComponents::AppendOrientedBar(
+                    Buffer, PrevTx, PrevTy, CurTx, CurTy, 2.2f,
+                    ScaleTintAlpha(Colors.PrimaryAccentTint, 0.85f * WakeFade), 0.8f, 5.0f);
+                PrevTx = CurTx;
+                PrevTy = CurTy;
+            }
+        }
+        else if (Descriptor.ThemeVariant == ClusterDesignTheme::LuxuryFiligreeMedallion)
+        {
+            RadialArcParameters OuterGold {};
+            OuterGold.CenterX          = 640.0f;
+            OuterGold.CenterY          = 264.0f;
+            OuterGold.InnerRadiusPx    = 222.5f;
+            OuterGold.OuterRadiusPx    = 225.0f;
+            OuterGold.StartAngleRad    = -0.5f * PiConst + T * 1.4f;
+            OuterGold.SweepAngleRad    = 2.0f * PiConst * WakeSweep;
+            OuterGold.HaloRadiusPx     = 6.0f;
+            OuterGold.RoundCapsEnabled = true;
+            OuterGold.StartColor       = ScaleTintAlpha(Colors.SecondaryAccentTint, 0.35f * WakeFade);
+            OuterGold.EndColor         = ScaleTintAlpha(Colors.PrimaryAccentTint, 0.95f * WakeFade);
+            ModularGaugeComponents::AppendRadialArc(Buffer, OuterGold);
+
+            RadialArcParameters InnerSapphire {};
+            InnerSapphire.CenterX          = 640.0f;
+            InnerSapphire.CenterY          = 264.0f;
+            InnerSapphire.InnerRadiusPx    = 230.0f;
+            InnerSapphire.OuterRadiusPx    = 231.8f;
+            InnerSapphire.StartAngleRad    = 0.5f * PiConst - T * 1.8f;
+            InnerSapphire.SweepAngleRad    = -1.65f * PiConst * WakeSweep;
+            InnerSapphire.HaloRadiusPx     = 4.5f;
+            InnerSapphire.RoundCapsEnabled = true;
+            InnerSapphire.StartColor       = ScaleTintAlpha(Colors.PrimaryAccentTint, 0.25f * WakeFade);
+            InnerSapphire.EndColor         = ScaleTintAlpha(Colors.SecondaryAccentTint, 0.88f * WakeFade);
+            ModularGaugeComponents::AppendRadialArc(Buffer, InnerSapphire);
+        }
+        else
+        {
+            const float DialCentersX[2] = { 258.0f, 1022.0f };
+            for (int DIdx = 0; DIdx < 2; ++DIdx)
+            {
+                const float Dir = (DIdx == 0) ? 1.0f : -1.0f;
+                RadialArcParameters RadarSweep {};
+                RadarSweep.CenterX          = DialCentersX[DIdx];
+                RadarSweep.CenterY          = 246.0f;
+                RadarSweep.InnerRadiusPx    = 201.0f;
+                RadarSweep.OuterRadiusPx    = 203.8f;
+                RadarSweep.StartAngleRad    = -0.5f * PiConst + Dir * T * 2.2f;
+                RadarSweep.SweepAngleRad    = Dir * 1.75f * PiConst * WakeSweep;
+                RadarSweep.HaloRadiusPx     = 6.0f;
+                RadarSweep.RoundCapsEnabled = true;
+                RadarSweep.StartColor       = ScaleTintAlpha(Colors.PrimaryAccentTint, 0.25f * WakeFade);
+                RadarSweep.EndColor         = ScaleTintAlpha(Colors.PrimaryAccentTint, 0.96f * WakeFade);
+                ModularGaugeComponents::AppendRadialArc(Buffer, RadarSweep);
+            }
+        }
+    }
+
+    // 2. Photonic OLED Aperture Wake Curtains & Horizontal Ignition Scanlines [0.00..0.52s]
+    if (T < 0.54f)
+    {
+        const float OpenFrac    = Descriptor.ApertureOpen01;
+        const float HalfGapPx   = 2.0f + OpenFrac * (0.5f * HeightF + 6.0f);
+        const float CurtainH    = std::max(0.0f, 0.5f * HeightF - HalfGapPx);
+        const float ScanFade    = 1.0f - EvaluateSmoothStep01(0.36f, 0.54f, T);
+
+        if (CurtainH > 0.5f)
+        {
+            PanelBoxParameters TopCurtain {};
+            TopCurtain.CenterX      = 0.5f * WidthF;
+            TopCurtain.CenterY      = 0.5f * CurtainH;
+            TopCurtain.WidthPx      = WidthF;
+            TopCurtain.HeightPx     = CurtainH;
+            TopCurtain.PrimaryColor = { 0.006f, 0.008f, 0.012f, 0.99f };
+            TopCurtain.SecondaryColor = TopCurtain.PrimaryColor;
+            ModularGaugeComponents::AppendRoundedPanel(Buffer, TopCurtain);
+
+            PanelBoxParameters BotCurtain = TopCurtain;
+            BotCurtain.CenterY            = HeightF - 0.5f * CurtainH;
+            ModularGaugeComponents::AppendRoundedPanel(Buffer, BotCurtain);
+        }
+
+        const float TopScanY = std::clamp(0.5f * HeightF - HalfGapPx, 4.0f, HeightF - 4.0f);
+        const float BotScanY = std::clamp(0.5f * HeightF + HalfGapPx, 4.0f, HeightF - 4.0f);
+        const RgbaColor ScanTint = ScaleTintAlpha(Colors.PrimaryAccentTint, 0.92f * ScanFade);
+        ModularGaugeComponents::AppendOrientedBar(Buffer, 40.0f, TopScanY, WidthF - 40.0f, TopScanY, 2.2f, ScanTint, 0.8f, 7.0f);
+        ModularGaugeComponents::AppendOrientedBar(Buffer, 40.0f, BotScanY, WidthF - 40.0f, BotScanY, 2.2f, ScanTint, 0.8f, 7.0f);
+    }
+
+    // 3. Center 6-Channel ECU Diagnostic Self-Check Panel [0.14..1.78s]
+    if (T >= 0.14f && T < 1.78f)
+    {
+        const float PanelAlpha = EvaluateSmoothStep01(0.14f, 0.30f, T) * (1.0f - EvaluateSmoothStep01(1.56f, 1.78f, T));
+        const float EntryLift  = (1.0f - EvaluateSmoothStep01(0.14f, 0.34f, T)) * 14.0f
+                               - EvaluateSmoothStep01(1.54f, 1.78f, T) * 28.0f;
+
+        const float PanelCx = 0.5f * WidthF;
+        const float PanelCy = 246.0f + EntryLift;
+        const float PanelW  = 512.0f;
+        const float PanelH  = 296.0f;
+        const float LeftX   = PanelCx - 0.5f * PanelW;
+        const float RightX  = PanelCx + 0.5f * PanelW;
+        const float TopY    = PanelCy - 0.5f * PanelH;
+
+        PanelBoxParameters DiagPanel {};
+        DiagPanel.CenterX           = PanelCx;
+        DiagPanel.CenterY           = PanelCy;
+        DiagPanel.WidthPx           = PanelW;
+        DiagPanel.HeightPx          = PanelH;
+        DiagPanel.CornerRadiusPx    = Colors.EnableChamferCorners ? 20.0f : 16.0f;
+        DiagPanel.BorderThicknessPx = 1.6f;
+        DiagPanel.ChamferCorners    = Colors.EnableChamferCorners;
+        DiagPanel.HaloRadiusPx      = 10.0f;
+        DiagPanel.Gradient          = BoxGradientDirection::VerticalLinear;
+        DiagPanel.PrimaryColor      = ScaleTintAlpha(Colors.PanelSurfaceTint, PanelAlpha);
+        DiagPanel.SecondaryColor    = ScaleTintAlpha(Colors.PanelBorderTint, PanelAlpha);
+        ModularGaugeComponents::AppendRoundedPanel(Buffer, DiagPanel);
+
+        // Glowing top header accent bar
+        ModularGaugeComponents::AppendOrientedBar(
+            Buffer, LeftX + 26.0f, TopY + 1.5f, RightX - 26.0f, TopY + 1.5f,
+            2.4f, ScaleTintAlpha(Colors.PrimaryAccentTint, 0.96f * PanelAlpha), 0.6f, 5.5f);
+
+        const char* HeaderTitle = "CHRONO TELEMETRY ECU v4.2";
+        if (Descriptor.ThemeVariant == ClusterDesignTheme::ApexHockeyRibbon)
+        {
+            HeaderTitle = "TRACK RIBBON ECU v4.2";
+        }
+        else if (Descriptor.ThemeVariant == ClusterDesignTheme::LuxuryFiligreeMedallion)
+        {
+            HeaderTitle = "HOROLOGICAL CALIBRE v4.2";
+        }
+        else if (Descriptor.ThemeVariant == ClusterDesignTheme::CobaltDualDialShowcase)
+        {
+            HeaderTitle = "COBALT DUAL-BUS ECU v4.2";
+        }
+
+        const float CheckProgress01 = EvaluateSmoothStep01(0.24f, 1.48f, T);
+        char PctBuf[16] {};
+        std::snprintf(PctBuf, sizeof(PctBuf), "POST %02d%%", static_cast<int>(std::lround(CheckProgress01 * 100.0f)));
+
+        ModularGaugeComponents::AppendCharacterRun(
+            Buffer, Typeface, HeaderTitle, LeftX + 24.0f, TopY + 25.0f, 15.0f,
+            ScaleTintAlpha({ 0.96f, 0.98f, 1.00f, 1.00f }, PanelAlpha),
+            TextHorizontalAlign::Left, 1.2f, 0.01f, 0.0f, {}, 0.90f);
+        ModularGaugeComponents::AppendCharacterRun(
+            Buffer, Typeface, PctBuf, RightX - 24.0f, TopY + 25.0f, 14.0f,
+            ScaleTintAlpha(Colors.PrimaryAccentTint, PanelAlpha),
+            TextHorizontalAlign::Right, 1.0f, 0.01f, 0.0f, {}, 0.90f);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            Buffer, Typeface, "POWER-ON DIAGNOSTICS  //  CAN-FD 8.0M  //  ASIL-D CRC",
+            LeftX + 24.0f, TopY + 45.0f, 10.5f,
+            ScaleTintAlpha({ 0.56f, 0.64f, 0.74f, 0.92f }, PanelAlpha),
+            TextHorizontalAlign::Left, 0.9f, 0.0f, 0.0f, {}, 0.88f);
+
+        // Progress track & active fill bar
+        const float BarLeftX  = LeftX + 24.0f;
+        const float BarRightX = RightX - 24.0f;
+        const float BarY      = TopY + 61.0f;
+        ModularGaugeComponents::AppendOrientedBar(
+            Buffer, BarLeftX, BarY, BarRightX, BarY, 3.4f,
+            ScaleTintAlpha({ 0.16f, 0.20f, 0.26f, 0.90f }, PanelAlpha), 1.6f, 0.0f);
+        if (CheckProgress01 > 0.01f)
+        {
+            const float FillEndX = BarLeftX + (BarRightX - BarLeftX) * CheckProgress01;
+            ModularGaugeComponents::AppendOrientedBar(
+                Buffer, BarLeftX, BarY, FillEndX, BarY, 3.4f,
+                ScaleTintAlpha(Colors.PrimaryAccentTint, PanelAlpha), 1.6f, 4.5f);
+        }
+
+        struct DiagnosticRowSpec
+        {
+            const char* ChannelTitle;
+            const char* NominalDetail;
+            uint8_t     IsoPictogramCode;
+            float       IsoSubVariant;
+        };
+        constexpr DiagnosticRowSpec Rows[6] = {
+            { "01  POWERTRAIN CAN-FD",  "8.0M SYNC",  3u, 0.0f },
+            { "02  IGNITION INJECTION", "ECU LOCK",   5u, 0.0f },
+            { "03  THERMAL OIL CIRCUIT","90^C NOM",   6u, 0.0f },
+            { "04  FUEL BOOST RAIL",    "4.2 BAR",    0u, 2.0f },
+            { "05  ABS ESC DYNAMICS",   "4CH ARMED",  0u, 0.0f },
+            { "06  OPTICAL ACTUATORS",  "SWEEP RDY", 11u, 1.0f },
+        };
+
+        const RgbaColor VerifiedEmerald { 0.18f, 0.92f, 0.56f, 1.00f };
+        const RgbaColor ScanningAmber   { 1.00f, 0.68f, 0.18f, 1.00f };
+
+        for (int RIdx = 0; RIdx < 6; ++RIdx)
+        {
+            const float RowStartT = 0.28f + static_cast<float>(RIdx) * 0.18f;
+            const float RowEndT   = RowStartT + 0.20f;
+            const float RowProg   = std::clamp((T - RowStartT) / (RowEndT - RowStartT), 0.0f, 1.0f);
+            const float RowY      = TopY + 86.0f + static_cast<float>(RIdx) * 26.5f;
+            const float IconCx    = LeftX + 34.0f;
+
+            if (RowProg >= 1.0f)
+            {
+                PanelBoxParameters OkDisc {};
+                OkDisc.CenterX        = IconCx;
+                OkDisc.CenterY        = RowY;
+                OkDisc.WidthPx        = 16.0f;
+                OkDisc.HeightPx       = 16.0f;
+                OkDisc.CornerRadiusPx = 8.0f;
+                OkDisc.HaloRadiusPx   = 3.5f;
+                OkDisc.PrimaryColor   = ScaleTintAlpha({ 0.10f, 0.42f, 0.28f, 0.95f }, PanelAlpha);
+                OkDisc.SecondaryColor = OkDisc.PrimaryColor;
+                ModularGaugeComponents::AppendRoundedPanel(Buffer, OkDisc);
+                AppendCheckSymbol(Buffer, IconCx, RowY, 9.5f, ScaleTintAlpha(VerifiedEmerald, PanelAlpha));
+            }
+            else if (RowProg > 0.0f)
+            {
+                RadialArcParameters SpinArc {};
+                SpinArc.CenterX          = IconCx;
+                SpinArc.CenterY          = RowY;
+                SpinArc.InnerRadiusPx    = 5.6f;
+                SpinArc.OuterRadiusPx    = 7.8f;
+                SpinArc.StartAngleRad    = T * 11.0f;
+                SpinArc.SweepAngleRad    = 4.2f;
+                SpinArc.HaloRadiusPx     = 3.0f;
+                SpinArc.RoundCapsEnabled = true;
+                SpinArc.StartColor       = ScaleTintAlpha(ScanningAmber, 0.35f * PanelAlpha);
+                SpinArc.EndColor         = ScaleTintAlpha(ScanningAmber, PanelAlpha);
+                ModularGaugeComponents::AppendRadialArc(Buffer, SpinArc);
+            }
+            else
+            {
+                RadialArcParameters IdleRing {};
+                IdleRing.CenterX       = IconCx;
+                IdleRing.CenterY       = RowY;
+                IdleRing.InnerRadiusPx = 5.8f;
+                IdleRing.OuterRadiusPx = 7.2f;
+                IdleRing.StartAngleRad = 0.0f;
+                IdleRing.SweepAngleRad = 2.0f * PiConst;
+                IdleRing.StartColor    = ScaleTintAlpha({ 0.28f, 0.34f, 0.42f, 0.72f }, PanelAlpha);
+                IdleRing.EndColor      = IdleRing.StartColor;
+                ModularGaugeComponents::AppendRadialArc(Buffer, IdleRing);
+            }
+
+            const RgbaColor TitleTint = (RowProg >= 1.0f)
+                ? RgbaColor{ 0.92f, 0.96f, 1.00f, 0.98f }
+                : ((RowProg > 0.0f) ? RgbaColor{ 1.00f, 0.88f, 0.62f, 0.98f } : RgbaColor{ 0.44f, 0.50f, 0.58f, 0.82f });
+
+            ModularGaugeComponents::AppendCharacterRun(
+                Buffer, Typeface, Rows[RIdx].ChannelTitle, LeftX + 54.0f, RowY, 12.8f,
+                ScaleTintAlpha(TitleTint, PanelAlpha), TextHorizontalAlign::Left, 0.7f, 0.0f, 0.0f, {}, 0.88f);
+
+            ModularGaugeComponents::AppendCharacterRun(
+                Buffer, Typeface, Rows[RIdx].NominalDetail, RightX - 78.0f, RowY, 11.8f,
+                ScaleTintAlpha({ 0.56f, 0.65f, 0.76f, 0.90f }, PanelAlpha),
+                TextHorizontalAlign::Right, 0.6f, 0.0f, 0.0f, {}, 0.86f);
+
+            const char* StatusWord = (RowProg >= 1.0f) ? "OK" : ((RowProg > 0.0f) ? "TEST" : "WAIT");
+            const RgbaColor StatusTint = (RowProg >= 1.0f)
+                ? VerifiedEmerald
+                : ((RowProg > 0.0f) ? ScanningAmber : RgbaColor{ 0.36f, 0.42f, 0.50f, 0.78f });
+            ModularGaugeComponents::AppendCharacterRun(
+                Buffer, Typeface, StatusWord, RightX - 24.0f, RowY, 12.4f,
+                ScaleTintAlpha(StatusTint, PanelAlpha), TextHorizontalAlign::Right, 0.8f, 0.01f, 0.0f, {}, 0.88f);
+
+            // Bottom ISO Warning Lamp Self-Check Strip: lights amber/crimson during bulb-check, extinguishes once verified OK
+            const float LampX    = PanelCx - 135.0f + static_cast<float>(RIdx) * 54.0f;
+            const float LampY    = TopY + PanelH - 25.0f;
+            const bool  Verified = (RowProg >= 1.0f);
+            const RgbaColor LampTint = Verified
+                ? ScaleTintAlpha(VerifiedEmerald, 0.36f * PanelAlpha)
+                : ScaleTintAlpha((RIdx % 2 == 0) ? RgbaColor{ 0.98f, 0.32f, 0.22f, 0.96f } : ScanningAmber, PanelAlpha);
+            ModularGaugeComponents::AppendComplicationMotif(
+                Buffer, 28u, LampX, LampY, 22.0f, 22.0f,
+                LampTint, LampTint, 0.0f, Verified ? 0.15f : 0.72f,
+                static_cast<float>(Rows[RIdx].IsoPictogramCode), Rows[RIdx].IsoSubVariant);
+        }
+    }
+
+    // 4. Compact Top Calibration Sweep & Telemetry Ready Banner [1.62..3.40s] — keeps all dials 100% unobstructed!
+    if (T >= 1.62f)
+    {
+        const float BannerAlpha = EvaluateSmoothStep01(1.62f, 1.82f, T) * (1.0f - EvaluateSmoothStep01(3.04f, 3.40f, T));
+        const float SlideUpPx   = EvaluateSmoothStep01(3.02f, 3.40f, T) * 18.0f;
+        const float BannerCx    = 0.5f * WidthF;
+        const float BannerCy    = Colors.TopBannerCenterY - SlideUpPx;
+        const float BannerW     = 476.0f;
+        const float BannerH     = 44.0f;
+        const bool  SweepDone   = (T >= 2.82f);
+
+        const RgbaColor VerifiedEmerald { 0.18f, 0.92f, 0.56f, 1.00f };
+        const RgbaColor BannerAccent = SweepDone ? VerifiedEmerald : Colors.PrimaryAccentTint;
+
+        PanelBoxParameters TopBanner {};
+        TopBanner.CenterX           = BannerCx;
+        TopBanner.CenterY           = BannerCy;
+        TopBanner.WidthPx           = BannerW;
+        TopBanner.HeightPx          = BannerH;
+        TopBanner.CornerRadiusPx    = Colors.EnableChamferCorners ? 14.0f : 22.0f;
+        TopBanner.BorderThicknessPx = 1.4f;
+        TopBanner.ChamferCorners    = Colors.EnableChamferCorners;
+        TopBanner.HaloRadiusPx      = 6.0f;
+        TopBanner.Gradient          = BoxGradientDirection::VerticalLinear;
+        TopBanner.PrimaryColor      = ScaleTintAlpha(Colors.PanelSurfaceTint, BannerAlpha);
+        TopBanner.SecondaryColor    = ScaleTintAlpha(BannerAccent, 0.78f * BannerAlpha);
+        ModularGaugeComponents::AppendRoundedPanel(Buffer, TopBanner);
+
+        const float SymbolCenterX = BannerCx - 0.5f * BannerW + 26.0f;
+        if (SweepDone)
+        {
+            PanelBoxParameters ReadyDisc {};
+            ReadyDisc.CenterX        = SymbolCenterX;
+            ReadyDisc.CenterY        = BannerCy - 3.0f;
+            ReadyDisc.WidthPx        = 17.0f;
+            ReadyDisc.HeightPx       = 17.0f;
+            ReadyDisc.CornerRadiusPx = 8.5f;
+            ReadyDisc.HaloRadiusPx   = 4.0f;
+            ReadyDisc.PrimaryColor   = ScaleTintAlpha({ 0.10f, 0.44f, 0.28f, 0.96f }, BannerAlpha);
+            ReadyDisc.SecondaryColor = ReadyDisc.PrimaryColor;
+            ModularGaugeComponents::AppendRoundedPanel(Buffer, ReadyDisc);
+            AppendCheckSymbol(Buffer, SymbolCenterX, BannerCy - 3.0f, 10.0f, ScaleTintAlpha(VerifiedEmerald, BannerAlpha));
+        }
+        else
+        {
+            RadialArcParameters SweepSpin {};
+            SweepSpin.CenterX          = SymbolCenterX;
+            SweepSpin.CenterY          = BannerCy - 3.0f;
+            SweepSpin.InnerRadiusPx    = 5.8f;
+            SweepSpin.OuterRadiusPx    = 8.2f;
+            SweepSpin.StartAngleRad    = T * 9.5f;
+            SweepSpin.SweepAngleRad    = 4.4f;
+            SweepSpin.HaloRadiusPx     = 3.5f;
+            SweepSpin.RoundCapsEnabled = true;
+            SweepSpin.StartColor       = ScaleTintAlpha(Colors.PrimaryAccentTint, 0.30f * BannerAlpha);
+            SweepSpin.EndColor         = ScaleTintAlpha(Colors.PrimaryAccentTint, BannerAlpha);
+            ModularGaugeComponents::AppendRadialArc(Buffer, SweepSpin);
+        }
+
+        const char* BannerText = SweepDone
+            ? "ALL 6 DIAGNOSTICS NOMINAL  //  READY"
+            : "GAUGE CALIBRATION SWEEP  //  6/6 OK";
+        ModularGaugeComponents::AppendCharacterRun(
+            Buffer, Typeface, BannerText, SymbolCenterX + 18.0f, BannerCy - 3.5f, 12.8f,
+            ScaleTintAlpha({ 0.95f, 0.98f, 1.00f, 1.00f }, BannerAlpha),
+            TextHorizontalAlign::Left, 0.8f, 0.01f, 0.0f, {}, 0.88f);
+
+        const float SweepPct01 = SweepDone ? 1.0f : EvaluateSmoothStep01(1.62f, 2.82f, T);
+        char SweepPctBuf[12] {};
+        std::snprintf(SweepPctBuf, sizeof(SweepPctBuf), "%d%%", static_cast<int>(std::lround(SweepPct01 * 100.0f)));
+        ModularGaugeComponents::AppendCharacterRun(
+            Buffer, Typeface, SweepPctBuf, BannerCx + 0.5f * BannerW - 20.0f, BannerCy - 3.5f, 12.4f,
+            ScaleTintAlpha(BannerAccent, BannerAlpha),
+            TextHorizontalAlign::Right, 0.6f, 0.01f, 0.0f, {}, 0.88f);
+
+        // Bottom thin progress strip inside top banner
+        const float StripX0 = BannerCx - 0.5f * BannerW + 22.0f;
+        const float StripX1 = BannerCx + 0.5f * BannerW - 22.0f;
+        const float StripY  = BannerCy + 13.5f;
+        ModularGaugeComponents::AppendOrientedBar(
+            Buffer, StripX0, StripY, StripX1, StripY, 2.2f,
+            ScaleTintAlpha({ 0.16f, 0.20f, 0.26f, 0.85f }, BannerAlpha), 1.0f, 0.0f);
+        ModularGaugeComponents::AppendOrientedBar(
+            Buffer, StripX0, StripY, StripX0 + (StripX1 - StripX0) * SweepPct01, StripY, 2.2f,
+            ScaleTintAlpha(BannerAccent, BannerAlpha), 1.0f, 3.5f);
+    }
+}
+
 } // namespace Frontier::Components::Instrumentation

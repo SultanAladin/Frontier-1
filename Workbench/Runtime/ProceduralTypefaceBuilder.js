@@ -23,26 +23,29 @@ export class InstrumentPrimitiveBuffer
 {
     constructor(maxInstances = 2048)
     {
-        this.maxInstances = maxInstances;
-        this.floatData    = new Float32Array(maxInstances * 24);
-        this.count        = 0;
-        this.widthPx      = 1280;
-        this.heightPx     = 720;
-        this.clipStack    = [[0, 0, 1280, 720]];
+        this.maxInstances          = maxInstances;
+        this.floatData             = new Float32Array(maxInstances * 24);
+        this.count                 = 0;
+        this.widthPx               = 1280;
+        this.heightPx              = 720;
+        this.clipStack             = [[0, 0, 1280, 720]];
+        this.bootOverlayStartIndex = -1;
     }
 
     configureSurface(widthPx, heightPx)
     {
-        this.widthPx   = widthPx;
-        this.heightPx  = heightPx;
-        this.count     = 0;
-        this.clipStack = [[0, 0, widthPx, heightPx]];
+        this.widthPx               = widthPx;
+        this.heightPx              = heightPx;
+        this.count                 = 0;
+        this.clipStack             = [[0, 0, widthPx, heightPx]];
+        this.bootOverlayStartIndex = -1;
     }
 
     resetCycle()
     {
-        this.count     = 0;
-        this.clipStack = [[0, 0, this.widthPx, this.heightPx]];
+        this.count                 = 0;
+        this.clipStack             = [[0, 0, this.widthPx, this.heightPx]];
+        this.bootOverlayStartIndex = -1;
     }
 
     pushClipRegion(minX, minY, maxX, maxY)

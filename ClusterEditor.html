@@ -117,10 +117,16 @@
             <span class="viewport-preview-badge">SLANG SDF</span>
           </div>
 
-          <div class="viewport-modes" role="tablist" aria-label="Telemetry mode">
-            <button type="button" class="active" data-mode="EDIT" title="Static authored values from Inspector for pixel-accurate analysis">Edit</button>
-            <button type="button" data-mode="SIM" title="Automated RPM & speed sweep across full scale">Sim</button>
-            <button type="button" data-mode="PLAY" title="Live vehicle physics (WASD / Arrow keys to drive)">Play</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="boot-trigger-btn" id="TriggerBootBtn" title="Run Automotive OS Power-On, 6-Channel ECU System Check &amp; Full-Scale Gauge Calibration Sweep (Key: I)">
+              <span class="boot-dot" aria-hidden="true"></span>
+              <span id="TriggerBootLabel">Init / Check</span>
+            </button>
+            <div class="viewport-modes" role="tablist" aria-label="Telemetry mode">
+              <button type="button" class="active" data-mode="EDIT" title="Static authored values from Inspector for pixel-accurate analysis">Edit</button>
+              <button type="button" data-mode="SIM" title="Automated RPM & speed sweep across full scale">Sim</button>
+              <button type="button" data-mode="PLAY" title="Live vehicle physics (WASD / Arrow keys to drive)">Play</button>
+            </div>
           </div>
         </div>
 
@@ -282,6 +288,7 @@
       </label>
 
       <div class="card-actions">
+        <button type="button" id="CcReplayBootBtn">Replay OS Init &amp; Check</button>
         <button type="button" id="CcResetAllOverridesBtn">Reset All Layer Overrides</button>
         <button type="button" id="CcExportJsonBtn">Export Diagnostic JSON</button>
       </div>
