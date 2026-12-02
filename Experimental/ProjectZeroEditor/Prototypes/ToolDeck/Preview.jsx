@@ -31,6 +31,7 @@ import {
 import { CreateNewLayer, BakeOutputFlatList } from "./LayerStack.jsx";
 import { ResolveMaterialStackSummary } from "./ProceduralSurfaceEngine.js";
 import { Viewport3D } from "./Viewport3D.jsx";
+import { DefaultPaintSettings } from "./PaintChannelDecalSettings.jsx";
 import "./TyrePlugin.js";
 import "./Preview.css";
 
@@ -139,6 +140,8 @@ function Preview()
   const [MaterialGensMap, AssignMaterialGensMap] = useState({});
   const [MaterialVarsMap, AssignMaterialVarsMap] = useState({});
   const [FocusedChannelMap, AssignFocusedChannelMap] = useState({});
+  const [PaintSettingsMap, AssignPaintSettingsMap] = useState({});
+  const [PaintCustomChannelsMap, AssignPaintCustomChannelsMap] = useState({});
 
   // Synchronized Bake left/right dock state
   const [BakeMode, AssignBakeMode] = useState("surface");
@@ -332,6 +335,19 @@ function Preview()
   const MaterialGenerators = Workspace.Key === "Material" ? (MaterialGensMap[StackScope] || DefaultMaterialDoc?.Generators || []) : [];
   const MaterialVariables = Workspace.Key === "Material" ? (MaterialVarsMap[StackScope] || DefaultMaterialDoc?.Variables || []) : [];
   const FocusedChannelKey = FocusedChannelMap[StackScope] || null;
+  const PaintScopeKey = `${LevelKey}|Paint|${ActivePiece?.Name || "surface"}`;
+  const CurrentPaintSettings = PaintSettingsMap[PaintScopeKey] || DefaultPaintSettings;
+  const CurrentPaintCustomChannels = PaintCustomChannelsMap[PaintScopeKey] || [];
+  const StampWorkspaceLayers = useMemo(() =>
+  {
+    const StampScope = `${LevelKey}|Stamp|${ActivePiece?.Name || "surface"}`;
+    return StacksMap[StampScope] || SeedStampStack(ActivePiece);
+  }, [LevelKey, ActivePiece, StacksMap]);
+  const PatternWorkspaceLayers = useMemo(() =>
+  {
+    const PatternScope = `${LevelKey}|Pattern|${ActivePiece?.Name || "surface"}`;
+    return StacksMap[PatternScope] || SeedPatternStack(ActivePiece);
+  }, [LevelKey, ActivePiece, StacksMap]);
 
   const StackSelection = StackSelections[StackScope] || {
     Key: StackLayers.find((L) => L.Kind !== "Folder")?.Key || StackLayers[0]?.Key || null,
@@ -442,12 +458,23 @@ function Preview()
     AssignStackSelections((Prev) => ({ ...Prev, [StackScope]: { Key, Target } }));
   };
 
-  const UpdateStackLayer = (LayerKey, Patch, ExplicitNote = null) =>
+  const UpdateStackLayer = (LayerKey, PatchOrFn, ExplicitNote = null) =>
   {
-    const Next = StackLayers.map((Each) => (Each.Key === LayerKey ? { ...Each, ...Patch } : Each));
-    ChangeStackLayers(Next);
-    const ChangedField = ExplicitNote || Object.keys(Patch)[0];
-    if (ChangedField) RecordStackHistory(ExplicitNote || `Edited ${ChangedField}`, Next);
+    let LatestList = StackLayers;
+    AssignStacksMap((Prev) =>
+    {
+      const BaseList = Prev[StackScope] || StackLayers;
+      const Next = BaseList.map((Each) =>
+      {
+        if (Each.Key !== LayerKey) return Each;
+        const ResolvedPatch = typeof PatchOrFn === "function" ? PatchOrFn(Each) : PatchOrFn;
+        return { ...Each, ...ResolvedPatch };
+      });
+      LatestList = Next;
+      return { ...Prev, [StackScope]: Next };
+    });
+    const ChangedField = ExplicitNote || (typeof PatchOrFn === "object" && PatchOrFn ? Object.keys(PatchOrFn)[0] : "layer");
+    if (ChangedField) RecordStackHistory(ExplicitNote || `Edited ${ChangedField}`, LatestList);
   };
 
   const AddTemplateLayer = (Preset) =>
@@ -606,6 +633,7 @@ function Preview()
               MaterialGenerators={MaterialGenerators}
               MaterialVariables={MaterialVariables}
               StartBlankStack={StartBlankStack}
+              PaintSetResolution={CurrentPaintSettings.SetResolution}
               SelectedBakeOutputId={SelectedBakeOutputId}
               SelectBakeOutput={AssignSelectedBakeOutputId}
               BakeEnabledOutputs={BakeEnabledOutputs}
@@ -762,6 +790,23 @@ function Preview()
               OpenWorkspace={(TargetWsKey) => Deck.current?.OpenWorkspace(TargetWsKey)}
               ReadTool={ReadTool}
               WriteTool={WriteTool}
+              PaintSettings={CurrentPaintSettings}
+              UpdatePaintSettings={(Patch, Note) =>
+              {
+                AssignPaintSettingsMap((Prev) => ({
+                  ...Prev,
+                  [PaintScopeKey]: { ...(Prev[PaintScopeKey] || DefaultPaintSettings), ...Patch },
+                }));
+                if (Note) RecordStackHistory(Note, StackLayers);
+              }}
+              PaintCustomChannels={CurrentPaintCustomChannels}
+              UpdatePaintCustomChannels={(NextList, Note) =>
+              {
+                AssignPaintCustomChannelsMap((Prev) => ({ ...Prev, [PaintScopeKey]: NextList }));
+                if (Note) RecordStackHistory(Note, StackLayers);
+              }}
+              StampWorkspaceLayers={StampWorkspaceLayers}
+              PatternWorkspaceLayers={PatternWorkspaceLayers}
             />
           </aside>
         )}

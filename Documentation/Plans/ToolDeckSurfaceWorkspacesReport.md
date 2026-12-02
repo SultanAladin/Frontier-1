@@ -103,5 +103,23 @@ Upgraded all four surface authoring workspaces from template/preset browsers int
    - **Shared Persistent Viewport + Layer-Driven Object Visibility**: All **17 workspaces** share the exact same persistent 3D viewport and camera state, dynamically enabling/disabling 3D scene objects according to which Workspace Layer(s), `Isolate` toggle, or Scene Outliner visibility flags are active (for example, switching between `UV · Vehicles`, `UV · Trackside Props`, and `UV · Terrain Tiles` immediately enables only those respective 3D objects in the viewport).
    - Rebuilt `ToolDeck.html` (`1061 KiB`, embedded fonts) and verified **288 / 288 automated `happy-dom` assertions across all 17 workspaces with zero runtime errors**.
 
+---
+
+## 🎨 Texture Paint Resolution Settings, Individual Channel Boxes + Custom Channels & Multi-Source Decal Manipulation
+
+1. **✅ Texture Paint Resolution & Precision Settings (`PaintChannelDecalSettings.jsx`, `LayerInspector.jsx`, `LayerStack.jsx`, `MaskInspectorPanel.jsx`)**:
+   - Added a dedicated **`Settings`** tab in `Texture paint` (`Layer` | `Channels` | `Brush` | `Mask` | `Settings` | `History`) AND wired the clickable bottom Outliner bar (`Texture set & resolution settings · 2048² · AO`) to open `PaintSettingsPanel`.
+   - Configures global **Texture Set resolution** (`256²`–`8192²`), aspect ratio (`1:1`, `2:1`, `1:2`), bit depth (`RGBA8`, `RGBA16F`, `RGBA32F`), UV/UDIM target, working colour space (`ACEScg Linear`, `Linear sRGB`, `Display sRGB`), **per-layer resolution override** (`Inherit` or `256`–`8192`), **per-mask resolution override** (`Inherit` or `256`–`4096`, editable both in `Settings` and inline inside `MaskInspectorPanel`), **decal/stencil buffer resolution**, **brush stroke tile size**, UV seam padding, `+Y/-Y` normal green orientation, mip filtering, and a live **VRAM footprint estimator**.
+2. **✅ Individual Channel Boxes + Custom User Channels (`PaintChannelDecalSettings.jsx`, `PaintChannelDecalSettings.css`)**:
+   - In `Texture paint` -> `Channels`, every enabled channel (`Surface Colour`, `Roughness`, `Metallic`, `Height / Relief`, `Tangent Normal`, `Ambient Occlusion`, `Clearcoat`, etc.) renders inside its **own collapsible `PropertyGroup` box** with per-channel input source (`Direct / Brush Value`, `Procedural 2D Field` with live raster preview, `Multi-Stop Gradient Ramp`, or `Projected UV / Triplanar`), per-channel blend mode, and weight.
+   - Includes a **Custom Shader / Mask Channel Creator** with quick-add starters (`+ Wetness`, `+ Wear Mask`, `+ Team Tint`, `+ Damage Relief`) and a custom name + type (`Scalar`, `Colour`, `Signed`) form so any custom channel immediately receives its own `PropertyGroup` box and persists across workspace switches.
+3. **✅ Multi-Source Decal Authoring & Image Manipulation (`PaintDecalLayerPanel`, `LayerStack.jsx`)**:
+   - Upgraded `Texture paint` Decal layers (`Decal · Stamp / pattern` and `Decal · Image / graphic` in `+ Add`) into a 3-source inspector:
+     - **`Stamp Decal`**: Live `<StampGraphicSvg />` preview, `Link live Stamp workspace stack` toggle, `Edit in Stamp` jump, or embedded Stamp vector/curved-text + array/radial/mirror modifiers.
+     - **`Pattern Patch`**: Live `<PatternMotifSvg />` preview, `Link live Pattern workspace stack` toggle, `Edit in Pattern` jump, or embedded Pattern motif/loom weave + surface tile repeat + finish profile.
+     - **`Image / Graphic`**: Local image upload (`PNG` / `JPG` / `SVG`) + built-in decal graphics + non-destructive **basic image manipulation**: `Crop` (`Left` / `Right` / `Top` / `Bottom` with live clip preview), `Flip H` / `Flip V`, `-90°` / `+90°` / free rotation, `Mono` grayscale, `Exposure` / `Brightness` / `Contrast` / `Gamma` / `Saturation` / `Hue Shift` / `Tint` / `Invert`, transparency keying (`Image Alpha`, `Luminance → Alpha`, `Chroma Colour Key` with key colour & tolerance), `Blur` / `Sharpen` / `Luminance → Height Emboss`, one-click `Reset`, and 3D surface projection (`Tangent planar`, `Camera view`, `Cylindrical`, `Triplanar`, `UV0`).
+   - Rebuilt `ToolDeck.html` (`1100 KiB`, embedded fonts) and verified **365 / 365 automated `happy-dom` assertions across all 17 workspaces with zero runtime errors**.
+
+
 
 

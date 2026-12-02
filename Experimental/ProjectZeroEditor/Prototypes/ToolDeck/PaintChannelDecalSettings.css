@@ -1,0 +1,312 @@
+/*==========================================================================================================================================
+                                                     PAINTCHANNELDECALSETTINGS.CSS
+============================================================================================================================================
+  🧩 Texture Paint resolution settings, individual OpenPBR + custom channel boxes, and Stamp/Pattern/Image Decal manipulation styles
+     in ToolDeck's monochrome dark + #3b82f6 blue theme. */
+
+.pcs-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pcs-custom-creator {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 9px;
+  margin-top: 4px;
+  border-radius: 12px;
+  border: 1px solid #262934;
+  background: #111217;
+}
+
+.pcs-custom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  color: #a1a1aa;
+}
+.pcs-custom-head strong {
+  color: #e4e4e7;
+  font-weight: 600;
+}
+
+.pcs-quick-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pcs-quick-starters button {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid #292c38;
+  background: #161820;
+  color: #cbd5e1;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.pcs-quick-starters button:hover {
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.pcs-custom-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) auto;
+  gap: 5px;
+  align-items: center;
+}
+.pcs-custom-form input,
+.pcs-custom-form select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid #292b35;
+  background: #0c0d11;
+  color: #f4f4f5;
+  font-size: 10.5px;
+  min-width: 0;
+}
+.pcs-custom-form button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #2563eb;
+  background: rgba(37, 99, 235, 0.22);
+  color: #dbeafe;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pcs-custom-form button:hover {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.pcs-ch-top-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+}
+
+.pcs-ch-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pcs-mini-btn {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid #292b35;
+  background: #14151b;
+  color: #a1a1aa;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.8px;
+  cursor: pointer;
+}
+.pcs-mini-btn:hover {
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.pcs-mini-btn.danger:hover {
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+
+.pcs-field-preview {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 7px;
+  border-radius: 11px;
+  border: 1px solid #252730;
+  background: #101116;
+}
+.pcs-field-preview img {
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: block;
+}
+
+/* Decal Source Switcher & Image Manipulation Frame */
+.pcs-source-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid #252730;
+  background: #0c0d11;
+}
+.pcs-source-tabs button {
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #a1a1aa;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.pcs-source-tabs button:hover {
+  color: #f4f4f5;
+}
+.pcs-source-tabs button.on {
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.pcs-decal-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 9px;
+  border-radius: 14px;
+  border: 1px solid #242630;
+  background: linear-gradient(180deg, #161820 0%, #0f1015 100%);
+}
+.pcs-decal-hero-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  color: #a1a1aa;
+}
+
+.pcs-img-viewport {
+  position: relative;
+  width: 146px;
+  height: 146px;
+  border-radius: 12px;
+  border: 1px solid #2d303c;
+  overflow: hidden;
+  background-color: #12141a;
+  background-image:
+    linear-gradient(45deg, #1a1d26 25%, transparent 25%),
+    linear-gradient(-45deg, #1a1d26 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1a1d26 75%),
+    linear-gradient(-45deg, transparent 75%, #1a1d26 75%);
+  background-size: 14px 14px;
+  background-position: 0 0, 0 7px, 7px -7px, -7px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pcs-img-crop-window {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.pcs-img-crop-window img {
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+  object-fit: contain;
+  transition: transform 90ms ease, filter 90ms ease;
+}
+
+.pcs-upload-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pcs-upload-btn {
+  flex: 1 1 auto;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px dashed #3b82f6;
+  background: rgba(59, 130, 246, 0.1);
+  color: #bfdbfe;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pcs-upload-btn:hover {
+  background: rgba(59, 130, 246, 0.2);
+  color: #ffffff;
+}
+
+.pcs-transform-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.pcs-transform-strip button {
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid #282a34;
+  background: #14151b;
+  color: #d4d4d8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.pcs-transform-strip button:hover,
+.pcs-transform-strip button.on {
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.pcs-transform-strip button.on {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+}
+
+.pcs-res-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.pcs-res-chip {
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid #272933;
+  background: #13141a;
+  color: #cbd5e1;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pcs-res-chip:hover {
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.pcs-res-chip.on {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+}

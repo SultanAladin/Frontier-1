@@ -14,7 +14,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Layers as LayersIcon, SlidersHorizontal, Paintbrush, CircleDashed, History as HistoryIcon, Shapes, Type,
   Plus, Trash2, Sparkles, RotateCcw, Orbit, AlignStartVertical, AlignCenterVertical, AlignEndVertical,
-  AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, Spline, ArrowUpRight, Copy,
+  AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal, Spline, ArrowUpRight, Copy, HardDrive,
 } from "lucide-react";
 import { Fields, Slide, Flip, Pick, Drop, Tint, Entry } from "./Fields.jsx";
 import {
@@ -25,6 +25,12 @@ import {
   MotifPrimitiveRegistry, LoomDraftSeeds, SurfaceFinishProfiles, NonDestructiveModifierRegistry,
 } from "./PatternStampPreview.jsx";
 import { MaskInspectorPanel } from "./MaskInspectorPanel.jsx";
+import {
+  DefaultPaintSettings,
+  PaintSettingsPanel,
+  PaintChannelBoxesPanel,
+  PaintDecalLayerPanel,
+} from "./PaintChannelDecalSettings.jsx";
 import "./LayerInspector.css";
 
 const PaintOpenPbrChannels = [
@@ -81,6 +87,7 @@ const TabsByWorkspace = {
     { Key: "Channels", Label: "Channels", Symbol: SlidersHorizontal },
     { Key: "Brush", Label: "Brush", Symbol: Paintbrush },
     { Key: "Mask", Label: "Mask", Symbol: CircleDashed },
+    { Key: "Settings", Label: "Settings", Symbol: HardDrive },
     { Key: "History", Label: "History", Symbol: HistoryIcon },
   ],
   Pattern: [
@@ -133,12 +140,32 @@ export function LayerInspector({
   ReadTool,
   WriteTool,
   OpenWorkspace,
+  PaintSettings = null,
+  UpdatePaintSettings = null,
+  PaintCustomChannels = null,
+  UpdatePaintCustomChannels = null,
+  StampWorkspaceLayers = [],
+  PatternWorkspaceLayers = [],
 })
 {
   const WorkspaceKey = ExplicitWorkspaceKey || Workspace?.Key || "Paint";
   const Layer = Selected || ExplicitLayer;
   const Tabs = TabsByWorkspace[WorkspaceKey] || TabsByWorkspace.Paint;
   const [Tab, AssignTab] = useState(Tabs[0].Key);
+  const [LocalPaintSettings, AssignLocalPaintSettings] = useState(DefaultPaintSettings);
+  const [LocalCustomChannels, AssignLocalCustomChannels] = useState([]);
+  const ResolvedPaintSettings = PaintSettings || LocalPaintSettings;
+  const HandleUpdatePaintSettings = UpdatePaintSettings || ((Patch, Note) =>
+  {
+    AssignLocalPaintSettings((Prev) => ({ ...Prev, ...Patch }));
+    if (Note) RecordHistory?.(Note);
+  });
+  const ResolvedCustomChannels = PaintCustomChannels || LocalCustomChannels;
+  const HandleUpdateCustomChannels = UpdatePaintCustomChannels || ((NextList, Note) =>
+  {
+    AssignLocalCustomChannels(NextList);
+    if (Note) RecordHistory?.(Note);
+  });
   const [TileMode, AssignTileMode] = useState("3x3");
   const [ChannelInspect, AssignChannelInspect] = useState("composite");
   const [StampBgMode, AssignStampBgMode] = useState("surface");
@@ -158,7 +185,7 @@ export function LayerInspector({
   useEffect(() =>
   {
     if (SelectedTarget === "mask") AssignTab("Mask");
-    else if (Tab === "Mask" && SelectedTarget === "layer") AssignTab(Tabs[0].Key);
+    else if (SelectedTarget === "layer" && (Tab === "Mask" || Tab === "Settings" || Layer?.Kind === "Decal")) AssignTab(Tabs[0].Key);
   }, [SelectedTarget, Layer?.Key]);
 
   // Unique colours across all Pattern/Stamp layers for 1-click document-wide swatch recolouring
@@ -191,12 +218,17 @@ export function LayerInspector({
   {
     if (UpdateLayer)
     {
-      UpdateLayer(Layer.Key, Patch);
+      UpdateLayer(Layer.Key, Patch, Note);
       return;
     }
     if (ChangeLayers)
     {
-      const Next = Layers.map((Each) => (Each.Key === Layer.Key ? { ...Each, ...Patch } : Each));
+      const Next = Layers.map((Each) =>
+      {
+        if (Each.Key !== Layer.Key) return Each;
+        const ResolvedPatch = typeof Patch === "function" ? Patch(Each) : Patch;
+        return { ...Each, ...ResolvedPatch };
+      });
       ChangeLayers(Next);
       if (Note && RecordHistory) RecordHistory(Note);
     }
@@ -498,9 +530,19 @@ export function LayerInspector({
       />
 
       {/* ============================================== DOCUMENT GROUND / LAYER 0 VIEW ============================================== */}
-      {SelectedTarget === "ground" && (WorkspaceKey === "Pattern" || WorkspaceKey === "Stamp") ? (
+      {SelectedTarget === "ground" && (WorkspaceKey === "Paint" || WorkspaceKey === "Pattern" || WorkspaceKey === "Stamp") ? (
         <div className="li-ground-view">
-          {WorkspaceKey === "Pattern" ? (
+          {WorkspaceKey === "Paint" ? (
+            <PaintSettingsPanel
+              PieceName={Piece?.Name || "Surface"}
+              PaintSettings={ResolvedPaintSettings}
+              UpdatePaintSettings={HandleUpdatePaintSettings}
+              Layer={Layer}
+              PatchLayer={PatchLayer}
+              Layers={Layers}
+              CustomChannels={ResolvedCustomChannels}
+            />
+          ) : WorkspaceKey === "Pattern" ? (
             <>
               <PropertyGroup Title="Document ground & seamless tile" RightNote={GroundSpec.TileRes}>
                 <Fields
@@ -599,6 +641,7 @@ export function LayerInspector({
                     Entry("Name", "Layer name", Layer.Name),
                     Drop("Blend", "Blend mode", BlendModes, Layer.Blend || "Normal"),
                     Slide("Opacity", "Layer opacity", 0, 100, Layer.Opacity ?? 100, "%"),
+                    Drop("ResolutionOverride", "Layer resolution", ["Inherit", "256", "512", "1024", "2048", "4096", "8192"], Layer.ResolutionOverride || "Inherit"),
                     Flip("Visible", "Layer visible", Layer.Visible !== false),
                     Flip("Locked", "Lock pixels & transform", Boolean(Layer.Locked)),
                   ]}
@@ -713,25 +756,15 @@ export function LayerInspector({
               )}
 
               {Layer.Kind === "Decal" && (
-                <PropertyGroup Title="Planar / UV Decal Sticker" RightNote="DECAL">
-                  <Fields
-                    List={[
-                      Drop("Projection", "Projection", ["Tangent planar", "Camera view", "Triplanar", "Cylinder"], Layer.Projection || "Tangent planar"),
-                      Tint("FillColour", "Primary decal tint", Layer.FillColour || "#f59e0b"),
-                      Tint("SecondaryColour", "Outline / backing", Layer.SecondaryColour || "#111827"),
-                      Slide("DecalScale", "Decal scale", 10, 250, Layer.DecalScale ?? 90, "%"),
-                      Slide("DecalAngle", "Decal angle", -180, 180, Layer.DecalAngle ?? 0, "°"),
-                      Slide("DepthLimit", "Normal grazing cutoff", 5, 90, Layer.DepthLimit ?? 55, "°"),
-                    ]}
-                    Read={ReadLayer}
-                    Write={WriteLayer}
-                  />
-                  {OpenWorkspace && (
-                    <button type="button" className="li-wide-btn" onClick={() => OpenWorkspace("Stamp")}>
-                      Author decal components in Stamp workspace
-                    </button>
-                  )}
-                </PropertyGroup>
+                <PaintDecalLayerPanel
+                  Layer={Layer}
+                  PatchLayer={PatchLayer}
+                  ReadLayer={ReadLayer}
+                  WriteLayer={WriteLayer}
+                  StampWorkspaceLayers={StampWorkspaceLayers}
+                  PatternWorkspaceLayers={PatternWorkspaceLayers}
+                  OpenWorkspace={OpenWorkspace}
+                />
               )}
 
               {Layer.Kind === "Text" && (
@@ -845,6 +878,19 @@ export function LayerInspector({
                 />
               </PropertyGroup>
             </>
+          )}
+
+          {/* ======================================================== PAINT · TAB: SETTINGS */}
+          {WorkspaceKey === "Paint" && Tab === "Settings" && (
+            <PaintSettingsPanel
+              PieceName={Piece?.Name || "Surface"}
+              PaintSettings={ResolvedPaintSettings}
+              UpdatePaintSettings={HandleUpdatePaintSettings}
+              Layer={Layer}
+              PatchLayer={PatchLayer}
+              Layers={Layers}
+              CustomChannels={ResolvedCustomChannels}
+            />
           )}
 
           {/* ======================================================== PAINT · TAB 5: HISTORY */}
@@ -1696,8 +1742,19 @@ export function LayerInspector({
             </>
           )}
 
-          {/* ======================================================== SHARED CHANNELS TAB (19 OPENPBR CHANNELS + FINISH / PROJECTION) */}
-          {Tab === "Channels" && (
+          {/* ======================================================== SHARED CHANNELS TAB (INDIVIDUAL BOXES IN PAINT; OPENPBR IN PATTERN/STAMP) */}
+          {Tab === "Channels" && WorkspaceKey === "Paint" && (
+            <PaintChannelBoxesPanel
+              Layer={Layer}
+              PatchLayer={PatchLayer}
+              ReadLayer={ReadLayer}
+              WriteLayer={WriteLayer}
+              CustomChannels={ResolvedCustomChannels}
+              UpdateCustomChannels={HandleUpdateCustomChannels}
+            />
+          )}
+
+          {Tab === "Channels" && WorkspaceKey !== "Paint" && (
             <>
               <PropertyGroup Title="OpenPBR channel routing" RightNote={`${ActiveChannelKeys.length}/19`} Hint="Disable Surface Colour to create pure normal/height emboss stamps, or enable Metallic & Coat for foil inlays.">
                 <ChannelSelector

@@ -38,7 +38,8 @@ const AddOptionsByWorkspace = {
     { Category: "Paint", Label: "Paint layer", Hint: "Blank multi-channel hand-brushed stroke layer", Symbol: Brush },
     { Category: "Fill", Label: "Fill layer", Hint: "Uniform or procedural OpenPBR channel fill", Symbol: PaintBucket },
     { Category: "Generator", Label: "Generator layer", Hint: "Smart curvature, AO, cavity or procedural wear", Symbol: Sparkles },
-    { Category: "Decal", Label: "Decal layer", Hint: "Planar, camera or UV projected stamp decal", Symbol: Sticker },
+    { Category: "Decal", Label: "Decal · Stamp / pattern", Hint: "Projected decal linked to Stamp or Pattern", Symbol: Sticker },
+    { Category: "DecalImage", Label: "Decal · Image / graphic", Hint: "Imported bitmap with crop, tone & alpha keying", Symbol: ImageIcon },
     { Category: "Material", Label: "Material layer", Hint: "Live OpenPBR slot from Material workspace", Symbol: Gem },
     { Category: "Filter", Label: "Adjustment filter", Hint: "Levels, HSL tint, blur or height-to-normal pass", Symbol: SlidersHorizontal },
     { Category: "Text", Label: "Text stencil", Hint: "Projected UV or tangent typography", Symbol: Type },
@@ -279,15 +280,18 @@ export function CreateNewLayer(WorkspaceKey, Category, Index = 1)
     };
   }
 
+  const ResolvedKind = Category === "DecalImage" ? "Decal" : Category;
   return {
     Key,
-    Name: Category === "Filter" ? `Adjustment ${Index}` : `${Category} layer ${Index}`,
-    Kind: Category,
+    Name: Category === "Filter" ? `Adjustment ${Index}` : Category === "DecalImage" ? `Image decal ${Index}` : `${ResolvedKind} layer ${Index}`,
+    Kind: ResolvedKind,
+    DecalSourceMode: Category === "DecalImage" ? "image" : "stamp",
     Blend: Category === "Filter" ? "Overlay" : "Normal",
     Opacity: 100,
     Visible: true,
     Locked: false,
     Parent: null,
+    ResolutionOverride: "Inherit",
     FillColour: Category === "Generator" ? "#94a3b8" : Category === "Filter" ? "#60a5fa" : "#3b82f6",
     SecondaryColour: "#111827",
     Roughness: 36,
@@ -331,6 +335,7 @@ export function LayerStack({
   PickLayerChannel,
   ChangeLayers,
   RecordHistory,
+  PaintSetResolution = "2048",
   // Material workspace extras
   MaterialSlots = [],
   ActiveMaterialSlotKey = "paint",
@@ -767,7 +772,7 @@ export function LayerStack({
                     <small>
                       {Layer.Kind === "Folder"
                         ? `Group · ${NestedCount} · ${Layer.Opacity}%`
-                        : `${Layer.Kind} · ${Layer.Opacity}%${EnabledChKeys.length ? ` · ${EnabledChKeys.length}ch` : ""}${ModCount ? ` · ${ModCount} mod` : ""}`}
+                        : `${Layer.Kind} · ${Layer.Opacity}%${EnabledChKeys.length ? ` · ${EnabledChKeys.length}ch` : ""}${Layer.ResolutionOverride && Layer.ResolutionOverride !== "Inherit" ? ` · ${Layer.ResolutionOverride}²` : ""}${ModCount ? ` · ${ModCount} mod` : ""}`}
                     </small>
                   </span>
                 </button>
@@ -856,7 +861,7 @@ export function LayerStack({
               ? `Layer 0 · Ground & seamless tile`
               : WorkspaceKey === "Stamp"
                 ? `Canvas · Bounds & 3D projection`
-                : `Layer 0 · ${PieceName || "Surface"} baked maps`}
+                : `Texture set & resolution settings`}
         </span>
         <small>
           {WorkspaceKey === "Material"
@@ -865,7 +870,7 @@ export function LayerStack({
               ? "Wrap XY"
               : WorkspaceKey === "Stamp"
                 ? "Alpha · UV"
-                : "AO · Curv"}
+                : `${PaintSetResolution || "2048"}² · AO`}
         </small>
       </button>
     </div>

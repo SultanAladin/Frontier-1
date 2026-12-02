@@ -76,6 +76,7 @@ export function Outliner({
   MaterialGenerators = [],
   MaterialVariables = [],
   StartBlankStack,
+  PaintSetResolution = "2048",
   SelectedBakeOutputId = "tangentNormal",
   SelectBakeOutput,
   BakeEnabledOutputs = {},
@@ -435,6 +436,7 @@ export function Outliner({
           MaterialGenerators={MaterialGenerators}
           MaterialVariables={MaterialVariables}
           StartBlankStack={StartBlankStack}
+          PaintSetResolution={PaintSetResolution}
         />
       ) : Dock.UsesBakeStack ? (
         <BakeProjectStack

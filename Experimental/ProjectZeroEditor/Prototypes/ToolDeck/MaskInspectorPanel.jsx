@@ -442,6 +442,7 @@ export function MaskInspectorPanel({
         <Fields
           Compact
           List={[
+            Pick("ResolutionOverride", "Mask resolution", ["Inherit", "256", "512", "1024", "2048", "4096"], Mask.ResolutionOverride || "Inherit"),
             Slide("Density", "Global mask density", 0, 100, Mask.Density ?? 100, "%"),
             Slide("Choke", "Expand / choke", -50, 50, Mask.Choke ?? 0, "%"),
             Slide("Blur", "Post-feather blur", 0, 24, Mask.Blur ?? 1, "px"),

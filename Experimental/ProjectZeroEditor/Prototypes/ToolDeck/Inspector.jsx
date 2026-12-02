@@ -87,6 +87,12 @@ export function Inspector({
   OpenWorkspace,
   ReadTool,
   WriteTool,
+  PaintSettings = null,
+  UpdatePaintSettings = null,
+  PaintCustomChannels = null,
+  UpdatePaintCustomChannels = null,
+  StampWorkspaceLayers = [],
+  PatternWorkspaceLayers = [],
 })
 {
   // 1. Explicit Workspace Collection inspection (from Scene "Workspace layers" or from non-Scene Outliner's FolderOpen button)
@@ -248,6 +254,12 @@ export function Inspector({
             ReadTool={ReadTool}
             WriteTool={WriteTool}
             OpenWorkspace={OpenWorkspace}
+            PaintSettings={PaintSettings}
+            UpdatePaintSettings={UpdatePaintSettings}
+            PaintCustomChannels={PaintCustomChannels}
+            UpdatePaintCustomChannels={UpdatePaintCustomChannels}
+            StampWorkspaceLayers={StampWorkspaceLayers}
+            PatternWorkspaceLayers={PatternWorkspaceLayers}
           />
         </div>
         <footer className="in-footer">
@@ -255,7 +267,7 @@ export function Inspector({
             {SelectedLayerTarget === "mask"
               ? "Layer mask"
               : SelectedLayerTarget === "ground"
-                ? "Document ground"
+                ? (Workspace.Key === "Paint" ? "Texture set settings" : "Document ground")
                 : `${SelectedLayer.Kind} layer`}
           </span>
           <span>{Workspace.Label} workspace</span>
