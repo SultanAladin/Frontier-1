@@ -35,6 +35,7 @@ namespace
         case ClusterDesignTheme::ApexHockeyRibbon:        return "APEX HOCKEY";
         case ClusterDesignTheme::LuxuryFiligreeMedallion: return "GOLD MANDALA";
         case ClusterDesignTheme::CobaltDualDialShowcase:  return "COBALT DUAL";
+        case ClusterDesignTheme::GrandTourerQuadWing:     return "GT 10K WING";
         default:                                          return "SPORT G-MTR";
     }
 }
@@ -54,11 +55,119 @@ namespace
 
 void CenterConsoleHmiEncoder::Initialize() noexcept
 {
-    PageSlideMotion_     = {};
+    PageSlideMotion_  = {};
+    ArcadeLaneMotion_ = {};
     HitRegions_.clear();
-    SampleAccumSeconds_  = 0.0;
+    SampleAccumSeconds_ = 0.0;
     RingSamples_.fill(0.25f);
     WaveformTexelsRgba8_.assign(static_cast<std::size_t>(WaveformSampleCount) * WaveformChannelCount * 4u, 64u);
+}
+
+void CenterConsoleHmiEncoder::AdvanceApplicationTimeline(
+    float                        DeltaSeconds,
+    HmiInteractiveConfiguration& InOutConfiguration) noexcept
+{
+    const float Dt = std::clamp(DeltaSeconds, 0.0f, 0.05f);
+
+    // 1. App Market live asynchronous package download & installation progression
+    if (InOutConfiguration.MarketDownloadingSlot >= 0 && InOutConfiguration.MarketDownloadingSlot < 6)
+    {
+        InOutConfiguration.MarketDownloadProgress01 += Dt * 0.68f;
+        if (InOutConfiguration.MarketDownloadProgress01 >= 1.0f)
+        {
+            const uint8_t BitMask = static_cast<uint8_t>(1u << static_cast<uint8_t>(InOutConfiguration.MarketDownloadingSlot));
+            InOutConfiguration.MarketInstalledMask |= BitMask;
+            InOutConfiguration.MarketDownloadingSlot    = -1;
+            InOutConfiguration.MarketDownloadProgress01 = 0.0f;
+        }
+    }
+
+    // 2. Playable 60-FPS Neon Highway Racer simulation when Game Center app is open
+    if (InOutConfiguration.ActivePage == HmiPageCategory::ArcadeRacerApp && !InOutConfiguration.ArcadeRoundOver)
+    {
+        if (InOutConfiguration.ArcadeBoostRemainingSec > 0.0f)
+        {
+            InOutConfiguration.ArcadeBoostRemainingSec = std::max(0.0f, InOutConfiguration.ArcadeBoostRemainingSec - Dt);
+        }
+        if (InOutConfiguration.ArcadeHitCooldownSec > 0.0f)
+        {
+            InOutConfiguration.ArcadeHitCooldownSec = std::max(0.0f, InOutConfiguration.ArcadeHitCooldownSec - Dt);
+        }
+
+        const float SpeedScale = (InOutConfiguration.ArcadeBoostRemainingSec > 0.0f) ? 0.78f : 0.44f;
+        InOutConfiguration.ArcadeRoadScroll01 = std::fmod(InOutConfiguration.ArcadeRoadScroll01 + Dt * SpeedScale * 3.4f, 1.0f);
+
+        auto NextLaneRng = [&]() noexcept -> uint8_t
+        {
+            InOutConfiguration.ArcadeSpawnSeed = InOutConfiguration.ArcadeSpawnSeed * 1664525u + 1013904223u;
+            return static_cast<uint8_t>((InOutConfiguration.ArcadeSpawnSeed >> 16u) % 3u);
+        };
+
+        for (std::size_t Slot = 0u; Slot < 3u; ++Slot)
+        {
+            float& Prog = InOutConfiguration.ArcadeTrafficProgress01[Slot];
+            Prog += Dt * SpeedScale * (0.72f + 0.14f * static_cast<float>(Slot));
+
+            // Player bumper zone [0.79 .. 0.89]
+            if (Prog >= 0.79f && Prog <= 0.89f &&
+                static_cast<int8_t>(InOutConfiguration.ArcadeTrafficLane[Slot]) == InOutConfiguration.ArcadePlayerLane)
+            {
+                if (InOutConfiguration.ArcadeBoostRemainingSec > 0.0f)
+                {
+                    InOutConfiguration.ArcadeScorePoints += 75u;
+                    Prog = 1.18f;
+                }
+                else if (InOutConfiguration.ArcadeHitCooldownSec <= 0.0f)
+                {
+                    InOutConfiguration.ArcadeHitCooldownSec = 0.85f;
+                    if (InOutConfiguration.ArcadeShieldCount > 0u)
+                    {
+                        --InOutConfiguration.ArcadeShieldCount;
+                    }
+                    if (InOutConfiguration.ArcadeShieldCount == 0u)
+                    {
+                        InOutConfiguration.ArcadeRoundOver  = true;
+                        InOutConfiguration.ArcadeBestPoints = std::max(
+                            InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
+                    }
+                }
+            }
+
+            if (Prog > 1.12f)
+            {
+                Prog = -0.08f;
+                uint8_t CandidateLane = NextLaneRng();
+                const uint8_t OtherA  = InOutConfiguration.ArcadeTrafficLane[(Slot + 1u) % 3u];
+                const uint8_t OtherB  = InOutConfiguration.ArcadeTrafficLane[(Slot + 2u) % 3u];
+                if (OtherA != OtherB && CandidateLane != OtherA && CandidateLane != OtherB)
+                {
+                    CandidateLane = OtherA; // Guarantee at least one open lane for fair skill play
+                }
+                InOutConfiguration.ArcadeTrafficLane[Slot] = CandidateLane;
+                InOutConfiguration.ArcadeScorePoints += 30u;
+                InOutConfiguration.ArcadeBestPoints = std::max(
+                    InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
+            }
+        }
+
+        InOutConfiguration.ArcadeBonusOrbProgress01 += Dt * SpeedScale * 0.82f;
+        if (InOutConfiguration.ArcadeBonusOrbProgress01 >= 0.77f &&
+            InOutConfiguration.ArcadeBonusOrbProgress01 <= 0.91f &&
+            static_cast<int8_t>(InOutConfiguration.ArcadeBonusOrbLane) == InOutConfiguration.ArcadePlayerLane)
+        {
+            InOutConfiguration.ArcadeScorePoints       += 150u;
+            InOutConfiguration.ArcadeBoostRemainingSec  = 2.5f;
+            InOutConfiguration.ArcadeBonusOrbProgress01 = -0.22f;
+            InOutConfiguration.ArcadeBonusOrbLane       = NextLaneRng();
+            InOutConfiguration.ArcadeBestPoints         = std::max(
+                InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
+        }
+        else if (InOutConfiguration.ArcadeBonusOrbProgress01 > 1.14f)
+        {
+            InOutConfiguration.ArcadeBonusOrbProgress01 = -0.18f;
+            InOutConfiguration.ArcadeBonusOrbLane       = NextLaneRng();
+        }
+    }
 }
 
 void CenterConsoleHmiEncoder::AdvanceWaveformSamples(const VehicleInstrumentReading& Reading) noexcept
@@ -194,20 +303,19 @@ void CenterConsoleHmiEncoder::EncodeSurface(
             Accent);
     }
 
-    // Quick Cluster-Design Switcher & Windshield HUD toggle at bottom of Left Rail
+    // Quick Android App Suite Launcher & Cluster-Design Switcher at bottom of Left Rail
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::OpenAppLauncherGrid,
+        100.0f, 526.0f, 150.0f, 54.0f, "ALL APPS", "ANDROID GRID",
+        Configuration.ActivePage >= HmiPageCategory::AppLauncherHome,
+        Configuration.HoveredCommand == HmiTouchCommand::OpenAppLauncherGrid, Accent);
+
     ModularGaugeComponents::AppendInteractiveTouchTile(
         OutBuffer, HitRegions_, Typeface, HmiTouchCommand::CycleClusterTheme,
-        100.0f, 528.0f, 150.0f, 52.0f, "CLUSTER UI", QueryClusterThemeLabel(Configuration.ClusterTheme),
+        100.0f, 592.0f, 150.0f, 50.0f, "CLUSTER UI", QueryClusterThemeLabel(Configuration.ClusterTheme),
         false, Configuration.HoveredCommand == HmiTouchCommand::CycleClusterTheme, Accent);
 
-    ModularGaugeComponents::AppendInteractiveTouchTile(
-        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ToggleWindshieldHud,
-        100.0f, 592.0f, 150.0f, 52.0f, "GLASS HUD", Configuration.WindshieldHudEnabled ? "ACTIVE" : "HIDDEN",
-        Configuration.WindshieldHudEnabled,
-        Configuration.HoveredCommand == HmiTouchCommand::ToggleWindshieldHud,
-        Accent);
-
-    // 4. Persistent Bottom Climate & Quick-Control Dock (Y = 648..708)
+    // 4. Persistent Bottom Climate & Android OS Navigation Bar (Y = 648..708)
     PanelBoxParameters BottomDock {};
     BottomDock.CenterX           = 0.5f * WidthF;
     BottomDock.CenterY           = 678.0f;
@@ -221,63 +329,66 @@ void CenterConsoleHmiEncoder::EncodeSurface(
 
     ModularGaugeComponents::AppendInteractiveTouchTile(
         OutBuffer, HitRegions_, Typeface, HmiTouchCommand::DriverTempDown,
-        64.0f, 678.0f, 56.0f, 40.0f, "-", "", false,
+        58.0f, 678.0f, 50.0f, 40.0f, "-", "", false,
         Configuration.HoveredCommand == HmiTouchCommand::DriverTempDown, Accent);
 
     char DrvTemp[24] {};
     std::snprintf(DrvTemp, sizeof(DrvTemp), "DRV %0.1fC", Configuration.DriverTempCelsius);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, DrvTemp, 168.0f, 678.0f, 15.5f,
-        { 0.94f, 0.97f, 1.0f, 1.0f }, TextHorizontalAlign::Center, 1.0f);
+        OutBuffer, Typeface, DrvTemp, 152.0f, 678.0f, 14.5f,
+        { 0.94f, 0.97f, 1.0f, 1.0f }, TextHorizontalAlign::Center, 0.9f);
 
     ModularGaugeComponents::AppendInteractiveTouchTile(
         OutBuffer, HitRegions_, Typeface, HmiTouchCommand::DriverTempUp,
-        272.0f, 678.0f, 56.0f, 40.0f, "+", "", false,
+        246.0f, 678.0f, 50.0f, 40.0f, "+", "", false,
         Configuration.HoveredCommand == HmiTouchCommand::DriverTempUp, Accent);
 
-    // Center Fan Speed & Seat Heaters in dock
+    // Center Android Automotive System Navigation Trio (< BACK | APPS HOME | CAR STUDIO) + Fan
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::AndroidNavigateBack,
+        366.0f, 678.0f, 118.0f, 40.0f, "< BACK", "", false,
+        Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack, Accent);
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::OpenAppLauncherGrid,
+        516.0f, 678.0f, 148.0f, 40.0f, "APPS HOME", "",
+        Configuration.ActivePage == HmiPageCategory::AppLauncherHome,
+        Configuration.HoveredCommand == HmiTouchCommand::OpenAppLauncherGrid, Accent);
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::LaunchCarCustomizerApp,
+        694.0f, 678.0f, 156.0f, 40.0f, "CAR STUDIO", "",
+        Configuration.ActivePage == HmiPageCategory::VehicleCustomizerApp,
+        Configuration.HoveredCommand == HmiTouchCommand::LaunchCarCustomizerApp, Accent);
+
     char FanBuf[24] {};
     std::snprintf(FanBuf, sizeof(FanBuf), "FAN %u/7", Configuration.CabinFanLevel);
     ModularGaugeComponents::AppendInteractiveTouchTile(
         OutBuffer, HitRegions_, Typeface, HmiTouchCommand::FanSpeedStep,
-        460.0f, 678.0f, 154.0f, 40.0f, FanBuf, "", Configuration.CabinFanLevel > 0u,
+        872.0f, 678.0f, 132.0f, 40.0f, FanBuf, "", Configuration.CabinFanLevel > 0u,
         Configuration.HoveredCommand == HmiTouchCommand::FanSpeedStep, Accent);
-
-    char SeatL[24] {};
-    std::snprintf(SeatL, sizeof(SeatL), "SEAT L:%u", Configuration.LeftSeatHeatLevel);
-    ModularGaugeComponents::AppendInteractiveTouchTile(
-        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ToggleSeatHeatLeft,
-        640.0f, 678.0f, 146.0f, 40.0f, SeatL, "", Configuration.LeftSeatHeatLevel > 0u,
-        Configuration.HoveredCommand == HmiTouchCommand::ToggleSeatHeatLeft, { 1.0f, 0.52f, 0.24f, 1.0f });
-
-    char SeatR[24] {};
-    std::snprintf(SeatR, sizeof(SeatR), "SEAT R:%u", Configuration.RightSeatHeatLevel);
-    ModularGaugeComponents::AppendInteractiveTouchTile(
-        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ToggleSeatHeatRight,
-        812.0f, 678.0f, 146.0f, 40.0f, SeatR, "", Configuration.RightSeatHeatLevel > 0u,
-        Configuration.HoveredCommand == HmiTouchCommand::ToggleSeatHeatRight, { 1.0f, 0.52f, 0.24f, 1.0f });
 
     // Passenger Temp Controls on right of dock
     ModularGaugeComponents::AppendInteractiveTouchTile(
         OutBuffer, HitRegions_, Typeface, HmiTouchCommand::PassengerTempDown,
-        1008.0f, 678.0f, 56.0f, 40.0f, "-", "", false,
+        1030.0f, 678.0f, 50.0f, 40.0f, "-", "", false,
         Configuration.HoveredCommand == HmiTouchCommand::PassengerTempDown, Accent);
 
     char PasTemp[24] {};
     std::snprintf(PasTemp, sizeof(PasTemp), "PAS %0.1fC", Configuration.PassengerTempCelsius);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, PasTemp, 1112.0f, 678.0f, 15.5f,
-        { 0.94f, 0.97f, 1.0f, 1.0f }, TextHorizontalAlign::Center, 1.0f);
+        OutBuffer, Typeface, PasTemp, 1126.0f, 678.0f, 14.5f,
+        { 0.94f, 0.97f, 1.0f, 1.0f }, TextHorizontalAlign::Center, 0.9f);
 
     ModularGaugeComponents::AppendInteractiveTouchTile(
         OutBuffer, HitRegions_, Typeface, HmiTouchCommand::PassengerTempUp,
-        1216.0f, 678.0f, 56.0f, 40.0f, "+", "", false,
+        1222.0f, 678.0f, 50.0f, 40.0f, "+", "", false,
         Configuration.HoveredCommand == HmiTouchCommand::PassengerTempUp, Accent);
 
-    // 5. Main Interactive Page Viewport (X = 200..1266, Y = 60..636) with smooth spring slide
+    // 5. Main Interactive Page Viewport (X = 200..1266, Y = 60..636) with smooth Android spring slide
     const float TargetPageIdx = static_cast<float>(Configuration.ActivePage);
     const float SmoothPageIdx = PageSlideMotion_.AdvanceMotion(TargetPageIdx, 24.0f, 0.88f, Dt);
-    const float SlideOffsetX  = (TargetPageIdx - SmoothPageIdx) * 90.0f;
+    const float SlideOffsetX  = std::clamp((TargetPageIdx - SmoothPageIdx) * 48.0f, -96.0f, 96.0f);
 
     OutBuffer.PushClipRegion({ 198.0f, 58.0f, 1266.0f, 638.0f });
 
@@ -294,6 +405,27 @@ void CenterConsoleHmiEncoder::EncodeSurface(
             break;
         case HmiPageCategory::MediaAcoustics:
             EncodeMediaAcousticsPage(OutBuffer, Typeface, Reading, Configuration, 202.0f + SlideOffsetX, 62.0f);
+            break;
+        case HmiPageCategory::AppLauncherHome:
+            EncodeAppLauncherPage(OutBuffer, Typeface, Reading, Configuration, 202.0f + SlideOffsetX, 62.0f);
+            break;
+        case HmiPageCategory::VehicleCustomizerApp:
+            EncodeVehicleCustomizerPage(OutBuffer, Typeface, Reading, Configuration, 202.0f + SlideOffsetX, 62.0f);
+            break;
+        case HmiPageCategory::EditorialFeedApp:
+            EncodeEditorialFeedPage(OutBuffer, Typeface, Reading, Configuration, 202.0f + SlideOffsetX, 62.0f);
+            break;
+        case HmiPageCategory::ApplicationMarketApp:
+            EncodeApplicationMarketPage(OutBuffer, Typeface, Reading, Configuration, 202.0f + SlideOffsetX, 62.0f);
+            break;
+        case HmiPageCategory::ArcadeRacerApp:
+            EncodeArcadeRacerPage(OutBuffer, Typeface, Reading, Configuration, 202.0f + SlideOffsetX, 62.0f);
+            break;
+        case HmiPageCategory::ThemeStudioApp:
+            EncodeThemeStudioPage(OutBuffer, Typeface, Reading, Configuration, 202.0f + SlideOffsetX, 62.0f);
+            break;
+        case HmiPageCategory::TelemetryStorageApp:
+            EncodeTelemetryStoragePage(OutBuffer, Typeface, Reading, Configuration, 202.0f + SlideOffsetX, 62.0f);
             break;
         case HmiPageCategory::VehicleDynamics:
         default:
@@ -817,21 +949,30 @@ void CenterConsoleHmiEncoder::EncodeMediaAcousticsPage(
 
     ModularGaugeComponents::AppendInteractiveTouchTile(
         OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ToggleMediaPlayback,
-        OriginX + 236.0f, OriginY + 468.0f, 184.0f, 58.0f,
-        Configuration.MediaPlaying ? "PAUSE" : "PLAY", "TRANSPORT",
+        OriginX + 168.0f, OriginY + 468.0f, 152.0f, 54.0f,
+        Configuration.MediaPlaying ? "PAUSE" : "PLAY", "VINYL / BT",
         Configuration.MediaPlaying, Configuration.HoveredCommand == HmiTouchCommand::ToggleMediaPlayback, Accent);
 
     ModularGaugeComponents::AppendInteractiveTouchTile(
         OutBuffer, HitRegions_, Typeface, HmiTouchCommand::NextMediaTrack,
-        OriginX + 444.0f, OriginY + 468.0f, 184.0f, 58.0f,
+        OriginX + 338.0f, OriginY + 468.0f, 152.0f, 54.0f,
         "NEXT TRACK", "SKIP >>",
         false, Configuration.HoveredCommand == HmiTouchCommand::NextMediaTrack, Accent);
 
+    char FmFreqText[32] {};
+    std::snprintf(FmFreqText, sizeof(FmFreqText), "%0.1f MHZ", Configuration.RadioFrequencyMhz);
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::RadioStepStationUp,
+        OriginX + 518.0f, OriginY + 468.0f, 174.0f, 54.0f,
+        FmFreqText, "FM / DAB TUNER",
+        true, Configuration.HoveredCommand == HmiTouchCommand::RadioStepStationUp,
+        { 1.00f, 0.48f, 0.24f, 1.0f });
+
     // Right Pod: 3D Cabin Soundstage Focus Balance Reticle
-    PanelBoxParameters StagePod = MediaPod;
-    StagePod.CenterX = OriginX + 868.0f;
-    StagePod.WidthPx = 368.0f;
-    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, StagePod);
+    PanelBoxParameters AcousticPod = MediaPod;
+    AcousticPod.CenterX = OriginX + 868.0f;
+    AcousticPod.WidthPx = 368.0f;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, AcousticPod);
 
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "CABIN SOUNDSTAGE FOCUS", OriginX + 868.0f, OriginY + 76.0f, 14.0f,
@@ -844,6 +985,1103 @@ void CenterConsoleHmiEncoder::EncodeMediaAcousticsPage(
         Configuration.SoundstageBalanceX * 56.0f,
         Configuration.SoundstageFadeY * 72.0f,
         8.0f, { 0.26f, 0.50f, 0.68f, 0.70f }, Accent);
+}
+
+void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
+    InstrumentPrimitiveBuffer&         OutBuffer,
+    const ProceduralTypefaceSheet&     Typeface,
+    const VehicleInstrumentReading&    Reading,
+    const HmiInteractiveConfiguration& Configuration,
+    float                              OriginX,
+    float                              OriginY)
+{
+    constexpr float CanvasWidth  = 1054.0f;
+    constexpr float CanvasHeight = 568.0f;
+
+    ReusableHmiAppWidgets::AppendLauncherAuroraBackdrop(
+        OutBuffer, OriginX + 4.0f, OriginY + 2.0f, CanvasWidth, CanvasHeight);
+
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "ANDROID AUTOMOTIVE SUITE  //  SELECT APPLICATION",
+        OriginX + 34.0f, OriginY + 28.0f, 12.5f,
+        { 0.68f, 0.84f, 0.96f, 0.92f }, TextHorizontalAlign::Left, 1.4f);
+
+    // Top-right pagination indicator matching reference tablet launcher
+    PanelBoxParameters ActiveDot {};
+    ActiveDot.CenterX        = OriginX + CanvasWidth - 46.0f;
+    ActiveDot.CenterY        = OriginY + 28.0f;
+    ActiveDot.WidthPx        = 16.0f;
+    ActiveDot.HeightPx       = 7.0f;
+    ActiveDot.CornerRadiusPx = 3.5f;
+    ActiveDot.PrimaryColor   = { 0.94f, 0.98f, 1.00f, 0.95f };
+    ActiveDot.SecondaryColor = ActiveDot.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, ActiveDot);
+
+    PanelBoxParameters SecondDot = ActiveDot;
+    SecondDot.CenterX      = OriginX + CanvasWidth - 26.0f;
+    SecondDot.WidthPx      = 7.0f;
+    SecondDot.PrimaryColor = { 0.52f, 0.64f, 0.78f, 0.55f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, SecondDot);
+
+    struct LauncherSlotSpec
+    {
+        LauncherSquirclePictogram Pictogram;
+        HmiTouchCommand           Command;
+        const char*               Title;
+    };
+
+    static constexpr LauncherSlotSpec LauncherSlotGrid[12] {
+        // Row 1: New Interactive Android Apps & Car Configuration Studio
+        { LauncherSquirclePictogram::VehicleStudio,     HmiTouchCommand::LaunchCarCustomizerApp, "CAR CONFIG" },
+        { LauncherSquirclePictogram::EditorialBrowser,  HmiTouchCommand::LaunchEditorialFeedApp, "FEED MAGAZINE" },
+        { LauncherSquirclePictogram::MarketBag,         HmiTouchCommand::LaunchAppMarketStore,   "MARKET STORE" },
+        { LauncherSquirclePictogram::ArcadeGamepad,     HmiTouchCommand::LaunchArcadeGameApp,    "GAME CENTER" },
+        // Row 2: Reference Car Theme Icon Suite (Radio, Bluetooth Music, Media, Theme)
+        { LauncherSquirclePictogram::RadioTuner,        HmiTouchCommand::SelectPageMedia,        "RADIO" },
+        { LauncherSquirclePictogram::BluetoothNote,     HmiTouchCommand::SelectPageMedia,        "BT MUSIC" },
+        { LauncherSquirclePictogram::VinylPlatter,      HmiTouchCommand::SelectPageMedia,        "MEDIA" },
+        { LauncherSquirclePictogram::ThemePencils,      HmiTouchCommand::LaunchThemeStudioApp,   "THEME" },
+        // Row 3: Files, Image/Camera, Navigation & Cabin Climate
+        { LauncherSquirclePictogram::FolderFiles,       HmiTouchCommand::LaunchStorageFilesApp,  "FILE" },
+        { LauncherSquirclePictogram::OpticalLens,       HmiTouchCommand::SelectPageCamera,       "CAMERA IMAGE" },
+        { LauncherSquirclePictogram::NavigationCompass, HmiTouchCommand::SelectPageNavigation,   "BROWSER NAV" },
+        { LauncherSquirclePictogram::CabinAirflow,      HmiTouchCommand::SelectPageClimate,      "CLIMATE" },
+    };
+
+    const float ElapsedS = static_cast<float>(Reading.ElapsedSeconds);
+    for (int Index = 0; Index < 12; ++Index)
+    {
+        const int   Col = Index % 4;
+        const int   Row = Index / 4;
+        const float Cx  = OriginX + 166.0f + static_cast<float>(Col) * 242.0f;
+        const float Cy  = OriginY + 124.0f + static_cast<float>(Row) * 170.0f;
+        ReusableHmiAppWidgets::AppendLauncherSquircleIcon(
+            OutBuffer, HitRegions_, Typeface,
+            LauncherSlotGrid[Index].Command,
+            LauncherSlotGrid[Index].Pictogram,
+            Cx, Cy, 90.0f,
+            LauncherSlotGrid[Index].Title,
+            Configuration.HoveredCommand == LauncherSlotGrid[Index].Command,
+            ElapsedS);
+    }
+}
+
+void CenterConsoleHmiEncoder::EncodeVehicleCustomizerPage(
+    InstrumentPrimitiveBuffer&         OutBuffer,
+    const ProceduralTypefaceSheet&     Typeface,
+    const VehicleInstrumentReading&    Reading,
+    const HmiInteractiveConfiguration& Configuration,
+    float                              OriginX,
+    float                              OriginY)
+{
+    const RgbaColor AmbientTint = ReusableHmiAppWidgets::QueryCabinAmbientSwatch(Configuration.CabinAmbientColorIndex);
+    const float     ElapsedS    = static_cast<float>(Reading.ElapsedSeconds);
+
+    ReusableHmiAppWidgets::AppendAndroidApplicationHeader(
+        OutBuffer, HitRegions_, Typeface, OriginX + 6.0f, OriginY + 2.0f, 1048.0f,
+        "CAR CONFIGURATION STUDIO", "LIGHTS  |  ADAPTIVE AIR SUSPENSION  |  SEATING ARRANGEMENT",
+        AmbientTint, Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack);
+
+    // 3 Section Tabs inside header right half
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectCustomizerLighting,
+        OriginX + 654.0f, OriginY + 28.0f, 122.0f, 36.0f, "LIGHTS", "",
+        Configuration.CustomizerSection == VehicleCustomizerSection::ExteriorCabinLighting,
+        Configuration.HoveredCommand == HmiTouchCommand::SelectCustomizerLighting, AmbientTint);
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectCustomizerSuspension,
+        OriginX + 788.0f, OriginY + 28.0f, 134.0f, 36.0f, "SUSPENSION", "",
+        Configuration.CustomizerSection == VehicleCustomizerSection::AdaptiveAirSuspension,
+        Configuration.HoveredCommand == HmiTouchCommand::SelectCustomizerSuspension, AmbientTint);
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectCustomizerSeating,
+        OriginX + 934.0f, OriginY + 28.0f, 122.0f, 36.0f, "SEATING", "",
+        Configuration.CustomizerSection == VehicleCustomizerSection::CabinSeatingLayout,
+        Configuration.HoveredCommand == HmiTouchCommand::SelectCustomizerSeating, AmbientTint);
+
+    // Right Control Deck Container
+    PanelBoxParameters RightDeck {};
+    RightDeck.CenterX           = OriginX + 798.0f;
+    RightDeck.CenterY           = OriginY + 318.0f;
+    RightDeck.WidthPx           = 508.0f;
+    RightDeck.HeightPx          = 496.0f;
+    RightDeck.CornerRadiusPx    = 18.0f;
+    RightDeck.BorderThicknessPx = 1.0f;
+    RightDeck.PrimaryColor      = { 0.068f, 0.080f, 0.104f, 0.96f };
+    RightDeck.SecondaryColor    = { 0.18f, 0.22f, 0.30f, 0.82f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, RightDeck);
+
+    if (Configuration.CustomizerSection == VehicleCustomizerSection::ExteriorCabinLighting)
+    {
+        ReusableHmiAppWidgets::AppendVehicleLightingStudioDiagram(
+            OutBuffer, Typeface, OriginX + 268.0f, OriginY + 318.0f, 520.0f, 496.0f,
+            Configuration.HeadlampMode, Configuration.DaytimeSignatureAmber,
+            Configuration.WelcomeLightCarpetActive, AmbientTint, ElapsedS);
+
+        static constexpr const char* BeamLabels[4] {
+            "OFF", "LOW BEAM", "MATRIX AUTO", "LASER HIGH"
+        };
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "EXTERIOR MATRIX PHOTONICS", OriginX + 568.0f, OriginY + 98.0f, 13.5f,
+            AmbientTint, TextHorizontalAlign::Left, 1.2f);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::CycleHeadlampMode,
+            OriginX + 798.0f, OriginY + 154.0f, 460.0f, 64.0f,
+            BeamLabels[static_cast<uint8_t>(Configuration.HeadlampMode) % 4u], "TAP TO STEP HEADLIGHT BEAM",
+            Configuration.HeadlampMode != ExteriorHeadlampMode::Off,
+            Configuration.HoveredCommand == HmiTouchCommand::CycleHeadlampMode, AmbientTint);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ToggleDaytimeSignature,
+            OriginX + 680.0f, OriginY + 242.0f, 224.0f, 62.0f,
+            Configuration.DaytimeSignatureAmber ? "AMBER GT DRL" : "ICE CYAN DRL", "DAYTIME SIGNATURE",
+            Configuration.DaytimeSignatureAmber,
+            Configuration.HoveredCommand == HmiTouchCommand::ToggleDaytimeSignature,
+            { 1.00f, 0.72f, 0.18f, 1.0f });
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ToggleWelcomeCarpet,
+            OriginX + 916.0f, OriginY + 242.0f, 224.0f, 62.0f,
+            Configuration.WelcomeLightCarpetActive ? "CARPET ON" : "CARPET OFF", "DOOR LIGHT WINGS",
+            Configuration.WelcomeLightCarpetActive,
+            Configuration.HoveredCommand == HmiTouchCommand::ToggleWelcomeCarpet, AmbientTint);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "64-COLOR CABIN AMBIENT MOOD", OriginX + 568.0f, OriginY + 324.0f, 13.5f,
+            AmbientTint, TextHorizontalAlign::Left, 1.2f);
+
+        static constexpr HmiTouchCommand SwatchCmds[5] {
+            HmiTouchCommand::SelectAmbientSwatch0,
+            HmiTouchCommand::SelectAmbientSwatch1,
+            HmiTouchCommand::SelectAmbientSwatch2,
+            HmiTouchCommand::SelectAmbientSwatch3,
+            HmiTouchCommand::SelectAmbientSwatch4,
+        };
+        static constexpr const char* SwatchNames[5] { "CYAN", "CORAL", "GOLD", "MINT", "VIOLET" };
+
+        for (uint8_t Sw = 0u; Sw < 5u; ++Sw)
+        {
+            const float     Sx    = OriginX + 614.0f + static_cast<float>(Sw) * 92.0f;
+            const float     Sy    = OriginY + 398.0f;
+            const RgbaColor Color = ReusableHmiAppWidgets::QueryCabinAmbientSwatch(Sw);
+            const bool      Picked = (Configuration.CabinAmbientColorIndex % 5u) == Sw;
+
+            HitRegions_.push_back({ SwatchCmds[Sw], Sx - 40.0f, Sy - 40.0f, Sx + 40.0f, Sy + 54.0f });
+
+            PanelBoxParameters SwatchBox {};
+            SwatchBox.CenterX           = Sx;
+            SwatchBox.CenterY           = Sy;
+            SwatchBox.WidthPx           = Picked ? 66.0f : 56.0f;
+            SwatchBox.HeightPx          = Picked ? 66.0f : 56.0f;
+            SwatchBox.CornerRadiusPx    = 18.0f;
+            SwatchBox.BorderThicknessPx = Picked ? 3.0f : 1.0f;
+            SwatchBox.HaloRadiusPx      = Picked ? 12.0f : 0.0f;
+            SwatchBox.PrimaryColor      = Color;
+            SwatchBox.SecondaryColor    = { 1.0f, 1.0f, 1.0f, 0.95f };
+            ModularGaugeComponents::AppendRoundedPanel(OutBuffer, SwatchBox);
+
+            ModularGaugeComponents::AppendCharacterRun(
+                OutBuffer, Typeface, SwatchNames[Sw], Sx, Sy + 48.0f, 10.5f,
+                Picked ? Color : RgbaColor { 0.78f, 0.84f, 0.92f, 0.85f },
+                TextHorizontalAlign::Center, 0.8f);
+        }
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ToggleWindshieldHud,
+            OriginX + 798.0f, OriginY + 512.0f, 460.0f, 52.0f,
+            Configuration.WindshieldHudEnabled ? "WINDSHIELD AR PROJECTION: ACTIVE" : "WINDSHIELD AR PROJECTION: MUTED", "",
+            Configuration.WindshieldHudEnabled,
+            Configuration.HoveredCommand == HmiTouchCommand::ToggleWindshieldHud, AmbientTint);
+    }
+    else if (Configuration.CustomizerSection == VehicleCustomizerSection::AdaptiveAirSuspension)
+    {
+        ReusableHmiAppWidgets::AppendAdaptiveSuspensionSideRig(
+            OutBuffer, Typeface, OriginX + 268.0f, OriginY + 318.0f, 520.0f, 496.0f,
+            Configuration.RideHeightPreset, Configuration.SuspensionStiffness01,
+            Configuration.ActiveAeroEnabled, ElapsedS);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "AIR SPRING RIDE HEIGHT", OriginX + 568.0f, OriginY + 96.0f, 13.5f,
+            AmbientTint, TextHorizontalAlign::Left, 1.2f);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectRideHeightLow,
+            OriginX + 644.0f, OriginY + 150.0f, 146.0f, 62.0f, "LOW -20MM", "AERO TRACK",
+            Configuration.RideHeightPreset == SuspensionHeightPreset::TrackLowered,
+            Configuration.HoveredCommand == HmiTouchCommand::SelectRideHeightLow,
+            { 1.00f, 0.44f, 0.28f, 1.0f });
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectRideHeightNormal,
+            OriginX + 798.0f, OriginY + 150.0f, 146.0f, 62.0f, "NORMAL 0MM", "GRAND TOUR",
+            Configuration.RideHeightPreset == SuspensionHeightPreset::NormalRoad,
+            Configuration.HoveredCommand == HmiTouchCommand::SelectRideHeightNormal, AmbientTint);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectRideHeightLift,
+            OriginX + 952.0f, OriginY + 150.0f, 146.0f, 62.0f, "LIFT +30MM", "NOSE RAMP",
+            Configuration.RideHeightPreset == SuspensionHeightPreset::RampLift,
+            Configuration.HoveredCommand == HmiTouchCommand::SelectRideHeightLift,
+            { 0.24f, 0.94f, 0.72f, 1.0f });
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "ADAPTIVE MAGNETORHEOLOGICAL DAMPERS", OriginX + 568.0f, OriginY + 218.0f, 13.0f,
+            AmbientTint, TextHorizontalAlign::Left, 1.1f);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectDriveComfort,
+            OriginX + 644.0f, OriginY + 270.0f, 146.0f, 60.0f, "COMFORT", "30% PLUSH",
+            Configuration.DriveProfile == VehicleDriveProfile::Comfort,
+            Configuration.HoveredCommand == HmiTouchCommand::SelectDriveComfort,
+            { 0.34f, 0.80f, 1.00f, 1.0f });
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectDriveSport,
+            OriginX + 798.0f, OriginY + 270.0f, 146.0f, 60.0f, "SPORT", "68% TAUT",
+            Configuration.DriveProfile == VehicleDriveProfile::Sport,
+            Configuration.HoveredCommand == HmiTouchCommand::SelectDriveSport,
+            { 0.24f, 0.92f, 0.72f, 1.0f });
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectDriveTrack,
+            OriginX + 952.0f, OriginY + 270.0f, 146.0f, 60.0f, "TRACK", "92% RIGID",
+            Configuration.DriveProfile == VehicleDriveProfile::Track,
+            Configuration.HoveredCommand == HmiTouchCommand::SelectDriveTrack,
+            { 1.00f, 0.68f, 0.20f, 1.0f });
+
+        ModularGaugeComponents::AppendSegmentedMeter(
+            OutBuffer, OriginX + 798.0f, OriginY + 344.0f, 456.0f, 22.0f, 18u,
+            Configuration.SuspensionStiffness01, 4.0f, 4.0f, false,
+            { 0.20f, 0.86f, 0.98f, 1.0f }, { 1.00f, 0.44f, 0.24f, 1.0f });
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ToggleAntiRollBar,
+            OriginX + 680.0f, OriginY + 426.0f, 224.0f, 64.0f,
+            Configuration.AntiRollFirmActive ? "48V ROLL: FIRM" : "48V ROLL: SOFT", "ANTI-ROLL SWAY",
+            Configuration.AntiRollFirmActive,
+            Configuration.HoveredCommand == HmiTouchCommand::ToggleAntiRollBar, AmbientTint);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ToggleAeroWing,
+            OriginX + 916.0f, OriginY + 426.0f, 224.0f, 64.0f,
+            Configuration.ActiveAeroEnabled ? "REAR WING: UP" : "REAR WING: DOWN", "ACTIVE DOWNFORCE",
+            Configuration.ActiveAeroEnabled,
+            Configuration.HoveredCommand == HmiTouchCommand::ToggleAeroWing,
+            { 1.00f, 0.68f, 0.20f, 1.0f });
+    }
+    else
+    {
+        ReusableHmiAppWidgets::AppendCabinSeatingLayoutRig(
+            OutBuffer, Typeface, OriginX + 268.0f, OriginY + 318.0f, 520.0f, 496.0f,
+            Configuration.SeatingPreset, Configuration.SeatReclineDegrees,
+            Configuration.SeatSlideNormalized, Configuration.SeatMassageMode,
+            Configuration.LeftSeatHeatLevel, ElapsedS);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "CABIN SEATING ARRANGEMENT PRESETS", OriginX + 568.0f, OriginY + 96.0f, 13.0f,
+            AmbientTint, TextHorizontalAlign::Left, 1.1f);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectSeatingSport,
+            OriginX + 680.0f, OriginY + 148.0f, 224.0f, 58.0f, "DRIVE SPORT", "18 DEG BOLSTERED",
+            Configuration.SeatingPreset == CabinSeatingPreset::DriverSport,
+            Configuration.HoveredCommand == HmiTouchCommand::SelectSeatingSport, AmbientTint);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectSeatingLounge,
+            OriginX + 916.0f, OriginY + 148.0f, 224.0f, 58.0f, "EXEC LOUNGE", "42 DEG ZERO-G",
+            Configuration.SeatingPreset == CabinSeatingPreset::ExecutiveLounge,
+            Configuration.HoveredCommand == HmiTouchCommand::SelectSeatingLounge, AmbientTint);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectSeatingCargo,
+            OriginX + 680.0f, OriginY + 218.0f, 224.0f, 58.0f, "CARGO FOLD", "1180 L FLAT DECK",
+            Configuration.SeatingPreset == CabinSeatingPreset::CargoFlatFold,
+            Configuration.HoveredCommand == HmiTouchCommand::SelectSeatingCargo,
+            { 0.22f, 0.94f, 0.72f, 1.0f });
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SelectSeatingCamp,
+            OriginX + 916.0f, OriginY + 218.0f, 224.0f, 58.0f, "CAMP RELAX", "DUAL-ROW LOUNGE",
+            Configuration.SeatingPreset == CabinSeatingPreset::CampRelax,
+            Configuration.HoveredCommand == HmiTouchCommand::SelectSeatingCamp,
+            { 0.98f, 0.74f, 0.24f, 1.0f });
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "ARTICULATED POSTURE & MASSAGE", OriginX + 568.0f, OriginY + 286.0f, 13.0f,
+            AmbientTint, TextHorizontalAlign::Left, 1.1f);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SeatReclineDecrease,
+            OriginX + 680.0f, OriginY + 338.0f, 224.0f, 54.0f, "UPRIGHT -4^", "BACKREST ANGLE",
+            false, Configuration.HoveredCommand == HmiTouchCommand::SeatReclineDecrease, AmbientTint);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SeatReclineIncrease,
+            OriginX + 916.0f, OriginY + 338.0f, 224.0f, 54.0f, "RECLINE +4^", "BACKREST ANGLE",
+            false, Configuration.HoveredCommand == HmiTouchCommand::SeatReclineIncrease, AmbientTint);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SeatSlideForward,
+            OriginX + 680.0f, OriginY + 404.0f, 224.0f, 54.0f, "< SLIDE FWD", "FORE-AFT RAIL",
+            false, Configuration.HoveredCommand == HmiTouchCommand::SeatSlideForward, AmbientTint);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::SeatSlideRearward,
+            OriginX + 916.0f, OriginY + 404.0f, 224.0f, 54.0f, "SLIDE AFT >", "FORE-AFT RAIL",
+            false, Configuration.HoveredCommand == HmiTouchCommand::SeatSlideRearward, AmbientTint);
+
+        static constexpr const char* MassageLabels[3] { "MASSAGE: OFF", "LUMBAR WAVE", "DEEP PULSE" };
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::CycleSeatMassageMode,
+            OriginX + 680.0f, OriginY + 486.0f, 224.0f, 58.0f,
+            MassageLabels[Configuration.SeatMassageMode % 3u], "PNEUMATIC ZONES",
+            Configuration.SeatMassageMode > 0u,
+            Configuration.HoveredCommand == HmiTouchCommand::CycleSeatMassageMode,
+            { 0.20f, 0.94f, 0.76f, 1.0f });
+
+        char SeatHeatText[28] {};
+        std::snprintf(SeatHeatText, sizeof(SeatHeatText), "THERMAL LVL %u/3", Configuration.LeftSeatHeatLevel);
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ToggleSeatHeatLeft,
+            OriginX + 916.0f, OriginY + 486.0f, 224.0f, 58.0f,
+            SeatHeatText, "SEAT WARMER",
+            Configuration.LeftSeatHeatLevel > 0u,
+            Configuration.HoveredCommand == HmiTouchCommand::ToggleSeatHeatLeft,
+            { 1.00f, 0.50f, 0.24f, 1.0f });
+    }
+}
+
+void CenterConsoleHmiEncoder::EncodeEditorialFeedPage(
+    InstrumentPrimitiveBuffer&         OutBuffer,
+    const ProceduralTypefaceSheet&     Typeface,
+    const VehicleInstrumentReading&    Reading,
+    const HmiInteractiveConfiguration& Configuration,
+    float                              OriginX,
+    float                              OriginY)
+{
+    const RgbaColor EditorialAccent { 0.22f, 0.78f, 1.00f, 1.0f };
+    ReusableHmiAppWidgets::AppendAndroidApplicationHeader(
+        OutBuffer, HitRegions_, Typeface, OriginX + 6.0f, OriginY + 2.0f, 1048.0f,
+        "FRONTIER FEED & GT MAGAZINE", "CURATED AUTOMOTIVE JOURNALISM  |  TAP TO READ, LIKE & SAVE",
+        EditorialAccent, Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack);
+
+    struct MagazineStorySpec
+    {
+        const char* CategoryTag;
+        const char* Headline;
+        const char* DeckLine;
+        const char* BodyLineA;
+        const char* BodyLineB;
+        const char* BodyLineC;
+        uint32_t    BaseLikes;
+        RgbaColor   BannerPrimary;
+        RgbaColor   BannerSecondary;
+    };
+
+    static constexpr MagazineStorySpec Stories[4] {
+        {
+            "ISSUE 01  //  POWERTRAIN ATELIER",
+            "ATMOS 10K: TITANIUM FLAT-SIX",
+            "HOW FORGED TITANIUM CON-RODS UNLOCK 10,000 RPM BREATHING",
+            "INDIVIDUAL THROTTLE BODIES DELIVER INSTANTANEOUS THROTTLE RESPONSE",
+            "ACROSS ALL SIX CYLINDERS WITH ZERO TURBOCHARGER INERTIA.",
+            "DRY-SUMP SCAVENGING SUSTAINS OIL PRESSURE ABOVE 1.6 LATERAL G.",
+            418u,
+            { 0.14f, 0.24f, 0.42f, 1.0f },
+            { 0.06f, 0.10f, 0.20f, 1.0f },
+        },
+        {
+            "ISSUE 02  //  GRAND TOUR DISPATCH",
+            "STELVIO DAWN: 48 HAIRPINS",
+            "TELEMETRY NOTES FROM AN ALPINE SUNRISE ASCENT AT 2,757 METERS",
+            "CARBON-CERAMIC ROTORS HELD 340C THROUGH TWELVE KILOMETERS OF DESCENT",
+            "WHILE 48-VOLT ACTIVE ROLL CONTROL KEPT CABIN ROLL UNDER 0.8 DEG.",
+            "MATRIX LASER PROJECTION ILLUMINATED EVERY APEX BEFORE TURN-IN.",
+            692u,
+            { 0.08f, 0.34f, 0.38f, 1.0f },
+            { 0.04f, 0.14f, 0.22f, 1.0f },
+        },
+        {
+            "ISSUE 03  //  DIGITAL COCKPIT DESIGN",
+            "ZERO-READBACK GPU INSTRUMENTS",
+            "WHY PURE SDF SHADERS OUTPERFORM BITMAP DASHBOARDS AT 240 HZ",
+            "ANALYTIC SIGNED DISTANCE FIELDS RENDER RAZOR-SHARP ARCS AND TYPOGRAPHY",
+            "AT ANY VIEWING DISTANCE WITHOUT TEXTURE BLUR OR CPU FRAMEBUFFER COPIES.",
+            "SPRING-DAMPER NEEDLE DYNAMICS PRESERVE MECHANICAL HOROLOGICAL SOUL.",
+            534u,
+            { 0.26f, 0.16f, 0.44f, 1.0f },
+            { 0.08f, 0.06f, 0.18f, 1.0f },
+        },
+        {
+            "ISSUE 04  //  FUTURE ARCHITECTURE",
+            "900V SOLID-STATE HYPER GT",
+            "ULTRA-DENSE CELLS ADD 320 KM OF RANGE IN NINE MINUTES FLAT",
+            "DIRECT REFRIGERANT CELL COOLING ENABLES REPEATED TRACK SESSIONS",
+            "WITHOUT THERMAL DERATING, PAIRED WITH TORQUE-VECTORING TWIN MOTORS.",
+            "LOW-SLUNG BATTERY PACKAGING DROPS CENTER OF MASS BY 42 MILLIMETERS.",
+            815u,
+            { 0.36f, 0.20f, 0.12f, 1.0f },
+            { 0.14f, 0.07f, 0.06f, 1.0f },
+        },
+    };
+
+    const uint8_t ActiveIdx   = Configuration.FeedArticleIndex % 4u;
+    const auto&   ActiveStory = Stories[ActiveIdx];
+    const bool    StoryLiked  = (Configuration.FeedLikedMask & (1u << ActiveIdx)) != 0u;
+    const bool    StorySaved  = (Configuration.FeedSavedMask & (1u << ActiveIdx)) != 0u;
+
+    // Left Hero Magazine Spread
+    PanelBoxParameters HeroPanel {};
+    HeroPanel.CenterX           = OriginX + 356.0f;
+    HeroPanel.CenterY           = OriginY + 318.0f;
+    HeroPanel.WidthPx           = 692.0f;
+    HeroPanel.HeightPx          = 496.0f;
+    HeroPanel.CornerRadiusPx    = 18.0f;
+    HeroPanel.BorderThicknessPx = 1.2f;
+    HeroPanel.PrimaryColor      = { 0.064f, 0.076f, 0.098f, 0.98f };
+    HeroPanel.SecondaryColor    = { 0.20f, 0.28f, 0.38f, 0.85f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, HeroPanel);
+
+    // Illustrated Magazine Cover Banner
+    PanelBoxParameters CoverArt {};
+    CoverArt.CenterX        = OriginX + 356.0f;
+    CoverArt.CenterY        = OriginY + 178.0f;
+    CoverArt.WidthPx        = 656.0f;
+    CoverArt.HeightPx       = Configuration.FeedReaderExpanded ? 128.0f : 186.0f;
+    CoverArt.CornerRadiusPx = 14.0f;
+    CoverArt.Gradient       = BoxGradientDirection::VerticalLinear;
+    CoverArt.PrimaryColor   = ActiveStory.BannerPrimary;
+    CoverArt.SecondaryColor = ActiveStory.BannerSecondary;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, CoverArt);
+
+    // Procedural magazine cover vector horizon & animated telemetry wave
+    const float Phase = static_cast<float>(Reading.ElapsedSeconds) * 1.4f + static_cast<float>(ActiveIdx);
+    ModularGaugeComponents::AppendQuadraticBezier(
+        OutBuffer,
+        OriginX + 52.0f,  OriginY + 216.0f,
+        OriginX + 340.0f, OriginY + 116.0f + 18.0f * std::sin(Phase),
+        OriginX + 660.0f, OriginY + 212.0f,
+        3.2f, EditorialAccent, { 0.98f, 0.62f, 0.26f, 0.92f });
+
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, ActiveStory.CategoryTag, OriginX + 48.0f, OriginY + 110.0f, 11.5f,
+        EditorialAccent, TextHorizontalAlign::Left, 1.3f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, ActiveStory.Headline, OriginX + 48.0f, OriginY + 148.0f, 22.0f,
+        { 0.98f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 1.1f);
+
+    const float TextStartY = Configuration.FeedReaderExpanded ? (OriginY + 266.0f) : (OriginY + 302.0f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, ActiveStory.DeckLine, OriginX + 48.0f, TextStartY, 12.5f,
+        { 0.84f, 0.92f, 1.00f, 0.96f }, TextHorizontalAlign::Left, 0.8f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, ActiveStory.BodyLineA, OriginX + 48.0f, TextStartY + 34.0f, 11.2f,
+        { 0.68f, 0.76f, 0.88f, 0.92f }, TextHorizontalAlign::Left, 0.7f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, ActiveStory.BodyLineB, OriginX + 48.0f, TextStartY + 58.0f, 11.2f,
+        { 0.68f, 0.76f, 0.88f, 0.92f }, TextHorizontalAlign::Left, 0.7f);
+
+    if (Configuration.FeedReaderExpanded)
+    {
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, ActiveStory.BodyLineC, OriginX + 48.0f, TextStartY + 82.0f, 11.2f,
+            { 0.68f, 0.76f, 0.88f, 0.92f }, TextHorizontalAlign::Left, 0.7f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "PUBLISHED BY FRONTIER MOTORING PRESS  //  VERIFIED IN-VEHICLE EDITION",
+            OriginX + 48.0f, TextStartY + 114.0f, 10.5f,
+            EditorialAccent, TextHorizontalAlign::Left, 1.0f);
+    }
+
+    // Bottom interactive reader action bar (< PREV | NEXT > | LIKE | SAVE | READ MODE)
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::FeedPreviousStory,
+        OriginX + 94.0f, OriginY + 518.0f, 112.0f, 50.0f, "< PREV", "",
+        false, Configuration.HoveredCommand == HmiTouchCommand::FeedPreviousStory, EditorialAccent);
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::FeedNextStory,
+        OriginX + 218.0f, OriginY + 518.0f, 112.0f, 50.0f, "NEXT >", "",
+        false, Configuration.HoveredCommand == HmiTouchCommand::FeedNextStory, EditorialAccent);
+
+    char LikeLabel[28] {};
+    std::snprintf(LikeLabel, sizeof(LikeLabel), "LIKE %u", ActiveStory.BaseLikes + (StoryLiked ? 1u : 0u));
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::FeedToggleLike,
+        OriginX + 354.0f, OriginY + 518.0f, 134.0f, 50.0f, LikeLabel, "",
+        StoryLiked, Configuration.HoveredCommand == HmiTouchCommand::FeedToggleLike,
+        { 1.00f, 0.36f, 0.48f, 1.0f });
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::FeedToggleBookmark,
+        OriginX + 498.0f, OriginY + 518.0f, 124.0f, 50.0f, StorySaved ? "SAVED *" : "SAVE", "",
+        StorySaved, Configuration.HoveredCommand == HmiTouchCommand::FeedToggleBookmark,
+        { 1.00f, 0.78f, 0.22f, 1.0f });
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::FeedToggleReader,
+        OriginX + 632.0f, OriginY + 518.0f, 118.0f, 50.0f,
+        Configuration.FeedReaderExpanded ? "SUMMARY" : "EXPAND", "",
+        Configuration.FeedReaderExpanded, Configuration.HoveredCommand == HmiTouchCommand::FeedToggleReader, EditorialAccent);
+
+    // Right Column: Live Feed Queue (4 Issues)
+    for (uint8_t Idx = 0u; Idx < 4u; ++Idx)
+    {
+        const float Ry = OriginY + 122.0f + static_cast<float>(Idx) * 124.0f;
+        const bool  Selected = (Idx == ActiveIdx);
+        PanelBoxParameters QueueRow {};
+        QueueRow.CenterX           = OriginX + 884.0f;
+        QueueRow.CenterY           = Ry;
+        QueueRow.WidthPx           = 336.0f;
+        QueueRow.HeightPx          = 108.0f;
+        QueueRow.CornerRadiusPx    = 15.0f;
+        QueueRow.BorderThicknessPx = Selected ? 2.0f : 1.0f;
+        QueueRow.PrimaryColor      = Selected
+            ? RgbaColor { 0.11f, 0.17f, 0.25f, 0.98f }
+            : RgbaColor { 0.068f, 0.080f, 0.104f, 0.94f };
+        QueueRow.SecondaryColor    = Selected ? EditorialAccent : RgbaColor { 0.18f, 0.22f, 0.30f, 0.78f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, QueueRow);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, Stories[Idx].CategoryTag, OriginX + 734.0f, Ry - 24.0f, 10.0f,
+            EditorialAccent, TextHorizontalAlign::Left, 0.8f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, Stories[Idx].Headline, OriginX + 734.0f, Ry + 4.0f, 12.5f,
+            { 0.96f, 0.98f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.7f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, Selected ? "READING NOW" : "TAP NEXT/PREV TO OPEN",
+            OriginX + 734.0f, Ry + 30.0f, 10.0f,
+            Selected ? RgbaColor { 0.24f, 0.94f, 0.72f, 1.0f } : RgbaColor { 0.58f, 0.68f, 0.80f, 0.85f },
+            TextHorizontalAlign::Left, 0.8f);
+    }
+}
+
+void CenterConsoleHmiEncoder::EncodeApplicationMarketPage(
+    InstrumentPrimitiveBuffer&         OutBuffer,
+    const ProceduralTypefaceSheet&     Typeface,
+    const VehicleInstrumentReading&    Reading,
+    const HmiInteractiveConfiguration& Configuration,
+    float                              OriginX,
+    float                              OriginY)
+{
+    (void)Reading;
+    const RgbaColor StoreAccent { 1.00f, 0.38f, 0.32f, 1.0f };
+
+    ReusableHmiAppWidgets::AppendAndroidApplicationHeader(
+        OutBuffer, HitRegions_, Typeface, OriginX + 6.0f, OriginY + 2.0f, 1048.0f,
+        "FRONTIER AUTOMOTIVE MARKET", "IN-VEHICLE ANDROID APP STORE  |  TAP GET TO DOWNLOAD & OPEN",
+        StoreAccent, Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack);
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::MarketFilterAll,
+        OriginX + 678.0f, OriginY + 28.0f, 114.0f, 36.0f, "ALL APPS", "",
+        Configuration.MarketCategoryIndex == 0u,
+        Configuration.HoveredCommand == HmiTouchCommand::MarketFilterAll, StoreAccent);
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::MarketFilterDriving,
+        OriginX + 804.0f, OriginY + 28.0f, 118.0f, 36.0f, "DRIVING", "",
+        Configuration.MarketCategoryIndex == 1u,
+        Configuration.HoveredCommand == HmiTouchCommand::MarketFilterDriving, StoreAccent);
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::MarketFilterMedia,
+        OriginX + 934.0f, OriginY + 28.0f, 118.0f, 36.0f, "MEDIA & AI", "",
+        Configuration.MarketCategoryIndex == 2u,
+        Configuration.HoveredCommand == HmiTouchCommand::MarketFilterMedia, StoreAccent);
+
+    struct MarketCatalogEntry
+    {
+        const char*     Title;
+        const char*     Subtitle;
+        const char*     RatingSize;
+        uint8_t         CategoryGroup; // 1=Driving, 2=Media
+        RgbaColor       TileTint;
+        HmiTouchCommand ActionCmd;
+    };
+
+    static constexpr MarketCatalogEntry Catalog[6] {
+        { "APEX LAP CHRONO",  "GPS SECTOR TELEMETRY",   "4.9 *  |  42 MB",  1u, { 1.00f, 0.44f, 0.24f, 1.0f }, HmiTouchCommand::MarketActionSlot0 },
+        { "TIDAL MASTER FLAC","24-BIT STUDIO STREAM",   "4.8 *  |  68 MB",  2u, { 0.18f, 0.78f, 1.00f, 1.0f }, HmiTouchCommand::MarketActionSlot1 },
+        { "HYPERCHARGE MAP",  "900V LIVE STALL RADAR",  "4.9 *  |  31 MB",  1u, { 0.16f, 0.90f, 0.66f, 1.0f }, HmiTouchCommand::MarketActionSlot2 },
+        { "WEATHER LIDAR 3D", "DOPPLER GRIP FORECAST",  "4.7 *  |  54 MB",  1u, { 0.36f, 0.56f, 1.00f, 1.0f }, HmiTouchCommand::MarketActionSlot3 },
+        { "CINEMA LOUNGE",    "PARKED OLED HDR STREAM", "4.8 *  |  95 MB",  2u, { 0.88f, 0.30f, 0.58f, 1.0f }, HmiTouchCommand::MarketActionSlot4 },
+        { "VOICE COPILOT AI", "OFFLINE CABIN ASSISTANT","4.9 *  |  112 MB", 2u, { 0.66f, 0.42f, 1.00f, 1.0f }, HmiTouchCommand::MarketActionSlot5 },
+    };
+
+    for (uint8_t Slot = 0u; Slot < 6u; ++Slot)
+    {
+        const uint8_t Col = Slot % 2u;
+        const uint8_t Row = Slot / 2u;
+        const float   Cx  = OriginX + 270.0f + static_cast<float>(Col) * 522.0f;
+        const float   Cy  = OriginY + 142.0f + static_cast<float>(Row) * 164.0f;
+
+        const bool CategoryMatch = (Configuration.MarketCategoryIndex == 0u) ||
+                                   (Configuration.MarketCategoryIndex == Catalog[Slot].CategoryGroup);
+        const float OpacityScale = CategoryMatch ? 1.0f : 0.38f;
+        const bool  Installed    = (Configuration.MarketInstalledMask & (1u << Slot)) != 0u;
+        const bool  Downloading  = (Configuration.MarketDownloadingSlot == static_cast<int8_t>(Slot));
+
+        PanelBoxParameters ListingPod {};
+        ListingPod.CenterX           = Cx;
+        ListingPod.CenterY           = Cy;
+        ListingPod.WidthPx           = 502.0f;
+        ListingPod.HeightPx          = 144.0f;
+        ListingPod.CornerRadiusPx    = 18.0f;
+        ListingPod.BorderThicknessPx = CategoryMatch ? 1.2f : 0.8f;
+        ListingPod.PrimaryColor      = { 0.068f, 0.080f, 0.104f, 0.96f * OpacityScale };
+        ListingPod.SecondaryColor    = Installed
+            ? RgbaColor { 0.18f, 0.72f, 0.54f, 0.75f * OpacityScale }
+            : RgbaColor { 0.20f, 0.25f, 0.34f, 0.75f * OpacityScale };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, ListingPod);
+
+        // Mini Squircle App Icon inside store card
+        PanelBoxParameters MiniIcon {};
+        MiniIcon.CenterX        = Cx - 196.0f;
+        MiniIcon.CenterY        = Cy;
+        MiniIcon.WidthPx        = 76.0f;
+        MiniIcon.HeightPx       = 76.0f;
+        MiniIcon.CornerRadiusPx = 20.0f;
+        MiniIcon.Gradient       = BoxGradientDirection::VerticalLinear;
+        MiniIcon.PrimaryColor   = { Catalog[Slot].TileTint.Red, Catalog[Slot].TileTint.Green, Catalog[Slot].TileTint.Blue, OpacityScale };
+        MiniIcon.SecondaryColor = { Catalog[Slot].TileTint.Red * 0.45f, Catalog[Slot].TileTint.Green * 0.45f, Catalog[Slot].TileTint.Blue * 0.45f, OpacityScale };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, MiniIcon);
+
+        char InitialStr[4] { Catalog[Slot].Title[0], Catalog[Slot].Title[1], '\0', '\0' };
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, InitialStr, Cx - 196.0f, Cy, 22.0f,
+            { 1.0f, 1.0f, 1.0f, OpacityScale }, TextHorizontalAlign::Center, 1.0f);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, Catalog[Slot].Title, Cx - 140.0f, Cy - 24.0f, 14.5f,
+            { 0.96f, 0.98f, 1.00f, OpacityScale }, TextHorizontalAlign::Left, 0.9f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, Catalog[Slot].Subtitle, Cx - 140.0f, Cy + 2.0f, 11.0f,
+            { 0.64f, 0.74f, 0.86f, OpacityScale }, TextHorizontalAlign::Left, 0.7f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, Catalog[Slot].RatingSize, Cx - 140.0f, Cy + 28.0f, 10.5f,
+            { 1.00f, 0.78f, 0.24f, OpacityScale }, TextHorizontalAlign::Left, 0.7f);
+
+        if (Downloading)
+        {
+            char PctBuf[24] {};
+            std::snprintf(PctBuf, sizeof(PctBuf), "%0.0f%%", Configuration.MarketDownloadProgress01 * 100.0f);
+            ModularGaugeComponents::AppendInteractiveTouchTile(
+                OutBuffer, HitRegions_, Typeface, Catalog[Slot].ActionCmd,
+                Cx + 174.0f, Cy - 10.0f, 126.0f, 44.0f, PctBuf, "INSTALLING",
+                true, Configuration.HoveredCommand == Catalog[Slot].ActionCmd,
+                { 0.22f, 0.84f, 1.00f, 1.0f });
+            ModularGaugeComponents::AppendSegmentedMeter(
+                OutBuffer, Cx + 174.0f, Cy + 28.0f, 122.0f, 12.0f, 10u,
+                Configuration.MarketDownloadProgress01, 2.5f, 2.0f, false,
+                { 0.20f, 0.84f, 1.00f, 1.0f }, { 0.20f, 0.96f, 0.68f, 1.0f });
+        }
+        else
+        {
+            ModularGaugeComponents::AppendInteractiveTouchTile(
+                OutBuffer, HitRegions_, Typeface, Catalog[Slot].ActionCmd,
+                Cx + 174.0f, Cy, 126.0f, 52.0f,
+                Installed ? "OPEN" : "GET",
+                Installed ? "INSTALLED" : "FREE APK",
+                Installed, Configuration.HoveredCommand == Catalog[Slot].ActionCmd,
+                Installed ? RgbaColor { 0.18f, 0.92f, 0.66f, 1.0f } : StoreAccent);
+        }
+    }
+}
+
+void CenterConsoleHmiEncoder::EncodeArcadeRacerPage(
+    InstrumentPrimitiveBuffer&         OutBuffer,
+    const ProceduralTypefaceSheet&     Typeface,
+    const VehicleInstrumentReading&    Reading,
+    const HmiInteractiveConfiguration& Configuration,
+    float                              OriginX,
+    float                              OriginY)
+{
+    const float     Dt          = std::clamp(Reading.DeltaSeconds, 1.0f / 240.0f, 0.05f);
+    const RgbaColor ArcadeNeon  { 0.18f, 0.94f, 0.78f, 1.0f };
+    const bool      BoostActive = (Configuration.ArcadeBoostRemainingSec > 0.0f);
+
+    ReusableHmiAppWidgets::AppendAndroidApplicationHeader(
+        OutBuffer, HitRegions_, Typeface, OriginX + 6.0f, OriginY + 2.0f, 1048.0f,
+        "GAME CENTER  //  APEX NEON RUNNER",
+        "DODGE TRAFFIC, COLLECT GOLDEN TURBO ORBS & TAP PLAY AGAIN ANYTIME",
+        ArcadeNeon, Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack);
+
+    // Center Playable 3-Lane Synthwave Highway Viewport
+    const float ArenaCx = OriginX + 530.0f;
+    const float ArenaCy = OriginY + 318.0f;
+    PanelBoxParameters RoadArena {};
+    RoadArena.CenterX           = ArenaCx;
+    RoadArena.CenterY           = ArenaCy;
+    RoadArena.WidthPx           = 548.0f;
+    RoadArena.HeightPx          = 496.0f;
+    RoadArena.CornerRadiusPx    = 20.0f;
+    RoadArena.BorderThicknessPx = 1.5f;
+    RoadArena.Gradient          = BoxGradientDirection::VerticalLinear;
+    RoadArena.PrimaryColor      = { 0.05f, 0.03f, 0.12f, 1.0f };
+    RoadArena.SecondaryColor    = { 0.03f, 0.06f, 0.10f, 1.0f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, RoadArena);
+
+    // Retro synthwave horizon sun + mountain ridge
+    const float HorizonY = OriginY + 156.0f;
+    PanelBoxParameters HorizonSun {};
+    HorizonSun.CenterX        = ArenaCx;
+    HorizonSun.CenterY        = HorizonY - 14.0f;
+    HorizonSun.WidthPx        = 92.0f;
+    HorizonSun.HeightPx       = 92.0f;
+    HorizonSun.CornerRadiusPx = 46.0f;
+    HorizonSun.HaloRadiusPx   = 18.0f;
+    HorizonSun.Gradient       = BoxGradientDirection::VerticalLinear;
+    HorizonSun.PrimaryColor   = { 1.00f, 0.72f, 0.18f, 0.88f };
+    HorizonSun.SecondaryColor = { 0.98f, 0.22f, 0.54f, 0.88f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, HorizonSun);
+
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, ArenaCx - 264.0f, HorizonY, ArenaCx + 264.0f, HorizonY,
+        2.5f, { 0.98f, 0.34f, 0.68f, 0.90f }, 1.0f, 6.0f);
+
+    const float RoadBottomY = OriginY + 554.0f;
+    auto EvaluateLaneCenterX = [&](float LaneIdx, float Depth01) noexcept -> float
+    {
+        const float Spread = 48.0f + Depth01 * 108.0f;
+        return ArenaCx + (LaneIdx - 1.0f) * Spread;
+    };
+
+    // Perspective highway outer shoulders
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, ArenaCx - 74.0f, HorizonY, ArenaCx - 238.0f, RoadBottomY,
+        3.2f, BoostActive ? RgbaColor { 1.00f, 0.78f, 0.22f, 0.95f } : ArcadeNeon, 1.5f, 5.0f);
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, ArenaCx + 74.0f, HorizonY, ArenaCx + 238.0f, RoadBottomY,
+        3.2f, BoostActive ? RgbaColor { 1.00f, 0.78f, 0.22f, 0.95f } : ArcadeNeon, 1.5f, 5.0f);
+
+    // Animated scrolling lane dividers
+    for (int Divider = 0; Divider < 2; ++Divider)
+    {
+        const float DivOffset = (Divider == 0) ? -0.5f : 0.5f;
+        for (int Seg = 0; Seg < 6; ++Seg)
+        {
+            const float T0 = std::fmod(static_cast<float>(Seg) / 6.0f + Configuration.ArcadeRoadScroll01, 1.0f);
+            const float T1 = std::min(1.0f, T0 + 0.09f);
+            const float X0 = ArenaCx + DivOffset * (48.0f + T0 * 108.0f);
+            const float Y0 = HorizonY + T0 * (RoadBottomY - HorizonY);
+            const float X1 = ArenaCx + DivOffset * (48.0f + T1 * 108.0f);
+            const float Y1 = HorizonY + T1 * (RoadBottomY - HorizonY);
+            ModularGaugeComponents::AppendOrientedBar(
+                OutBuffer, X0, Y0, X1, Y1, 1.6f + T0 * 2.2f,
+                { 0.74f, 0.88f, 1.00f, 0.35f + 0.55f * T0 });
+        }
+    }
+
+    // Golden Turbo Orb collectible
+    if (Configuration.ArcadeBonusOrbProgress01 >= 0.0f && Configuration.ArcadeBonusOrbProgress01 <= 1.02f)
+    {
+        const float OrbT = Configuration.ArcadeBonusOrbProgress01;
+        const float OrbX = EvaluateLaneCenterX(static_cast<float>(Configuration.ArcadeBonusOrbLane), OrbT);
+        const float OrbY = HorizonY + OrbT * (RoadBottomY - HorizonY);
+        const float Rad  = 8.0f + OrbT * 14.0f;
+        PanelBoxParameters Orb {};
+        Orb.CenterX        = OrbX;
+        Orb.CenterY        = OrbY;
+        Orb.WidthPx        = Rad * 2.0f;
+        Orb.HeightPx       = Rad * 2.0f;
+        Orb.CornerRadiusPx = Rad;
+        Orb.HaloRadiusPx   = 10.0f;
+        Orb.PrimaryColor   = { 1.00f, 0.84f, 0.18f, 1.0f };
+        Orb.SecondaryColor = { 1.00f, 0.52f, 0.10f, 1.0f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Orb);
+    }
+
+    // Oncoming traffic vehicles across 3 lanes
+    for (std::size_t Slot = 0u; Slot < 3u; ++Slot)
+    {
+        const float Prog = Configuration.ArcadeTrafficProgress01[Slot];
+        if (Prog < 0.0f || Prog > 1.05f)
+        {
+            continue;
+        }
+        const float CarX  = EvaluateLaneCenterX(static_cast<float>(Configuration.ArcadeTrafficLane[Slot]), Prog);
+        const float CarY  = HorizonY + Prog * (RoadBottomY - HorizonY);
+        const float Scale = 0.42f + Prog * 0.72f;
+
+        PanelBoxParameters TrafficBody {};
+        TrafficBody.CenterX        = CarX;
+        TrafficBody.CenterY        = CarY;
+        TrafficBody.WidthPx        = 54.0f * Scale;
+        TrafficBody.HeightPx       = 74.0f * Scale;
+        TrafficBody.CornerRadiusPx = 14.0f * Scale;
+        TrafficBody.HaloRadiusPx   = 6.0f * Scale;
+        TrafficBody.PrimaryColor   = { 0.96f, 0.26f, 0.36f, 1.0f };
+        TrafficBody.SecondaryColor = { 0.44f, 0.08f, 0.16f, 1.0f };
+        TrafficBody.Gradient       = BoxGradientDirection::VerticalLinear;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, TrafficBody);
+    }
+
+    // Player GT Coupe at bottom with smooth spring lane steering
+    const float SmoothLane = ArcadeLaneMotion_.AdvanceMotion(
+        static_cast<float>(Configuration.ArcadePlayerLane), 26.0f, 0.86f, Dt);
+    const float PlayerX = EvaluateLaneCenterX(SmoothLane, 0.84f);
+    const float PlayerY = HorizonY + 0.84f * (RoadBottomY - HorizonY);
+
+    PanelBoxParameters PlayerCar {};
+    PlayerCar.CenterX           = PlayerX;
+    PlayerCar.CenterY           = PlayerY;
+    PlayerCar.WidthPx           = 62.0f;
+    PlayerCar.HeightPx          = 88.0f;
+    PlayerCar.CornerRadiusPx    = 18.0f;
+    PlayerCar.BorderThicknessPx = 2.0f;
+    PlayerCar.HaloRadiusPx      = BoostActive ? 18.0f : 8.0f;
+    PlayerCar.Gradient          = BoxGradientDirection::VerticalLinear;
+    PlayerCar.PrimaryColor      = BoostActive ? RgbaColor { 1.00f, 0.84f, 0.24f, 1.0f } : ArcadeNeon;
+    PlayerCar.SecondaryColor    = { 0.08f, 0.28f, 0.42f, 1.0f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, PlayerCar);
+
+    // Twin glowing crimson taillights on player car
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, PlayerX - 22.0f, PlayerY + 38.0f, PlayerX - 8.0f, PlayerY + 38.0f,
+        5.0f, { 1.00f, 0.18f, 0.24f, 1.0f }, 2.0f, 7.0f);
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, PlayerX + 8.0f, PlayerY + 38.0f, PlayerX + 22.0f, PlayerY + 38.0f,
+        5.0f, { 1.00f, 0.18f, 0.24f, 1.0f }, 2.0f, 7.0f);
+
+    // Left Telemetry & Scoreboard Column
+    PanelBoxParameters ScoreBoard {};
+    ScoreBoard.CenterX           = OriginX + 124.0f;
+    ScoreBoard.CenterY           = ArenaCy;
+    ScoreBoard.WidthPx           = 232.0f;
+    ScoreBoard.HeightPx          = 496.0f;
+    ScoreBoard.CornerRadiusPx    = 18.0f;
+    ScoreBoard.BorderThicknessPx = 1.0f;
+    ScoreBoard.PrimaryColor      = { 0.068f, 0.080f, 0.104f, 0.96f };
+    ScoreBoard.SecondaryColor    = { 0.18f, 0.24f, 0.32f, 0.82f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, ScoreBoard);
+
+    char ScoreText[32] {};
+    std::snprintf(ScoreText, sizeof(ScoreText), "%u PTS", Configuration.ArcadeScorePoints);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "CURRENT SCORE", OriginX + 124.0f, OriginY + 108.0f, 12.0f,
+        ArcadeNeon, TextHorizontalAlign::Center, 1.2f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, ScoreText, OriginX + 124.0f, OriginY + 144.0f, 24.0f,
+        { 0.98f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Center, 1.0f);
+
+    char BestText[32] {};
+    std::snprintf(BestText, sizeof(BestText), "BEST %u", Configuration.ArcadeBestPoints);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, BestText, OriginX + 124.0f, OriginY + 184.0f, 13.0f,
+        { 1.00f, 0.78f, 0.24f, 1.0f }, TextHorizontalAlign::Center, 1.0f);
+
+    char ShieldText[32] {};
+    std::snprintf(ShieldText, sizeof(ShieldText), "SHIELDS: %u / 3", Configuration.ArcadeShieldCount);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, ShieldText, OriginX + 124.0f, OriginY + 236.0f, 13.5f,
+        Configuration.ArcadeShieldCount > 1u ? ArcadeNeon : RgbaColor { 1.00f, 0.34f, 0.34f, 1.0f },
+        TextHorizontalAlign::Center, 1.0f);
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ArcadeSteerLeft,
+        OriginX + 124.0f, OriginY + 356.0f, 198.0f, 84.0f, "< STEER LEFT", "LANE LEFT",
+        Configuration.ArcadePlayerLane == 0,
+        Configuration.HoveredCommand == HmiTouchCommand::ArcadeSteerLeft, ArcadeNeon);
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ArcadePlayAgain,
+        OriginX + 124.0f, OriginY + 478.0f, 198.0f, 68.0f, "PLAY AGAIN", "FRESH ROUND",
+        Configuration.ArcadeRoundOver,
+        Configuration.HoveredCommand == HmiTouchCommand::ArcadePlayAgain,
+        { 1.00f, 0.74f, 0.20f, 1.0f });
+
+    // Right Arcade Controls Column
+    PanelBoxParameters RightControls = ScoreBoard;
+    RightControls.CenterX = OriginX + 936.0f;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, RightControls);
+
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, BoostActive ? "NITRO OVERDRIVE!" : "ARCADE CONTROLS",
+        OriginX + 936.0f, OriginY + 114.0f, 13.0f,
+        BoostActive ? RgbaColor { 1.00f, 0.78f, 0.22f, 1.0f } : ArcadeNeon,
+        TextHorizontalAlign::Center, 1.1f);
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ArcadeTriggerBoost,
+        OriginX + 936.0f, OriginY + 220.0f, 198.0f, 84.0f,
+        BoostActive ? "BOOSTING!" : "NITRO BOOST", "SMASH TRAFFIC",
+        BoostActive, Configuration.HoveredCommand == HmiTouchCommand::ArcadeTriggerBoost,
+        { 1.00f, 0.74f, 0.18f, 1.0f });
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ArcadeSteerRight,
+        OriginX + 936.0f, OriginY + 356.0f, 198.0f, 84.0f, "STEER RIGHT >", "LANE RIGHT",
+        Configuration.ArcadePlayerLane == 2,
+        Configuration.HoveredCommand == HmiTouchCommand::ArcadeSteerRight, ArcadeNeon);
+
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "KEYS: A / D / SPACE", OriginX + 936.0f, OriginY + 482.0f, 11.5f,
+        { 0.68f, 0.78f, 0.90f, 0.88f }, TextHorizontalAlign::Center, 0.9f);
+
+    // Game Over Replay Overlay inside Arena
+    if (Configuration.ArcadeRoundOver)
+    {
+        PanelBoxParameters OverBanner {};
+        OverBanner.CenterX           = ArenaCx;
+        OverBanner.CenterY           = ArenaCy;
+        OverBanner.WidthPx           = 392.0f;
+        OverBanner.HeightPx          = 208.0f;
+        OverBanner.CornerRadiusPx    = 20.0f;
+        OverBanner.BorderThicknessPx = 2.0f;
+        OverBanner.PrimaryColor      = { 0.04f, 0.05f, 0.08f, 0.96f };
+        OverBanner.SecondaryColor    = { 1.00f, 0.42f, 0.36f, 0.95f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, OverBanner);
+
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "RUN COMPLETE // SHIELDS DEPLETED", ArenaCx, ArenaCy - 56.0f, 14.0f,
+            { 1.00f, 0.44f, 0.38f, 1.0f }, TextHorizontalAlign::Center, 1.1f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, ScoreText, ArenaCx, ArenaCy - 14.0f, 26.0f,
+            { 1.0f, 1.0f, 1.0f, 1.0f }, TextHorizontalAlign::Center, 1.2f);
+
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ArcadePlayAgain,
+            ArenaCx, ArenaCy + 54.0f, 248.0f, 62.0f, "PLAY AGAIN", "START NEW RUN",
+            true, Configuration.HoveredCommand == HmiTouchCommand::ArcadePlayAgain, ArcadeNeon);
+    }
+}
+
+void CenterConsoleHmiEncoder::EncodeThemeStudioPage(
+    InstrumentPrimitiveBuffer&         OutBuffer,
+    const ProceduralTypefaceSheet&     Typeface,
+    const VehicleInstrumentReading&    Reading,
+    const HmiInteractiveConfiguration& Configuration,
+    float                              OriginX,
+    float                              OriginY)
+{
+    (void)Reading;
+    const RgbaColor StudioAccent { 0.68f, 0.46f, 1.00f, 1.0f };
+
+    ReusableHmiAppWidgets::AppendAndroidApplicationHeader(
+        OutBuffer, HitRegions_, Typeface, OriginX + 6.0f, OriginY + 2.0f, 1048.0f,
+        "COCKPIT THEME STUDIO", "LIVE INSTRUMENT CLUSTER ARCHITECTURE & DASHBOARD WIDGET SUITE",
+        StudioAccent, Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack);
+
+    struct ClusterOptionSpec
+    {
+        ClusterDesignTheme Theme;
+        HmiTouchCommand    Cmd;
+        const char*        Title;
+        const char*        Subtitle;
+        RgbaColor          Accent;
+    };
+
+    static constexpr ClusterOptionSpec Options[5] {
+        { ClusterDesignTheme::SportChronoGForce,       HmiTouchCommand::ThemeSelectCluster0, "01 // SPORT CHRONO G",    "TWIN DIAL + MIRRORED FLANKS",  { 0.16f, 0.90f, 0.98f, 1.0f } },
+        { ClusterDesignTheme::ApexHockeyRibbon,        HmiTouchCommand::ThemeSelectCluster1, "02 // APEX HOCKEY RIBBON","CURVED SWEPT RPM TRACK BAR",   { 1.00f, 0.54f, 0.20f, 1.0f } },
+        { ClusterDesignTheme::LuxuryFiligreeMedallion, HmiTouchCommand::ThemeSelectCluster2, "03 // GOLD MANDALA",      "24K HOROLOGICAL FILIGREE",     { 0.98f, 0.78f, 0.24f, 1.0f } },
+        { ClusterDesignTheme::CobaltDualDialShowcase,  HmiTouchCommand::ThemeSelectCluster3, "04 // COBALT DUAL DIAL",  "CLEAN SYMMETRIC CHRONOGRAPH", { 0.28f, 0.62f, 1.00f, 1.0f } },
+        { ClusterDesignTheme::GrandTourerQuadWing,     HmiTouchCommand::ThemeSelectCluster4, "05 // GT 10K QUAD-WING",  "TITANIUM 10,000 RPM + 4 ARCS", { 0.92f, 0.34f, 0.28f, 1.0f } },
+    };
+
+    for (int Idx = 0; Idx < 5; ++Idx)
+    {
+        const int   Col = Idx % 3;
+        const int   Row = Idx / 3;
+        const float Cx  = OriginX + 186.0f + static_cast<float>(Col) * 344.0f;
+        const float Cy  = OriginY + 186.0f + static_cast<float>(Row) * 214.0f;
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, Options[Idx].Cmd,
+            Cx, Cy, 322.0f, 176.0f, Options[Idx].Title, Options[Idx].Subtitle,
+            Configuration.ClusterTheme == Options[Idx].Theme,
+            Configuration.HoveredCommand == Options[Idx].Cmd, Options[Idx].Accent);
+    }
+
+    ModularGaugeComponents::AppendInteractiveTouchTile(
+        OutBuffer, HitRegions_, Typeface, HmiTouchCommand::ThemeCycleDashWidgets,
+        OriginX + 874.0f, OriginY + 400.0f, 322.0f, 176.0f,
+        "3D DASH WIDGETS", "TAP TO STEP RIGHT DISPLAY",
+        true, Configuration.HoveredCommand == HmiTouchCommand::ThemeCycleDashWidgets, StudioAccent);
+}
+
+void CenterConsoleHmiEncoder::EncodeTelemetryStoragePage(
+    InstrumentPrimitiveBuffer&         OutBuffer,
+    const ProceduralTypefaceSheet&     Typeface,
+    const VehicleInstrumentReading&    Reading,
+    const HmiInteractiveConfiguration& Configuration,
+    float                              OriginX,
+    float                              OriginY)
+{
+    (void)Reading;
+    const RgbaColor GoldAccent { 0.98f, 0.76f, 0.22f, 1.0f };
+
+    ReusableHmiAppWidgets::AppendAndroidApplicationHeader(
+        OutBuffer, HitRegions_, Typeface, OriginX + 6.0f, OriginY + 2.0f, 1048.0f,
+        "VEHICLE FILE & TELEMETRY VAULT", "NVME BLACKBOX STORAGE  |  48.6 GB OF 128 GB USED",
+        GoldAccent, Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack);
+
+    static constexpr const char* FileNames[5] {
+        "ECU_DYNO_LOG_10K.CSV",
+        "STELVIO_DASHCAM_4K.MP4",
+        "MICHROMA_CLUSTER.TTF",
+        "WEISSACH_SUSPENSION.CFG",
+        "CABIN_MASTER_AUDIO.FLAC",
+    };
+    static constexpr const char* FileDetails[5] {
+        "14.2 MB  |  4-CHANNEL 100HZ CAN-FD CAPTURE",
+        "1.84 GB  |  HDR SURROUND DASHCAM RECORDING",
+        "284 KB   |  SIGNED DISTANCE FIELD TYPEFACE",
+        "64 KB    |  RIDE HEIGHT -20MM & DAMPER MAP",
+        "612 MB   |  96KHZ / 24-BIT LOSSLESS ALBUM",
+    };
+    static constexpr HmiTouchCommand SlotCmds[5] {
+        HmiTouchCommand::StorageSelectSlot0,
+        HmiTouchCommand::StorageSelectSlot1,
+        HmiTouchCommand::StorageSelectSlot2,
+        HmiTouchCommand::StorageSelectSlot3,
+        HmiTouchCommand::StorageSelectSlot4,
+    };
+
+    for (uint8_t Slot = 0u; Slot < 5u; ++Slot)
+    {
+        const float Sy = OriginY + 114.0f + static_cast<float>(Slot) * 94.0f;
+        ModularGaugeComponents::AppendInteractiveTouchTile(
+            OutBuffer, HitRegions_, Typeface, SlotCmds[Slot],
+            OriginX + 318.0f, Sy, 608.0f, 78.0f, FileNames[Slot], FileDetails[Slot],
+            (Configuration.StorageSelectedSlot % 5u) == Slot,
+            Configuration.HoveredCommand == SlotCmds[Slot], GoldAccent);
+    }
+
+    // Right Storage Inspector & Live Trace Preview
+    PanelBoxParameters Inspector {};
+    Inspector.CenterX           = OriginX + 844.0f;
+    Inspector.CenterY           = OriginY + 318.0f;
+    Inspector.WidthPx           = 396.0f;
+    Inspector.HeightPx          = 488.0f;
+    Inspector.CornerRadiusPx    = 18.0f;
+    Inspector.BorderThicknessPx = 1.0f;
+    Inspector.PrimaryColor      = { 0.068f, 0.080f, 0.104f, 0.96f };
+    Inspector.SecondaryColor    = { 0.22f, 0.26f, 0.34f, 0.85f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Inspector);
+
+    const uint8_t Picked = Configuration.StorageSelectedSlot % 5u;
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "SELECTED ARTIFACT PREVIEW", OriginX + 844.0f, OriginY + 112.0f, 12.5f,
+        GoldAccent, TextHorizontalAlign::Center, 1.2f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, FileNames[Picked], OriginX + 844.0f, OriginY + 150.0f, 15.0f,
+        { 0.98f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Center, 0.9f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, FileDetails[Picked], OriginX + 844.0f, OriginY + 180.0f, 10.5f,
+        { 0.68f, 0.78f, 0.90f, 0.92f }, TextHorizontalAlign::Center, 0.7f);
+
+    ModularGaugeComponents::AppendOscilloscopeStrip(
+        OutBuffer, OriginX + 844.0f, OriginY + 320.0f, 344.0f, 168.0f,
+        0.125f + 0.25f * static_cast<float>(Picked % 4u), 2.0f, 0.30f, 12.0f,
+        GoldAccent, GoldAccent);
+
+    ModularGaugeComponents::AppendSegmentedMeter(
+        OutBuffer, OriginX + 844.0f, OriginY + 488.0f, 340.0f, 22.0f, 16u,
+        0.38f, 3.5f, 3.0f, false, GoldAccent, { 0.20f, 0.90f, 0.72f, 1.0f });
 }
 
 HmiTouchCommand CenterConsoleHmiEncoder::ResolveTouchCommand(float NormalizedU, float NormalizedV) const noexcept
@@ -952,6 +2190,217 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             break;
         case HmiTouchCommand::NextMediaTrack:
             InOutConfiguration.MediaTrackIndex = (InOutConfiguration.MediaTrackIndex + 1u) % 3u;
+            break;
+        case HmiTouchCommand::OpenAppLauncherGrid:
+            InOutConfiguration.ActivePage = HmiPageCategory::AppLauncherHome;
+            break;
+        case HmiTouchCommand::AndroidNavigateBack:
+            if (InOutConfiguration.ActivePage == HmiPageCategory::EditorialFeedApp &&
+                InOutConfiguration.FeedReaderExpanded)
+            {
+                InOutConfiguration.FeedReaderExpanded = false;
+            }
+            else
+            {
+                InOutConfiguration.ActivePage = HmiPageCategory::AppLauncherHome;
+            }
+            break;
+        case HmiTouchCommand::LaunchCarCustomizerApp:
+            InOutConfiguration.ActivePage = HmiPageCategory::VehicleCustomizerApp;
+            break;
+        case HmiTouchCommand::LaunchEditorialFeedApp:
+            InOutConfiguration.ActivePage = HmiPageCategory::EditorialFeedApp;
+            break;
+        case HmiTouchCommand::LaunchAppMarketStore:
+            InOutConfiguration.ActivePage = HmiPageCategory::ApplicationMarketApp;
+            break;
+        case HmiTouchCommand::LaunchArcadeGameApp:
+            InOutConfiguration.ActivePage = HmiPageCategory::ArcadeRacerApp;
+            break;
+        case HmiTouchCommand::LaunchThemeStudioApp:
+            InOutConfiguration.ActivePage = HmiPageCategory::ThemeStudioApp;
+            break;
+        case HmiTouchCommand::LaunchStorageFilesApp:
+            InOutConfiguration.ActivePage = HmiPageCategory::TelemetryStorageApp;
+            break;
+        case HmiTouchCommand::SelectCustomizerLighting:
+            InOutConfiguration.CustomizerSection = VehicleCustomizerSection::ExteriorCabinLighting;
+            break;
+        case HmiTouchCommand::SelectCustomizerSuspension:
+            InOutConfiguration.CustomizerSection = VehicleCustomizerSection::AdaptiveAirSuspension;
+            break;
+        case HmiTouchCommand::SelectCustomizerSeating:
+            InOutConfiguration.CustomizerSection = VehicleCustomizerSection::CabinSeatingLayout;
+            break;
+        case HmiTouchCommand::CycleHeadlampMode:
+            InOutConfiguration.HeadlampMode = static_cast<ExteriorHeadlampMode>(
+                (static_cast<uint8_t>(InOutConfiguration.HeadlampMode) + 1u) %
+                static_cast<uint8_t>(ExteriorHeadlampMode::Count));
+            break;
+        case HmiTouchCommand::ToggleDaytimeSignature:
+            InOutConfiguration.DaytimeSignatureAmber = !InOutConfiguration.DaytimeSignatureAmber;
+            break;
+        case HmiTouchCommand::ToggleWelcomeCarpet:
+            InOutConfiguration.WelcomeLightCarpetActive = !InOutConfiguration.WelcomeLightCarpetActive;
+            break;
+        case HmiTouchCommand::SelectAmbientSwatch0:
+        case HmiTouchCommand::SelectAmbientSwatch1:
+        case HmiTouchCommand::SelectAmbientSwatch2:
+        case HmiTouchCommand::SelectAmbientSwatch3:
+        case HmiTouchCommand::SelectAmbientSwatch4:
+            InOutConfiguration.CabinAmbientColorIndex = static_cast<uint8_t>(
+                static_cast<uint8_t>(Command) - static_cast<uint8_t>(HmiTouchCommand::SelectAmbientSwatch0));
+            break;
+        case HmiTouchCommand::SelectRideHeightLow:
+            InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::TrackLowered;
+            break;
+        case HmiTouchCommand::SelectRideHeightNormal:
+            InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::NormalRoad;
+            break;
+        case HmiTouchCommand::SelectRideHeightLift:
+            InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::RampLift;
+            break;
+        case HmiTouchCommand::ToggleAntiRollBar:
+            InOutConfiguration.AntiRollFirmActive = !InOutConfiguration.AntiRollFirmActive;
+            break;
+        case HmiTouchCommand::SelectSeatingSport:
+            InOutConfiguration.SeatingPreset       = CabinSeatingPreset::DriverSport;
+            InOutConfiguration.SeatReclineDegrees  = 18.0f;
+            InOutConfiguration.SeatSlideNormalized = 0.42f;
+            break;
+        case HmiTouchCommand::SelectSeatingLounge:
+            InOutConfiguration.SeatingPreset       = CabinSeatingPreset::ExecutiveLounge;
+            InOutConfiguration.SeatReclineDegrees  = 42.0f;
+            InOutConfiguration.SeatSlideNormalized = 0.78f;
+            InOutConfiguration.SeatMassageMode     = 1u;
+            break;
+        case HmiTouchCommand::SelectSeatingCargo:
+            InOutConfiguration.SeatingPreset       = CabinSeatingPreset::CargoFlatFold;
+            InOutConfiguration.SeatReclineDegrees  = 22.0f;
+            InOutConfiguration.SeatSlideNormalized = 0.50f;
+            break;
+        case HmiTouchCommand::SelectSeatingCamp:
+            InOutConfiguration.SeatingPreset       = CabinSeatingPreset::CampRelax;
+            InOutConfiguration.SeatReclineDegrees  = 45.0f;
+            InOutConfiguration.SeatSlideNormalized = 0.85f;
+            InOutConfiguration.SeatMassageMode     = 2u;
+            break;
+        case HmiTouchCommand::SeatReclineDecrease:
+            InOutConfiguration.SeatReclineDegrees = std::max(14.0f, InOutConfiguration.SeatReclineDegrees - 4.0f);
+            break;
+        case HmiTouchCommand::SeatReclineIncrease:
+            InOutConfiguration.SeatReclineDegrees = std::min(46.0f, InOutConfiguration.SeatReclineDegrees + 4.0f);
+            break;
+        case HmiTouchCommand::SeatSlideForward:
+            InOutConfiguration.SeatSlideNormalized = std::max(0.0f, InOutConfiguration.SeatSlideNormalized - 0.12f);
+            break;
+        case HmiTouchCommand::SeatSlideRearward:
+            InOutConfiguration.SeatSlideNormalized = std::min(1.0f, InOutConfiguration.SeatSlideNormalized + 0.12f);
+            break;
+        case HmiTouchCommand::CycleSeatMassageMode:
+            InOutConfiguration.SeatMassageMode = static_cast<uint8_t>((InOutConfiguration.SeatMassageMode + 1u) % 3u);
+            break;
+        case HmiTouchCommand::FeedPreviousStory:
+            InOutConfiguration.FeedArticleIndex = static_cast<uint8_t>((InOutConfiguration.FeedArticleIndex + 3u) % 4u);
+            break;
+        case HmiTouchCommand::FeedNextStory:
+            InOutConfiguration.FeedArticleIndex = static_cast<uint8_t>((InOutConfiguration.FeedArticleIndex + 1u) % 4u);
+            break;
+        case HmiTouchCommand::FeedToggleLike:
+            InOutConfiguration.FeedLikedMask ^= static_cast<uint8_t>(1u << (InOutConfiguration.FeedArticleIndex % 4u));
+            break;
+        case HmiTouchCommand::FeedToggleBookmark:
+            InOutConfiguration.FeedSavedMask ^= static_cast<uint8_t>(1u << (InOutConfiguration.FeedArticleIndex % 4u));
+            break;
+        case HmiTouchCommand::FeedToggleReader:
+            InOutConfiguration.FeedReaderExpanded = !InOutConfiguration.FeedReaderExpanded;
+            break;
+        case HmiTouchCommand::MarketFilterAll:
+            InOutConfiguration.MarketCategoryIndex = 0u;
+            break;
+        case HmiTouchCommand::MarketFilterDriving:
+            InOutConfiguration.MarketCategoryIndex = 1u;
+            break;
+        case HmiTouchCommand::MarketFilterMedia:
+            InOutConfiguration.MarketCategoryIndex = 2u;
+            break;
+        case HmiTouchCommand::MarketActionSlot0:
+        case HmiTouchCommand::MarketActionSlot1:
+        case HmiTouchCommand::MarketActionSlot2:
+        case HmiTouchCommand::MarketActionSlot3:
+        case HmiTouchCommand::MarketActionSlot4:
+        case HmiTouchCommand::MarketActionSlot5:
+        {
+            const uint8_t Slot = static_cast<uint8_t>(
+                static_cast<uint8_t>(Command) - static_cast<uint8_t>(HmiTouchCommand::MarketActionSlot0));
+            const uint8_t BitMask = static_cast<uint8_t>(1u << Slot);
+            if ((InOutConfiguration.MarketInstalledMask & BitMask) != 0u)
+            {
+                // Installed app: launch linked automotive experience (or toggle reinstall on utility slots)
+                if (Slot == 0u)      InOutConfiguration.ActivePage = HmiPageCategory::VehicleDynamics;
+                else if (Slot == 1u) InOutConfiguration.ActivePage = HmiPageCategory::MediaAcoustics;
+                else if (Slot == 2u) InOutConfiguration.ActivePage = HmiPageCategory::RouteNavigation;
+                else                 InOutConfiguration.MarketInstalledMask &= static_cast<uint8_t>(~BitMask);
+            }
+            else if (InOutConfiguration.MarketDownloadingSlot != static_cast<int8_t>(Slot))
+            {
+                InOutConfiguration.MarketDownloadingSlot    = static_cast<int8_t>(Slot);
+                InOutConfiguration.MarketDownloadProgress01 = 0.04f;
+            }
+            break;
+        }
+        case HmiTouchCommand::ArcadeSteerLeft:
+            InOutConfiguration.ArcadePlayerLane = std::max<int8_t>(0, static_cast<int8_t>(InOutConfiguration.ArcadePlayerLane - 1));
+            break;
+        case HmiTouchCommand::ArcadeSteerRight:
+            InOutConfiguration.ArcadePlayerLane = std::min<int8_t>(2, static_cast<int8_t>(InOutConfiguration.ArcadePlayerLane + 1));
+            break;
+        case HmiTouchCommand::ArcadeTriggerBoost:
+            if (!InOutConfiguration.ArcadeRoundOver)
+            {
+                InOutConfiguration.ArcadeBoostRemainingSec = 2.2f;
+            }
+            break;
+        case HmiTouchCommand::ArcadePlayAgain:
+            InOutConfiguration.ArcadeRoundOver          = false;
+            InOutConfiguration.ArcadeShieldCount        = 3u;
+            InOutConfiguration.ArcadeScorePoints        = 0u;
+            InOutConfiguration.ArcadePlayerLane         = 1;
+            InOutConfiguration.ArcadeTrafficProgress01  = { 0.06f, 0.42f, 0.74f };
+            InOutConfiguration.ArcadeTrafficLane        = { 0u, 2u, 0u };
+            InOutConfiguration.ArcadeBonusOrbProgress01 = 0.26f;
+            InOutConfiguration.ArcadeBonusOrbLane       = 1u;
+            InOutConfiguration.ArcadeBoostRemainingSec  = 0.0f;
+            InOutConfiguration.ArcadeHitCooldownSec     = 0.0f;
+            break;
+        case HmiTouchCommand::ThemeSelectCluster0:
+        case HmiTouchCommand::ThemeSelectCluster1:
+        case HmiTouchCommand::ThemeSelectCluster2:
+        case HmiTouchCommand::ThemeSelectCluster3:
+        case HmiTouchCommand::ThemeSelectCluster4:
+            InOutConfiguration.ClusterTheme = static_cast<ClusterDesignTheme>(
+                static_cast<uint8_t>(Command) - static_cast<uint8_t>(HmiTouchCommand::ThemeSelectCluster0));
+            break;
+        case HmiTouchCommand::ThemeCycleDashWidgets:
+            InOutConfiguration.WidgetLayout = static_cast<DashboardWidgetLayout>(
+                (static_cast<uint8_t>(InOutConfiguration.WidgetLayout) + 1u) %
+                static_cast<uint8_t>(DashboardWidgetLayout::Count));
+            break;
+        case HmiTouchCommand::RadioStepStationDown:
+            InOutConfiguration.RadioFrequencyMhz -= 2.3f;
+            if (InOutConfiguration.RadioFrequencyMhz < 88.1f) InOutConfiguration.RadioFrequencyMhz = 107.7f;
+            break;
+        case HmiTouchCommand::RadioStepStationUp:
+            InOutConfiguration.RadioFrequencyMhz += 2.3f;
+            if (InOutConfiguration.RadioFrequencyMhz > 107.9f) InOutConfiguration.RadioFrequencyMhz = 88.5f;
+            break;
+        case HmiTouchCommand::StorageSelectSlot0:
+        case HmiTouchCommand::StorageSelectSlot1:
+        case HmiTouchCommand::StorageSelectSlot2:
+        case HmiTouchCommand::StorageSelectSlot3:
+        case HmiTouchCommand::StorageSelectSlot4:
+            InOutConfiguration.StorageSelectedSlot = static_cast<uint8_t>(
+                static_cast<uint8_t>(Command) - static_cast<uint8_t>(HmiTouchCommand::StorageSelectSlot0));
             break;
         case HmiTouchCommand::None:
         default:

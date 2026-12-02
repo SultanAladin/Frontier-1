@@ -2084,6 +2084,136 @@ int main()
         return 1;
     }
 
+    // Render 9B..9H + Android Automotive App Suite Functional Lifecycle Verification
+    {
+        CenterConsoleHmiEncoder AppHmi {};
+        AppHmi.Initialize();
+        HmiInteractiveConfiguration AppCfg {};
+        AppCfg.ActivePage = HmiPageCategory::AppLauncherHome;
+        VehicleInstrumentReading AppRead = Reading;
+        AppRead.DeltaSeconds   = 0.05f;
+        AppRead.ElapsedSeconds = 2.4;
+
+        for (int Warm = 0; Warm < 18; ++Warm)
+        {
+            AppHmi.EncodeSurface(HmiBuffer, Typeface, AppRead, AppCfg);
+        }
+        RasterizePrimitiveStreamReference(HmiBuffer, Typeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "HmiAppLauncherGridRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Verify tapping the first squircle icon (Car Config) on the App Grid launches VehicleCustomizerApp
+        const HmiTouchCommand LaunchCustomCmd = AppHmi.ResolveTouchCommand(368.0f / 1280.0f, 186.0f / 720.0f);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(LaunchCustomCmd, AppCfg);
+        if (AppCfg.ActivePage != HmiPageCategory::VehicleCustomizerApp)
+        {
+            std::cerr << "[FAIL] Tapping Car Config squircle did not launch VehicleCustomizerApp!\n";
+            return 1;
+        }
+
+        // Car Config Tab 1: Lights (Laser High + Emerald Ambient)
+        AppCfg.CustomizerSection      = VehicleCustomizerSection::ExteriorCabinLighting;
+        AppCfg.HeadlampMode           = ExteriorHeadlampMode::LaserHigh;
+        AppCfg.CabinAmbientColorIndex = 0u;
+        for (int Warm = 0; Warm < 14; ++Warm)
+        {
+            AppHmi.EncodeSurface(HmiBuffer, Typeface, AppRead, AppCfg);
+        }
+        RasterizePrimitiveStreamReference(HmiBuffer, Typeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "HmiCarConfigLightingRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Car Config Tab 2: Adaptive Air Suspension
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectCustomizerSuspension, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectRideHeightLow, AppCfg);
+        AppHmi.EncodeSurface(HmiBuffer, Typeface, AppRead, AppCfg);
+        RasterizePrimitiveStreamReference(HmiBuffer, Typeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "HmiCarConfigSuspensionRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Car Config Tab 3: Cabin Seating Arrangement (Executive Lounge + Lumbar Wave)
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectCustomizerSeating, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectSeatingLounge, AppCfg);
+        AppHmi.EncodeSurface(HmiBuffer, Typeface, AppRead, AppCfg);
+        RasterizePrimitiveStreamReference(HmiBuffer, Typeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "HmiCarConfigSeatingRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Feed & Magazine App
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::LaunchEditorialFeedApp, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::FeedToggleLike, AppCfg);
+        for (int Warm = 0; Warm < 14; ++Warm)
+        {
+            AppHmi.EncodeSurface(HmiBuffer, Typeface, AppRead, AppCfg);
+        }
+        RasterizePrimitiveStreamReference(HmiBuffer, Typeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "HmiFeedMagazineRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // App Market Store: Trigger live APK download on Slot 1 (Tidal Master FLAC), capture mid-download, then finish install!
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::LaunchAppMarketStore, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::MarketActionSlot1, AppCfg);
+        for (int Step = 0; Step < 14; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.05f, AppCfg);
+            AppHmi.EncodeSurface(HmiBuffer, Typeface, AppRead, AppCfg);
+        }
+        RasterizePrimitiveStreamReference(HmiBuffer, Typeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "HmiAppMarketStoreRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+        for (int Step = 0; Step < 24; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.05f, AppCfg);
+        }
+        if ((AppCfg.MarketInstalledMask & (1u << 1u)) == 0u || AppCfg.MarketDownloadingSlot != -1)
+        {
+            std::cerr << "[FAIL] App Market live download did not transition to Installed!\n";
+            return 1;
+        }
+
+        // Playable Game Center App: Run live frames, steer, trigger boost, render, and verify Play Again reset!
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::LaunchArcadeGameApp, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeTriggerBoost, AppCfg);
+        for (int Step = 0; Step < 28; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.05f, AppCfg);
+            AppHmi.EncodeSurface(HmiBuffer, Typeface, AppRead, AppCfg);
+        }
+        RasterizePrimitiveStreamReference(HmiBuffer, Typeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "HmiArcadeGameCenterRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        AppCfg.ArcadeRoundOver   = true;
+        AppCfg.ArcadeShieldCount = 0u;
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadePlayAgain, AppCfg);
+        if (AppCfg.ArcadeRoundOver || AppCfg.ArcadeShieldCount != 3u || AppCfg.ArcadeScorePoints != 0u)
+        {
+            std::cerr << "[FAIL] Arcade Play Again command did not cleanly reset round!\n";
+            return 1;
+        }
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::AndroidNavigateBack, AppCfg);
+        if (AppCfg.ActivePage != HmiPageCategory::AppLauncherHome)
+        {
+            std::cerr << "[FAIL] Android Back navigation did not return to AppLauncherHome!\n";
+            return 1;
+        }
+        std::cout << "[PASS] Android Automotive App Suite verified (12-App Grid -> Car Studio [Lights/Suspension/Seating] -> Feed -> Market Download -> Playable Game & Play Again).\n";
+    }
+
     // Render 10 & 11 + Popup Self-Destruction Lifecycle Proof: On-Screen Dashboard Widgets & 1-5s Transient Popups
     {
         InstrumentPrimitiveBuffer WidgetBuf {};

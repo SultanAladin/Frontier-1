@@ -1,0 +1,341 @@
+/*============================================================================================================================================
+                                                TABLETHMISTANDALONEAPP.JS
+============================================================================================================================================*/
+// 🧩 Dedicated 2x-HiDPI WebGL2 runner for Surface 3: Android-Automotive Center-Console Tablet HMI & Playable App Suite
+
+import { InstrumentPrimitiveVertexGlsl, InstrumentPrimitiveFragmentGlsl } from "../Shaders/InstrumentPrimitiveShaders.js";
+import { CockpitFontPresets, InstrumentPrimitiveBuffer, ProceduralTypefaceSheet } from "./ProceduralTypefaceBuilder.js";
+import { CenterConsoleHmiEncoder, HmiCommand, HmiPageId } from "../Units/CenterConsoleHmiEncoder.js";
+import { VehicleDynamicsSimulator } from "./VehicleDynamicsSimulator.js";
+
+function compileShader(gl, stage, src)
+{
+    const s = gl.createShader(stage);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+        throw new Error(gl.getShaderInfoLog(s) || "Shader compile error");
+    return s;
+}
+
+function createProgram(gl, vsSrc, fsSrc)
+{
+    const p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl, gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(p, compileShader(gl, gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+        throw new Error(gl.getProgramInfoLog(p) || "Program link error");
+    return p;
+}
+
+class TabletHmiStandaloneApp
+{
+    constructor()
+    {
+        this.canvas = document.getElementById("TabletHmiCanvas");
+        this.gl = this.canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+        if (!this.gl) throw new Error("WebGL2 context required.");
+
+        this.typeface   = new ProceduralTypefaceSheet();
+        this.hmiEncoder = new CenterConsoleHmiEncoder();
+        this.hmiBuffer  = new InstrumentPrimitiveBuffer(4096);
+        this.hmiBuffer.configureSurface(1280, 720);
+        this.simulator  = new VehicleDynamicsSimulator();
+
+        this.uploadedFontRev    = -1;
+        this.customFontRegistry = [];
+        this.lastTimeMs         = performance.now();
+        this.fpsAccum           = 0;
+        this.frameCount         = 0;
+
+        this.config = {
+            clusterTheme: 4,
+            activePage: HmiPageId.AppLauncherHome,
+            driveProfile: 1,
+            widgetLayout: 2,
+            driverCabinCelsius: 20.5,
+            passengerCabinCelsius: 21.5,
+            blowerFanLevel: 4,
+            driverSeatHeatLevel: 2,
+            passengerSeatHeatLevel: 1,
+            windshieldHudEnabled: true,
+            stabilityControlEnabled: true,
+            tractionControlEnabled: true,
+            activeAeroEnabled: true,
+            mediaPlaying: true,
+            mediaTrackIndex: 0,
+            cabinBalanceX: 0.0,
+            cabinFadeY: -0.08,
+            navigationZoom: 1.0,
+            hoveredCommand: HmiCommand.None,
+        };
+        CenterConsoleHmiEncoder.ensureAppConfigDefaults(this.config);
+
+        const params = new URLSearchParams(window.location.search);
+        if (params.has("app"))
+        {
+            const appNum = Number(params.get("app"));
+            if (!Number.isNaN(appNum) && appNum >= 0 && appNum <= 11)
+                this.config.activePage = appNum;
+        }
+    }
+
+    async initialize()
+    {
+        const gl = this.gl;
+        this.prog = createProgram(gl, InstrumentPrimitiveVertexGlsl, InstrumentPrimitiveFragmentGlsl);
+
+        this.typefaceTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        this.syncFontTexture();
+
+        this.waveformTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.waveformTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 64, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.hmiEncoder.waveformRgba8);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+        // Synthetic dark road placeholder texture for Camera page
+        const camPixels = new Uint8Array(64 * 64 * 4);
+        for (let y = 0; y < 64; y++)
+        {
+            for (let x = 0; x < 64; x++)
+            {
+                const idx = (y * 64 + x) * 4;
+                const road = Math.abs(x - 32) < (8 + y * 0.34);
+                camPixels[idx + 0] = road ? 26 : 12;
+                camPixels[idx + 1] = road ? 34 : 22;
+                camPixels[idx + 2] = road ? 48 : 36;
+                camPixels[idx + 3] = 255;
+            }
+        }
+        this.auxCamTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.auxCamTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 64, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, camPixels);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+        this.vao = gl.createVertexArray();
+        this.vbo = gl.createBuffer();
+        gl.bindVertexArray(this.vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+        gl.bufferData(gl.ARRAY_BUFFER, 4096 * 96, gl.DYNAMIC_DRAW);
+        for (let loc = 0; loc < 6; loc++)
+        {
+            gl.enableVertexAttribArray(loc);
+            gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 96, loc * 16);
+            gl.vertexAttribDivisor(loc, 1);
+        }
+        gl.bindVertexArray(null);
+
+        await this.typeface.activatePreset("poppins");
+        this.syncFontTexture();
+        this.syncFontDropdown();
+        this.bindEvents();
+        this.resize();
+        window.addEventListener("resize", () => this.resize());
+
+        requestAnimationFrame(ts => this.tick(ts));
+    }
+
+    syncFontTexture()
+    {
+        if (this.uploadedFontRev === this.typeface.textureRevision) return;
+        const gl = this.gl;
+        gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
+        gl.texImage2D(
+            gl.TEXTURE_2D, 0, gl.RGBA8,
+            this.typeface.activeWidthPx, this.typeface.activeHeightPx,
+            0, gl.RGBA, gl.UNSIGNED_BYTE, this.typeface.rgba8Texels);
+        this.uploadedFontRev = this.typeface.textureRevision;
+    }
+
+    syncFontDropdown()
+    {
+        const sel = document.getElementById("TabletFontSelect");
+        if (!sel) return;
+        const activeId = this.typeface.activeFontId;
+        const presets  = CockpitFontPresets.map(f => `<option value="${f.id}" ${f.id === activeId ? "selected" : ""}>${f.label}</option>`).join("");
+        const customs  = this.customFontRegistry.map(f => `<option value="${f.id}" ${f.id === activeId ? "selected" : ""}>File · ${f.label}</option>`).join("");
+        sel.innerHTML  = customs ? `${presets}<optgroup label="Custom Fonts">${customs}</optgroup>` : presets;
+    }
+
+    syncPillButtons()
+    {
+        document.querySelectorAll("[data-app]").forEach(btn => {
+            const appId = Number(btn.dataset.app);
+            const sub   = btn.dataset.sub !== undefined ? Number(btn.dataset.sub) : null;
+            const match = (this.config.activePage === appId) && (sub === null || this.config.customizerSection === sub);
+            btn.classList.toggle("active", match);
+        });
+    }
+
+    resize()
+    {
+        const rect = this.canvas.getBoundingClientRect();
+        const dpr  = Math.min(window.devicePixelRatio || 1, 2);
+        const w    = Math.max(1280, Math.round(rect.width * dpr));
+        const h    = Math.max(720, Math.round(rect.height * dpr));
+        if (this.canvas.width !== w || this.canvas.height !== h)
+        {
+            this.canvas.width  = w;
+            this.canvas.height = h;
+        }
+    }
+
+    bindEvents()
+    {
+        const uvFromEvent = e => {
+            const r = this.canvas.getBoundingClientRect();
+            return {
+                u: (e.clientX - r.left) / Math.max(1, r.width),
+                v: (e.clientY - r.top) / Math.max(1, r.height),
+            };
+        };
+
+        this.canvas.addEventListener("pointermove", e => {
+            const { u, v } = uvFromEvent(e);
+            const hit = this.hmiEncoder.resolveTouch(u, v);
+            this.config.hoveredCommand = hit.command;
+            this.canvas.classList.toggle("interactive-touch", hit.command !== HmiCommand.None);
+        });
+
+        this.canvas.addEventListener("pointerdown", e => {
+            const { u, v } = uvFromEvent(e);
+            const hit = this.hmiEncoder.resolveTouch(u, v);
+            if (hit.command !== HmiCommand.None)
+            {
+                CenterConsoleHmiEncoder.applyTouchResult(hit, this.config);
+                this.syncPillButtons();
+            }
+        });
+
+        document.querySelectorAll("[data-app]").forEach(btn => {
+            btn.addEventListener("click", () => {
+                this.config.activePage = Number(btn.dataset.app);
+                if (btn.dataset.sub !== undefined)
+                    this.config.customizerSection = Number(btn.dataset.sub);
+                this.syncPillButtons();
+            });
+        });
+
+        window.addEventListener("keydown", e => {
+            if (e.code === "Escape")
+            {
+                CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.AndroidNavigateBack, this.config);
+                this.syncPillButtons();
+                return;
+            }
+            if (this.config.activePage === HmiPageId.ArcadeRacerApp)
+            {
+                if (e.code === "KeyA" || e.code === "ArrowLeft")
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSteerLeft, this.config);
+                else if (e.code === "KeyD" || e.code === "ArrowRight")
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSteerRight, this.config);
+                else if (e.code === "Space")
+                {
+                    e.preventDefault();
+                    CenterConsoleHmiEncoder.applyTouchResult(
+                        this.config.arcadeRoundOver ? HmiCommand.ArcadePlayAgain : HmiCommand.ArcadeTriggerBoost,
+                        this.config);
+                }
+            }
+        });
+
+        const selEl   = document.getElementById("TabletFontSelect");
+        const loadBtn = document.getElementById("TabletLoadFontBtn");
+        const fileEl  = document.getElementById("TabletFontFileInput");
+        selEl?.addEventListener("change", async () => {
+            const val = selEl.value;
+            if (!val.startsWith("custom-"))
+                await this.typeface.activatePreset(val);
+            this.syncFontTexture();
+            this.syncFontDropdown();
+        });
+        loadBtn?.addEventListener("click", () => fileEl?.click());
+        fileEl?.addEventListener("change", async e => {
+            const f = e.target.files && e.target.files[0];
+            e.target.value = "";
+            if (!f) return;
+            const loaded = await this.typeface.loadCustomFontFile(f);
+            this.customFontRegistry.push({ id: this.typeface.activeFontId, label: loaded.displayLabel });
+            this.syncFontTexture();
+            this.syncFontDropdown();
+        });
+    }
+
+    tick(nowMs)
+    {
+        const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastTimeMs) * 0.001));
+        this.lastTimeMs = nowMs;
+
+        this.simulator.advance(dt, this.config);
+        CenterConsoleHmiEncoder.advanceApplicationTimeline(dt, this.config);
+
+        const gl = this.gl;
+        if (this.hmiEncoder.advanceWaveformSamples(this.simulator.reading))
+        {
+            gl.bindTexture(gl.TEXTURE_2D, this.waveformTex);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 64, 4, gl.RGBA, gl.UNSIGNED_BYTE, this.hmiEncoder.waveformRgba8);
+        }
+
+        this.hmiEncoder.encodeSurface(this.hmiBuffer, this.typeface, this.simulator.reading, this.config);
+        this.syncFontTexture();
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        gl.disable(gl.DEPTH_TEST);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.clearColor(0.02, 0.025, 0.035, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        gl.useProgram(this.prog);
+        gl.uniform2f(gl.getUniformLocation(this.prog, "uSurfaceSizePx"), 1280.0, 720.0);
+        gl.uniform1f(gl.getUniformLocation(this.prog, "uElapsedSeconds"), this.simulator.reading.elapsedSeconds);
+        gl.uniform1f(gl.getUniformLocation(this.prog, "uDistanceRangePx"), this.typeface.activeDistRangePx || ProceduralTypefaceSheet.DistanceRangePx);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
+        gl.uniform1i(gl.getUniformLocation(this.prog, "uTypefaceSheet"), 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.waveformTex);
+        gl.uniform1i(gl.getUniformLocation(this.prog, "uWaveformStrip"), 1);
+
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, this.auxCamTex);
+        gl.uniform1i(gl.getUniformLocation(this.prog, "uAuxCameraFeed"), 2);
+
+        gl.bindVertexArray(this.vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.hmiBuffer.activeSubarray());
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.hmiBuffer.count);
+        gl.bindVertexArray(null);
+
+        this.fpsAccum += 1.0 / dt;
+        this.frameCount++;
+        if (this.frameCount >= 15)
+        {
+            const fpsEl = document.getElementById("TabletMetricFps");
+            if (fpsEl) fpsEl.textContent = `${Math.round(this.fpsAccum / this.frameCount)} FPS · ${this.hmiBuffer.count} inst`;
+            this.fpsAccum = 0;
+            this.frameCount = 0;
+            this.syncPillButtons();
+        }
+
+        requestAnimationFrame(ts => this.tick(ts));
+    }
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+    const app = new TabletHmiStandaloneApp();
+    app.initialize().catch(err => console.error("[TabletHmi] Init error:", err));
+});

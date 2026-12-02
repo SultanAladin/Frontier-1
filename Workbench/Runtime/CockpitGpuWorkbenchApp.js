@@ -282,7 +282,7 @@ class CockpitGpuWorkbench
 
         this.hudBuffer    = new InstrumentPrimitiveBuffer(1024);
         this.cluBuffer    = new InstrumentPrimitiveBuffer(1024);
-        this.hmiBuffer    = new InstrumentPrimitiveBuffer(2048);
+        this.hmiBuffer    = new InstrumentPrimitiveBuffer(4096);
         this.widgetBuffer = new InstrumentPrimitiveBuffer(2048);
         this.hudBuffer.configureSurface(1024, 512);
         this.cluBuffer.configureSurface(1280, 480);
@@ -296,7 +296,7 @@ class CockpitGpuWorkbench
 
         this.config = {
             clusterTheme: 2,
-            activePage: 1,
+            activePage: 5, // Launch into 12-Icon Android Automotive Squircle App Launcher!
             driveProfile: 1,
             widgetLayout: WidgetLayoutMode.EvDynamicsCards,
             popupLifetimeSec: 3.5,
@@ -326,6 +326,7 @@ class CockpitGpuWorkbench
             scenarioAnimal: false,
             forceOutOfFuel: false,
         };
+        CenterConsoleHmiEncoder.ensureAppConfigDefaults(this.config);
 
         this.cameraMode   = 0;
         this.lookYawOff   = 0.0;
@@ -339,6 +340,7 @@ class CockpitGpuWorkbench
         this.studioHmiRect    = { x0: 0, y0: 0, x1: 1, y1: 1 };
         this.studioHudRect    = { x0: 0, y0: 0, x1: 1, y1: 1 };
         this.studioWidgetRect = { x0: 0, y0: 0, x1: 1, y1: 1 };
+        this.tablet2DRect     = { x0: 0, y0: 0, x1: 1, y1: 1 };
 
         this.fpsAccum    = 0;
         this.frameCount  = 0;
@@ -392,7 +394,7 @@ class CockpitGpuWorkbench
         this.primVbo = gl.createBuffer();
         gl.bindVertexArray(this.primVao);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.primVbo);
-        gl.bufferData(gl.ARRAY_BUFFER, 2048 * 96, gl.DYNAMIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER, 4096 * 96, gl.DYNAMIC_DRAW);
         for (let loc = 0; loc < 6; loc++)
         {
             gl.enableVertexAttribArray(loc);
@@ -687,6 +689,27 @@ class CockpitGpuWorkbench
                 this.toggleOptionsDrawer();
                 return;
             }
+            if (this.config.activePage === 9)
+            {
+                if (e.code === "KeyA" || e.code === "ArrowLeft")
+                {
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSteerLeft, this.config);
+                    return;
+                }
+                if (e.code === "KeyD" || e.code === "ArrowRight")
+                {
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSteerRight, this.config);
+                    return;
+                }
+                if (e.code === "Space")
+                {
+                    e.preventDefault();
+                    CenterConsoleHmiEncoder.applyTouchResult(
+                        this.config.arcadeRoundOver ? HmiCommand.ArcadePlayAgain : HmiCommand.ArcadeTriggerBoost,
+                        this.config);
+                    return;
+                }
+            }
             this.simulator.keys.add(e.code);
             if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code))
             {
@@ -717,6 +740,13 @@ class CockpitGpuWorkbench
             const nx   = (clientX - rect.left) / Math.max(1, rect.width);
             const ny   = (clientY - rect.top) / Math.max(1, rect.height);
 
+            if (this.cameraMode === 6)
+            {
+                const rt = this.tablet2DRect;
+                if (nx >= rt.x0 && nx <= rt.x1 && ny >= rt.y0 && ny <= rt.y1)
+                    return { slot: "centerConsoleHmi", u: (nx - rt.x0) / (rt.x1 - rt.x0), v: (ny - rt.y0) / (rt.y1 - rt.y0) };
+                return null;
+            }
             if (this.cameraMode === 4)
             {
                 const rd = this.studioWidgetRect;
@@ -1132,6 +1162,52 @@ class CockpitGpuWorkbench
         this.studioHudRect    = { x0: leftX,        y0: 0.09, x1: midX - 0.008, y1: 0.49 };
         this.studioWidgetRect = { x0: midX + 0.008, y0: 0.09, x1: 0.980,        y1: 0.49 };
         this.studioHmiRect    = { x0: midX + 0.008, y0: 0.52, x1: 0.980,        y1: 0.92 };
+        gl.bindVertexArray(null);
+    }
+
+    renderFullscreenTablet2D()
+    {
+        const gl = this.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        gl.disable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+        gl.clearColor(0.022, 0.026, 0.034, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        gl.useProgram(this.blitProg);
+        gl.bindVertexArray(this.emptyVao);
+
+        const leftBound  = this.optionsDrawerOpen ? 0.235 : 0.030;
+        const rightBound = 0.980;
+        const topBound   = 0.085;
+        const botBound   = 0.935;
+        const availW     = (rightBound - leftBound) * this.canvas.width;
+        const availH     = (botBound - topBound) * this.canvas.height;
+        const targetAsp  = 1280.0 / 720.0;
+
+        let drawW = availW;
+        let drawH = drawW / targetAsp;
+        if (drawH > availH)
+        {
+            drawH = availH;
+            drawW = drawH * targetAsp;
+        }
+        const cx   = 0.5 * (leftBound + rightBound);
+        const cy   = 0.5 * (topBound + botBound);
+        const halfX= 0.5 * (drawW / Math.max(1, this.canvas.width));
+        const halfY= 0.5 * (drawH / Math.max(1, this.canvas.height));
+        const minX = cx - halfX, maxX = cx + halfX;
+        const minY = cy - halfY, maxY = cy + halfY;
+
+        gl.uniform4f(gl.getUniformLocation(this.blitProg, "uRectNdc"), minX * 2.0 - 1.0, 1.0 - maxY * 2.0, maxX * 2.0 - 1.0, 1.0 - minY * 2.0);
+        gl.uniform3fv(gl.getUniformLocation(this.blitProg, "uBackdrop"), [0.020, 0.024, 0.032]);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.hmiFbo.tex);
+        gl.uniform1i(gl.getUniformLocation(this.blitProg, "uTex"), 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+        this.tablet2DRect = { x0: minX, y0: minY, x1: maxX, y1: maxY };
         gl.bindVertexArray(null);
     }
 

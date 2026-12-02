@@ -28,12 +28,53 @@ enum class ClusterDesignTheme : uint8_t
 
 enum class HmiPageCategory : uint8_t
 {
-    RouteNavigation   = 0u, // GPU vector road network, animated Bezier route, compass & turn maneuvers
-    VehicleDynamics   = 1u, // Drive modes, suspension stiffness, ESC/TCS/ABS, 4-wheel thermal chassis & torque curve
-    CabinClimate      = 2u, // Dual-zone cabin temperature, animated Bezier cabin air streams, seat heat & HUD setup
-    CameraTelemetry   = 3u, // Zero-readback GPU camera viewport + Ackermann Bezier guidelines + 4-ch oscilloscope
-    MediaAcoustics    = 4u, // 24-band GPU audio spectrum analyzer, transport & 2D cabin soundstage balance
-    Count             = 5u,
+    RouteNavigation       = 0u,  // GPU vector road network, animated Bezier route, compass & turn maneuvers
+    VehicleDynamics       = 1u,  // Drive modes, suspension stiffness, ESC/TCS/ABS, 4-wheel thermal chassis & torque curve
+    CabinClimate          = 2u,  // Dual-zone cabin temperature, animated Bezier cabin air streams, seat heat & HUD setup
+    CameraTelemetry       = 3u,  // Zero-readback GPU camera viewport + Ackermann Bezier guidelines + 4-ch oscilloscope
+    MediaAcoustics        = 4u,  // Spinning vinyl LP, FM/DAB radio tuner, 24-band spectrum & 2D cabin soundstage
+    AppLauncherHome       = 5u,  // 12-icon tactile squircle Android Automotive application launcher grid
+    VehicleCustomizerApp  = 6u,  // Interactive Car Studio: Exterior/Ambient Lights, Air Suspension & Seating Arrangement
+    EditorialFeedApp      = 7u,  // Interactive Automotive Magazine & Discover Feed reader with likes/bookmarks
+    ApplicationMarketApp  = 8u,  // Interactive Automotive App Store with live animated download/install progress
+    ArcadeRacerApp        = 9u,  // Playable 60-FPS 3-lane Neon Highway Racer mini-game with Play Again loop
+    ThemeStudioApp        = 10u, // Live Instrument Cluster, Cockpit Widget & Ambient Theme Studio
+    TelemetryStorageApp   = 11u, // Vehicle Drive Recorder, ECU Dyno Logs & Media File Browser
+    Count                 = 12u,
+};
+
+enum class VehicleCustomizerSection : uint8_t
+{
+    ExteriorCabinLighting = 0u,
+    AdaptiveAirSuspension = 1u,
+    CabinSeatingLayout    = 2u,
+    Count                 = 3u,
+};
+
+enum class ExteriorHeadlampMode : uint8_t
+{
+    Off        = 0u,
+    LowBeam    = 1u,
+    MatrixAuto = 2u,
+    LaserHigh  = 3u,
+    Count      = 4u,
+};
+
+enum class SuspensionHeightPreset : uint8_t
+{
+    TrackLowered = 0u, // -20 mm aero lowered stance
+    NormalRoad   = 1u, //   0 mm balanced grand-touring ride height
+    RampLift     = 2u, // +30 mm nose/chassis clearance lift
+    Count        = 3u,
+};
+
+enum class CabinSeatingPreset : uint8_t
+{
+    DriverSport     = 0u, // Bolstered 18-deg upright sport driving posture
+    ExecutiveLounge = 1u, // 42-deg zero-gravity lounge recline + ottoman extension
+    CargoFlatFold   = 2u, // Rear row folded flat (1,180 L luggage deck)
+    CampRelax       = 3u, // Dual-row flat cabin lounge arrangement
+    Count           = 4u,
 };
 
 enum class VehicleDriveProfile : uint8_t
@@ -79,33 +120,96 @@ enum class DashboardPopupKind : uint8_t
 
 enum class HmiTouchCommand : uint8_t
 {
-    None                 = 0u,
-    SelectPageNavigation = 1u,
-    SelectPageDynamics   = 2u,
-    SelectPageClimate    = 3u,
-    SelectPageCamera     = 4u,
-    SelectPageMedia      = 5u,
-    SelectDriveComfort   = 6u,
-    SelectDriveSport     = 7u,
-    SelectDriveTrack     = 8u,
-    SelectDriveDrift     = 9u,
-    ToggleStabilityEsc   = 10u,
-    ToggleTractionTcs    = 11u,
-    ToggleAeroWing       = 12u,
-    CycleClusterTheme    = 13u,
-    DriverTempUp         = 14u,
-    DriverTempDown       = 15u,
-    PassengerTempUp      = 16u,
-    PassengerTempDown    = 17u,
-    FanSpeedStep         = 18u,
-    ToggleSeatHeatLeft   = 19u,
-    ToggleSeatHeatRight  = 20u,
-    ToggleWindshieldHud  = 21u,
-    CycleCameraSource    = 22u,
-    RouteZoomIn          = 23u,
-    RouteZoomOut         = 24u,
-    ToggleMediaPlayback  = 25u,
-    NextMediaTrack       = 26u,
+    None                      = 0u,
+    SelectPageNavigation      = 1u,
+    SelectPageDynamics        = 2u,
+    SelectPageClimate         = 3u,
+    SelectPageCamera          = 4u,
+    SelectPageMedia           = 5u,
+    SelectDriveComfort        = 6u,
+    SelectDriveSport          = 7u,
+    SelectDriveTrack          = 8u,
+    SelectDriveDrift          = 9u,
+    ToggleStabilityEsc        = 10u,
+    ToggleTractionTcs         = 11u,
+    ToggleAeroWing            = 12u,
+    CycleClusterTheme         = 13u,
+    DriverTempUp              = 14u,
+    DriverTempDown            = 15u,
+    PassengerTempUp           = 16u,
+    PassengerTempDown         = 17u,
+    FanSpeedStep              = 18u,
+    ToggleSeatHeatLeft        = 19u,
+    ToggleSeatHeatRight       = 20u,
+    ToggleWindshieldHud       = 21u,
+    CycleCameraSource         = 22u,
+    RouteZoomIn               = 23u,
+    RouteZoomOut              = 24u,
+    ToggleMediaPlayback       = 25u,
+    NextMediaTrack            = 26u,
+    OpenAppLauncherGrid       = 27u,
+    AndroidNavigateBack       = 28u,
+    LaunchCarCustomizerApp    = 29u,
+    LaunchEditorialFeedApp    = 30u,
+    LaunchAppMarketStore      = 31u,
+    LaunchArcadeGameApp       = 32u,
+    LaunchThemeStudioApp      = 33u,
+    LaunchStorageFilesApp     = 34u,
+    SelectCustomizerLighting  = 35u,
+    SelectCustomizerSuspension= 36u,
+    SelectCustomizerSeating   = 37u,
+    CycleHeadlampMode         = 38u,
+    ToggleDaytimeSignature    = 39u,
+    ToggleWelcomeCarpet       = 40u,
+    SelectAmbientSwatch0      = 41u,
+    SelectAmbientSwatch1      = 42u,
+    SelectAmbientSwatch2      = 43u,
+    SelectAmbientSwatch3      = 44u,
+    SelectAmbientSwatch4      = 45u,
+    SelectRideHeightLow       = 46u,
+    SelectRideHeightNormal    = 47u,
+    SelectRideHeightLift      = 48u,
+    ToggleAntiRollBar         = 49u,
+    SelectSeatingSport        = 50u,
+    SelectSeatingLounge       = 51u,
+    SelectSeatingCargo        = 52u,
+    SelectSeatingCamp         = 53u,
+    SeatReclineDecrease       = 54u,
+    SeatReclineIncrease       = 55u,
+    SeatSlideForward          = 56u,
+    SeatSlideRearward         = 57u,
+    CycleSeatMassageMode      = 58u,
+    FeedPreviousStory         = 59u,
+    FeedNextStory             = 60u,
+    FeedToggleLike            = 61u,
+    FeedToggleBookmark        = 62u,
+    FeedToggleReader          = 63u,
+    MarketFilterAll           = 64u,
+    MarketFilterDriving       = 65u,
+    MarketFilterMedia         = 66u,
+    MarketActionSlot0         = 67u,
+    MarketActionSlot1         = 68u,
+    MarketActionSlot2         = 69u,
+    MarketActionSlot3         = 70u,
+    MarketActionSlot4         = 71u,
+    MarketActionSlot5         = 72u,
+    ArcadeSteerLeft           = 73u,
+    ArcadeSteerRight          = 74u,
+    ArcadeTriggerBoost        = 75u,
+    ArcadePlayAgain           = 76u,
+    ThemeSelectCluster0       = 77u,
+    ThemeSelectCluster1       = 78u,
+    ThemeSelectCluster2       = 79u,
+    ThemeSelectCluster3       = 80u,
+    ThemeSelectCluster4       = 81u,
+    ThemeCycleDashWidgets     = 82u,
+    RadioStepStationDown      = 83u,
+    RadioStepStationUp        = 84u,
+    StorageSelectSlot0        = 85u,
+    StorageSelectSlot1        = 86u,
+    StorageSelectSlot2        = 87u,
+    StorageSelectSlot3        = 88u,
+    StorageSelectSlot4        = 89u,
 };
 
 enum class HudTouchCommand : uint8_t
@@ -162,34 +266,74 @@ struct AugmentedRealityHudReading
 
 struct HmiInteractiveConfiguration
 {
-    HmiPageCategory       ActivePage            = HmiPageCategory::VehicleDynamics;
-    ClusterDesignTheme    ClusterTheme          = ClusterDesignTheme::SportChronoGForce;
-    VehicleDriveProfile   DriveProfile          = VehicleDriveProfile::Sport;
-    CameraViewpointSource CameraSource          = CameraViewpointSource::RearReverse;
-    bool                  WindshieldHudEnabled  = true;
-    bool                  StabilityEscEnabled   = true;
-    bool                  TractionTcsEnabled    = true;
-    bool                  ActiveAeroEnabled     = true;
-    bool                  MediaPlaying          = true;
-    float                 DriverTempCelsius     = 20.5f; // [degC]
-    float                 PassengerTempCelsius  = 21.5f; // [degC]
-    uint32_t              CabinFanLevel         = 4u;    // [0..7]
-    uint32_t              LeftSeatHeatLevel     = 2u;    // [0..3]
-    uint32_t              RightSeatHeatLevel    = 1u;    // [0..3]
-    float                 SuspensionStiffness01 = 0.68f; // [0..1]
-    float                 HudBrightness01       = 0.90f; // [0..1]
-    float                 HudElevationOffset01  = 0.50f; // [0..1]
-    float                 NavigationZoomLevel   = 1.0f;  // [0.5..2.5]
-    uint32_t              MediaTrackIndex       = 0u;
-    float                 SoundstageBalanceX    = 0.0f;  // [-1..+1]
-    float                 SoundstageFadeY       = -0.08f;// [-1..+1]
-    HmiTouchCommand       HoveredCommand        = HmiTouchCommand::None;
-    HudTouchCommand       HoveredHudCommand     = HudTouchCommand::None;
-    DashboardWidgetLayout WidgetLayout          = DashboardWidgetLayout::HybridDriverDock;
-    float                 PopupLifetimeSeconds  = 3.5f;  // [1.0..5.0 s] before transient popup self-destructs
-    bool                  FuelStationRouteActive= false;
-    bool                  HazardAlertDismissed  = false;
-    float                 TouchPulse01          = 0.0f;  // [0..1]
+    HmiPageCategory            ActivePage               = HmiPageCategory::AppLauncherHome;
+    ClusterDesignTheme         ClusterTheme             = ClusterDesignTheme::SportChronoGForce;
+    VehicleDriveProfile        DriveProfile             = VehicleDriveProfile::Sport;
+    CameraViewpointSource      CameraSource             = CameraViewpointSource::RearReverse;
+    bool                       WindshieldHudEnabled     = true;
+    bool                       StabilityEscEnabled      = true;
+    bool                       TractionTcsEnabled       = true;
+    bool                       ActiveAeroEnabled        = true;
+    bool                       MediaPlaying             = true;
+    float                      DriverTempCelsius        = 20.5f; // [degC]
+    float                      PassengerTempCelsius     = 21.5f; // [degC]
+    uint32_t                   CabinFanLevel            = 4u;    // [0..7]
+    uint32_t                   LeftSeatHeatLevel        = 2u;    // [0..3]
+    uint32_t                   RightSeatHeatLevel       = 1u;    // [0..3]
+    float                      SuspensionStiffness01    = 0.68f; // [0..1]
+    float                      HudBrightness01          = 0.90f; // [0..1]
+    float                      HudElevationOffset01     = 0.50f; // [0..1]
+    float                      NavigationZoomLevel      = 1.0f;  // [0.5..2.5]
+    uint32_t                   MediaTrackIndex          = 0u;
+    float                      SoundstageBalanceX       = 0.0f;  // [-1..+1]
+    float                      SoundstageFadeY          = -0.08f;// [-1..+1]
+    HmiTouchCommand            HoveredCommand           = HmiTouchCommand::None;
+    HudTouchCommand            HoveredHudCommand        = HudTouchCommand::None;
+    DashboardWidgetLayout      WidgetLayout             = DashboardWidgetLayout::HybridDriverDock;
+    float                      PopupLifetimeSeconds     = 3.5f;  // [1.0..5.0 s] before transient popup self-destructs
+    bool                       FuelStationRouteActive   = false;
+    bool                       HazardAlertDismissed     = false;
+    float                      TouchPulse01             = 0.0f;  // [0..1]
+
+    // Android Automotive App Suite interactive fields
+    VehicleCustomizerSection   CustomizerSection        = VehicleCustomizerSection::ExteriorCabinLighting;
+    ExteriorHeadlampMode       HeadlampMode             = ExteriorHeadlampMode::MatrixAuto;
+    bool                       DaytimeSignatureAmber    = false;
+    bool                       WelcomeLightCarpetActive = true;
+    uint8_t                    CabinAmbientColorIndex   = 0u;    // [0..4] Cyan / Coral / Gold / Mint / Violet
+    SuspensionHeightPreset     RideHeightPreset         = SuspensionHeightPreset::NormalRoad;
+    bool                       AntiRollFirmActive       = true;
+    CabinSeatingPreset         SeatingPreset            = CabinSeatingPreset::DriverSport;
+    float                      SeatReclineDegrees       = 20.0f; // [14..46 deg]
+    float                      SeatSlideNormalized      = 0.50f; // [0..1]
+    uint8_t                    SeatMassageMode          = 1u;    // [0=Off, 1=Wave, 2=Pulse]
+
+    uint8_t                    FeedArticleIndex         = 0u;    // [0..3]
+    bool                       FeedReaderExpanded       = false;
+    uint8_t                    FeedLikedMask            = 0x02u;
+    uint8_t                    FeedSavedMask            = 0x01u;
+
+    uint8_t                    MarketCategoryIndex      = 0u;    // [0=All, 1=Driving, 2=Media]
+    uint8_t                    MarketInstalledMask      = 0x05u; // Slots 0 & 2 pre-installed
+    int8_t                     MarketDownloadingSlot    = -1;    // -1 = idle, [0..5] = active download
+    float                      MarketDownloadProgress01 = 0.0f;  // [0..1]
+
+    int8_t                     ArcadePlayerLane         = 1;     // [0=Left, 1=Center, 2=Right]
+    bool                       ArcadeRoundOver          = false;
+    uint32_t                   ArcadeScorePoints        = 0u;
+    uint32_t                   ArcadeBestPoints         = 1280u;
+    uint8_t                    ArcadeShieldCount        = 3u;
+    std::array<float, 3u>      ArcadeTrafficProgress01  { 0.10f, 0.46f, 0.78f };
+    std::array<uint8_t, 3u>    ArcadeTrafficLane        { 0u, 2u, 0u };
+    float                      ArcadeBonusOrbProgress01 = 0.30f;
+    uint8_t                    ArcadeBonusOrbLane       = 1u;
+    float                      ArcadeRoadScroll01       = 0.0f;
+    float                      ArcadeBoostRemainingSec  = 0.0f;
+    float                      ArcadeHitCooldownSec     = 0.0f;
+    uint32_t                   ArcadeSpawnSeed          = 0x5A17C3u;
+
+    float                      RadioFrequencyMhz        = 98.4f;
+    uint8_t                    StorageSelectedSlot      = 0u;    // [0..4]
 };
 
 struct VehicleInstrumentReading
