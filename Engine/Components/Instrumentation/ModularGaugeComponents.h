@@ -113,6 +113,17 @@ public:
         InstrumentPrimitiveBuffer& Buffer,
         const PanelBoxParameters&  Parameters);
 
+    static void AppendOrientedBar(
+        InstrumentPrimitiveBuffer& Buffer,
+        float                      StartX,
+        float                      StartY,
+        float                      EndX,
+        float                      EndY,
+        float                      ThicknessPx,
+        const RgbaColor&           PrimaryTint,
+        float                      CornerRadiusPx = 1.0f,
+        float                      GlareRadiusPx  = 0.0f);
+
     static void AppendRadialArc(
         InstrumentPrimitiveBuffer& Buffer,
         const RadialArcParameters& Parameters);

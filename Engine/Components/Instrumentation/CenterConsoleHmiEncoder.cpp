@@ -31,14 +31,11 @@ namespace
 {
     switch (Theme)
     {
-        case ClusterDesignTheme::ChronoDualDial:            return "CHRONO DIAL";
-        case ClusterDesignTheme::HorizontalRibbonTach:      return "GT RIBBON";
-        case ClusterDesignTheme::MinimalistPerformanceHalo: return "HALO RING";
-        case ClusterDesignTheme::SportChronoGForce:         return "SPORT G-MTR";
-        case ClusterDesignTheme::ApexHockeyRibbon:          return "APEX HOCKEY";
-        case ClusterDesignTheme::LuxuryFiligreeMedallion:   return "GOLD MANDALA";
-        case ClusterDesignTheme::CobaltDualDialShowcase:    return "COBALT DUAL";
-        default:                                            return "CHRONO DIAL";
+        case ClusterDesignTheme::SportChronoGForce:       return "SPORT G-MTR";
+        case ClusterDesignTheme::ApexHockeyRibbon:        return "APEX HOCKEY";
+        case ClusterDesignTheme::LuxuryFiligreeMedallion: return "GOLD MANDALA";
+        case ClusterDesignTheme::CobaltDualDialShowcase:  return "COBALT DUAL";
+        default:                                          return "SPORT G-MTR";
     }
 }
 

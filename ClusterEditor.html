@@ -29,7 +29,7 @@
 
       <div class="outliner-heading">
         <h1>Outliner</h1>
-        <small id="OutlinerSummaryLabel">Chrono Dual-Dial · 6 layers</small>
+        <small id="OutlinerSummaryLabel">Sport Chrono G-Meter · 6 layers</small>
         <button type="button" id="OutlinerMenuButton" aria-label="Outliner actions" title="Outliner options">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <circle cx="5" cy="12" r="1.8"></circle>
@@ -91,7 +91,7 @@
           <span>Viewport</span>
         </div>
         <div class="tab-strip-spacer"></div>
-        <a class="tab-strip-link" id="OpenSeparatePageLink" href="?page=chrono-dual-dial" target="_blank" rel="noopener" title="Open this cluster display in its own standalone browser tab">
+        <a class="tab-strip-link" id="OpenSeparatePageLink" href="?page=sport-chrono-gforce" target="_blank" rel="noopener" title="Open this cluster display in its own standalone browser tab">
           <span>Separate Tab</span>
           <span>↗</span>
         </a>
@@ -111,8 +111,8 @@
               </svg>
             </span>
             <div class="viewport-identity-text">
-              <strong id="ViewportClusterTitle">Precision Chrono Dual-Dial</strong>
-              <span id="ViewportClusterSubtitle">RPM Cluster · Page 01 of 07 · 1280 × 480 px</span>
+              <strong id="ViewportClusterTitle">Sport Chrono &amp; G-Meter</strong>
+              <span id="ViewportClusterSubtitle">RPM Cluster · Page 01 of 04 · 1280 × 480 px</span>
             </div>
             <span class="viewport-preview-badge">SLANG SDF</span>
           </div>
@@ -139,6 +139,15 @@
             <select id="ViewportPageSelect" aria-label="RPM Cluster Page"></select>
           </div>
           <button type="button" class="viewport-icon-button" id="NextPageBtn" title="Next RPM Cluster Page">›</button>
+
+          <span class="viewport-tool-divider" aria-hidden="true"></span>
+
+          <!-- GPU Typeface Preset & Custom Font File Picker -->
+          <div class="viewport-font-pill" title="Select GPU SDF Typeface (Michroma, Poppins, Rajdhani, Chakra Petch, or Custom File)">
+            <select id="ViewportFontSelect" aria-label="GPU Cluster Font"></select>
+          </div>
+          <button type="button" class="viewport-zoom-pill" id="LoadCustomFontBtn" title="Load custom font file from disk (.ttf, .otf, .woff, .woff2)">Load Font…</button>
+          <input type="file" id="CustomFontFileInput" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden />
 
           <span class="viewport-tool-divider" aria-hidden="true"></span>
 
@@ -197,7 +206,7 @@
       <footer class="viewport-footer">
         <span>
           <b class="emerald" id="ViewportStatusMode">2D FLAT</b>
-          &nbsp;·&nbsp; <span id="ViewportStatusPage">PAGE 01 / CHRONO DUAL-DIAL</span>
+          &nbsp;·&nbsp; <span id="ViewportStatusPage">PAGE 01 / SPORT CHRONO G-METER</span>
           &nbsp;·&nbsp; <b id="ViewportStatusPrims">240 / 240 PRIMITIVES</b>
         </span>
         <span id="ViewportCursorReadout">CURSOR — , — PX</span>
@@ -221,7 +230,7 @@
       </div>
 
       <footer class="inspector-footer">
-        <span id="InspectorFooterLeft">Precision Chrono Dual-Dial · Surface 02</span>
+        <span id="InspectorFooterLeft">Sport Chrono &amp; G-Meter · Surface 02</span>
         <span id="InspectorFooterRight">Slang WebGL2 · 2× HiDPI</span>
       </footer>
     </section>
@@ -232,7 +241,7 @@
     <svg viewBox="0 0 200 36" preserveAspectRatio="none" aria-hidden="true">
       <path d="M0 0 H200 L185 27 Q180 36 170 36 H30 Q20 36 15 27 Z"></path>
     </svg>
-    <span id="BottomNotchLabel">Cluster Pages · 01 / 07</span>
+    <span id="BottomNotchLabel">Cluster Pages · 01 / 04</span>
   </button>
 
   <!-- Top Project-Zero Control Center Sheet -->

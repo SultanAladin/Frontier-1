@@ -194,43 +194,50 @@
 
             <div class="section-block">
                 <div class="section-label">
-                    <span>Surface 2 · Cluster Design (7)</span>
-                    <span style="color: var(--accent);">Keys 1–7</span>
+                    <span>Surface 2 · Cluster Design (4)</span>
+                    <span style="color: var(--accent);">Keys 1–4</span>
                 </div>
                 <div class="btn-grid-2" style="margin-bottom: 6px;">
-                    <button class="compact-btn active" data-cluster="5" title="18k Champagne-Gold &amp; Midnight Horological Mandala Filigree (Key: 6)">
-                        <i class="fa-solid fa-crown"></i>
-                        <span>Gold Mandala</span>
-                    </button>
-                    <button class="compact-btn" data-cluster="6" title="Electric Cobalt Dual-Dial Radar Fans &amp; GT Coupe Showcase (Key: 7)">
-                        <i class="fa-solid fa-car-side"></i>
-                        <span>Cobalt Dual</span>
-                    </button>
-                </div>
-                <div class="btn-grid-2" style="margin-bottom: 6px;">
-                    <button class="compact-btn" data-cluster="3" title="Sport Chrono Single Dial + Curved Fuel &amp; G-Meter (Key: 4)">
+                    <button class="compact-btn" data-cluster="0" title="Sport Chrono Single Dial + Curved Fuel &amp; G-Meter (Key: 1)">
                         <i class="fa-solid fa-compass-drafting"></i>
                         <span>Sport G-Meter</span>
                     </button>
-                    <button class="compact-btn" data-cluster="4" title="Apex Hockey-Stick Dot-Matrix RPM + Octagonal Gear (Key: 5)">
+                    <button class="compact-btn" data-cluster="1" title="Apex Hockey-Stick Dot-Matrix RPM + Octagonal Gear (Key: 2)">
                         <i class="fa-solid fa-flag-checkered"></i>
                         <span>Apex Hockey</span>
                     </button>
                 </div>
-                <div class="btn-grid-3">
-                    <button class="compact-btn" data-cluster="0" title="Chrono Dual-Dial (Key: 1)">
-                        <i class="fa-solid fa-gauge-high"></i>
-                        <span>Chrono Dial</span>
+                <div class="btn-grid-2">
+                    <button class="compact-btn active" data-cluster="2" title="18k Champagne-Gold &amp; Midnight Horological Mandala Filigree (Key: 3)">
+                        <i class="fa-solid fa-crown"></i>
+                        <span>Gold Mandala</span>
                     </button>
-                    <button class="compact-btn" data-cluster="1" title="GT Horizontal Ribbon (Key: 2)">
-                        <i class="fa-solid fa-bolt"></i>
-                        <span>GT Ribbon</span>
-                    </button>
-                    <button class="compact-btn" data-cluster="2" title="Minimalist Performance Halo (Key: 3)">
-                        <i class="fa-solid fa-rotate"></i>
-                        <span>Halo Ring</span>
+                    <button class="compact-btn" data-cluster="3" title="Electric Cobalt Dual-Dial Radar Fans &amp; GT Coupe Showcase (Key: 4)">
+                        <i class="fa-solid fa-car-side"></i>
+                        <span>Cobalt Dual</span>
                     </button>
                 </div>
+            </div>
+
+            <div class="section-block">
+                <div class="section-label">
+                    <span>GPU Typeface &amp; Custom Font</span>
+                    <span id="ValCockpitFont" style="color: var(--accent);">512² SDF</span>
+                </div>
+                <div style="margin-bottom: 6px;">
+                    <select id="CockpitFontSelect" class="cockpit-font-select" aria-label="GPU Cockpit Typeface"></select>
+                </div>
+                <div class="btn-grid-2">
+                    <button class="compact-btn" id="CockpitLoadFontBtn" title="Load a custom font file (.ttf, .otf, .woff, .woff2) from disk">
+                        <i class="fa-solid fa-microchip"></i>
+                        <span>Load Font File…</span>
+                    </button>
+                    <button class="compact-btn" id="CockpitShellFontBtn" title="Apply active font to HTML Options UI as well">
+                        <i class="fa-solid fa-sliders"></i>
+                        <span>UI Font: Default</span>
+                    </button>
+                </div>
+                <input type="file" id="CockpitFontFileInput" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden>
             </div>
 
             <div class="section-block">
@@ -307,7 +314,7 @@
         <span><span class="kbd-tag">Tab</span> Options Open/Close</span>
         <span><span class="kbd-tag">U</span> Widget UI</span>
         <span><span class="kbd-tag">W A S D</span> Drive</span>
-        <span><span class="kbd-tag">1–7</span> Cluster</span>
+        <span><span class="kbd-tag">1–4</span> Cluster</span>
         <span style="color: var(--border-hi);">|</span>
         <a class="doc-link" href="Documentation/Plans/MarkdownStudioViewer.html" target="_blank">
             <i class="fa-solid fa-book-open"></i> Architecture Plan

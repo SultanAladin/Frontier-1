@@ -27,6 +27,46 @@
   src: url("../Fonts/dm-sans-latin-500-normal.woff2") format("woff2");
 }
 
+@font-face {
+  font-family: "Michroma";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../Fonts/Michroma-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../Fonts/Poppins-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../Fonts/Poppins-Medium.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Rajdhani";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../Fonts/Rajdhani-SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Chakra Petch";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../Fonts/ChakraPetch-SemiBold.ttf") format("truetype");
+}
+
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
@@ -818,6 +858,7 @@ body.resizing * {
 }
 
 .viewport-page-pill,
+.viewport-font-pill,
 .viewport-projection {
   display: flex;
   align-items: center;
@@ -831,6 +872,7 @@ body.resizing * {
 }
 
 .viewport-page-pill select,
+.viewport-font-pill select,
 .viewport-projection select {
   border: 0;
   background-color: transparent;
@@ -842,7 +884,11 @@ body.resizing * {
 }
 
 .viewport-page-pill select {
-  width: 172px;
+  width: 162px;
+}
+
+.viewport-font-pill select {
+  width: 138px;
 }
 
 .viewport-projection select {

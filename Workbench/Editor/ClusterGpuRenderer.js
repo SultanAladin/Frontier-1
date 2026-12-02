@@ -237,6 +237,20 @@ export class ClusterGpuRenderer
         this.geometryReady = false;
         this.elapsedSec    = 0.0;
         this.cpuEncodeUs   = 0.0;
+        this.uploadedFontRev = -1;
+    }
+
+    syncTypefaceTexture()
+    {
+        if (this.uploadedFontRev === this.typeface.textureRevision)
+            return;
+        const gl = this.gl;
+        gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
+        gl.texImage2D(
+            gl.TEXTURE_2D, 0, gl.RGBA8,
+            this.typeface.activeWidthPx, this.typeface.activeHeightPx,
+            0, gl.RGBA, gl.UNSIGNED_BYTE, this.typeface.rgba8Texels);
+        this.uploadedFontRev = this.typeface.textureRevision;
     }
 
     async initialize()
@@ -254,11 +268,11 @@ export class ClusterGpuRenderer
 
         this.typefaceTex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.typeface.rgba8Texels);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        this.syncTypefaceTexture();
 
         this.primVao = gl.createVertexArray();
         this.primVbo = gl.createBuffer();
@@ -465,10 +479,11 @@ export class ClusterGpuRenderer
 
         if (this.cluBuffer.filteredCount > 0)
         {
+            this.syncTypefaceTexture();
             gl.useProgram(this.primProg);
             gl.uniform2f(gl.getUniformLocation(this.primProg, "uSurfaceSizePx"), 1280.0, 480.0);
             gl.uniform1f(gl.getUniformLocation(this.primProg, "uElapsedSeconds"), elapsedSeconds);
-            gl.uniform1f(gl.getUniformLocation(this.primProg, "uDistanceRangePx"), ProceduralTypefaceSheet.DistanceRangePx);
+            gl.uniform1f(gl.getUniformLocation(this.primProg, "uDistanceRangePx"), this.typeface.activeDistRangePx);
 
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);

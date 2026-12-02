@@ -333,27 +333,159 @@ function buildCharacterStrokes(rawChar)
     return { strokes, advanceRatio: adv * 1.08 };
 }
 
+export const CockpitFontPresets = [
+    { id: "procedural",      label: "Frontier Geometric (SDF)",   family: null,           weight: "400", url: null },
+    { id: "michroma",        label: "Michroma (Motorsport)",      family: "Michroma",     weight: "400", url: "./Workbench/Fonts/Michroma-Regular.ttf" },
+    { id: "poppins-medium",  label: "Poppins Medium (Clean UI)",  family: "Poppins",      weight: "500", url: "./Workbench/Fonts/Poppins-Medium.ttf" },
+    { id: "poppins-regular", label: "Poppins Regular (Modern)",   family: "Poppins",      weight: "400", url: "./Workbench/Fonts/Poppins-Regular.ttf" },
+    { id: "rajdhani",        label: "Rajdhani SemiBold (Tech)",   family: "Rajdhani",     weight: "600", url: "./Workbench/Fonts/Rajdhani-SemiBold.ttf" },
+    { id: "chakra-petch",    label: "Chakra Petch (Chamfered)",   family: "Chakra Petch", weight: "600", url: "./Workbench/Fonts/ChakraPetch-SemiBold.ttf" },
+    { id: "dm-sans",         label: "DM Sans Medium (Grotesque)", family: "DM Sans",      weight: "500", url: "./Workbench/Fonts/dm-sans-latin-500-normal.woff2" },
+];
+
+function edt1d(f, d, v, z, n)
+{
+    v[0] = 0;
+    z[0] = -1.0e20;
+    z[1] =  1.0e20;
+    let k = 0;
+    for (let q = 1; q < n; q++)
+    {
+        let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2.0 * q - 2.0 * v[k]);
+        while (s <= z[k])
+        {
+            k--;
+            s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2.0 * q - 2.0 * v[k]);
+        }
+        k++;
+        v[k]     = q;
+        z[k]     = s;
+        z[k + 1] = 1.0e20;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++)
+    {
+        while (z[k + 1] < q) k++;
+        const dx = q - v[k];
+        d[q] = dx * dx + f[v[k]];
+    }
+}
+
+function computeSignedEdt2d(alphaGrid, width, height)
+{
+    const INF    = 1.0e12;
+    const total  = width * height;
+    const outerG = new Float64Array(total);
+    const innerG = new Float64Array(total);
+    let anyInk   = false;
+
+    for (let i = 0; i < total; i++)
+    {
+        const a = alphaGrid[i] / 255.0;
+        if (a > 0.02) anyInk = true;
+        if (a <= 0.0)
+        {
+            outerG[i] = INF;
+            innerG[i] = 0.0;
+        }
+        else if (a >= 1.0)
+        {
+            outerG[i] = 0.0;
+            innerG[i] = INF;
+        }
+        else
+        {
+            const dOut = Math.max(0.0, 0.5 - a);
+            const dIn  = Math.max(0.0, a - 0.5);
+            outerG[i] = dOut * dOut;
+            innerG[i] = dIn * dIn;
+        }
+    }
+    if (!anyInk) return null;
+
+    const maxDim = Math.max(width, height);
+    const f = new Float64Array(maxDim);
+    const d = new Float64Array(maxDim);
+    const v = new Int32Array(maxDim);
+    const z = new Float64Array(maxDim + 1);
+
+    const runPass2d = (grid) => {
+        for (let x = 0; x < width; x++)
+        {
+            for (let y = 0; y < height; y++) f[y] = grid[y * width + x];
+            edt1d(f, d, v, z, height);
+            for (let y = 0; y < height; y++) grid[y * width + x] = d[y];
+        }
+        for (let y = 0; y < height; y++)
+        {
+            const rowOff = y * width;
+            for (let x = 0; x < width; x++) f[x] = grid[rowOff + x];
+            edt1d(f, d, v, z, width);
+            for (let x = 0; x < width; x++) grid[rowOff + x] = Math.sqrt(d[x]);
+        }
+    };
+
+    runPass2d(outerG);
+    runPass2d(innerG);
+
+    const signedPx = new Float32Array(total);
+    for (let i = 0; i < total; i++)
+    {
+        signedPx[i] = innerG[i] - outerG[i];
+    }
+    return signedPx;
+}
+
+let customFontSequence = 1;
+const loadedPresetKeys = new Set();
+
 export class ProceduralTypefaceSheet
 {
-    static SheetWidthPx    = 512;
-    static SheetHeightPx   = 512;
-    static DistanceRangePx = 8.0;
+    static SheetWidthPx          = 512;
+    static SheetHeightPx         = 512;
+    static CustomSheetWidthPx    = 1024;
+    static CustomSheetHeightPx   = 1024;
+    static DistanceRangePx       = 8.0;
 
     constructor()
     {
-        this.rgba8Texels = new Uint8Array(512 * 512 * 4);
-        this.metrics     = new Array(128).fill(null).map(() => ({
-            uvMinX: 0, uvMinY: 0, uvMaxX: 0, uvMaxY: 0, advanceRatio: 0.36, populated: false,
+        const defaultQuadRatio = 1.0 / 0.72;
+        this.activeWidthPx     = 512;
+        this.activeHeightPx    = 512;
+        this.customActive      = false;
+        this.activeFontId      = "procedural";
+        this.activeFontLabel   = "Frontier Geometric (SDF)";
+        this.activeCssFamily   = null;
+        this.textureRevision   = 1;
+        this.rgba8Texels       = new Uint8Array(512 * 512 * 4);
+        this.metrics           = new Array(128).fill(null).map(() => ({
+            uvMinX: 0,
+            uvMinY: 0,
+            uvMaxX: 0,
+            uvMaxY: 0,
+            advanceRatio: 0.36,
+            quadWidthRatio: defaultQuadRatio,
+            quadHeightRatio: defaultQuadRatio,
+            populated: false,
         }));
         this.initialize();
     }
 
     initialize()
     {
-        const gridCols = 12;
-        const cellPx   = 42;
-        const strokeHw = 0.058;
-        const W        = 512;
+        const gridCols         = 12;
+        const cellPx           = 42;
+        const strokeHw         = 0.058;
+        const W                = 512;
+        const defaultQuadRatio = 1.0 / 0.72;
+
+        this.activeWidthPx   = W;
+        this.activeHeightPx  = W;
+        this.customActive    = false;
+        this.activeFontId    = "procedural";
+        this.activeFontLabel = "Frontier Geometric (SDF)";
+        this.activeCssFamily = null;
+        this.rgba8Texels     = new Uint8Array(W * W * 4);
 
         const rasterizeSlot = (code, ord) => {
             const col   = ord % gridCols;
@@ -368,6 +500,8 @@ export class ProceduralTypefaceSheet
                 uvMaxX: (baseX + cellPx - 3.0) / W,
                 uvMaxY: (baseY + cellPx - 3.0) / W,
                 advanceRatio,
+                quadWidthRatio: defaultQuadRatio,
+                quadHeightRatio: defaultQuadRatio,
                 populated: strokes.length > 0,
             };
 
@@ -406,12 +540,247 @@ export class ProceduralTypefaceSheet
         {
             rasterizeSlot(code, 96 + (code - 16));
         }
+        this.textureRevision++;
+    }
+
+    bakeFromCanvasFont(fontFamily, fontWeight = "400", displayLabel = fontFamily, fontId = "custom")
+    {
+        if (typeof document === "undefined") return false;
+
+        const W                = ProceduralTypefaceSheet.CustomSheetWidthPx;
+        const gridCols         = 12;
+        const cellPx           = 84;
+        const padPx            = 6;
+        const superSample      = 2;
+        const subCellPx        = cellPx * superSample;       // 168
+        const subInteriorPx    = (cellPx - 2 * padPx) * superSample; // 144
+        const targetCapSubPx   = subInteriorPx * 0.72;       // 103.68
+        const defaultQuadRatio = 1.0 / 0.72;
+
+        const scratch = document.createElement("canvas");
+        scratch.width  = subCellPx;
+        scratch.height = subCellPx;
+        const ctx = scratch.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return false;
+
+        const probePx = 160;
+        ctx.font = `${fontWeight} ${probePx}px "${fontFamily}", sans-serif`;
+        const hBox = ctx.measureText("H");
+        const measuredCap = (hBox.actualBoundingBoxAscent && hBox.actualBoundingBoxAscent > 12)
+            ? hBox.actualBoundingBoxAscent
+            : (probePx * 0.72);
+        const renderFontPx = probePx * (targetCapSubPx / measuredCap);
+        const fontSpec     = `${fontWeight} ${renderFontPx.toFixed(2)}px "${fontFamily}", sans-serif`;
+        const baselineY    = 0.5 * subCellPx + 0.5 * targetCapSubPx;
+
+        const outRgba = new Uint8Array(W * W * 4);
+        const alphaBuf = new Uint8Array(subCellPx * subCellPx);
+
+        for (let code = 0; code < 128; code++)
+        {
+            this.metrics[code] = {
+                uvMinX: 0,
+                uvMinY: 0,
+                uvMaxX: 0,
+                uvMaxY: 0,
+                advanceRatio: 0.34,
+                quadWidthRatio: defaultQuadRatio,
+                quadHeightRatio: defaultQuadRatio,
+                populated: false,
+            };
+        }
+
+        const bakeSlot = (code, ord, renderChar) => {
+            const col   = ord % gridCols;
+            const row   = Math.floor(ord / gridCols);
+            const baseX = 8 + col * cellPx;
+            const baseY = 8 + row * cellPx;
+
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, subCellPx, subCellPx);
+            ctx.font         = fontSpec;
+            ctx.textBaseline = "alphabetic";
+            ctx.textAlign    = "left";
+
+            const m = ctx.measureText(renderChar);
+            const advSubPx     = Math.max(8.0, m.width || (targetCapSubPx * 0.36));
+            const advanceRatio = advSubPx / targetCapSubPx;
+
+            if (code === 32)
+            {
+                this.metrics[code] = {
+                    uvMinX: (baseX + padPx) / W,
+                    uvMinY: (baseY + padPx) / W,
+                    uvMaxX: (baseX + cellPx - padPx) / W,
+                    uvMaxY: (baseY + cellPx - padPx) / W,
+                    advanceRatio: Math.max(0.26, Math.min(0.70, advanceRatio)),
+                    quadWidthRatio: defaultQuadRatio,
+                    quadHeightRatio: defaultQuadRatio,
+                    populated: false,
+                };
+                return;
+            }
+
+            const inkLeft   = -(m.actualBoundingBoxLeft ?? 0.0);
+            const inkRight  = (m.actualBoundingBoxRight ?? advSubPx);
+            const halfReach = Math.max(
+                Math.abs(inkLeft - 0.5 * advSubPx),
+                Math.abs(inkRight - 0.5 * advSubPx),
+                0.5 * advSubPx
+            ) + 6.0;
+            const maxHalfSub = 0.5 * (subInteriorPx - 8.0);
+            const aspectX    = Math.max(1.0, halfReach / maxHalfSub);
+
+            ctx.save();
+            ctx.translate(0.5 * subCellPx, 0.0);
+            ctx.scale(1.0 / aspectX, 1.0);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(renderChar, -0.5 * advSubPx, baselineY);
+            ctx.restore();
+
+            const img = ctx.getImageData(0, 0, subCellPx, subCellPx).data;
+            for (let p = 0, j = 3; p < alphaBuf.length; p++, j += 4)
+            {
+                alphaBuf[p] = img[j];
+            }
+
+            const signedSubPx = computeSignedEdt2d(alphaBuf, subCellPx, subCellPx);
+            const populated   = (signedSubPx !== null);
+
+            this.metrics[code] = {
+                uvMinX: (baseX + padPx) / W,
+                uvMinY: (baseY + padPx) / W,
+                uvMaxX: (baseX + cellPx - padPx) / W,
+                uvMaxY: (baseY + cellPx - padPx) / W,
+                advanceRatio,
+                quadWidthRatio: defaultQuadRatio * aspectX,
+                quadHeightRatio: defaultQuadRatio,
+                populated,
+            };
+
+            if (!populated) return;
+
+            for (let py = 0; py < cellPx; py++)
+            {
+                const sy0 = py * superSample;
+                const sy1 = sy0 + 1;
+                for (let px = 0; px < cellPx; px++)
+                {
+                    const sx0 = px * superSample;
+                    const sx1 = sx0 + 1;
+                    const avgSubDist = 0.25 * (
+                        signedSubPx[sy0 * subCellPx + sx0] +
+                        signedSubPx[sy0 * subCellPx + sx1] +
+                        signedSubPx[sy1 * subCellPx + sx0] +
+                        signedSubPx[sy1 * subCellPx + sx1]
+                    );
+                    const atlasDist = avgSubDist / superSample;
+                    const enc = Math.max(0.0, Math.min(1.0, 0.5 + atlasDist / ProceduralTypefaceSheet.DistanceRangePx));
+                    const q   = Math.round(enc * 255.0);
+                    const dst = ((baseY + py) * W + (baseX + px)) * 4;
+                    outRgba[dst]     = q;
+                    outRgba[dst + 1] = q;
+                    outRgba[dst + 2] = q;
+                    outRgba[dst + 3] = 255;
+                }
+            }
+        };
+
+        for (let code = 32; code < 127; code++)
+        {
+            const renderChar = (code === 94) ? "\u00B0" : String.fromCharCode(code);
+            bakeSlot(code, code - 32, renderChar);
+        }
+        for (let code = 16; code <= 27; code++)
+        {
+            let mapped = "0";
+            if (code >= 16 && code <= 25) mapped = String.fromCharCode(48 + (code - 16));
+            else if (code === 26) mapped = "R";
+            else if (code === 27) mapped = "N";
+            bakeSlot(code, 96 + (code - 16), mapped);
+        }
+
+        this.rgba8Texels     = outRgba;
+        this.activeWidthPx   = W;
+        this.activeHeightPx  = W;
+        this.customActive    = true;
+        this.activeFontId    = fontId;
+        this.activeFontLabel = displayLabel;
+        this.activeCssFamily = fontFamily;
+        this.textureRevision++;
+        return true;
+    }
+
+    async activatePreset(presetId)
+    {
+        const preset = CockpitFontPresets.find((p) => p.id === presetId) || CockpitFontPresets[0];
+        if (!preset.family)
+        {
+            this.initialize();
+            return { id: this.activeFontId, label: this.activeFontLabel, family: null };
+        }
+
+        if (typeof FontFace !== "undefined" && typeof document !== "undefined" && preset.url)
+        {
+            const cacheKey = `${preset.family}:${preset.weight}:${preset.url}`;
+            if (!loadedPresetKeys.has(cacheKey))
+            {
+                const face = new FontFace(preset.family, `url("${preset.url}")`, { weight: preset.weight, style: "normal" });
+                await face.load();
+                document.fonts.add(face);
+                loadedPresetKeys.add(cacheKey);
+            }
+            await document.fonts.load(`${preset.weight} 48px "${preset.family}"`);
+        }
+
+        this.bakeFromCanvasFont(preset.family, preset.weight, preset.label, preset.id);
+        return { id: this.activeFontId, label: this.activeFontLabel, family: preset.family };
+    }
+
+    async loadCustomFontFile(fileOrName, optionalArrayBuffer = null)
+    {
+        if (typeof FontFace === "undefined" || typeof document === "undefined")
+        {
+            throw new Error("FontFace API requires a browser environment.");
+        }
+
+        let fileName = "CustomFont.ttf";
+        let buffer   = optionalArrayBuffer;
+        if (fileOrName && typeof fileOrName === "object" && typeof fileOrName.arrayBuffer === "function")
+        {
+            fileName = fileOrName.name || fileName;
+            buffer   = await fileOrName.arrayBuffer();
+        }
+        else if (typeof fileOrName === "string")
+        {
+            fileName = fileOrName;
+        }
+
+        if (!buffer || buffer.byteLength < 64)
+        {
+            throw new Error("Selected font file is empty or unreadable.");
+        }
+
+        const cleanStem = fileName.replace(/\.(ttf|otf|woff2?|ttc)$/i, "").replace(/[_-]+/g, " ").trim() || "Custom Font";
+        const uniqueFamily = `FrontierUserFont_${customFontSequence++}`;
+        const face = new FontFace(uniqueFamily, buffer, { weight: "400", style: "normal" });
+        await face.load();
+        document.fonts.add(face);
+        await document.fonts.load(`400 48px "${uniqueFamily}"`);
+
+        this.bakeFromCanvasFont(uniqueFamily, "400", `${cleanStem} (File)`, "custom-file");
+        return {
+            id: this.activeFontId,
+            label: this.activeFontLabel,
+            family: uniqueFamily,
+            fileName,
+        };
     }
 
     metric(ch)
     {
         let code = ch.charCodeAt(0);
-        if (code === 176) code = 94; // Map '°' (\u00B0) cleanly to geometric degree ring '^'
+        if (code === 176) code = 94; // Map '°' (\u00B0) cleanly to degree slot '^'
         return (code >= 0 && code < 128) ? this.metrics[code] : this.metrics[32];
     }
 }

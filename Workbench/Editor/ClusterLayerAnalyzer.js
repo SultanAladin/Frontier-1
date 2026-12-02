@@ -1,67 +1,28 @@
 /*============================================================================================================================================
                                                 CLUSTERLAYERANALYZER.JS
 ============================================================================================================================================*/
-// 🧩 Semantic layer classifier, spatial bounds analyzer, 2D primitive hit-tester & live override filter for the 7 Slang RPM Cluster Pages
+// 🧩 Semantic layer classifier, spatial bounds analyzer, 2D primitive hit-tester & live override filter for the 4 Slang RPM Cluster Pages
 
 import { InstrumentPrimitiveBuffer, PrimitiveCategory } from "../Runtime/ProceduralTypefaceBuilder.js";
 
 export const ClusterPageCatalogue = Object.freeze([
     {
         themeId: 0,
-        slug: "chrono-dual-dial",
-        code: "01",
-        title: "Precision Chrono Dual-Dial",
-        shortName: "Chrono Dual-Dial",
-        subtitle: "270° Center Tachometer · Boost & Tyre Thermal Pods",
-        description: "Center 270° circular tachometer with redline halo, peak-hold pip, tapered needle, left turbo boost/output pod, and right tyre thermal + G-load pod.",
-        defaultRpm: 4850,
-        defaultSpeedKph: 142,
-        defaultGear: 4,
-        defaultProfile: 1,
-    },
-    {
-        themeId: 1,
-        slug: "velocity-ribbon-tach",
-        code: "02",
-        title: "Velocity Ribbon Tach",
-        shortName: "Velocity Ribbon",
-        subtitle: "44-Segment Horizontal RPM Bar · Central Gear Card",
-        description: "Full-width 44-segment horizontal bar-graph tachometer with peak-hold marker, central shift-reactive gear card, left rolling speed, and right aero/G stack.",
-        defaultRpm: 5620,
-        defaultSpeedKph: 176,
-        defaultGear: 5,
-        defaultProfile: 2,
-    },
-    {
-        themeId: 2,
-        slug: "minimalist-halo-dial",
-        code: "03",
-        title: "Minimalist Halo Dial",
-        shortName: "Minimalist Halo",
-        subtitle: "Twin 280° Luminous Speed & RPM Rings",
-        description: "Calm symmetrical twin-halo layout pairing a left 320 km/h speed ring and right RPM halo around a floating central active-gear readout.",
-        defaultRpm: 3900,
-        defaultSpeedKph: 118,
-        defaultGear: 4,
-        defaultProfile: 0,
-    },
-    {
-        themeId: 3,
         slug: "sport-chrono-gforce",
-        code: "04",
+        code: "01",
         title: "Sport Chrono & G-Meter",
         shortName: "Sport Chrono G-Meter",
         subtitle: "Left Concentric Sport Dial · Flanking Arcs · G-Meter",
-        description: "Matte obsidian single sport dial with floating coral perimeter needle, curved coolant/fuel flank bars, R-N-1 gear carousel, and dedicated 3-ring G-Meter.",
+        description: "Matte obsidian single sport dial with floating coral perimeter needle, curved coolant/fuel flank bars, R-N-1 gear row, and dedicated 3-ring G-Meter.",
         defaultRpm: 6150,
         defaultSpeedKph: 164,
         defaultGear: 4,
         defaultProfile: 1,
     },
     {
-        themeId: 4,
+        themeId: 1,
         slug: "apex-hockey-ribbon",
-        code: "05",
+        code: "02",
         title: "Apex Hockey-Stick Ribbon",
         shortName: "Apex Hockey Ribbon",
         subtitle: "Curved-to-Linear Dot-Matrix Ramp · Octagonal Gear",
@@ -72,9 +33,9 @@ export const ClusterPageCatalogue = Object.freeze([
         defaultProfile: 2,
     },
     {
-        themeId: 5,
+        themeId: 2,
         slug: "luxury-filigree-medallion",
-        code: "06",
+        code: "03",
         title: "Luxury Filigree Medallion",
         shortName: "Luxury Filigree",
         subtitle: "18k Champagne-Gold & Midnight Mandala Guilloché",
@@ -85,9 +46,9 @@ export const ClusterPageCatalogue = Object.freeze([
         defaultProfile: 0,
     },
     {
-        themeId: 6,
+        themeId: 3,
         slug: "cobalt-dual-dial",
-        code: "07",
+        code: "04",
         title: "Cobalt Dual-Dial Showcase",
         shortName: "Cobalt Dual-Dial",
         subtitle: "Electric-Blue Radar Fans · Center GT Coupe Hologram",
@@ -203,8 +164,8 @@ function classifyClusterPrimitive(themeId, rawIndex, d, base)
     const p1z = d[base + 18];
     const p1w = d[base + 19];
 
-    // Theme 3: Sport Chrono & G-Meter
-    if (themeId === 3)
+    // Theme 0: Sport Chrono & G-Meter
+    if (themeId === 0)
     {
         if (cat === PrimitiveCategory.RoundedBox && (w >= 1100 || (w >= 350 && h >= 350)))
             return "layer-backdrop";
@@ -222,8 +183,8 @@ function classifyClusterPrimitive(themeId, rawIndex, d, base)
         return "layer-speed-gear";
     }
 
-    // Theme 4: Apex Hockey-Stick Ribbon
-    if (themeId === 4)
+    // Theme 1: Apex Hockey-Stick Ribbon
+    if (themeId === 1)
     {
         if (cat === PrimitiveCategory.RoundedBox && (w >= 1100 || (cy > 420 && w >= 500) || (cx > 1040 && cy < 165 && w >= 160)))
             return "layer-backdrop";
@@ -242,8 +203,8 @@ function classifyClusterPrimitive(themeId, rawIndex, d, base)
         return "layer-speed-gear";
     }
 
-    // Theme 5: Luxury Filigree Medallion
-    if (themeId === 5)
+    // Theme 2: Luxury Filigree Medallion
+    if (themeId === 2)
     {
         if (cat === PrimitiveCategory.RoundedBox && p1y < 3.0)
             return "layer-backdrop";
@@ -258,77 +219,27 @@ function classifyClusterPrimitive(themeId, rawIndex, d, base)
         return "layer-speed-gear";
     }
 
-    // Theme 6: Cobalt Dual-Dial Showcase
-    if (themeId === 6)
-    {
-        if (cat === PrimitiveCategory.RoundedBox && (w >= 1100 || (w >= 140 && h >= 140 && (cx < 450 || cx > 830))))
-            return "layer-backdrop";
-        if (cy <= 48.0 || (cy >= 420.0 && cx >= 380.0 && cx <= 900.0))
-            return "layer-header-status";
-        if ((cx >= 440.0 && cx <= 840.0 && cy > 160.0 && cy < 425.0) ||
-            (cat === PrimitiveCategory.SweptCircularArc && p0w >= 188.0) ||
-            (cy >= 420.0 && (cx < 320.0 || cx > 960.0) && cat !== PrimitiveCategory.MsdfCharacter))
-            return "layer-aux-telemetry";
-        if (cx > 820.0)
-        {
-            const relX = cx - 1022.0;
-            const relY = cy - 246.0;
-            if (relY > 75.0 && Math.abs(relX) < 150.0 && (cat === PrimitiveCategory.MsdfCharacter || (cat === PrimitiveCategory.SweptCircularArc && p0z >= 146.0 && p0w <= 158.0)))
-                return "layer-header-status";
-            if ((cat === PrimitiveCategory.SweptCircularArc && (p0z < 100.0 || p0z > 170.0)) ||
-                (cat === PrimitiveCategory.RoundedBox && p1y >= 4.0) ||
-                (cat === PrimitiveCategory.MsdfCharacter && Math.hypot(relX, relY) < 70.0))
-                return "layer-rpm-sweep";
-            return "layer-rpm-scale";
-        }
-        return "layer-speed-gear";
-    }
-
-    // Themes 0, 1, 2 (Shared OLED Backdrop + Top Header + Bottom Footer)
-    if (rawIndex === 0 || (cat === PrimitiveCategory.RoundedBox && ((w >= 290 && h >= 290) || (w >= 950 && h >= 50) || (themeId === 1 && w >= 165 && h >= 175))))
+    // Theme 3: Cobalt Dual-Dial Showcase
+    if (cat === PrimitiveCategory.RoundedBox && (w >= 1100 || (w >= 140 && h >= 140 && (cx < 450 || cx > 830))))
         return "layer-backdrop";
-    if (cy <= 46.0 && rawIndex > 0)
+    if (cy <= 48.0 || (cy >= 420.0 && cx >= 380.0 && cx <= 900.0))
         return "layer-header-status";
-    if (cy >= 436.0)
+    if ((cx >= 440.0 && cx <= 840.0 && cy > 160.0 && cy < 425.0) ||
+        (cat === PrimitiveCategory.SweptCircularArc && p0w >= 188.0) ||
+        (cy >= 420.0 && (cx < 320.0 || cx > 960.0) && cat !== PrimitiveCategory.MsdfCharacter))
         return "layer-aux-telemetry";
-
-    if (themeId === 0)
+    if (cx > 820.0)
     {
-        if (cx < 420.0 || cx > 860.0)
-            return "layer-aux-telemetry";
-        if (cat === PrimitiveCategory.TaperedNeedle)
-            return "layer-rpm-sweep";
-        if (cat === PrimitiveCategory.SweptCircularArc && p1z >= 5.5)
-            return "layer-rpm-sweep";
-        if (cat === PrimitiveCategory.PolarTickRing || cat === PrimitiveCategory.SweptCircularArc)
-            return "layer-rpm-scale";
-        if (Math.hypot(cx - 640.0, cy - 258.0) > 102.0)
-            return "layer-rpm-scale";
-        return "layer-speed-gear";
-    }
-
-    if (themeId === 1)
-    {
-        if (cy < 180.0)
-        {
-            if (cat === PrimitiveCategory.SegmentedMeter || (cat === PrimitiveCategory.RoundedBox && w <= 16.0))
-                return "layer-rpm-sweep";
-            return "layer-rpm-scale";
-        }
-        if (cx >= 770.0)
-            return "layer-aux-telemetry";
-        return "layer-speed-gear";
-    }
-
-    // Theme 2: Minimalist Halo
-    if (cx > 740.0)
-    {
-        if (cat === PrimitiveCategory.SweptCircularArc && p1z >= 5.0)
+        const relX = cx - 1022.0;
+        const relY = cy - 246.0;
+        if (relY > 75.0 && Math.abs(relX) < 150.0 && (cat === PrimitiveCategory.MsdfCharacter || (cat === PrimitiveCategory.SweptCircularArc && p0z >= 146.0 && p0w <= 158.0)))
+            return "layer-header-status";
+        if ((cat === PrimitiveCategory.SweptCircularArc && (p0z < 100.0 || p0z > 170.0)) ||
+            (cat === PrimitiveCategory.RoundedBox && p1y >= 4.0) ||
+            (cat === PrimitiveCategory.MsdfCharacter && Math.hypot(relX, relY) < 70.0))
             return "layer-rpm-sweep";
         return "layer-rpm-scale";
     }
-    if (cx >= 500.0 && cx <= 780.0 && cy >= 300.0)
-        return "layer-aux-telemetry";
     return "layer-speed-gear";
 }
 

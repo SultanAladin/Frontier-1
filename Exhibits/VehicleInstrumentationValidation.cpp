@@ -7,6 +7,7 @@
 #include "Engine/Components/Instrumentation/DashboardWidgetOverlayEncoder.h"
 #include "Engine/Components/Instrumentation/InstrumentClusterEncoder.h"
 #include "Engine/Components/Instrumentation/ModularGaugeComponents.h"
+#include "Engine/Components/Instrumentation/ReusableClusterWidgets.h"
 #include "Engine/Components/Instrumentation/WindshieldOpticalHudEncoder.h"
 #include "Engine/GeometricRaster/Instrumentation/CockpitSurfaceRegister.h"
 
@@ -1051,7 +1052,7 @@ void RasterizePrimitiveStreamReference(
                     const float Su = E.ShapeParameters0[2] + (E.ShapeParameters1[0] - E.ShapeParameters0[2]) * Qu;
                     const float Sv = E.ShapeParameters0[3] + (E.ShapeParameters1[1] - E.ShapeParameters0[3]) * Qv;
                     const float Sample = SampleBilinearRed01(
-                        SheetTexels, ProceduralTypefaceSheet::SheetWidthPx, ProceduralTypefaceSheet::SheetHeightPx, Su, Sv);
+                        SheetTexels, Typeface.QueryActiveSheetWidthPx(), Typeface.QueryActiveSheetHeightPx(), Su, Sv);
                     const float ScaleRatio = (2.0f * std::min(Hx, Hy)) / 36.0f;
                     const float PxDist = (Sample - 0.5f + E.ShapeParameters1[2]) * ProceduralTypefaceSheet::DistanceRangePx * std::max(ScaleRatio, 0.65f);
                     const float Op = std::clamp(PxDist + 0.5f, 0.0f, 1.0f);
@@ -1943,36 +1944,9 @@ int main()
         return 1;
     }
 
-    // Render 2: Cluster Theme 0 (Chrono Dual-Dial)
-    Config.ClusterTheme = ClusterDesignTheme::ChronoDualDial;
-    ClusterEncoder.EncodeSurface(ClusterBuffer, Typeface, Reading, Config);
-    RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
-    if (!WriteUncompressedRgbaPng(OutDir / "ClusterChronoDialRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
-    {
-        return 1;
-    }
+    static_assert(static_cast<uint8_t>(ClusterDesignTheme::Count) == 4u, "Expected 4 retained cluster themes.");
 
-    // Render 3: Cluster Theme 1 (GT Horizontal Ribbon Tach)
-    Config.ClusterTheme = ClusterDesignTheme::HorizontalRibbonTach;
-    Config.DriveProfile = VehicleDriveProfile::Track;
-    ClusterEncoder.EncodeSurface(ClusterBuffer, Typeface, Reading, Config);
-    RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
-    if (!WriteUncompressedRgbaPng(OutDir / "ClusterRibbonTachRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
-    {
-        return 1;
-    }
-
-    // Render 4: Cluster Theme 2 (Minimalist Performance Halo)
-    Config.ClusterTheme = ClusterDesignTheme::MinimalistPerformanceHalo;
-    Config.DriveProfile = VehicleDriveProfile::Comfort;
-    ClusterEncoder.EncodeSurface(ClusterBuffer, Typeface, Reading, Config);
-    RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
-    if (!WriteUncompressedRgbaPng(OutDir / "ClusterHaloDialRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
-    {
-        return 1;
-    }
-
-    // Render 5: Cluster Theme 3 (Sport Chrono & G-Meter Cluster — matching reference 1)
+    // Render 2: Cluster Theme 0 (Sport Chrono & G-Meter Cluster)
     {
         InstrumentClusterEncoder FreshSportCluster {};
         FreshSportCluster.Initialize();
@@ -2243,6 +2217,80 @@ int main()
         }
     }
 
-    std::cout << "[PASS] Emitted 15 deterministic PNG renders in " << OutDir.string() << "\n";
+    // 4. Verify Standalone ReusableClusterWidgets Composition & Custom TrueType (.ttf) File Loading
+    {
+        InstrumentPrimitiveBuffer ModularSandbox {};
+        ModularSandbox.ConfigureSurface(1280u, 480u);
+        ModularSandbox.ResetEntries();
+
+        ConcentricSportDialDescriptor StandaloneDial {};
+        StandaloneDial.CenterX          = 320.0f;
+        StandaloneDial.CenterY          = 240.0f;
+        StandaloneDial.SmoothedRpm      = 6400.0f;
+        StandaloneDial.SmoothedSpeedKph = 186.0f;
+        StandaloneDial.ActiveGear       = 5;
+        StandaloneDial.DriveProfile     = VehicleDriveProfile::Track;
+        ReusableClusterWidgets::AppendConcentricSportDial(ModularSandbox, Typeface, StandaloneDial);
+
+        LateralLoadTargetDescriptor StandaloneTarget {};
+        StandaloneTarget.CenterX               = 960.0f;
+        StandaloneTarget.CenterY               = 240.0f;
+        StandaloneTarget.SmoothedLateralG      = 0.85f;
+        StandaloneTarget.SmoothedLongitudinalG = -0.45f;
+        StandaloneTarget.PeakCombinedG         = 1.12f;
+        ReusableClusterWidgets::AppendLateralLoadTarget(ModularSandbox, Typeface, StandaloneTarget);
+        if (ModularSandbox.QueryInstanceCount() < 40u)
+        {
+            std::cerr << "[FAIL] Standalone ReusableClusterWidgets composition produced insufficient primitives!\n";
+            return 1;
+        }
+
+        ProceduralTypefaceSheet MichromaSheet {};
+        if (!MichromaSheet.LoadTrueTypeFile("Workbench/Fonts/Michroma-Regular.ttf", false))
+        {
+            std::cerr << "[FAIL] ProceduralTypefaceSheet::LoadTrueTypeFile failed for Michroma-Regular.ttf!\n";
+            return 1;
+        }
+        if (!MichromaSheet.QueryCustomTypefaceActive() ||
+            MichromaSheet.QueryActiveSheetWidthPx() != 1024u ||
+            MichromaSheet.QueryCharacterMetric('W').AdvanceRatio <= 0.85f ||
+            !MichromaSheet.QueryCharacterMetric('^').Populated)
+        {
+            std::cerr << "[FAIL] Michroma-Regular.ttf SDF sheet metrics failed verification!\n";
+            return 1;
+        }
+
+        ProceduralTypefaceSheet PoppinsSheet {};
+        if (!PoppinsSheet.LoadTrueTypeFile("Workbench/Fonts/Poppins-Medium.ttf", false))
+        {
+            std::cerr << "[FAIL] ProceduralTypefaceSheet::LoadTrueTypeFile failed for Poppins-Medium.ttf!\n";
+            return 1;
+        }
+
+        InstrumentClusterEncoder CustomFontCluster {};
+        CustomFontCluster.Initialize();
+        VehicleInstrumentReading CustomRead = Reading;
+        CustomRead.EngineRpm  = 5400.0f;
+        CustomRead.SpeedKph   = 148.0f;
+        CustomRead.ActiveGear = 5;
+        HmiInteractiveConfiguration CustomCfg = Config;
+        CustomCfg.ClusterTheme = ClusterDesignTheme::SportChronoGForce;
+        for (int Warm = 0; Warm < 16; ++Warm)
+        {
+            CustomFontCluster.EncodeSurface(ClusterBuffer, MichromaSheet, CustomRead, CustomCfg);
+        }
+        std::vector<uint8_t> CustomRgba {};
+        RasterizePrimitiveStreamReference(ClusterBuffer, MichromaSheet, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.03f, 0.035f, 0.045f, 1.0f }, CustomRgba);
+        if (CustomRgba.size() != static_cast<std::size_t>(ClusterBuffer.QueryWidthPx() * ClusterBuffer.QueryHeightPx() * 4u))
+        {
+            std::cerr << "[FAIL] Custom Michroma font rasterization failed!\n";
+            return 1;
+        }
+        std::cout << "[PASS] Modular ReusableClusterWidgets & Custom TrueType (.ttf) SDF Font Loader verified ("
+                  << MichromaSheet.InspectActiveTypefaceLabel() << " & "
+                  << PoppinsSheet.InspectActiveTypefaceLabel() << ", 1024x1024 SDF).\n";
+    }
+
+    std::cout << "[PASS] Emitted 12 deterministic PNG renders in " << OutDir.string() << "\n";
     return 0;
 }

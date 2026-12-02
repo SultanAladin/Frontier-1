@@ -47,6 +47,37 @@ void ModularGaugeComponents::AppendRoundedPanel(
     Buffer.AppendEntry(Entry);
 }
 
+void ModularGaugeComponents::AppendOrientedBar(
+    InstrumentPrimitiveBuffer& Buffer,
+    float                      StartX,
+    float                      StartY,
+    float                      EndX,
+    float                      EndY,
+    float                      ThicknessPx,
+    const RgbaColor&           PrimaryTint,
+    float                      CornerRadiusPx,
+    float                      GlareRadiusPx)
+{
+    const float Dx  = EndX - StartX;
+    const float Dy  = EndY - StartY;
+    const float Len = std::hypot(Dx, Dy);
+    if (Len < 0.25f)
+    {
+        return;
+    }
+    PanelBoxParameters Bar {};
+    Bar.CenterX         = 0.5f * (StartX + EndX);
+    Bar.CenterY         = 0.5f * (StartY + EndY);
+    Bar.WidthPx         = Len;
+    Bar.HeightPx        = ThicknessPx;
+    Bar.CornerRadiusPx  = CornerRadiusPx;
+    Bar.RotationRadians = std::atan2(Dy, Dx);
+    Bar.HaloRadiusPx    = GlareRadiusPx;
+    Bar.PrimaryColor    = PrimaryTint;
+    Bar.SecondaryColor  = PrimaryTint;
+    AppendRoundedPanel(Buffer, Bar);
+}
+
 void ModularGaugeComponents::AppendRadialArc(
     InstrumentPrimitiveBuffer& Buffer,
     const RadialArcParameters& Parameters)
@@ -244,8 +275,9 @@ void ModularGaugeComponents::AppendCharacterRun(
         CursorX -= RunWidth;
     }
 
-    const float QuadHeightPx = CapHeightPx * 1.18f;
-    const float QuadWidthPx  = QuadHeightPx * HorizontalScale;
+    const bool  CustomFontActive = Typeface.QueryCustomTypefaceActive();
+    const float EffectiveWeight  = (CustomFontActive && WeightBias < 0.0f) ? (WeightBias * 0.22f) : WeightBias;
+
     for (std::size_t Idx = 0u; Idx < Text.size(); ++Idx)
     {
         char CharacterCode = Text[Idx];
@@ -255,7 +287,9 @@ void ModularGaugeComponents::AppendCharacterRun(
             ++Idx;
         }
         const CharacterCellMetric& Metric = Typeface.QueryCharacterMetric(CharacterCode);
-        const float AdvancePx = Metric.AdvanceRatio * CapHeightPx * HorizontalScale;
+        const float AdvancePx    = Metric.AdvanceRatio * CapHeightPx * HorizontalScale;
+        const float QuadHeightPx = CapHeightPx * Metric.QuadHeightRatio;
+        const float QuadWidthPx  = (CapHeightPx * Metric.QuadWidthRatio) * HorizontalScale;
         if (Metric.Populated)
         {
             InstrumentPrimitiveEntry Entry {};
@@ -271,7 +305,7 @@ void ModularGaugeComponents::AppendCharacterRun(
             Entry.ShapeParameters0[3] = Metric.UvMinY;
             Entry.ShapeParameters1[0] = Metric.UvMaxX;
             Entry.ShapeParameters1[1] = Metric.UvMaxY;
-            Entry.ShapeParameters1[2] = WeightBias;
+            Entry.ShapeParameters1[2] = EffectiveWeight;
             Entry.ShapeParameters1[3] = HaloStrength;
             Buffer.AppendEntry(Entry);
         }
@@ -299,7 +333,10 @@ void ModularGaugeComponents::AppendRollingSpeedReadout(
     const int   Ones          = BaseInt % 10;
     const int   NextOnes      = (Ones + 1) % 10;
 
-    const float DigitPitch    = CapHeightPx * 0.76f;
+    const float ZeroAdvRatio  = Typeface.QueryCustomTypefaceActive()
+        ? std::max(0.76f, Typeface.QueryCharacterMetric('0').AdvanceRatio * 1.05f)
+        : 0.76f;
+    const float DigitPitch    = CapHeightPx * ZeroAdvRatio;
     const float ClipHalfH     = CapHeightPx * 0.54f;
 
     Buffer.PushClipRegion({

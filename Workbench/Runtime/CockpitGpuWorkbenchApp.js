@@ -5,7 +5,7 @@
 
 import { InstrumentPrimitiveVertexGlsl, InstrumentPrimitiveFragmentGlsl } from "../Shaders/InstrumentPrimitiveShaders.js";
 import { WorldGeometryVertexGlsl, WorldGeometryFragmentGlsl, CockpitSurfaceVertexGlsl, CockpitSurfaceFragmentGlsl } from "../Shaders/CockpitWorldShaders.js";
-import { InstrumentPrimitiveBuffer, ProceduralTypefaceSheet } from "./ProceduralTypefaceBuilder.js";
+import { CockpitFontPresets, InstrumentPrimitiveBuffer, ProceduralTypefaceSheet } from "./ProceduralTypefaceBuilder.js";
 import { WindshieldOpticalHudEncoder, HudTouchCommand } from "../Units/WindshieldOpticalHudEncoder.js";
 import { InstrumentClusterEncoder } from "../Units/InstrumentClusterEncoder.js";
 import { CenterConsoleHmiEncoder, HmiCommand } from "../Units/CenterConsoleHmiEncoder.js";
@@ -256,6 +256,7 @@ class CockpitGpuWorkbench
         if (!this.gl) throw new Error("WebGL2 required");
 
         this.typeface      = new ProceduralTypefaceSheet();
+        this.hmiTypeface   = new ProceduralTypefaceSheet();
         this.hudEncoder    = new WindshieldOpticalHudEncoder();
         this.cluEncoder    = new InstrumentClusterEncoder();
         this.hmiEncoder    = new CenterConsoleHmiEncoder();
@@ -271,10 +272,13 @@ class CockpitGpuWorkbench
         this.hmiBuffer.configureSurface(1280, 720);
         this.widgetBuffer.configureSurface(1280, 720);
 
-        this.optionsDrawerOpen = true;
+        this.optionsDrawerOpen  = true;
+        this.uploadedFontRev    = -1;
+        this.customFontRegistry = [];
+        this.applyFontToShell   = false;
 
         this.config = {
-            clusterTheme: 5,
+            clusterTheme: 2,
             activePage: 1,
             driveProfile: 1,
             widgetLayout: WidgetLayoutMode.EvDynamicsCards,
@@ -342,7 +346,15 @@ class CockpitGpuWorkbench
 
         this.typefaceTex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.typeface.rgba8Texels);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        this.syncTypefaceTexture();
+
+        this.hmiTypefaceTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.hmiTypefaceTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.hmiTypeface.rgba8Texels);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -404,6 +416,58 @@ class CockpitGpuWorkbench
         {
             this.canvas.width  = w;
             this.canvas.height = h;
+        }
+    }
+
+    syncTypefaceTexture()
+    {
+        if (this.uploadedFontRev === this.typeface.textureRevision)
+            return;
+        const gl = this.gl;
+        gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
+        gl.texImage2D(
+            gl.TEXTURE_2D, 0, gl.RGBA8,
+            this.typeface.activeWidthPx, this.typeface.activeHeightPx,
+            0, gl.RGBA, gl.UNSIGNED_BYTE, this.typeface.rgba8Texels);
+        this.uploadedFontRev = this.typeface.textureRevision;
+    }
+
+    syncFontControls()
+    {
+        const selEl   = document.getElementById("CockpitFontSelect");
+        const badgeEl = document.getElementById("ValCockpitFont");
+        const shellBtn= document.getElementById("CockpitShellFontBtn");
+        if (selEl)
+        {
+            const activeId = this.typeface.activeFontId;
+            const presetHtml = CockpitFontPresets.map(f =>
+                `<option value="${f.id}" ${f.id === activeId ? "selected" : ""}>${f.label}</option>`
+            ).join("");
+            const customHtml = this.customFontRegistry.map(f =>
+                `<option value="${f.id}" ${f.id === activeId ? "selected" : ""}>File · ${f.label}</option>`
+            ).join("");
+            selEl.innerHTML = customHtml ? `${presetHtml}<optgroup label="Loaded Font Files">${customHtml}</optgroup>` : presetHtml;
+        }
+        if (badgeEl)
+        {
+            badgeEl.textContent = `${this.typeface.activeWidthPx}² · ${this.typeface.activeFontLabel}`;
+        }
+        if (shellBtn)
+        {
+            shellBtn.classList.toggle("active", this.applyFontToShell);
+            const span = shellBtn.querySelector("span");
+            if (span) span.textContent = this.applyFontToShell ? "UI Font: Custom" : "UI Font: Default";
+        }
+        if (this.applyFontToShell && this.typeface.customActive)
+        {
+            const preset = CockpitFontPresets.find(p => p.id === this.typeface.activeFontId);
+            const custom = this.customFontRegistry.find(c => c.id === this.typeface.activeFontId);
+            const family = custom ? `"${custom.family}"` : (preset ? preset.cssFamily : "");
+            document.body.style.fontFamily = family ? `${family}, "DM Sans", sans-serif` : "";
+        }
+        else
+        {
+            document.body.style.fontFamily = "";
         }
     }
 
@@ -542,6 +606,51 @@ class CockpitGpuWorkbench
             this.toggleOptionsDrawer();
         });
 
+        const fontSelectEl = document.getElementById("CockpitFontSelect");
+        const loadFontBtn  = document.getElementById("CockpitLoadFontBtn");
+        const shellFontBtn = document.getElementById("CockpitShellFontBtn");
+        const fontFileEl   = document.getElementById("CockpitFontFileInput");
+
+        this.syncFontControls();
+
+        fontSelectEl?.addEventListener("change", async e => {
+            const val = e.target.value;
+            const custom = this.customFontRegistry.find(c => c.id === val);
+            if (custom)
+                this.typeface.bakeFromCanvasFont(`"${custom.family}"`, "400", custom.label, custom.id);
+            else
+                await this.typeface.activatePreset(val);
+            this.syncTypefaceTexture();
+            this.syncFontControls();
+        });
+
+        loadFontBtn?.addEventListener("click", () => fontFileEl?.click());
+        shellFontBtn?.addEventListener("click", () => {
+            this.applyFontToShell = !this.applyFontToShell;
+            this.syncFontControls();
+        });
+
+        fontFileEl?.addEventListener("change", async e => {
+            const f = e.target.files && e.target.files[0];
+            e.target.value = "";
+            if (!f) return;
+            try
+            {
+                const loaded = await this.typeface.loadCustomFontFile(f);
+                this.customFontRegistry.push({
+                    id: this.typeface.activeFontId,
+                    family: loaded.familyName,
+                    label: loaded.displayLabel,
+                });
+                this.syncTypefaceTexture();
+                this.syncFontControls();
+            }
+            catch (err)
+            {
+                console.error("[CockpitWorkbench] Custom font load error:", err);
+            }
+        });
+
         window.addEventListener("keydown", e => {
             if (e.code === "Tab")
             {
@@ -562,9 +671,6 @@ class CockpitGpuWorkbench
             if (e.code === "Digit2") { this.config.clusterTheme = 1; this.syncUiButtons(); }
             if (e.code === "Digit3") { this.config.clusterTheme = 2; this.syncUiButtons(); }
             if (e.code === "Digit4") { this.config.clusterTheme = 3; this.syncUiButtons(); }
-            if (e.code === "Digit5") { this.config.clusterTheme = 4; this.syncUiButtons(); }
-            if (e.code === "Digit6") { this.config.clusterTheme = 5; this.syncUiButtons(); }
-            if (e.code === "Digit7") { this.config.clusterTheme = 6; this.syncUiButtons(); }
             if (e.code === "KeyU")   { this.config.widgetLayout = (this.config.widgetLayout + 1) % 8; this.syncUiButtons(); }
             if (e.code === "KeyF")   { this.config.fuelStationRouteActive = !this.config.fuelStationRouteActive; this.syncUiButtons(); }
             if (e.code === "KeyL")   { this.config.scenarioLeadCar = !this.config.scenarioLeadCar; this.syncUiButtons(); }
@@ -721,7 +827,7 @@ class CockpitGpuWorkbench
         document.getElementById("BtnArAnimal")?.classList.toggle("warn-active", this.config.scenarioAnimal);
     }
 
-    renderInstrumentFbo(targetFbo, primitiveBuffer, clearAlpha)
+    renderInstrumentFbo(targetFbo, primitiveBuffer, clearAlpha, useLockedHmiFont = false)
     {
         const gl = this.gl;
         gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo.fbo);
@@ -735,13 +841,18 @@ class CockpitGpuWorkbench
 
         if (primitiveBuffer.count > 0)
         {
+            if (!useLockedHmiFont)
+                this.syncTypefaceTexture();
+            const fontTex   = useLockedHmiFont ? this.hmiTypefaceTex : this.typefaceTex;
+            const distRange = useLockedHmiFont ? ProceduralTypefaceSheet.DistanceRangePx : this.typeface.activeDistRangePx;
+
             gl.useProgram(this.primProg);
             gl.uniform2f(gl.getUniformLocation(this.primProg, "uSurfaceSizePx"), targetFbo.width, targetFbo.height);
             gl.uniform1f(gl.getUniformLocation(this.primProg, "uElapsedSeconds"), this.simulator.reading.elapsedSeconds);
-            gl.uniform1f(gl.getUniformLocation(this.primProg, "uDistanceRangePx"), ProceduralTypefaceSheet.DistanceRangePx);
+            gl.uniform1f(gl.getUniformLocation(this.primProg, "uDistanceRangePx"), distRange);
 
             gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
+            gl.bindTexture(gl.TEXTURE_2D, fontTex);
             gl.uniform1i(gl.getUniformLocation(this.primProg, "uTypefaceSheet"), 0);
 
             gl.activeTexture(gl.TEXTURE1);
@@ -1062,15 +1173,15 @@ class CockpitGpuWorkbench
         }
         this.hudEncoder.encodeSurface(this.hudBuffer, this.typeface, sim.reading, this.config);
         this.cluEncoder.encodeSurface(this.cluBuffer, this.typeface, sim.reading, this.config);
-        this.hmiEncoder.encodeSurface(this.hmiBuffer, this.typeface, sim.reading, this.config);
+        this.hmiEncoder.encodeSurface(this.hmiBuffer, this.hmiTypeface, sim.reading, this.config);
         this.widgetEncoder.encodeSurface(this.widgetBuffer, this.typeface, sim.reading, this.config);
         const encodeUs = (performance.now() - t0) * 1000.0;
         this.cpuEncodeUs = this.cpuEncodeUs * 0.9 + encodeUs * 0.1;
 
-        this.renderInstrumentFbo(this.hudFbo, this.hudBuffer, 0.0);
-        this.renderInstrumentFbo(this.cluFbo, this.cluBuffer, 1.0);
-        this.renderInstrumentFbo(this.hmiFbo, this.hmiBuffer, 1.0);
-        this.renderInstrumentFbo(this.widgetFbo, this.widgetBuffer, 1.0);
+        this.renderInstrumentFbo(this.hudFbo, this.hudBuffer, 0.0, false);
+        this.renderInstrumentFbo(this.cluFbo, this.cluBuffer, 1.0, false);
+        this.renderInstrumentFbo(this.hmiFbo, this.hmiBuffer, 1.0, true);
+        this.renderInstrumentFbo(this.widgetFbo, this.widgetBuffer, 1.0, false);
 
         if (this.cameraMode === 4)
         {

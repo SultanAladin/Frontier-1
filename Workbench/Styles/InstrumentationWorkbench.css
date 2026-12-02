@@ -11,6 +11,75 @@
     src: url("../Fonts/fa-solid-900.woff2") format("woff2");
 }
 
+@font-face {
+    font-family: "DM Sans";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("../Fonts/dm-sans-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "DM Sans";
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url("../Fonts/dm-sans-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Michroma";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("../Fonts/Michroma-Regular.ttf") format("truetype");
+}
+
+@font-face {
+    font-family: "Poppins";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("../Fonts/Poppins-Regular.ttf") format("truetype");
+}
+
+@font-face {
+    font-family: "Poppins";
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url("../Fonts/Poppins-Medium.ttf") format("truetype");
+}
+
+@font-face {
+    font-family: "Rajdhani";
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url("../Fonts/Rajdhani-SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+    font-family: "Chakra Petch";
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url("../Fonts/ChakraPetch-SemiBold.ttf") format("truetype");
+}
+
+.cockpit-font-select {
+    width: 100%;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(14, 18, 26, 0.92);
+    color: #f0f4fc;
+    font-size: 11.5px;
+    outline: none;
+    cursor: pointer;
+}
+
 .fa-solid {
     font-family: "Font Awesome 6 Free";
     font-weight: 900;

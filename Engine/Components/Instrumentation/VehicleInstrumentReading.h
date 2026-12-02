@@ -18,14 +18,11 @@ namespace Frontier::Components::Instrumentation
 
 enum class ClusterDesignTheme : uint8_t
 {
-    ChronoDualDial            = 0u, // Classic motorsport swept radial tachometer + boost/thermal secondary dial
-    HorizontalRibbonTach      = 1u, // GT3 / Formula wide linear-to-swept LED ribbon tachometer & giant gear readout
-    MinimalistPerformanceHalo = 2u, // Dual luminous concentric halo rings + clean tabular EV/hybrid performance layout
-    SportChronoGForce         = 3u, // Single concentric sport dial + curved fuel/temp flanks + dedicated right G-Meter
-    ApexHockeyRibbon          = 4u, // Curved-to-horizontal dot-matrix hockey-stick RPM bar + octagonal gear & mode drum
-    LuxuryFiligreeMedallion   = 5u, // Haute-horlogerie 18k champagne-gold & midnight mandala guilloche medallion
-    CobaltDualDialShowcase    = 6u, // Electric cobalt-blue dual dials + swept cyan radar fans & center GT wireframe
-    Count                     = 7u,
+    SportChronoGForce       = 0u, // Single concentric sport dial + curved fuel/temp flanks + dedicated right G-Meter
+    ApexHockeyRibbon        = 1u, // Curved-to-horizontal dot-matrix hockey-stick RPM bar + octagonal gear & mode drum
+    LuxuryFiligreeMedallion = 2u, // Haute-horlogerie 18k champagne-gold & midnight mandala guilloche medallion
+    CobaltDualDialShowcase  = 3u, // Electric cobalt-blue dual dials + swept cyan radar fans & center GT wireframe
+    Count                   = 4u,
 };
 
 enum class HmiPageCategory : uint8_t
@@ -165,7 +162,7 @@ struct AugmentedRealityHudReading
 struct HmiInteractiveConfiguration
 {
     HmiPageCategory       ActivePage            = HmiPageCategory::VehicleDynamics;
-    ClusterDesignTheme    ClusterTheme          = ClusterDesignTheme::ChronoDualDial;
+    ClusterDesignTheme    ClusterTheme          = ClusterDesignTheme::SportChronoGForce;
     VehicleDriveProfile   DriveProfile          = VehicleDriveProfile::Sport;
     CameraViewpointSource CameraSource          = CameraViewpointSource::RearReverse;
     bool                  WindshieldHudEnabled  = true;

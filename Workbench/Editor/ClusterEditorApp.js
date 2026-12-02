@@ -8,6 +8,7 @@ import {
     ClusterLayerDefinitions,
     createDefaultLayerOverride,
 } from "./ClusterLayerAnalyzer.js";
+import { CockpitFontPresets } from "../Runtime/ProceduralTypefaceBuilder.js";
 import { ClusterGpuRenderer } from "./ClusterGpuRenderer.js";
 
 const STORAGE_KEY_NOTES     = "pz_cluster_editor_notes_v1";
@@ -234,11 +235,126 @@ async function bootClusterEditor()
     const bottomNotchLabelEl   = document.getElementById("BottomNotchLabel");
     const pagesGridEl          = document.getElementById("ClusterPagesGrid");
     const popupRootEl          = document.getElementById("PopupRoot");
+    const viewportFontSelectEl = document.getElementById("ViewportFontSelect");
+    const loadCustomFontBtn    = document.getElementById("LoadCustomFontBtn");
+    const customFontInputEl    = document.getElementById("CustomFontFileInput");
+
+    const customFontRegistry   = [];
+    let applyFontToEditorShell = false;
 
     // Populate Page Select Dropdown
     pageSelectEl.innerHTML = ClusterPageCatalogue
         .map(p => `<option value="${p.themeId}">${p.code} · ${escapeHtml(p.shortName)}</option>`)
         .join("");
+
+    function renderFontOptionsHtml()
+    {
+        const activeId = renderer.typeface.activeFontId;
+        const presetOpts = CockpitFontPresets.map(f =>
+            `<option value="${escapeHtml(f.id)}" ${f.id === activeId ? "selected" : ""}>${escapeHtml(f.label)}</option>`
+        ).join("");
+        const customOpts = customFontRegistry.map(f =>
+            `<option value="${escapeHtml(f.id)}" ${f.id === activeId ? "selected" : ""}>File · ${escapeHtml(f.label)}</option>`
+        ).join("");
+        return customOpts ? `${presetOpts}<optgroup label="Loaded Font Files">${customOpts}</optgroup>` : presetOpts;
+    }
+
+    function syncEditorShellFont()
+    {
+        if (!applyFontToEditorShell || !renderer.typeface.customActive)
+        {
+            document.body.style.fontFamily = "";
+            return;
+        }
+        const preset = CockpitFontPresets.find(p => p.id === renderer.typeface.activeFontId);
+        const custom = customFontRegistry.find(c => c.id === renderer.typeface.activeFontId);
+        const family = custom ? `"${custom.family}"` : (preset ? preset.cssFamily : "");
+        document.body.style.fontFamily = family ? `${family}, "DM Sans", sans-serif` : "";
+    }
+
+    function syncFontDropdowns()
+    {
+        if (viewportFontSelectEl)
+            viewportFontSelectEl.innerHTML = renderFontOptionsHtml();
+        const inspSel = document.getElementById("InspFontPresetSelect");
+        if (inspSel)
+            inspSel.innerHTML = renderFontOptionsHtml();
+        syncEditorShellFont();
+        inspectorFootRightEl.textContent = `Slang WebGL2 · ${renderer.hiDpiScale}× HiDPI · ${renderer.typeface.activeFontLabel}`;
+    }
+
+    async function activateFontById(fontId)
+    {
+        const customEntry = customFontRegistry.find(c => c.id === fontId);
+        if (customEntry)
+        {
+            renderer.typeface.bakeFromCanvasFont(`"${customEntry.family}"`, "400", customEntry.label, customEntry.id);
+        }
+        else
+        {
+            await renderer.typeface.activatePreset(fontId);
+        }
+        renderer.syncTypefaceTexture();
+        renderer.cluEncoder.encodeSurface(
+            renderer.cluBuffer,
+            renderer.typeface,
+            renderer.composeManualReading(1 / 60, editorState.authored),
+            editorState.authored.config
+        );
+        renderer.cluBuffer.analyzeAndFilter(
+            editorState.authored.config.clusterTheme,
+            editorState.hiddenLayers,
+            editorState.soloLayerId,
+            editorState.layerOverrides
+        );
+        syncFontDropdowns();
+        renderInspector();
+        showToast(`Active GPU Typeface: ${renderer.typeface.activeFontLabel}`);
+    }
+
+    async function handleFontFileSelected(file)
+    {
+        if (!file) return;
+        try
+        {
+            const loaded = await renderer.typeface.loadCustomFontFile(file);
+            customFontRegistry.push({
+                id: renderer.typeface.activeFontId,
+                family: loaded.familyName,
+                label: loaded.displayLabel,
+            });
+            renderer.syncTypefaceTexture();
+            renderer.cluEncoder.encodeSurface(
+                renderer.cluBuffer,
+                renderer.typeface,
+                renderer.composeManualReading(1 / 60, editorState.authored),
+                editorState.authored.config
+            );
+            renderer.cluBuffer.analyzeAndFilter(
+                editorState.authored.config.clusterTheme,
+                editorState.hiddenLayers,
+                editorState.soloLayerId,
+                editorState.layerOverrides
+            );
+            syncFontDropdowns();
+            renderInspector();
+            showToast(`Loaded font file: ${loaded.displayLabel}`);
+        }
+        catch (err)
+        {
+            console.error("[ClusterEditor] Custom font load error:", err);
+            showToast("Unable to parse font file — use .ttf, .otf, .woff, or .woff2");
+        }
+    }
+
+    syncFontDropdowns();
+    viewportFontSelectEl?.addEventListener("change", e => activateFontById(e.target.value));
+    loadCustomFontBtn?.addEventListener("click", () => customFontInputEl?.click());
+    customFontInputEl?.addEventListener("change", e => {
+        const f = e.target.files && e.target.files[0];
+        if (f) handleFontFileSelected(f);
+        e.target.value = "";
+    });
 
     //--------------------------------------------------------------------------------------------------------------------
     //                                          TOAST & POPUP HELPERS
@@ -299,12 +415,13 @@ async function bootClusterEditor()
             url.searchParams.delete("view");
         window.history.replaceState({ themeId: page.themeId }, "", url);
 
+        const totalStr = String(ClusterPageCatalogue.length).padStart(2, "0");
         document.title = `${page.code} ${page.title} — Project-Zero Cluster Editor`;
         viewportTitleEl.textContent = page.title;
-        viewportSubtitleEl.textContent = `RPM Cluster · Page ${page.code} of 07 · 1280 × 480 px`;
+        viewportSubtitleEl.textContent = `RPM Cluster · Page ${page.code} of ${totalStr} · 1280 × 480 px`;
         pageSelectEl.value = String(page.themeId);
         openSeparateLinkEl.href = `?page=${encodeURIComponent(page.slug)}`;
-        bottomNotchLabelEl.textContent = `Cluster Pages · ${page.code} / 07`;
+        bottomNotchLabelEl.textContent = `Cluster Pages · ${page.code} / ${totalStr}`;
         viewportStatusPageEl.textContent = `PAGE ${page.code} / ${page.shortName.toUpperCase()}`;
     }
 
@@ -479,7 +596,7 @@ async function bootClusterEditor()
             }
         }
 
-        // Group 2: Separate RPM Cluster Pages (01 .. 07)
+        // Group 2: Separate RPM Cluster Pages (01 .. 04)
         if (filter === "All" || filter === "Pages")
         {
             const pagesCollapsed = !!editorState.collapsedGroups["group-pages"] && !search && filter !== "Pages";
@@ -489,7 +606,7 @@ async function bootClusterEditor()
                     <span class="row-icon">${renderRowIconSvg("folder")}</span>
                     <div class="row-identity">
                         <span class="row-name">RPM Cluster Pages</span>
-                        <small>7 separate flat display pages</small>
+                        <small>${ClusterPageCatalogue.length} separate flat display pages</small>
                     </div>
                 </div>
             `);
@@ -689,13 +806,14 @@ async function bootClusterEditor()
         const page = getActivePageMeta();
         const s    = editorState.authored;
         inspectorFootLeftEl.textContent  = `${page.code} · ${page.title}`;
-        inspectorFootRightEl.textContent = `Slang WebGL2 · ${renderer.hiDpiScale}× FBO`;
+        inspectorFootRightEl.textContent = `Slang WebGL2 · ${renderer.hiDpiScale}× FBO · ${renderer.typeface.activeFontLabel}`;
 
         // CASE A: Cluster Surface Root Selected
         if (editorState.selectedNodeId === "cluster-root")
         {
             const noteKey = `page:${page.slug}`;
             const gearLabel = s.activeGear < 0 ? "R" : (s.activeGear === 0 ? "N" : String(s.activeGear));
+            const atlasDim = `${renderer.typeface.activeWidthPx}×${renderer.typeface.activeHeightPx}`;
 
             inspectorContainerEl.innerHTML = `
                 ${buildHeadingWithNotesHtml(
@@ -704,6 +822,20 @@ async function bootClusterEditor()
                     `PAGE ${page.code} · 1280 × 480 PX · ${renderer.cluBuffer.count} PRIMITIVES`,
                     noteKey
                 )}
+
+                <section class="property-card">
+                    <h3><span>Typography &amp; Custom Font</span><small>${escapeHtml(atlasDim)} SDF</small></h3>
+                    <label class="field">
+                        <span><span>Active GPU Typeface</span><b>${escapeHtml(renderer.typeface.activeFontLabel)}</b></span>
+                        <select id="InspFontPresetSelect">
+                            ${renderFontOptionsHtml()}
+                        </select>
+                    </label>
+                    <div class="card-actions">
+                        <button type="button" id="InspLoadCustomFontBtn">Load Font File (.ttf / .otf / .woff2)…</button>
+                        <button type="button" id="InspToggleEditorFontBtn">${applyFontToEditorShell ? "Editor UI Font: Custom" : "Editor UI Font: DM Sans"}</button>
+                    </div>
+                </section>
 
                 <section class="property-card">
                     <h3><span>Tachometer & Speed</span><small>${editorState.mode} MODE</small></h3>
@@ -792,6 +924,18 @@ async function bootClusterEditor()
 
             document.getElementById("InspDriveProfileSelect")?.addEventListener("change", e => {
                 s.config.driveProfile = Number.parseInt(e.target.value, 10);
+            });
+
+            document.getElementById("InspFontPresetSelect")?.addEventListener("change", e => {
+                activateFontById(e.target.value);
+            });
+            document.getElementById("InspLoadCustomFontBtn")?.addEventListener("click", () => {
+                customFontInputEl?.click();
+            });
+            document.getElementById("InspToggleEditorFontBtn")?.addEventListener("click", () => {
+                applyFontToEditorShell = !applyFontToEditorShell;
+                syncEditorShellFont();
+                renderInspector();
             });
 
             inspectorContainerEl.querySelectorAll("[data-lamp-toggle]").forEach(btn => {
@@ -1544,7 +1688,7 @@ async function bootClusterEditor()
             editorState.showLayerBounds = !editorState.showLayerBounds;
             syncGuideAndBoundButtons();
         }
-        else if (e.key >= "1" && e.key <= "7")
+        else if (e.key >= "1" && e.key <= "4")
         {
             selectClusterPage(Number(e.key) - 1, true);
         }

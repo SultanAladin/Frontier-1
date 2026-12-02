@@ -139,7 +139,7 @@ export class CenterConsoleHmiEncoder
             case HmiCommand.SelectProfileSport:   config.driveProfile = 1; break;
             case HmiCommand.SelectProfileTrack:   config.driveProfile = 2; break;
             case HmiCommand.SelectProfileDrift:   config.driveProfile = 3; break;
-            case HmiCommand.CycleClusterTheme:    config.clusterTheme = (config.clusterTheme + 1) % 7; break;
+            case HmiCommand.CycleClusterTheme:    config.clusterTheme = (config.clusterTheme + 1) % 4; break;
             case HmiCommand.ToggleStabilityEsc:   config.stabilityControlEnabled = !config.stabilityControlEnabled; break;
             case HmiCommand.ToggleTractionTcs:    config.tractionControlEnabled = !config.tractionControlEnabled; break;
             case HmiCommand.ToggleAeroWing:       config.activeAeroEnabled = !config.activeAeroEnabled; break;
@@ -212,8 +212,8 @@ export class CenterConsoleHmiEncoder
             this.registerButton(buf, typeface, 100.0, 112.0 + i * 82.0, 150.0, 68.0, s[2], s[3], config.activePage === s[0], s[1], config, accent);
         }
 
-        const themeNames = ["CHRONO DIAL", "GT RIBBON", "HALO RING", "SPORT G-MTR", "APEX HOCKEY", "GOLD MANDALA", "COBALT DUAL"];
-        this.registerButton(buf, typeface, 100.0, 524.0, 150.0, 52.0, "CLUSTER UI", themeNames[config.clusterTheme] || "GOLD MANDALA", false, HmiCommand.CycleClusterTheme, config, accent);
+        const themeNames = ["SPORT G-MTR", "APEX HOCKEY", "GOLD MANDALA", "COBALT DUAL"];
+        this.registerButton(buf, typeface, 100.0, 524.0, 150.0, 52.0, "CLUSTER UI", themeNames[config.clusterTheme] || "SPORT G-MTR", false, HmiCommand.CycleClusterTheme, config, accent);
         this.registerButton(buf, typeface, 100.0, 588.0, 150.0, 52.0, "GLASS HUD", config.windshieldHudEnabled ? "ACTIVE" : "HIDDEN", config.windshieldHudEnabled, HmiCommand.ToggleWindshieldHud, config, accent);
 
         // 4. Bottom Climate Dock

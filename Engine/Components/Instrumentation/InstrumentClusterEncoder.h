@@ -1,7 +1,7 @@
 /*============================================================================================================================================
                                                     INSTRUMENTCLUSTERENCODER.H
 ============================================================================================================================================*/
-// 🧩 Modular GPU primitive encoder for Surface 2: Digital Instrument Cluster with 7 switchable animated RPM gauge designs
+// 🧩 Modular GPU primitive encoder for Surface 2: Digital Instrument Cluster with 4 switchable animated RPM gauge designs
 
 #pragma once
 
@@ -27,39 +27,6 @@ public:
         const HmiInteractiveConfiguration& Configuration);
 
 private:
-    void EncodeChronoDualDial(
-        InstrumentPrimitiveBuffer&         OutBuffer,
-        const ProceduralTypefaceSheet&     Typeface,
-        const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              SmoothedRpm,
-        float                              NeedleVelocityRpmS,
-        float                              PeakHeldRpm,
-        float                              SmoothedSpeedKph,
-        float                              SmoothedBoostBar,
-        bool                               RedlineFlashActive);
-
-    void EncodeHorizontalRibbonTach(
-        InstrumentPrimitiveBuffer&         OutBuffer,
-        const ProceduralTypefaceSheet&     Typeface,
-        const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              SmoothedRpm,
-        float                              PeakHeldRpm,
-        float                              SmoothedSpeedKph,
-        float                              SmoothedBoostBar,
-        bool                               RedlineFlashActive);
-
-    void EncodeMinimalistPerformanceHalo(
-        InstrumentPrimitiveBuffer&         OutBuffer,
-        const ProceduralTypefaceSheet&     Typeface,
-        const VehicleInstrumentReading&    Reading,
-        const HmiInteractiveConfiguration& Configuration,
-        float                              SmoothedRpm,
-        float                              SmoothedSpeedKph,
-        float                              SmoothedBoostBar,
-        bool                               RedlineFlashActive);
-
     void EncodeSportChronoGForce(
         InstrumentPrimitiveBuffer&         OutBuffer,
         const ProceduralTypefaceSheet&     Typeface,
@@ -87,11 +54,11 @@ private:
         float                          SmoothedSpeedKph);
 
     void EncodeCobaltDualDialShowcase(
-        InstrumentPrimitiveBuffer&         OutBuffer,
-        const ProceduralTypefaceSheet&     Typeface,
-        const VehicleInstrumentReading&    Reading,
-        float                              SmoothedRpm,
-        float                              SmoothedSpeedKph);
+        InstrumentPrimitiveBuffer&      OutBuffer,
+        const ProceduralTypefaceSheet&  Typeface,
+        const VehicleInstrumentReading& Reading,
+        float                           SmoothedRpm,
+        float                           SmoothedSpeedKph);
 
     DampedScalarMotion SmoothedRpm_           {};
     DampedScalarMotion SmoothedSpeedKph_      {};

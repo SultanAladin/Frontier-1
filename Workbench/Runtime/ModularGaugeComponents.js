@@ -92,6 +92,25 @@ export const GaugeComponents = {
         );
     },
 
+    appendOrientedBar(buf, x0, y0, x1, y1, thicknessPx, color, cornerRadiusPx = 1.0, haloRadiusPx = 0.0)
+    {
+        const dx  = x1 - x0;
+        const dy  = y1 - y0;
+        const len = Math.hypot(dx, dy);
+        if (len < 0.25) return;
+        this.appendRoundedPanel(buf, {
+            centerX: 0.5 * (x0 + x1),
+            centerY: 0.5 * (y0 + y1),
+            widthPx: len,
+            heightPx: thicknessPx,
+            cornerRadiusPx,
+            rotationRad: Math.atan2(dy, dx),
+            haloRadiusPx,
+            primaryColor: color,
+            secondaryColor: color,
+        });
+    },
+
     appendCircularArc(buf, p)
     {
         const bound = p.outerRadiusPx + (p.haloRadiusPx || 0.0) + 4.0;
@@ -218,13 +237,16 @@ export const GaugeComponents = {
         if (align === "center") curX -= 0.5 * runW;
         else if (align === "right") curX -= runW;
 
-        const cellScale = capHeightPx / 0.72;
-        const quadHalfY = 0.5 * cellScale;
-        const quadHalfX = quadHalfY * horizontalScale;
+        const defaultRatio    = 1.0 / 0.72;
+        const customFont      = Boolean(typeface.customActive);
+        const effectiveWeight = (customFont && weightBias < 0.0) ? (weightBias * 0.22) : weightBias;
+
         for (let i = 0; i < text.length; i++)
         {
-            const m   = typeface.metric(text[i]);
-            const adv = m.advanceRatio * capHeightPx * horizontalScale;
+            const m         = typeface.metric(text[i]);
+            const adv       = m.advanceRatio * capHeightPx * horizontalScale;
+            const quadHalfY = 0.5 * capHeightPx * (m.quadHeightRatio ?? defaultRatio);
+            const quadHalfX = 0.5 * capHeightPx * (m.quadWidthRatio ?? defaultRatio) * horizontalScale;
             if (m.populated)
             {
                 buf.appendRaw(
@@ -232,7 +254,7 @@ export const GaugeComponents = {
                     primaryCol[0], primaryCol[1], primaryCol[2], primaryCol[3],
                     haloCol[0], haloCol[1], haloCol[2], haloCol[3],
                     PrimitiveCategory.MsdfCharacter, 0.0, m.uvMinX, m.uvMinY,
-                    m.uvMaxX, m.uvMaxY, weightBias, haloStrength
+                    m.uvMaxX, m.uvMaxY, effectiveWeight, haloStrength
                 );
             }
             curX += adv + spacingPx;
@@ -249,7 +271,10 @@ export const GaugeComponents = {
         const ones     = baseInt % 10;
         const nextOnes = (ones + 1) % 10;
 
-        const pitch = capHeightPx * 0.76;
+        const zeroRatio = typeface.customActive
+            ? Math.max(0.76, typeface.metric("0").advanceRatio * 1.05)
+            : 0.76;
+        const pitch = capHeightPx * zeroRatio;
         const clipH = capHeightPx * 0.54;
 
         buf.pushClipRegion(cx - pitch * 1.85, cy - clipH, cx + pitch * 1.85, cy + clipH);
