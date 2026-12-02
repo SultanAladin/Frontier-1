@@ -1,0 +1,302 @@
+/*==========================================================================================================================================
+                                                           BAKINGINSPECTOR.CSS
+============================================================================================================================================
+  🧩 Texture Studio Baking Inspector styles in ToolDeck's monochrome dark + #3b82f6 blue theme. */
+
+.bi {
+  display: flex;
+  flex-direction: column;
+}
+
+.bi-head-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bi-head-btns button.run {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #ffffff;
+  font-weight: 500;
+}
+.bi-head-btns button.run:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.bi-identity {
+  margin: 10px 0 11px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+}
+.bi-identity strong {
+  display: block;
+  font-size: 21px;
+  font-weight: 300;
+  letter-spacing: -0.4px;
+  color: #f4f5f8;
+}
+.bi-identity span {
+  display: block;
+  margin-top: 3px;
+  font: 400 9.5px ui-monospace, "SFMono-Regular", Menlo, monospace;
+  letter-spacing: 0.08em;
+  color: #6aa3ff;
+}
+
+.bi-hero {
+  position: relative;
+  height: 142px;
+  margin-bottom: 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  overflow: hidden;
+}
+.bi-hero-uv {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 22px 22px;
+  pointer-events: none;
+}
+.bi-hero-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 28px;
+  padding: 0 12px;
+  background: rgba(10, 11, 14, 0.78);
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 400 9.5px ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color: #a4a8b5;
+}
+
+.bi-status-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: #13151a;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 10.5px;
+  color: #b7bbc7;
+}
+.bi-status-strip > i {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #3b82f6;
+  box-shadow: 0 0 8px rgba(59, 130, 246, 0.75);
+}
+
+/* ── 18-Output Procedural Swatch Tones (shared by Hero & Grid) ──────────────────────────────────────────────────────────────────────── */
+.tone-ao {
+  background: radial-gradient(circle at 38% 36%, #f5f6f8 0%, #9fa2ac 45%, #373941 76%, #131418 100%);
+}
+.tone-bent {
+  background: radial-gradient(circle at 35% 32%, #a5f3fc 0%, #818cf8 45%, #34d399 78%, #1e1b4b 100%);
+}
+.tone-curv {
+  background:
+    linear-gradient(135deg, transparent 44%, #f8fafc 49%, #090a0d 53%, transparent 58%),
+    radial-gradient(circle at 50% 50%, #7d808a 0%, #52545d 70%, #27282e 100%);
+}
+.tone-thick {
+  background: radial-gradient(circle at 46% 46%, #dbeafe 0%, #3b82f6 36%, #172554 74%, #090b12 100%);
+}
+.tone-height {
+  background: repeating-radial-gradient(circle at 50% 50%, #e4e6ed 0 4px, #70737e 4px 10px, #202228 10px 16px);
+}
+.tone-pos {
+  background: linear-gradient(135deg, #ef4444 0%, #eab308 34%, #22c55e 66%, #3b82f6 100%);
+}
+.tone-wnorm {
+  background: conic-gradient(from 40deg at 50% 50%, #f87171, #fde047, #4ade80, #38bdf8, #818cf8, #f87171);
+}
+.tone-tnorm {
+  background: radial-gradient(circle at 35% 32%, #eff6ff 0%, #99b2ff 28%, #7779ff 62%, #4c46c8 100%);
+}
+.tone-bevel {
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.35) 0 3px, transparent 3px),
+    radial-gradient(circle at 40% 38%, #c7d2fe 0%, #7c83ff 56%, #4338ca 100%);
+}
+.tone-uv {
+  background:
+    repeating-linear-gradient(0deg, rgba(96, 165, 250, 0.5) 0 1px, transparent 1px 12px),
+    repeating-linear-gradient(90deg, rgba(96, 165, 250, 0.5) 0 1px, transparent 1px 12px),
+    #0e1117;
+}
+.tone-wire {
+  background:
+    linear-gradient(32deg, transparent 47%, rgba(226, 232, 240, 0.72) 49%, transparent 51%),
+    linear-gradient(-32deg, transparent 47%, rgba(226, 232, 240, 0.72) 49%, transparent 51%),
+    #0c0d11;
+}
+.tone-id {
+  background: conic-gradient(from 0deg at 50% 50%, #3b82f6 0 25%, #f43f5e 25% 50%, #10b981 50% 75%, #f59e0b 75% 100%);
+}
+.tone-vcol {
+  background: radial-gradient(circle at 30% 30%, #f8fafc 0%, #60a5fa 45%, #1e293b 100%);
+}
+.tone-albedo {
+  background: radial-gradient(circle at 38% 34%, #3b82f6 0%, #1d3c78 58%, #0f172a 100%);
+}
+.tone-rough {
+  background: linear-gradient(125deg, #25262b 0%, #a5a8b3 52%, #3d3f47 100%);
+}
+.tone-metal {
+  background: linear-gradient(135deg, #121317 0%, #eef0f6 48%, #1e2026 100%);
+}
+.tone-dust {
+  background: linear-gradient(180deg, #e5e7eb 0%, #9ca3af 28%, #27272a 66%, #0f1014 100%);
+}
+.tone-wear {
+  background:
+    radial-gradient(circle at 24% 26%, #f8fafc 0%, transparent 32%),
+    radial-gradient(circle at 76% 68%, #e2e8f0 0%, transparent 28%),
+    linear-gradient(145deg, #525560 0%, #141519 72%);
+}
+
+/* ── 18-Output Checklist Grid ────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.bi-batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.bi-batch-bar button {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #101115;
+  color: #a9adb9;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.bi-batch-bar button:hover {
+  color: #ffffff;
+  border-color: rgba(59, 130, 246, 0.52);
+}
+
+.bi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.bi-tile {
+  padding: 8px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  background: #121317;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s;
+}
+.bi-tile:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: #171920;
+}
+.bi-tile.focused {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.11);
+}
+.bi-swatch {
+  position: relative;
+  height: 48px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.bi-check {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(9, 10, 13, 0.76);
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.bi-check.on {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.bi-tile strong {
+  font-size: 11px;
+  font-weight: 400;
+  color: #eceef4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bi-tile small {
+  font-size: 9.5px;
+  color: #7c808d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Volume SDF Slice Viewer ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.bi-sdf-viewer {
+  border-radius: 14px;
+  background: #0d0e12;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.bi-sdf-head {
+  height: 30px;
+  padding: 0 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #9ba0ad;
+}
+.bi-sdf-axes {
+  display: inline-flex;
+  gap: 3px;
+}
+.bi-sdf-axes button {
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #7e828f;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.bi-sdf-axes button.on {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: rgba(59, 130, 246, 0.52);
+  color: #9ec5ff;
+}
+.bi-sdf-svg {
+  width: 100%;
+  height: 116px;
+  display: block;
+}

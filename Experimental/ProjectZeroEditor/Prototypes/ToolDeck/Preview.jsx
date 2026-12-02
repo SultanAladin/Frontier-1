@@ -591,6 +591,9 @@ function Preview()
               StackHistory={StackHistory}
               JumpStackHistory={JumpStackHistory}
               SelectStackLayer={PickStackLayer}
+              OpenWorkspace={(TargetWsKey) => Deck.current?.OpenWorkspace(TargetWsKey)}
+              ReadTool={ReadTool}
+              WriteTool={WriteTool}
             />
           </aside>
         )}

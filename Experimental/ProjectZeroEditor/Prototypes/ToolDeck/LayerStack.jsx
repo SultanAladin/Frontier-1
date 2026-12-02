@@ -22,6 +22,7 @@ const AddOptionsByWorkspace = {
     { Kind: "Material", Label: "Material layer", Hint: "Full multi-channel preset", Symbol: Gem },
     { Kind: "Generator", Label: "Generator layer", Hint: "Edge wear, dirt or curvature", Symbol: Sparkles },
     { Kind: "Decal", Label: "Decal projection", Hint: "Planar or UV sticker", Symbol: Sticker },
+    { Kind: "Text", Label: "Text stencil", Hint: "Projected UV or planar typography", Symbol: Type },
     { Kind: "Folder", Label: "Layer folder", Hint: "Group with shared mask & blend", Symbol: Folder },
   ],
   Pattern: [
@@ -76,6 +77,7 @@ export function CreateNewLayer(WorkspaceKey, Kind, Index = 1)
     Roughness: 36, Metallic: Kind === "Material" ? 60 : 0, Height: 8, Coat: 25, Tiling: 1, Triplanar: Kind === "Generator",
     GeneratorType: "Edge wear", Balance: 45, Contrast: 60, Grunge: 30, StrokeCount: Kind === "Paint" ? 1 : 0,
     MaterialPreset: "Painted alloy", Projection: "Tangent planar", DecalScale: 100, DecalAngle: 0, DepthLimit: 60,
+    StampText: Kind === "Text" ? "74" : "", Font: "DM Sans", FontSize: 42, Tracking: 2,
     Channels,
     Mask: Kind === "Generator" ? { Mode: "Generator", Generator: "Curvature", Balance: 46, Contrast: 65, Blur: 1, Invert: false, Strokes: 0 } : null,
   };

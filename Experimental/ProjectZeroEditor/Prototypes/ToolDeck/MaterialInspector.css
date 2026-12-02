@@ -1,0 +1,365 @@
+/*==========================================================================================================================================
+                                                          MATERIALINSPECTOR.CSS
+============================================================================================================================================
+  🧩 Texture Studio Material Inspector styles in ToolDeck's monochrome dark + #3b82f6 blue theme. */
+
+.mi {
+  display: flex;
+  flex-direction: column;
+}
+
+.mi-head-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mi-head-btns button.lit {
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #8cc0ff;
+}
+
+.mi-identity {
+  margin: 10px 0 11px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+}
+.mi-identity-copy strong {
+  display: block;
+  font-size: 21px;
+  font-weight: 300;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+  color: #f4f5f8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mi-identity-copy span {
+  display: block;
+  margin-top: 3px;
+  font: 400 9.5px ui-monospace, "SFMono-Regular", Menlo, monospace;
+  letter-spacing: 0.08em;
+  color: #6aa3ff;
+}
+
+.mi-specimen {
+  position: relative;
+  height: 158px;
+  margin-bottom: 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  background:
+    radial-gradient(75% 85% at 50% 42%, #242730, #101114 78%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.mi-specimen .ol-thumb {
+  margin-bottom: 22px;
+}
+.mi-specimen-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 30px;
+  padding: 0 10px;
+  background: rgba(11, 12, 15, 0.78);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.mi-specimen-bar > span {
+  font-size: 10px;
+  color: #9397a4;
+}
+.mi-specimen-picks {
+  display: inline-flex;
+  gap: 3px;
+}
+.mi-specimen-picks button {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #7f8390;
+  font: inherit;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.mi-specimen-picks button:hover {
+  color: #e4e6ee;
+}
+.mi-specimen-picks button.on {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(59, 130, 246, 0.48);
+  color: #9ec5ff;
+}
+
+.mi-toast {
+  margin-bottom: 9px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  color: #b7d4ff;
+  font-size: 10.5px;
+}
+
+/* ── OpenPBR Layer Stack rows ────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.mi-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.mi-stack-entry {
+  padding: 9px 10px;
+  border-radius: 14px;
+  background: #121317;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: border-color 0.14s, background 0.14s;
+}
+.mi-stack-entry.on {
+  background: #161922;
+  border-color: rgba(59, 130, 246, 0.52);
+}
+.mi-stack-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.mi-ordinal {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 8px;
+  background: #0a0b0e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: grid;
+  place-items: center;
+  font: 500 10px ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color: #8a8f9d;
+}
+.mi-stack-entry.on .mi-ordinal {
+  border-color: rgba(59, 130, 246, 0.5);
+  color: #8ec0ff;
+}
+.mi-stack-copy {
+  flex: 1;
+  min-width: 0;
+}
+.mi-stack-copy strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: #eceef4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mi-stack-copy small {
+  display: block;
+  font-size: 9.5px;
+  color: #787c88;
+}
+.mi-enable-btn,
+.mi-del-btn {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0c0d10;
+  color: #5e626e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.mi-enable-btn.on {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.mi-del-btn:hover {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.mi-ch-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+.mi-ch-tags button {
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0b0c0f;
+  color: #8e929f;
+  font: inherit;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.mi-ch-tags button:hover {
+  color: #eceef4;
+}
+.mi-ch-tags button.on {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #9ec5ff;
+}
+
+.mi-var-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: #101115;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.mi-var-row strong {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: #e6e8f0;
+}
+.mi-var-row small {
+  font-size: 9.5px;
+  color: #797d8a;
+}
+.mi-var-row > button {
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #191b22;
+  color: #8f93a0;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.mi-var-row > button.on {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #9ec5ff;
+}
+
+/* ── Surface Patch Bake Grid ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.mi-patch-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.mi-patch-presets button {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #101115;
+  color: #a7abb8;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.mi-patch-presets button:hover {
+  color: #ffffff;
+  border-color: rgba(59, 130, 246, 0.5);
+}
+.mi-patch-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.mi-patch-tile {
+  padding: 8px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #121317;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.14s, background 0.14s;
+}
+.mi-patch-tile:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: #171920;
+}
+.mi-patch-tile.on {
+  border-color: rgba(59, 130, 246, 0.58);
+  background: rgba(59, 130, 246, 0.1);
+}
+.mi-patch-swatch {
+  position: relative;
+  width: 100%;
+  height: 52px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: block;
+}
+.mi-patch-swatch.tone-albedo {
+  background: radial-gradient(circle at 35% 32%, #ffffff44, transparent 45%), var(--slot-albedo, #1d3c78);
+}
+.mi-patch-swatch.tone-roughness {
+  background: linear-gradient(135deg, #2b2b2f 0%, #9b9da6 55%, #464850 100%);
+}
+.mi-patch-swatch.tone-metallic {
+  background: linear-gradient(135deg, #16171a 0%, #e4e6ed 48%, #282a30 100%);
+}
+.mi-patch-swatch.tone-normal {
+  background: radial-gradient(circle at 36% 32%, #eef4ff 0%, #9ab4ff 28%, #6e74ff 64%, #4a45c6 100%);
+}
+.mi-patch-swatch.tone-height {
+  background: repeating-radial-gradient(circle at 50% 50%, #dcdde4 0 3px, #686b75 3px 8px, #23242a 8px 13px);
+}
+.mi-patch-swatch.tone-ao {
+  background: radial-gradient(circle at 38% 34%, #f4f4f6 0%, #a5a7b0 44%, #3d3f47 78%, #16171b 100%);
+}
+.mi-patch-swatch.tone-coat {
+  background: radial-gradient(circle at 30% 28%, #ffffff 0%, #64748b 32%, #181a20 75%);
+}
+.mi-patch-swatch.tone-emissive {
+  background: radial-gradient(circle at 50% 50%, #93c5fd 0%, #2563eb 42%, #0c101a 82%);
+}
+.mi-patch-check {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(10, 11, 14, 0.72);
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mi-patch-tile.on .mi-patch-check {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.mi-patch-tile strong {
+  font-size: 11px;
+  font-weight: 400;
+  color: #eceef4;
+}
+.mi-patch-tile small {
+  font-size: 9.5px;
+  color: #7f8390;
+}

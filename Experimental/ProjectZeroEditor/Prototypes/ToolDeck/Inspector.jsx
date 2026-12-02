@@ -14,6 +14,9 @@ import { PlantPreview } from "./PlantPreview.jsx";
 import { Pictures } from "./Thumbs.js";
 import { FolderInspector } from "./FolderInspector.jsx";
 import { LayerInspector } from "./LayerInspector.jsx";
+import { MaterialInspector } from "./MaterialInspector.jsx";
+import { BakingInspector } from "./BakingInspector.jsx";
+import { PropertyGroup, MetricTrio } from "./InspectorControls.jsx";
 import { WorkspaceMeta } from "./WorkspaceCollections.js";
 import "./Inspector.css";
 
@@ -67,6 +70,9 @@ export function Inspector({
   StackHistory = [],
   JumpStackHistory,
   SelectStackLayer,
+  OpenWorkspace,
+  ReadTool,
+  WriteTool,
 })
 {
   // 1. Explicit Workspace Collection inspection (from Scene "Workspace layers" or from non-Scene Outliner's FolderOpen button)
@@ -192,6 +198,8 @@ export function Inspector({
             ResetStack={ResetStack}
             History={StackHistory}
             JumpHistory={JumpStackHistory}
+            ReadTool={ReadTool}
+            WriteTool={WriteTool}
           />
         </div>
         <footer className="in-footer">
@@ -259,11 +267,50 @@ export function Inspector({
     );
   }
 
-  // 5. Standard Piece / Domain Row Inspector
+  // 5a. Texture Studio OpenPBR Material Inspector
+  if (Workspace.Key === "Material")
+  {
+    return (
+      <div className="in">
+        <div className="in-scroll">
+          <MaterialInspector
+            Chosen={Chosen}
+            Read={Read}
+            Write={Write}
+            Reset={Reset}
+            OpenWorkspace={OpenWorkspace}
+          />
+        </div>
+        <footer className="in-footer"><span>OpenPBR Material</span><span>{Workspace.Label} workspace</span></footer>
+      </div>
+    );
+  }
+
+  // 5b. Texture Studio Mesh & Volume Baking Inspector
+  if (Workspace.Key === "Bake")
+  {
+    return (
+      <div className="in">
+        <div className="in-scroll">
+          <BakingInspector
+            Chosen={Chosen}
+            Read={Read}
+            Write={Write}
+            Reset={Reset}
+            PickRow={SelectRow}
+            OpenWorkspace={OpenWorkspace}
+          />
+        </div>
+        <footer className="in-footer"><span>Bake Output</span><span>{Workspace.Label} workspace</span></footer>
+      </div>
+    );
+  }
+
+  // 5c. Standard Piece / Domain Row Inspector (wrapped in Texture Studio collapsible PropertyGroups)
   const Type = Dock.Types[Chosen.Type] || { Label: Chosen.Type, Sections: [] };
   const Sections = Type.SectionsOf ? Type.SectionsOf(Chosen) : Type.Sections;
   const Tallies = Type.Tallies ? Type.Tallies(Chosen, Read) : [];
-  const IsScenePiece = Workspace.Key === "Scene" && Chosen.Id.startsWith("piece:");
+  const ScenePieceRow = Workspace.Key === "Scene" && Chosen.Id.startsWith("piece:");
 
   return (
     <div className="in">
@@ -275,26 +322,23 @@ export function Inspector({
         </header>
         <Hero Spec={Type.Hero ? Type.Hero(Chosen, Read) : null} Chosen={Chosen} Read={Read} />
         {Tallies.length > 0 && (
-          <div className="in-tallies">
-            {Tallies.map((Tally) => (
-              <div key={Tally.Label} className="in-tally">
-                <strong>{Tally.Text}{Tally.Unit && <em>{Tally.Unit}</em>}</strong>
-                <small>{Tally.Label}</small>
-              </div>
-            ))}
-          </div>
+          <MetricTrio
+            Metrics={Tallies.slice(0, 3).map((Tally, Index) => ({
+              Label: Tally.Label,
+              Lit: Index === 0,
+              Reading: `${Tally.Text}${Tally.Unit ? " " + Tally.Unit : ""}`,
+            }))}
+          />
         )}
         {Sections.map((Section) => (
-          <section key={Section.Label} className="in-section">
-            <h2><span>{Section.Label}</span>{Section.Note && <small>{Section.Note}</small>}</h2>
+          <PropertyGroup key={Section.Label} Title={Section.Label} RightNote={Section.Note || null}>
             <Fields List={Section.Fields} Read={Read} Write={Write} />
-          </section>
+          </PropertyGroup>
         ))}
 
         {/* Scene Piece → Workspace Layer membership toggles */}
-        {IsScenePiece && Collections.length > 0 && (
-          <section className="in-section in-wlayers">
-            <h2><span>Workspace layers</span><small>Click to assign or open</small></h2>
+        {ScenePieceRow && Collections.length > 0 && (
+          <PropertyGroup Title="Workspace layers" RightNote="ASSIGN OR OPEN">
             <div className="in-wlayer-list">
               {Collections.map((Col) =>
               {
@@ -327,7 +371,7 @@ export function Inspector({
                 );
               })}
             </div>
-          </section>
+          </PropertyGroup>
         )}
       </div>
       <footer className="in-footer"><span>{Type.Label}</span><span>{Workspace.Label} workspace</span></footer>

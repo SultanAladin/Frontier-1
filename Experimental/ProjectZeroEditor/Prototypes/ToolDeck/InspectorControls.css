@@ -1,0 +1,665 @@
+/*==========================================================================================================================================
+                                                          INSPECTORCONTROLS.CSS
+============================================================================================================================================
+  🧩 Texture Studio inspector structural styles ported in ToolDeck's monochrome dark + #3b82f6 blue theme. */
+
+/* ── Collapsible 20 px PropertyGroup (Texture Studio SectionCard) ────────────────────────────────────────────────────────────────────── */
+.ic-group {
+  background: linear-gradient(180deg, #202124 0%, #17181b 100%);
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  border-radius: 20px;
+  margin-bottom: 10px;
+  overflow: visible;
+}
+.ic-group-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 15px;
+  border: 0;
+  background: transparent;
+  color: #eceef3;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ic-group-head:hover .ic-group-title {
+  color: #ffffff;
+}
+.ic-group-icon {
+  flex: none;
+  color: #6aa3ff;
+  opacity: 0.92;
+}
+.ic-group-bar {
+  width: 3px;
+  height: 12px;
+  flex: none;
+  border-radius: 3px;
+  background: #3b82f6;
+}
+.ic-group-title {
+  font-size: 14px;
+  font-weight: 300;
+  letter-spacing: -0.2px;
+  color: #e9ebf0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ic-group-note {
+  margin-left: auto;
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #7d808b;
+  white-space: nowrap;
+}
+.ic-group-chev {
+  flex: none;
+  color: #7c808b;
+  margin-left: 4px;
+  transition: transform 0.16s;
+}
+.ic-group-head .ic-group-note + .ic-group-chev {
+  margin-left: 2px;
+}
+.ic-group-head > .ic-group-title + .ic-group-chev {
+  margin-left: auto;
+}
+.ic-group-chev.folded {
+  transform: rotate(-90deg);
+}
+.ic-group-body {
+  padding: 0 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.ic-hint {
+  margin: -3px 0 2px;
+  font-size: 10.5px;
+  line-height: 1.48;
+  color: #7f838e;
+}
+
+/* ── MetricTrio KPI Row ──────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.ic-trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.ic-kpi {
+  background: #191a1d;
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  border-radius: 15px;
+  padding: 9px 10px;
+  min-width: 0;
+}
+.ic-kpi.lit {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(59, 130, 246, 0.48);
+}
+.ic-kpi-label {
+  display: block;
+  font-size: 9.5px;
+  color: #8a8d98;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ic-kpi.lit .ic-kpi-label {
+  color: #9ec5ff;
+}
+.ic-kpi-reading {
+  display: block;
+  font-size: 16.5px;
+  font-weight: 400;
+  letter-spacing: -0.35px;
+  margin: 1px 0;
+  color: #f2f4f8;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ic-kpi-sub {
+  display: block;
+  font-size: 9px;
+  color: #70747f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ic-kpi.lit .ic-kpi-sub {
+  color: #84b4fb;
+}
+
+/* ── SectionTabs (Texture Studio inspector tabs in monochrome + #3b82f6 blue) ────────────────────────────────────────────────────────── */
+.ic-tabs {
+  display: flex;
+  align-items: stretch;
+  margin: 2px -22px 12px;
+  padding: 0 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.075);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  background: rgba(15, 16, 19, 0.94);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ic-tabs::-webkit-scrollbar {
+  display: none;
+}
+.ic-tab {
+  flex: 1 0 auto;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #868a96;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.14s, border-color 0.14s, background 0.14s;
+}
+.ic-tab:hover {
+  color: #e6e8ef;
+  background: rgba(255, 255, 255, 0.025);
+}
+.ic-tab.on {
+  color: #f4f6fa;
+  border-bottom-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.08);
+}
+.ic-tab.on svg {
+  color: #6aa3ff;
+}
+.ic-tab-count {
+  font-style: normal;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font: 400 9.5px ui-monospace, "SFMono-Regular", Menlo, monospace;
+  background: rgba(255, 255, 255, 0.07);
+  color: #b4b8c4;
+}
+.ic-tab.on .ic-tab-count {
+  background: rgba(59, 130, 246, 0.24);
+  color: #9ec5ff;
+}
+
+/* ── FilterSelect (Texture Studio FilterDropdownPill) ────────────────────────────────────────────────────────────────────────────────── */
+.ic-filter {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ic-filter.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.ic-filter-trigger {
+  width: 100%;
+  height: 32px;
+  padding: 0 0 0 12px;
+  border-radius: 999px;
+  background: #0a0a0c;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  color: #e9ebf0;
+  font: inherit;
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  overflow: hidden;
+  text-align: left;
+  transition: border-color 0.14s, background 0.14s;
+}
+.ic-filter-trigger:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: #101115;
+}
+.ic-filter-trigger[aria-expanded="true"] {
+  border-color: #3b82f6;
+}
+.ic-filter-prefix {
+  color: #7f838f;
+  flex: none;
+}
+.ic-filter-current {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ic-popover {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 80;
+  background: #121418;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 15px;
+  padding: 7px;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.76);
+}
+.ic-popover-search {
+  height: 29px;
+  padding: 0 9px;
+  margin-bottom: 5px;
+  border-radius: 999px;
+  background: #090a0d;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #777b87;
+}
+.ic-popover-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #f0f2f7;
+  font: inherit;
+  font-size: 11px;
+  outline: none;
+}
+.ic-popover-list {
+  max-height: 196px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  scrollbar-width: thin;
+}
+.ic-popover-option {
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #bec2cd;
+  font: inherit;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.ic-popover-option:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+.ic-popover-option.on {
+  background: rgba(59, 130, 246, 0.16);
+  color: #ffffff;
+}
+.ic-popover-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.ic-popover-copy strong {
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ic-popover-copy small {
+  font-size: 9.5px;
+  color: #7c808d;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ic-radio-dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: #3b82f6;
+}
+.ic-add-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.16);
+  color: #8ec0ff;
+  font-size: 9.5px;
+  flex: none;
+}
+.ic-popover-empty {
+  padding: 10px 8px;
+  text-align: center;
+  font-size: 10.5px;
+  color: #747885;
+}
+.ic-popover-foot {
+  display: flex;
+  gap: 5px;
+  padding-top: 6px;
+  margin-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.ic-popover-foot button {
+  flex: 1;
+  height: 25px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  background: #1a1c22;
+  color: #cfd3de;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.ic-popover-foot button:hover {
+  background: #23262e;
+  color: #ffffff;
+}
+
+/* ── ChannelSelector (Texture Studio ChannelMaskRow) ─────────────────────────────────────────────────────────────────────────────────── */
+.ic-ch-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ic-ch-row.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.ic-ch-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.ic-ch-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.ic-ch-chip {
+  height: 25px;
+  padding: 0 7px 0 8px;
+  border-radius: 999px;
+  background: #1a1b20;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e0e3eb;
+  font: inherit;
+  font-size: 10.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+.ic-ch-chip:hover:not(:disabled) {
+  background: #23252d;
+  border-color: rgba(59, 130, 246, 0.48);
+  color: #ffffff;
+}
+.ic-ch-chip > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6aa3ff;
+}
+.ic-ch-empty {
+  font-size: 10.5px;
+  color: #7c808c;
+}
+.ic-ch-add {
+  height: 26px;
+  padding: 0 0 0 9px;
+  border-radius: 999px;
+  background: #0a0b0e;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: #d8dbe3;
+  font: inherit;
+  font-size: 10.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.ic-ch-add:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+.ic-ch-add > em {
+  font-style: normal;
+  color: #838794;
+  font-size: 10px;
+}
+.ic-ch-add .fd-caret-divider {
+  width: 24px;
+}
+
+/* ── MultiStopStrip (Texture Studio MultiColourRow + ColorRamp) ──────────────────────────────────────────────────────────────────────── */
+.ic-stops {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ic-stops-count {
+  font-size: 9.5px;
+  color: #787c88;
+}
+.ic-stops-bar {
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+.ic-stops-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.ic-stop-chip {
+  height: 26px;
+  padding: 0 7px 0 4px;
+  border-radius: 999px;
+  background: #0a0b0e;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ic-stop-chip.on {
+  border-color: #3b82f6;
+  background: rgba(59, 130, 246, 0.13);
+}
+.ic-stop-dot {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  cursor: pointer;
+}
+.ic-stop-chip > span {
+  font: 400 9.5px ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color: #bfc3ce;
+  cursor: pointer;
+}
+.ic-stop-del {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #7b7f8b;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.ic-stop-del:hover {
+  color: #f87171;
+}
+.ic-stop-add {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: #0b0c10;
+  color: #d6d9e2;
+  font: inherit;
+  font-size: 10.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.ic-stop-add:hover:not(:disabled) {
+  border-color: rgba(59, 130, 246, 0.52);
+}
+
+/* ── FalloffCurve (Texture Studio CurveRow in #3b82f6 blue) ──────────────────────────────────────────────────────────────────────────── */
+.ic-curve {
+  padding: 9px;
+  border-radius: 14px;
+  background: #101115;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.ic-curve-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.ic-curve-head .fd-label {
+  margin: 0;
+}
+.ic-curve-head small {
+  font-size: 9.5px;
+  color: #7a7e8a;
+}
+.ic-curve-svg {
+  width: 100%;
+  height: 92px;
+  display: block;
+  background: #090a0d;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: crosshair;
+  touch-action: none;
+}
+.ic-curve-grid line {
+  stroke: rgba(255, 255, 255, 0.06);
+  stroke-width: 1;
+}
+.ic-curve-diag {
+  stroke: rgba(255, 255, 255, 0.12);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.ic-curve-area {
+  fill: rgba(59, 130, 246, 0.16);
+}
+.ic-curve-path {
+  fill: none;
+  stroke: #60a5fa;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.ic-curve-handle {
+  fill: #12141a;
+  stroke: #60a5fa;
+  stroke-width: 2;
+  cursor: grab;
+}
+.ic-curve-handle.on,
+.ic-curve-handle:hover {
+  fill: #60a5fa;
+  stroke: #0b0d12;
+}
+.ic-curve-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+.ic-curve-presets button {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  background: #181a20;
+  color: #a8acb8;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.ic-curve-presets button:hover:not(:disabled) {
+  color: #ffffff;
+  border-color: rgba(59, 130, 246, 0.5);
+}
+
+/* ── OperationRow (Texture Studio ActionRow in monochrome + #3b82f6 blue) ────────────────────────────────────────────────────────────── */
+.ic-ops {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 7px;
+}
+.ic-op-btn {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: #202228;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #dedfe6;
+  font: inherit;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.ic-op-btn:hover:not(:disabled) {
+  background: #292c34;
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+.ic-op-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ic-op-btn.accent {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #ffffff;
+  font-weight: 500;
+}
+.ic-op-btn.accent:hover:not(:disabled) {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+.ic-op-btn.danger:hover:not(:disabled) {
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fca5a5;
+}

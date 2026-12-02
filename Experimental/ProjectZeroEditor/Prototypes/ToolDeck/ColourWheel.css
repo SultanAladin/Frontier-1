@@ -1,0 +1,370 @@
+/*==========================================================================================================================================
+                                                              COLOURWHEEL.CSS
+============================================================================================================================================
+  🧩 Inline sRGB / HSV colour picker styled in ToolDeck's monochrome dark + #3b82f6 blue theme. */
+
+.cw {
+  margin-top: 7px;
+  padding: 13px;
+  border-radius: 18px;
+  background: #141518;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 0;
+}
+.cw-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 10.5px;
+  color: #d2d4dc;
+}
+.cw-head svg {
+  color: #6aa3ff;
+}
+.cw-head small {
+  margin-left: auto;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  color: #7c808b;
+}
+
+.cw-square {
+  height: 114px;
+  position: relative;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(0deg, #000, transparent),
+    linear-gradient(90deg, #fff, transparent),
+    var(--hue-colour, #3b82f6);
+  touch-action: none;
+  cursor: crosshair;
+  overflow: hidden;
+  outline: none;
+}
+.cw-square[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cw-square:focus-visible {
+  box-shadow: 0 0 0 1.5px #3b82f6;
+}
+.cw-square > i {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.72), 0 2px 5px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.cw-hue {
+  margin-top: 10px;
+}
+.cw-hue-label {
+  display: block;
+  font-size: 10px;
+  color: #9c9fa9;
+  margin-bottom: 4px;
+}
+.cw-hue-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+}
+.cw-hue-num {
+  width: 72px;
+  height: 26px;
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  border-radius: 13px;
+  background: #08080a;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+.cw-hue-num input {
+  width: 44px;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #f0f0f3;
+  font: 400 10.5px "DM Sans", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.cw-hue-num input::-webkit-inner-spin-button,
+.cw-hue-num input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.cw-hue-num span {
+  width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #16171a;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  color: #7e818c;
+  font-size: 10px;
+}
+.cw-hue-range {
+  flex: 1;
+  min-width: 40px;
+  height: 22px;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(90deg, #ff3b3b, #ffea3b, #3bff55, #3bffff, #3b5bff, #ff3bff, #ff3b3b);
+  cursor: ew-resize;
+  margin: 0;
+  padding: 0;
+}
+.cw-hue-range::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: rgba(16, 17, 20, 0.55);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.cw-hue-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: rgba(16, 17, 20, 0.55);
+}
+
+.cw-hex {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  height: 30px;
+  padding: 0 10px 0 6px;
+  border-radius: 999px;
+  background: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.cw-hex > i {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+.cw-hex > input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #ebedf2;
+  font: 400 11px ui-monospace, "SFMono-Regular", Menlo, monospace;
+  letter-spacing: 0.4px;
+  outline: none;
+}
+.cw-hex > span {
+  font-size: 8.5px;
+  letter-spacing: 0.8px;
+  color: #747884;
+}
+
+.cw-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+.cw-swatches > button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+.cw-swatches > button:hover:not(:disabled) {
+  transform: scale(1.1);
+}
+.cw-swatches > button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px #141518, 0 0 0 3.5px #3b82f6;
+}
+
+.cw-source-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 10px;
+}
+.cw-source-tabs > button {
+  height: 25px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #0c0d10;
+  color: #979ba6;
+  font: inherit;
+  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.cw-source-tabs > button:hover:not(:disabled) {
+  color: #ebedf2;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.cw-source-tabs > button[aria-pressed="true"] {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(59, 130, 246, 0.55);
+  color: #9bc5ff;
+}
+
+.cw-groups {
+  margin-top: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cw-group-row > small {
+  display: block;
+  font-size: 9px;
+  color: #858996;
+  margin-bottom: 4px;
+}
+.cw-group-row .cw-swatches {
+  margin-top: 0;
+}
+
+.cw-named {
+  margin-top: 9px;
+}
+.cw-filter-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 7px;
+}
+.cw-filter-strip > button {
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0c0d10;
+  color: #8c909c;
+  font: inherit;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.cw-filter-strip > button.on {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.cw-named-grid {
+  max-height: 144px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  scrollbar-width: thin;
+}
+.cw-named-chip {
+  height: 26px;
+  padding: 0 9px 0 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #0b0c0e;
+  color: #d0d3dc;
+  font: inherit;
+  font-size: 10.5px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  text-align: left;
+}
+.cw-named-chip:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: #121418;
+}
+.cw-named-chip.on {
+  border-color: rgba(59, 130, 246, 0.58);
+  background: rgba(59, 130, 246, 0.14);
+}
+.cw-named-chip > i {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+.cw-named-chip > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-named-chip > code {
+  font: 400 9.5px ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color: #7e828f;
+}
+
+.cw-generate {
+  margin-top: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cw-generate > button {
+  height: 27px;
+  padding: 0 9px 0 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0b0c0e;
+  color: #d6d9e2;
+  font: inherit;
+  font-size: 10.5px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  text-align: left;
+}
+.cw-generate > button:hover:not(:disabled) {
+  border-color: rgba(59, 130, 246, 0.52);
+  background: #12151b;
+}
+.cw-generate > button > i {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.cw-generate > button > span {
+  flex: 1;
+}
+.cw-generate > button > code {
+  font: 400 9.5px ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color: #7d828f;
+}

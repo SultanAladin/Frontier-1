@@ -290,6 +290,14 @@ export function LayerSwatch({ WorkspaceKey, Layer, MaskView = false, Size = 36 }
         </>
       )}
       {Kind === "Fill" && <rect x="3" y="3" width="30" height="30" rx="6" fill={C1} />}
+      {Kind === "Text" && (
+        <>
+          <rect x="3" y="3" width="30" height="30" rx="6" fill="#101218" stroke={C1} strokeWidth="1.5" />
+          <text x="18" y="22.5" textAnchor="middle" fill={C1} fontSize="13" fontWeight="700" fontFamily="sans-serif">
+            {(Layer?.StampText || "Aa").slice(0, 3)}
+          </text>
+        </>
+      )}
     </svg>
   );
 }
