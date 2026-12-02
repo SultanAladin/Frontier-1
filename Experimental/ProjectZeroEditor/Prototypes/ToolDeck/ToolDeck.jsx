@@ -70,7 +70,7 @@ const Keycap = ({ Text }) => (Text ? <kbd className="td-key">{Text}</kbd> : null
 
 // ---------------------------------------------------------------------------------------------------- deck buttons
 
-function ToolButton({ Group, Tool, Memory, Run, Hint, Order, Stack = null })
+function ToolButton({ Group, Tool, Memory, Run, Inspect, Hint, Order, Stack = null })
 {
   const Full = Id(Group, Tool);
   const Lit = Tool.Mode === "Tool" ? Memory.Active === Full : Tool.Mode === "Toggle" ? !!Memory.Toggled[Full] : false;
@@ -82,6 +82,14 @@ function ToolButton({ Group, Tool, Memory, Run, Hint, Order, Stack = null })
     if (Tool.Mode === "Command") AssignFlash((Count) => Count + 1);
     Run(Group, Tool);
   };
+  const Context = (Event) =>
+  {
+    Event.preventDefault();
+    if (Stack) { Stack.Open(Event.currentTarget); return; }
+    if (Tool.Mode === "Tool" && !Lit) Run(Group, Tool);
+    const Rect = Event.currentTarget.getBoundingClientRect();
+    Inspect?.(Group, Tool, { X: Rect.left, Y: Rect.bottom + 8 });
+  };
   return (
     <button
       type="button"
@@ -91,7 +99,7 @@ function ToolButton({ Group, Tool, Memory, Run, Hint, Order, Stack = null })
       aria-pressed={Tool.Mode === "Command" ? undefined : Lit}
       data-tool={Full}
       onClick={Press}
-      onContextMenu={Stack ? (Event) => { Event.preventDefault(); Stack.Open(Event.currentTarget); } : undefined}
+      onContextMenu={Context}
       onPointerDown={Stack ? (Event) => { const Target = Event.currentTarget; Hold.current = setTimeout(() => { Hold.current = "opened"; Stack.Open(Target); }, 320); } : undefined}
       onPointerUp={Stack ? (Event) => { if (Hold.current === "opened") Event.preventDefault(); clearTimeout(Hold.current); } : undefined}
       onClickCapture={Stack ? (Event) => { if (Hold.current === "opened") { Hold.current = null; Event.stopPropagation(); } } : undefined}
@@ -120,7 +128,7 @@ function useDismiss(Open, Close, Inside, Ignore = "")
   }, [Open]);
 }
 
-function Flyout({ Spot, Groups, Memory, Run, Close })
+function Flyout({ Spot, Groups, Memory, Run, Inspect, Close })
 {
   const Inside = useRef(null);
   useDismiss(true, Close, Inside, ".td-notch, .td-more");
@@ -137,7 +145,21 @@ function Flyout({ Spot, Groups, Memory, Run, Close })
             const Lit = Tool.Mode === "Tool" ? Memory.Active === Full : Tool.Mode === "Toggle" ? !!Memory.Toggled[Full] : false;
             const Symbol = Tool.Symbol;
             return (
-              <button key={Full} type="button" role="option" aria-selected={Lit} className={"td-flyout-row" + (Lit ? " lit" : "")} onClick={() => { Run(Group, Tool); if (Tool.Mode !== "Toggle") Close(); }}>
+              <button
+                key={Full}
+                type="button"
+                role="option"
+                aria-selected={Lit}
+                className={"td-flyout-row" + (Lit ? " lit" : "")}
+                onClick={() => { Run(Group, Tool); if (Tool.Mode !== "Toggle") Close(); }}
+                onContextMenu={(Event) =>
+                {
+                  Event.preventDefault();
+                  if (Tool.Mode === "Tool" && !Lit) Run(Group, Tool);
+                  Close();
+                  Inspect?.(Group, Tool, { X: Event.clientX, Y: Event.clientY });
+                }}
+              >
                 <Symbol size={15} strokeWidth={1.7} />
                 <span>{Tool.Label}<small>{Tool.Hint}</small></span>
                 {Tool.Mode === "Toggle" ? <i className={"td-switch" + (Lit ? " on" : "")} /> : <Keycap Text={Tool.Shortcut} />}
@@ -284,7 +306,7 @@ export const ToolDeck = forwardRef(function ToolDeck({ Report = null }, Outside)
   {
     const Box = GroupsBox.current;
     if (!Box) return;
-    const Measure = () => AssignRoom(Box.clientWidth);
+    const Measure = () => { if (Box.clientWidth > 0) AssignRoom(Box.clientWidth); };
     Measure();
     const Watch = new ResizeObserver(Measure);
     Watch.observe(Box);
@@ -304,6 +326,12 @@ export const ToolDeck = forwardRef(function ToolDeck({ Report = null }, Outside)
     });
     Report?.({ Topic: "Tool", Workspace: Workspace.Key, Group: Group.Key, Tool: Tool.Key, Mode: Tool.Mode, Label: Tool.Label });
   };
+  const Inspect = (Group, Tool, Spot) =>
+  {
+    AssignHint(null);
+    clearTimeout(HintTimer.current);
+    Report?.({ Topic: "InspectTool", Workspace: Workspace.Key, Group: Group.Key, Tool: Tool.Key, Spot });
+  };
   useImperativeHandle(Outside, () => ({
     Run: (GroupKey, ToolKey) =>
     {
@@ -311,6 +339,7 @@ export const ToolDeck = forwardRef(function ToolDeck({ Report = null }, Outside)
       const Tool = Group?.Tools.find((Each) => Each.Key === ToolKey);
       if (Tool) Run(Group, Tool);
     },
+    OpenWorkspace: (Key) => OpenWorkspace(Key),
     Active: () => ActiveOf(Workspace),
   }));
   const OpenWorkspace = (Key) =>
@@ -427,7 +456,7 @@ export const ToolDeck = forwardRef(function ToolDeck({ Report = null }, Outside)
               return (
                 <div key={Group.Key} className="td-group folded" data-group={Group.Key}>
                   <div className="td-capsule">
-                    <ToolButton Group={Group} Tool={Face} Memory={Memory} Run={Run} Hint={Hinted} Order={Order++}
+                    <ToolButton Group={Group} Tool={Face} Memory={Memory} Run={Run} Inspect={Inspect} Hint={Hinted} Order={Order++}
                       Stack={{ Count: Group.Tools.length, Holds, Open: (Target) => OpenStack([Group], Target) }} />
                   </div>
                   {Caption}
@@ -437,7 +466,7 @@ export const ToolDeck = forwardRef(function ToolDeck({ Report = null }, Outside)
             return (
               <div key={Group.Key} className="td-group" data-group={Group.Key}>
                 <div className="td-capsule">
-                  {Group.Tools.map((Tool) => <ToolButton key={Tool.Key} Group={Group} Tool={Tool} Memory={Memory} Run={Run} Hint={Hinted} Order={Order++} />)}
+                  {Group.Tools.map((Tool) => <ToolButton key={Tool.Key} Group={Group} Tool={Tool} Memory={Memory} Run={Run} Inspect={Inspect} Hint={Hinted} Order={Order++} />)}
                 </div>
                 {Caption}
               </div>
@@ -455,14 +484,25 @@ export const ToolDeck = forwardRef(function ToolDeck({ Report = null }, Outside)
             </div>
           )}
         </div>
-        <div className="td-readout" aria-live="polite">
+        <button
+          type="button"
+          className="td-readout"
+          aria-live="polite"
+          title={Active ? `${Active.Tool.Label} settings · click or right-click` : undefined}
+          onClick={(Event) =>
+          {
+            if (!Active) return;
+            const Rect = Event.currentTarget.getBoundingClientRect();
+            Inspect(Active.Group, Active.Tool, { X: Rect.left, Y: Rect.bottom + 10 });
+          }}
+        >
           {Active ? (
             <>
               <strong><i />{Active.Tool.Label}<Keycap Text={Active.Tool.Shortcut} /></strong>
               <small>{Active.Tool.Hint}</small>
             </>
           ) : <small>No tool</small>}
-        </div>
+        </button>
         <label className="td-view">
           <span className="td-view-box">
             <select aria-label={Workspace.Label + " debug view"} value={DebugOf(Workspace)} onChange={(Event) => AssignDebug(Event.target.value)}>
@@ -473,7 +513,7 @@ export const ToolDeck = forwardRef(function ToolDeck({ Report = null }, Outside)
           <span className="td-caption">Debug</span>
         </label>
       </div>
-      {Open && <Flyout Spot={Open.Spot} Groups={Open.Groups} Memory={Memory} Run={Run} Close={() => AssignOpen(null)} />}
+      {Open && <Flyout Spot={Open.Spot} Groups={Open.Groups} Memory={Memory} Run={Run} Inspect={Inspect} Close={() => AssignOpen(null)} />}
       {Picker && <WorkspacePicker Spot={Picker} Current={Current} Pinned={Pinned} Open={OpenWorkspace} TogglePin={TogglePin} Close={() => AssignPicker(null)} />}
       {Hint && !Open && <HintTip Hint={Hint} />}
     </div>

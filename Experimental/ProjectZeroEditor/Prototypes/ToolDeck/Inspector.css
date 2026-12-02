@@ -21,14 +21,16 @@
 .in-heading {
   margin-bottom: 14px;
 }
-.in-breadcrumb {
+.in-breadcrumb,
+.in-crumb {
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 9px;
   color: #919191;
 }
-.in-breadcrumb button {
+.in-breadcrumb button,
+.in-crumb button {
   height: 26px;
   display: inline-flex;
   align-items: center;
@@ -40,8 +42,10 @@
   color: #9a9a9a;
   font: inherit;
   font-size: 9.5px;
+  cursor: pointer;
 }
-.in-breadcrumb button:hover {
+.in-breadcrumb button:hover,
+.in-crumb button:hover {
   color: #eee;
   border-color: #555;
 }
@@ -207,4 +211,82 @@
 }
 .in-empty small {
   font-size: 10px;
+}
+
+/* Scene piece workspace-layer membership list */
+.in-wlayer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.in-wlayer-row {
+  --col-tint: #3b82f6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.in-wlayer-toggle {
+  flex: 1;
+  min-width: 0;
+  height: 31px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid #282828;
+  background: #181818;
+  color: #a8a8a8;
+  font: inherit;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.in-wlayer-row.on .in-wlayer-toggle {
+  border-color: color-mix(in srgb, var(--col-tint) 55%, #2a2a2a);
+  background: color-mix(in srgb, var(--col-tint) 14%, #181818);
+  color: #f0f0f0;
+}
+.in-wlayer-check {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 4px;
+  border: 1px solid #454545;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+.in-wlayer-row.on .in-wlayer-check {
+  background: var(--col-tint);
+  border-color: var(--col-tint);
+}
+.in-wlayer-icon {
+  flex: none;
+  color: var(--col-tint);
+}
+.in-wlayer-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.in-wlayer-toggle small {
+  font-size: 8.5px;
+  color: #767676;
+}
+.in-wlayer-open {
+  width: 31px;
+  height: 31px;
+  flex: none;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--col-tint) 50%, #2a2a2a);
+  background: color-mix(in srgb, var(--col-tint) 16%, #181818);
+  color: #dff0ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }

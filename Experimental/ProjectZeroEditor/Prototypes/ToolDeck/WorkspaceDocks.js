@@ -14,8 +14,9 @@ import {
   MoveUpRight, Target, Box, ArrowDown, ArrowUp, Flame, Scissors, Sparkles, Spline as Curve, Route, BrickWall, Cable, Layers, Image, Activity,
   Gauge, ScanLine, Mountain, Droplets, Sun, Moon, Cloud, Eye, Lock, Magnet, Waves, Shield, Repeat, Zap, Footprints, Gem,
 } from "lucide-react";
-import { Slide, Flip, Pick, Tint, Line } from "./Fields.jsx";
+import { Slide, Flip, Pick, Drop, Tint, Line } from "./Fields.jsx";
 import { Levels, Folders } from "./Levels.js";
+import { WorkspaceMeta } from "./WorkspaceCollections.js";
 
 const Row = (Id, Name, Meta, Type, Look = {}, Depth = 1, Start = {}) => ({ Id, Name, Meta, Type, Depth, Start, ...Look });
 const FolderRow = (Id, Name, Meta) => ({ Id, Name, Meta, Type: "Folder", Depth: 0, Folder: true });
@@ -27,16 +28,34 @@ const Transform = Section("Transform", [Slide("x", "Position X", -500, 500, 0, "
 
 const Scene = {
   Title: "Outliner",
-  Subtitle: (Ctx) => `${Ctx.Level.Name} · ${Ctx.Level.Pieces.length} pieces`,
-  Rows: (Ctx) => Folders.flatMap((Each) =>
-  {
-    const Inside = Ctx.Level.Pieces.filter((Piece) => Each.Holds.includes(Piece.Category));
-    if (!Inside.length) return [];
-    return [
-      FolderRow("folder:" + Each.Key, Each.Key, `${Inside.length} piece${Inside.length === 1 ? "" : "s"}`),
-      ...Inside.map((Piece) => Row("piece:" + Piece.Name, Piece.Name, Piece.Meta, Piece.Category, Piece.Picture ? { Picture: Piece.Picture } : { Symbol: Piece.Symbol }, 1, Piece.Start)),
-    ];
-  }),
+  Subtitle: (Ctx) => `${Ctx.Level.Name} · ${Ctx.Level.Pieces.length} pieces · ${(Ctx.Collections || []).length} layers`,
+  Rows: (Ctx) => [
+    ...Folders.flatMap((Each) =>
+    {
+      const Inside = Ctx.Level.Pieces.filter((Piece) => Each.Holds.includes(Piece.Category));
+      if (!Inside.length) return [];
+      return [
+        FolderRow("folder:" + Each.Key, Each.Key, `${Inside.length} piece${Inside.length === 1 ? "" : "s"}`),
+        ...Inside.map((Piece) => Row("piece:" + Piece.Name, Piece.Name, Piece.Meta, Piece.Category, Piece.Picture ? { Picture: Piece.Picture } : { Symbol: Piece.Symbol }, 1, Piece.Start)),
+      ];
+    }),
+    ...(Ctx.Collections?.length
+      ? [
+        FolderRow("folder:Workspace layers", "Workspace layers", `${Ctx.Collections.length} assigned`),
+        ...Ctx.Collections.map((Col) => ({
+          Id: Col.Key,
+          Name: Col.Name,
+          Meta: `${WorkspaceMeta(Col.TargetWorkspace).Label} · ${Col.Members.length} piece${Col.Members.length === 1 ? "" : "s"}`,
+          Type: "WorkspaceCollection",
+          CollectionKey: Col.Key,
+          TargetWorkspace: Col.TargetWorkspace,
+          Tint: Col.Tint,
+          Depth: 1,
+          Symbol: Layers,
+        })),
+      ]
+      : []),
+  ],
   Footer: [["REALTIME", "60 fps"], ["QUALITY", "Standard"], ["SUN", "32°"]],
   Types: {
     Folder,
@@ -81,18 +100,39 @@ const Island = { Label: "UV island", Tallies: (Chosen, Read) => [{ Text: Math.ro
 const UV = {
   Title: "UV sets",
   Subtitle: (Ctx) => `${Ctx.Selection?.Name || "Nothing selected"} · 2 channels`,
-  Rows: () => [
-    FolderRow("folder:channels", "Channels", "2 UV channels"),
-    Row("uv0", "UV0 · Texture", "2048 · 6 islands", "Channel", { Symbol: Grid2x2 }),
-    Row("uv1", "UV1 · Lightmap", "512 · no overlaps", "Channel", { Symbol: Grid2x2 }, 1, { size: "512", margin: 8 }),
-    FolderRow("folder:islands", "Islands", "6 in UV0"),
-    Row("body", "Body panels", "38% of space", "Island", { Symbol: RectangleHorizontal }),
-    Row("doors", "Doors", "16%", "Island", { Symbol: Square }),
-    Row("bumpers", "Bumpers", "11%", "Island", { Symbol: RectangleHorizontal }),
-    Row("glass", "Glass", "9%", "Island", { Symbol: Hexagon }),
-    Row("wheels", "Wheels", "14%", "Island", { Symbol: Circle }, 1, { stretch: 7 }),
-    Row("interior", "Interior", "12%", "Island", { Symbol: Square }),
-  ],
+  Rows: (Ctx) =>
+  {
+    const Cat = Ctx.Selection?.Category || "Vehicle";
+    const Islands = Cat === "Prop"
+      ? [
+        Row("truss", "Primary truss", "42% of space", "Island", { Symbol: RectangleHorizontal }),
+        Row("banner", "Signage banner", "26%", "Island", { Symbol: Square }),
+        Row("footing", "Base footings", "18%", "Island", { Symbol: Hexagon }),
+        Row("lamps", "Lamp housings", "14%", "Island", { Symbol: Circle }, 1, { stretch: 2 }),
+      ]
+      : Cat === "Landscape"
+        ? [
+          Row("tile-nw", "Sector 0 · 0", "25% · macro", "Island", { Symbol: Square }, 1, { density: 256, stretch: 1 }),
+          Row("tile-ne", "Sector 1 · 0", "25% · macro", "Island", { Symbol: Square }, 1, { density: 256, stretch: 1 }),
+          Row("tile-sw", "Sector 0 · 1", "25% · macro", "Island", { Symbol: Square }, 1, { density: 256, stretch: 1 }),
+          Row("tile-se", "Sector 1 · 1", "25% · macro", "Island", { Symbol: Square }, 1, { density: 256, stretch: 1 }),
+        ]
+        : [
+          Row("body", "Body panels", "38% of space", "Island", { Symbol: RectangleHorizontal }),
+          Row("doors", "Doors", "16%", "Island", { Symbol: Square }),
+          Row("bumpers", "Bumpers", "11%", "Island", { Symbol: RectangleHorizontal }),
+          Row("glass", "Glass", "9%", "Island", { Symbol: Hexagon }),
+          Row("wheels", "Wheels", "14%", "Island", { Symbol: Circle }, 1, { stretch: 7 }),
+          Row("interior", "Interior", "12%", "Island", { Symbol: Square }),
+        ];
+    return [
+      FolderRow("folder:channels", "Channels", "2 UV channels"),
+      Row("uv0", "UV0 · Texture", `2048 · ${Islands.length} islands`, "Channel", { Symbol: Grid2x2 }),
+      Row("uv1", "UV1 · Lightmap", "512 · no overlaps", "Channel", { Symbol: Grid2x2 }, 1, { size: "512", margin: 8 }),
+      FolderRow("folder:islands", "Islands", `${Islands.length} in UV0`),
+      ...Islands,
+    ];
+  },
   Footer: [["USED", "82%"], ["OVERLAPS", "0"], ["STRETCH", "3% avg"]],
   Types: {
     Folder,
@@ -104,27 +144,58 @@ const UV = {
 // ---------------------------------------------------------------------------------------------------- Material
 
 const MaterialSlot = {
-  Label: "Material slot",
-  Hero: (Chosen, Read) => ({ Sphere: { Albedo: Read("albedo", Chosen.Start.albedo), Roughness: Read("roughness", Chosen.Start.roughness) / 100, Metallic: Read("metallic", Chosen.Start.metallic) / 100, Coat: Read("coat", Chosen.Start.coat ?? 0) / 100, Glow: Read("glow", Chosen.Start.glow ?? 0) }, Caption: Read("shading", "Standard") }),
-  Tallies: (Chosen, Read) => [{ Text: Read("roughness", Chosen.Start.roughness), Unit: "%", Label: "ROUGHNESS" }, { Text: Read("metallic", Chosen.Start.metallic), Unit: "%", Label: "METALLIC" }],
+  Label: "OpenPBR material",
+  Hero: (Chosen, Read) => ({ Sphere: { Albedo: Read("albedo", Chosen.Start.albedo), Roughness: Read("roughness", Chosen.Start.roughness) / 100, Metallic: Read("metallic", Chosen.Start.metallic) / 100, Coat: Read("coat", Chosen.Start.coat ?? 0) / 100, Glow: Read("glow", Chosen.Start.glow ?? 0) }, Caption: `${Read("shading", Chosen.Start.shading || "Standard")} · IOR ${Read("ior", 1.5).toFixed(2)}` }),
+  Tallies: (Chosen, Read) => [{ Text: Read("roughness", Chosen.Start.roughness), Unit: "%", Label: "ROUGHNESS" }, { Text: Read("metallic", Chosen.Start.metallic), Unit: "%", Label: "METALLIC" }, { Text: Read("coat", Chosen.Start.coat ?? 0), Unit: "%", Label: "COAT" }],
   Sections: [
-    Section("Surface", [Pick("shading", "Shading", ["Standard", "Car paint", "Glass", "Cloth"]), Tint("albedo", "Albedo", "#808080"), Slide("roughness", "Roughness", 0, 100, 50, "%"), Slide("metallic", "Metallic", 0, 100, 0, "%"), Slide("coat", "Clear coat", 0, 100, 0, "%"), Slide("normal", "Normal strength", 0, 200, 100, "%"), Slide("glow", "Glow", 0, 50, 0, "nits")]),
-    Section("Options", [Flip("twoSided", "Two-sided", false, Layers), Flip("shadows", "Cast shadows", true, Sun), Flip("decals", "Takes decals", true, Image)]),
+    Section("Base · specular", [
+      Drop("shading", "Shading model", ["Standard", "Car paint", "Glass", "Cloth", "Subsurface"], "Standard"),
+      Tint("albedo", "Base colour", "#808080", ["#1d3c78", "#ef4444", "#f59e0b", "#10b981", "#d8d8d8", "#1a1a1a"]),
+      Slide("roughness", "Roughness", 0, 100, 50, "%"),
+      Slide("metallic", "Metallic", 0, 100, 0, "%"),
+      Slide("ior", "Specular IOR", 1, 2.6, 1.5, "", 0.05),
+      Slide("aniso", "Anisotropy", 0, 100, 0, "%"),
+    ], "Texture Studio OpenPBR surface"),
+    Section("Coat · sheen · emission", [
+      Slide("coat", "Clear coat", 0, 100, 0, "%"),
+      Slide("coatRough", "Coat roughness", 0, 100, 8, "%"),
+      Slide("sheen", "Cloth sheen / fuzz", 0, 100, 0, "%"),
+      Slide("normal", "Normal strength", 0, 200, 100, "%"),
+      Slide("glow", "Emission", 0, 50, 0, "nits"),
+    ]),
+    Section("UV · options", [
+      Slide("tiling", "UV tiling", 0.25, 16, 1, "×", 0.25),
+      Flip("triplanar", "Triplanar mapping", false, Box),
+      Flip("twoSided", "Two-sided", false, Layers),
+      Flip("shadows", "Cast shadows", true, Sun),
+      Flip("decals", "Receives stamps", true, Image),
+    ]),
   ],
 };
 const Ball = (Albedo, Roughness, Metallic, Extra = {}) => ({ Start: { albedo: Albedo, roughness: Roughness, metallic: Metallic, ...Extra } });
 const Material = {
   Title: "Material slots",
-  Subtitle: (Ctx) => `${Ctx.Selection?.Name || "Nothing selected"} · 6 slots`,
-  Rows: () => [
-    { ...Row("paint", "Body paint", "Car paint · slot 0", "Slot", { Sphere: true }, 0), ...Ball("#1d3c78", 22, 60, { coat: 100, shading: "Car paint" }) },
-    { ...Row("glass", "Glass", "Glass · slot 1", "Slot", { Sphere: true }, 0), ...Ball("#8aa3b5", 2, 0, { shading: "Glass" }) },
-    { ...Row("chrome", "Chrome trim", "Standard · slot 2", "Slot", { Sphere: true }, 0), ...Ball("#d8d8d8", 6, 100) },
-    { ...Row("rubber", "Tyre rubber", "Standard · slot 3", "Slot", { Sphere: true }, 0), ...Ball("#1a1a1a", 88, 0) },
-    { ...Row("lens", "Headlight lens", "Glass · slot 4", "Slot", { Sphere: true }, 0), ...Ball("#f4f1e6", 4, 0, { glow: 30, shading: "Glass" }) },
-    { ...Row("fabric", "Interior fabric", "Cloth · slot 5", "Slot", { Sphere: true }, 0), ...Ball("#3b3833", 96, 0, { shading: "Cloth" }) },
-  ].map((Each) => ({ ...Each, Start: { ...Each.Start } })),
-  Footer: [["SLOTS", "6"], ["TEXTURES", "14"], ["SHADERS", "3"]],
+  Subtitle: (Ctx) => `${Ctx.Selection?.Name || "Nothing selected"} · OpenPBR slots`,
+  Rows: (Ctx) =>
+  {
+    const Cat = Ctx.Selection?.Category || "Vehicle";
+    const Slots = Cat === "Vehicle"
+      ? [
+        { ...Row("paint", "Body paint", "Car paint · slot 0", "Slot", { Sphere: true }, 0), ...Ball("#1d3c78", 22, 60, { coat: 100, shading: "Car paint" }) },
+        { ...Row("glass", "Windscreen glass", "Glass · slot 1", "Slot", { Sphere: true }, 0), ...Ball("#8aa3b5", 2, 0, { shading: "Glass", ior: 1.52 }) },
+        { ...Row("chrome", "Alloy · chrome", "Standard · slot 2", "Slot", { Sphere: true }, 0), ...Ball("#d8d8d8", 6, 100) },
+        { ...Row("rubber", "Tyre compound", "Standard · slot 3", "Slot", { Sphere: true }, 0), ...Ball("#1a1a1a", 88, 0) },
+        { ...Row("lens", "Headlight lens", "Glass · slot 4", "Slot", { Sphere: true }, 0), ...Ball("#f4f1e6", 4, 0, { glow: 30, shading: "Glass" }) },
+        { ...Row("fabric", "Cabin Alcantara", "Cloth · slot 5", "Slot", { Sphere: true }, 0), ...Ball("#3b3833", 92, 0, { shading: "Cloth", sheen: 65 }) },
+      ]
+      : [
+        { ...Row("steel", "Painted structure", "Standard · slot 0", "Slot", { Sphere: true }, 0), ...Ball("#334155", 38, 70) },
+        { ...Row("asphalt", "Surface aggregate", "Standard · slot 1", "Slot", { Sphere: true }, 0), ...Ball("#27272a", 84, 0) },
+        { ...Row("banner", "Woven banner", "Cloth · slot 2", "Slot", { Sphere: true }, 0), ...Ball("#e05a2b", 74, 0, { shading: "Cloth", sheen: 45 }) },
+      ];
+    return Slots.map((Each) => ({ ...Each, Start: { ...Each.Start } }));
+  },
+  Footer: [["SLOTS", "6"], ["SHADING", "OpenPBR"], ["TEXTURES", "14"]],
   Types: { Slot: MaterialSlot },
 };
 
@@ -157,21 +228,63 @@ const Paint = {
   },
 };
 
+const Pattern = {
+  Title: "Pattern stack",
+  Subtitle: (Ctx) => `${Ctx.Selection?.Name || "Surface"} · seamless tile motifs`,
+  UsesLayerStack: true,
+  Rows: () => [],
+  Footer: [["TILE", "2048²"], ["WRAP", "Seamless"], ["CHANNELS", "5"]],
+  Types: { Folder },
+};
+
+const Stamp = {
+  Title: "Stamp stack",
+  Subtitle: (Ctx) => `${Ctx.Selection?.Name || "Surface"} · vector · text decals`,
+  UsesLayerStack: true,
+  Rows: () => [],
+  Footer: [["STAMP", "512²"], ["MODE", "Tangent"], ["CHANNELS", "5"]],
+  Types: { Folder },
+};
+
 // ---------------------------------------------------------------------------------------------------- Texture baking
 
 const Bake = {
   Title: "Bake outputs",
   Subtitle: (Ctx) => `${Ctx.Selection?.Name || "Nothing selected"} · high to low`,
   Rows: () => [
-    Row("normal", "Normal", "2048 · done", "Output", { Symbol: Layers }, 0),
-    Row("occlusion", "Occlusion", "2048 · done", "Output", { Symbol: Circle }, 0, { samples: 128 }),
+    Row("normal", "Tangent normal", "2048 · done", "Output", { Symbol: Layers }, 0),
+    Row("worldNormal", "World-space normal", "2048 · done", "Output", { Symbol: Waves }, 0),
+    Row("occlusion", "Ambient occlusion", "2048 · done", "Output", { Symbol: Circle }, 0, { samples: 128 }),
     Row("curvature", "Curvature", "2048 · done", "Output", { Symbol: Activity }, 0),
     Row("thickness", "Thickness", "1024 · queued", "Output", { Symbol: ScanLine }, 0, { size: "1024" }),
-    Row("edge", "Edge wear", "2048 · queued", "Output", { Symbol: Scissors }, 0),
+    Row("edge", "Edge wear mask", "2048 · queued", "Output", { Symbol: Scissors }, 0),
     Row("position", "Position", "1024 · off", "Output", { Symbol: Target }, 0, { include: false, size: "1024" }),
   ],
-  Footer: [["DONE", "3 of 6"], ["TIME", "41 s"], ["RAYS", "1.2 G"]],
-  Types: { Output: { Label: "Bake output", Tallies: (Chosen, Read) => [{ Text: Read("size", "2048"), Unit: "px", Label: "SIZE" }, { Text: Read("samples", 64), Label: "SAMPLES" }], Sections: [Section("Output", [Pick("size", "Resolution", ["512", "1024", "2048", "4096"], "2048"), Slide("samples", "Samples", 1, 512, 64), Slide("distance", "Ray distance", 0.01, 2, 0.15, "m", 0.01), Slide("spread", "Spread", 0, 180, 160, "°"), Pick("format", "Format", ["PNG 8", "PNG 16", "EXR 32"]), Flip("include", "Include in export", true, Image), Flip("denoise", "Denoise", true, Sparkles)])] } },
+  Footer: [["DONE", "4 of 7"], ["AA", "4×"], ["RAYS", "1.4 G"]],
+  Types: {
+    Output: {
+      Label: "Mesh bake map",
+      Tallies: (Chosen, Read) => [{ Text: Read("size", "2048"), Unit: "px", Label: "SIZE" }, { Text: Read("samples", 64), Label: "SAMPLES" }, { Text: Read("aa", "4×"), Label: "AA" }],
+      Sections: [
+        Section("Resolution · antialiasing", [
+          Pick("size", "Resolution", ["512", "1024", "2048", "4096"], "2048"),
+          Pick("aa", "Supersampling", ["1×", "2×", "4×", "8×"], "4×"),
+          Slide("padding", "Edge dilation", 0, 32, 8, "px"),
+          Pick("format", "Bit depth", ["PNG 8", "PNG 16", "EXR 32"]),
+        ], "Texture Studio mesh baker"),
+        Section("Cage · ray casting", [
+          Slide("samples", "Rays per texel", 4, 512, 64, "", 4),
+          Slide("distance", "Frontal ray distance", 0.01, 2, 0.15, "m", 0.01),
+          Slide("rear", "Rear ray distance", 0.01, 2, 0.15, "m", 0.01),
+          Slide("spread", "Cone spread", 0, 180, 160, "°"),
+          Pick("match", "Match pieces", ["By name", "Always", "Closest"]),
+          Pick("normalSpace", "Green channel", ["OpenGL +Y", "DirectX -Y"]),
+          Flip("include", "Include in bake batch", true, Image),
+          Flip("denoise", "Spatial denoise", true, Sparkles),
+        ]),
+      ],
+    },
+  },
 };
 
 // ---------------------------------------------------------------------------------------------------- Physics
@@ -418,7 +531,7 @@ const Tyre = {
   },
 };
 
-export const Docks = { Scene, UV, Material, Paint, Bake, Physics, Audio, Forces, Fluid, Foliage, Hair, Landscape, Spline, LOD: Lod, Tyre };
+export const Docks = { Scene, UV, Material, Paint: { ...Paint, UsesLayerStack: true }, Pattern, Stamp, Bake, Physics, Audio, Forces, Fluid, Foliage, Hair, Landscape, Spline, LOD: Lod, Tyre };
 
 // Plugin workspaces without their own dock receive a plain one from their tool groups.
 export function DockOf(Workspace)

@@ -22,7 +22,7 @@ import {
   Radio, VolumeX, Ear, Cone, BrickWall, Headphones, TrendingDown, Repeat, AudioLines, Bookmark, AudioWaveform, Radar, Wind, Tornado,
   Maximize2, Compass, Dices, MoveUpRight, CloudFog, Thermometer, HardDrive, Sprout, Shrub, Flower2, Leaf, Umbrella, RefreshCw, Shield,
   ArrowUp, ArrowDown, Minus, TrendingUp, Route, SquareMinus, PenTool, Infinity as Endless, Plus, CirclePlus, MoveDiagonal, Target,
-  ListOrdered, Camera, Scaling, Cable, SlidersHorizontal,
+  ListOrdered, Camera, Scaling, Cable, SlidersHorizontal, Type, Star, Code2, Triangle,
 } from "lucide-react";
 
 // Tool(Label, Symbol, Hint, { Shortcut, Mode }) — Mode defaults to "Tool".
@@ -236,6 +236,101 @@ export const Workspaces = [
         Command("Fill layer", PaintBucket, "Add a fill layer"),
         Command("Group", Folder, "Group layers"),
         Command("Merge down", Merge, "Merge into the layer below"),
+      ]),
+    ],
+  },
+  {
+    Key: "Pattern", Label: "Pattern", Symbol: Shapes, Shelf: "Surface", Note: "Seamless vector repeats, weaves and surface motifs",
+    Debug: ["Design", "Repeat 3×3", "Weave relief", "Albedo", "Roughness", "Height", "Tile bounds"],
+    Groups: [
+      G("select", "Select", 1, [
+        T("Move", MousePointer2, "Select and move motif shapes", { Shortcut: "V" }),
+        T("Points", CircleDot, "Select and drag path anchors", { Shortcut: "A" }),
+        T("Measure", Ruler, "Measure spacing across the tile"),
+      ]),
+      G("shapes", "Shapes", 1, [
+        T("Rectangle", Square, "Drag a rectangle or stripe", { Shortcut: "R" }),
+        T("Ellipse", Circle, "Drag a circle or ellipse", { Shortcut: "O" }),
+        T("Polygon", Hexagon, "Regular n-sided polygon"),
+        T("Star", Star, "Multi-point geometric star"),
+        T("Diamond", Diamond, "Rotated diamond motif"),
+        T("Arc", Spline, "Circular or elliptical arc"),
+      ]),
+      G("paths", "Paths", 1, [
+        T("Pen", PenTool, "Click anchors, drag Bézier tangents", { Shortcut: "P" }),
+        T("Curve", Waves, "Smooth spline through points", { Shortcut: "U" }),
+        T("Freehand", PenLine, "Sketch a path directly", { Shortcut: "B" }),
+      ]),
+      G("marks", "Marks", 2, [
+        T("Text", Type, "Place lettering on the tile", { Shortcut: "T" }),
+        T("Eyedropper", Pipette, "Pick fill and stroke from any motif", { Shortcut: "I" }),
+        T("Pan", Hand, "Pan across the repeating sheet", { Shortcut: "H" }),
+      ]),
+      G("construct", "Construct", 2, [
+        T("Symmetry", FlipHorizontal2, "Mirror or dihedral symmetry axes"),
+        T("Radial repeat", Orbit, "Distribute copies around a centre"),
+        Command("Union", Merge, "Weld overlapping closed shapes"),
+        Command("Subtract", Scissors, "Cut front shape from back"),
+        Command("Outline stroke", Expand, "Convert stroke width to filled path"),
+      ]),
+      G("textile", "Textile", 3, [
+        T("Weave", Grid2x2, "Author warp and weft relief"),
+        T("Stitch", Slash, "Lay seam or embroidery stitches"),
+        Toggle("Grid", LayoutGrid, "Show tile subdivisions", { On: true }),
+        Toggle("Snap", Magnet, "Snap to tile divisions and centres", { On: true }),
+        Toggle("Repeat view", Repeat, "Tile seamlessly in 3×3", { On: true }),
+      ]),
+      G("output", "Output", 3, [
+        Command("Apply to material", Paintbrush, "Write channels into the selected material"),
+        Command("Save preset", Save, "Store motif in the pattern library"),
+        Command("Export SVG", Download, "Write seamless vector tile"),
+      ]),
+    ],
+  },
+  {
+    Key: "Stamp", Label: "Stamp", Symbol: Stamp, Shelf: "Surface", Note: "Vector, text and image decals pressed onto surfaces",
+    Debug: ["Stack", "Vector outline", "Mask", "Alpha", "Emboss height", "Surface placement", "UV checker"],
+    Groups: [
+      G("transform", "Transform", 1, [
+        T("Move", Move, "Position component or decal on the sheet", { Shortcut: "G" }),
+        T("Rotate", RotateCw, "Turn component or projection", { Shortcut: "R" }),
+        T("Scale", Scaling, "Scale uniformly or along an axis", { Shortcut: "S" }),
+        T("Place on surface", Target, "Project the stamp onto the 3D piece", { Shortcut: "P" }),
+      ]),
+      G("author", "Author", 1, [
+        T("Text", Type, "Add rich lettering or numbering", { Shortcut: "T" }),
+        T("Vector pen", PenTool, "Draw crisp vector contours", { Shortcut: "V" }),
+        T("SVG source", Code2, "Paste or edit inline SVG markup"),
+        T("Picture", Image, "Import a stencil or badge image"),
+        T("Freehand", Brush, "Brush into the stamp or its mask", { Shortcut: "B" }),
+      ]),
+      G("shapes", "Shapes", 2, [
+        T("Rectangle", RectangleHorizontal, "Plate, stripe or border"),
+        T("Circle", Circle, "Roundel or ring"),
+        T("Triangle", Triangle, "Warning triangle or chevron"),
+        T("Hexagon", Hexagon, "Crest or bolt badge"),
+        T("Star", Star, "Insignia star"),
+        T("Line", Minus, "Rule or leader line"),
+      ]),
+      G("arrange", "Arrange", 2, [
+        T("Linear array", AlignHorizontalSpaceBetween, "Repeat along a row or column"),
+        T("Radial array", Orbit, "Repeat around a dial or rim"),
+        Toggle("Mirror", FlipHorizontal2, "Mirror across the stamp axis"),
+        Toggle("Mask", CircleDashed, "Edit component coverage mask"),
+        Command("Union", Merge, "Combine vector contours"),
+        Command("Subtract", Scissors, "Punch front contour through back"),
+      ]),
+      G("channels", "Channels", 1, [
+        Toggle("Colour", Droplet, "Stamp into base colour", { On: true }),
+        Toggle("Roughness", CircleDashed, "Stamp into roughness", { On: true }),
+        Toggle("Metallic", Gem, "Stamp into metallic"),
+        Toggle("Height", Mountain, "Emboss or deboss height", { On: true }),
+        Toggle("Glow", Sun, "Stamp into emissive"),
+      ]),
+      G("output", "Output", 3, [
+        Command("Press onto material", Stamp, "Bake stamp into targeted channels", { Shortcut: "Enter" }),
+        Command("Save preset", Save, "Save stamp to library"),
+        Command("Export PNG", Download, "Export 512×512 RGBA stamp"),
       ]),
     ],
   },

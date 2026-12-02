@@ -1,16 +1,20 @@
 //============================================================================================================================================
 //                                                               INSPECTOR.JSX
 //============================================================================================================================================
-// 🧩 The Inspector for whatever is selected in the workspace's Outliner, laid out like the Project Zero editor's: breadcrumb, name,
-// one-line summary, a hero picture, tally tiles, then titled sections of fields. The workspace decides the content
-// (WorkspaceDocks.js): Texture paint shows the selected layer, Foliage the procedural plant parameters with a live preview, Physics
-// the body or joint, and so on. Reset puts the selection's numbers back to where they started.
+// 🧩 Workspace Inspector routing:
+//   • Folders & Workspace Layers → Project Zero / Frontier Editor FolderInspector (Collection Inventory + Workspace Layer assignment)
+//   • Paint / Pattern / Stamp layers & masks → Texture Studio LayerInspector
+//   • Scene pieces, OpenPBR material slots, UV islands, Bake maps, Plants, Physics bodies → Sectioned Inspector (+ Workspace Layer badges).
 
 import React from "react";
-import { RotateCcw, MousePointerClick } from "lucide-react";
+import { RotateCcw, MousePointerClick, Check, ArrowUpRight, Layers } from "lucide-react";
 import { Fields } from "./Fields.jsx";
 import { Thumb } from "./Outliner.jsx";
 import { PlantPreview } from "./PlantPreview.jsx";
+import { Pictures } from "./Thumbs.js";
+import { FolderInspector } from "./FolderInspector.jsx";
+import { LayerInspector } from "./LayerInspector.jsx";
+import { WorkspaceMeta } from "./WorkspaceCollections.js";
 import "./Inspector.css";
 
 function Hero({ Spec, Chosen, Read })
@@ -31,8 +35,174 @@ function Hero({ Spec, Chosen, Read })
   );
 }
 
-export function Inspector({ Workspace, Dock, Chosen, Read, Write, Reset })
+export function Inspector({
+  Workspace,
+  Dock,
+  Level,
+  Rows = [],
+  Chosen,
+  Read,
+  Write,
+  Reset,
+  Hidden = {},
+  ToggleHidden,
+  SelectRow,
+  // Workspace layers / collections
+  Collections = [],
+  InspectingCollection = null,
+  ClearInspectingCollection,
+  UpdateCollection,
+  CreateLinkedCollection,
+  TogglePieceInCollection,
+  OpenWorkspaceWithCollection,
+  // LayerStack (Paint / Pattern / Stamp)
+  TargetPiece,
+  StackLayers = [],
+  SelectedLayer = null,
+  SelectedLayerTarget = "layer",
+  PickLayerTarget,
+  UpdateStackLayer,
+  AddTemplateLayer,
+  ResetStack,
+  StackHistory = [],
+  JumpStackHistory,
+  SelectStackLayer,
+})
 {
+  // 1. Explicit Workspace Collection inspection (from Scene "Workspace layers" or from non-Scene Outliner's FolderOpen button)
+  const CollectionEntry =
+    InspectingCollection ||
+    (Chosen?.Type === "WorkspaceCollection" ? Collections.find((C) => C.Key === Chosen.CollectionKey) : null);
+
+  if (CollectionEntry)
+  {
+    const MemberEntries = (CollectionEntry.Members || []).map((PieceName) =>
+    {
+      const Found = Level?.Pieces.find((P) => P.Name === PieceName);
+      const RowId = "piece:" + PieceName;
+      return {
+        Key: RowId,
+        Name: PieceName,
+        Kind: Found?.Category || "Piece",
+        Note: Found?.Meta || "",
+        Visible: !Hidden[RowId],
+        Depth: 1,
+        Thumb: Found?.Picture ? Pictures[Found.Picture] : null,
+        Symbol: Found?.Symbol,
+      };
+    });
+    return (
+      <div className="in">
+        <div className="in-scroll">
+          <FolderInspector
+            Mode="workspace-collection"
+            FolderEntry={CollectionEntry}
+            Entries={MemberEntries}
+            Trail={[
+              { Key: "level", Label: Level?.Name || "Scene", OnClick: ClearInspectingCollection || undefined },
+              { Key: "wlayers", Label: "Workspace layers" },
+              { Key: CollectionEntry.Key, Label: CollectionEntry.Name },
+            ]}
+            Level={Level}
+            CurrentWorkspaceKey={Workspace.Key}
+            UpdateCollection={UpdateCollection}
+            OpenWorkspaceWithCollection={OpenWorkspaceWithCollection}
+            SelectEntry={(Entry) =>
+            {
+              ClearInspectingCollection?.();
+              if (Workspace.Key === "Scene") SelectRow?.(Entry.Key);
+            }}
+            ToggleEntryVisibility={(Entry) => ToggleHidden?.(Entry.Key)}
+          />
+        </div>
+        <footer className="in-footer">
+          <span>Workspace layer</span>
+          <span>{WorkspaceMeta(CollectionEntry.TargetWorkspace).Label}</span>
+        </footer>
+      </div>
+    );
+  }
+
+  // 2. LayerStack workspace (Paint / Pattern / Stamp)
+  if (Dock.UsesLayerStack)
+  {
+    if (!SelectedLayer)
+      return (
+        <div className="in in-empty">
+          <MousePointerClick size={26} strokeWidth={1.3} />
+          <strong>Nothing selected</strong>
+          <small>Pick a layer in the {Workspace.Label} stack to inspect it</small>
+        </div>
+      );
+
+    // LayerStack Folder → Project Zero FolderInspector + Layer Folder Blend/Opacity
+    if (SelectedLayer.Kind === "Folder" && SelectedLayerTarget !== "mask")
+    {
+      const Children = StackLayers
+        .filter((Each) => Each.Parent === SelectedLayer.Key)
+        .map((Child) => ({
+          Key: Child.Key,
+          Name: Child.Name,
+          Kind: Child.Kind,
+          Note: `${Child.Blend} · ${Child.Opacity}%`,
+          Visible: Child.Visible !== false,
+          Depth: 1,
+          IsFolder: Child.Kind === "Folder",
+        }));
+      return (
+        <div className="in">
+          <div className="in-scroll">
+            <FolderInspector
+              Mode="layer-folder"
+              FolderEntry={SelectedLayer}
+              Entries={Children}
+              Trail={[
+                { Key: "piece", Label: TargetPiece?.Name || "Surface" },
+                { Key: SelectedLayer.Key, Label: SelectedLayer.Name },
+              ]}
+              Level={Level}
+              CurrentWorkspaceKey={Workspace.Key}
+              UpdateLayerFolder={(Key, Patch) => UpdateStackLayer?.(Key, Patch)}
+              SelectEntry={(Entry) => SelectStackLayer?.(Entry.Key, "layer")}
+              ToggleEntryVisibility={(Entry) =>
+              {
+                const Found = StackLayers.find((L) => L.Key === Entry.Key);
+                if (Found) UpdateStackLayer?.(Found.Key, { Visible: Found.Visible === false });
+              }}
+              ResetAction={ResetStack}
+            />
+          </div>
+          <footer className="in-footer"><span>Layer folder</span><span>{Workspace.Label} workspace</span></footer>
+        </div>
+      );
+    }
+
+    return (
+      <div className="in">
+        <div className="in-scroll">
+          <LayerInspector
+            Workspace={Workspace}
+            Piece={TargetPiece}
+            Layers={StackLayers}
+            Selected={SelectedLayer}
+            SelectedTarget={SelectedLayerTarget}
+            PickTarget={PickLayerTarget}
+            UpdateLayer={UpdateStackLayer}
+            AddTemplateLayer={AddTemplateLayer}
+            ResetStack={ResetStack}
+            History={StackHistory}
+            JumpHistory={JumpStackHistory}
+          />
+        </div>
+        <footer className="in-footer">
+          <span>{SelectedLayerTarget === "mask" ? "Layer mask" : `${SelectedLayer.Kind} layer`}</span>
+          <span>{Workspace.Label} workspace</span>
+        </footer>
+      </div>
+    );
+  }
+
+  // 3. Empty selection
   if (!Chosen)
     return (
       <div className="in in-empty">
@@ -41,9 +211,60 @@ export function Inspector({ Workspace, Dock, Chosen, Read, Write, Reset })
         <small>Pick something in the {Dock.Title} list to inspect it</small>
       </div>
     );
+
+  // 4. Scene or Domain Folder → Project Zero FolderInspector
+  if (Chosen.Folder)
+  {
+    const StartAt = Rows.findIndex((R) => R.Id === Chosen.Id);
+    const FolderEntries = [];
+    if (StartAt >= 0)
+    {
+      for (let At = StartAt + 1; At < Rows.length && !Rows[At].Folder && Rows[At].Depth > 0; At++)
+      {
+        const Sub = Rows[At];
+        FolderEntries.push({
+          Key: Sub.Id,
+          Name: Sub.Name,
+          Kind: Sub.Type === "WorkspaceCollection" ? WorkspaceMeta(Sub.TargetWorkspace).Short + " layer" : Sub.Type,
+          Note: Sub.Meta,
+          Visible: !Hidden[Sub.Id],
+          Depth: Sub.Depth || 1,
+          Thumb: Sub.Picture ? Pictures[Sub.Picture] : null,
+          Symbol: Sub.Symbol,
+        });
+      }
+    }
+    return (
+      <div className="in">
+        <div className="in-scroll">
+          <FolderInspector
+            Mode="scene-folder"
+            FolderEntry={{ Key: Chosen.Id, Name: Chosen.Name, Tint: "#3b82f6" }}
+            Entries={FolderEntries}
+            Trail={[
+              { Key: "level", Label: Level?.Name || Workspace.Label },
+              { Key: Chosen.Id, Label: Chosen.Name },
+            ]}
+            Level={Level}
+            CurrentWorkspaceKey={Workspace.Key}
+            CreateLinkedCollection={
+              Workspace.Key === "Scene" && Chosen.Id !== "folder:Workspace layers" ? CreateLinkedCollection : null
+            }
+            SelectEntry={(Entry) => SelectRow?.(Entry.Key)}
+            ToggleEntryVisibility={(Entry) => ToggleHidden?.(Entry.Key)}
+          />
+        </div>
+        <footer className="in-footer"><span>Collection</span><span>{Workspace.Label} workspace</span></footer>
+      </div>
+    );
+  }
+
+  // 5. Standard Piece / Domain Row Inspector
   const Type = Dock.Types[Chosen.Type] || { Label: Chosen.Type, Sections: [] };
   const Sections = Type.SectionsOf ? Type.SectionsOf(Chosen) : Type.Sections;
   const Tallies = Type.Tallies ? Type.Tallies(Chosen, Read) : [];
+  const IsScenePiece = Workspace.Key === "Scene" && Chosen.Id.startsWith("piece:");
+
   return (
     <div className="in">
       <div className="in-scroll">
@@ -69,6 +290,45 @@ export function Inspector({ Workspace, Dock, Chosen, Read, Write, Reset })
             <Fields List={Section.Fields} Read={Read} Write={Write} />
           </section>
         ))}
+
+        {/* Scene Piece → Workspace Layer membership toggles */}
+        {IsScenePiece && Collections.length > 0 && (
+          <section className="in-section in-wlayers">
+            <h2><span>Workspace layers</span><small>Click to assign or open</small></h2>
+            <div className="in-wlayer-list">
+              {Collections.map((Col) =>
+              {
+                const Member = Col.Members.includes(Chosen.Name);
+                const Meta = WorkspaceMeta(Col.TargetWorkspace);
+                return (
+                  <div key={Col.Key} className={"in-wlayer-row" + (Member ? " on" : "")} style={{ "--col-tint": Col.Tint || Meta.Tint }}>
+                    <button
+                      type="button"
+                      className="in-wlayer-toggle"
+                      aria-pressed={Member}
+                      onClick={() => TogglePieceInCollection?.(Col.Key, Chosen.Name)}
+                    >
+                      <span className="in-wlayer-check">{Member && <Check size={10} />}</span>
+                      <Layers size={12} className="in-wlayer-icon" />
+                      <span className="in-wlayer-name">{Col.Name}</span>
+                      <small>{Meta.Short}</small>
+                    </button>
+                    {Member && OpenWorkspaceWithCollection && (
+                      <button
+                        type="button"
+                        className="in-wlayer-open"
+                        title={`Open ${Col.Name} in ${Meta.Label}`}
+                        onClick={() => OpenWorkspaceWithCollection(Col.TargetWorkspace, Col.Key, Chosen.Name)}
+                      >
+                        <ArrowUpRight size={12} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </div>
       <footer className="in-footer"><span>{Type.Label}</span><span>{Workspace.Label} workspace</span></footer>
     </div>

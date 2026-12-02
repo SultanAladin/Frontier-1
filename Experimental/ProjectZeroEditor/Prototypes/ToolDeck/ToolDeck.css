@@ -283,9 +283,20 @@
   gap: 3px;
   height: 36px;
   margin-top: 0;
-  padding-left: 12px;
+  padding: 0 8px 0 12px;
+  border: 0;
   border-left: 1px solid #ffffff0d;
+  border-radius: 0 8px 8px 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
   min-width: 0;
+  cursor: pointer;
+  transition: background 0.14s;
+}
+.td-readout:hover {
+  background: #ffffff07;
 }
 .td-readout strong {
   display: flex;

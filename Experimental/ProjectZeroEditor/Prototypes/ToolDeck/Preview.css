@@ -412,6 +412,56 @@ button {
   border-radius: 50%;
   background: #3b82f6;
 }
+.pv-layer-pill {
+  position: absolute;
+  left: 12px;
+  bottom: 11px;
+  height: 23px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #0d0d0dd9;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+  font-size: 9.5px;
+  color: #9e9e9e;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pv-layer-pill.isolated {
+  background: #172338e6;
+  box-shadow: inset 0 0 0 1px #3b82f680;
+  color: #9ec5ff;
+}
+.pv-sheet {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.pv-sheet-frame {
+  padding: 10px;
+  border-radius: 18px;
+  background: #13161ee6;
+  box-shadow: 0 0 0 1px #ffffff1a, 0 24px 50px -18px #000;
+}
+.pv-sheet-frame .psp-svg {
+  display: block;
+  border-radius: 11px;
+}
+.pv-sheet strong {
+  font-size: 16px;
+  font-weight: 300;
+  color: #ededed;
+}
+.pv-sheet span {
+  font-size: 10px;
+  color: #828282;
+}
 
 /* prototype strip */
 .pv-controls {
