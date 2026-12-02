@@ -186,6 +186,10 @@ void InstrumentClusterEncoder::EncodeSurface(
             EncodeCobaltDualDialShowcase(OutBuffer, Typeface, EffectiveReading, DisplayRpm, DisplaySpeedKph);
             break;
 
+        case ClusterDesignTheme::GrandTourerQuadWing:
+            EncodeGrandTourerQuadWing(OutBuffer, Typeface, EffectiveReading, DisplayRpm, DisplaySpeedKph);
+            break;
+
         default:
             EncodeSportChronoGForce(OutBuffer, Typeface, EffectiveReading, EffectiveConfiguration, DisplayRpm, DisplaySpeedKph, DisplayLatG, DisplayLonG, DisplayPeakG);
             break;
@@ -694,6 +698,143 @@ void InstrumentClusterEncoder::EncodeCobaltDualDialShowcase(
     ReusableClusterWidgets::AppendCoolantThermometerIcon(OutBuffer, 1082.0f, 438.0f, 0.72f, { 0.22f, 0.78f, 0.92f, 0.95f });
 
     ReusableClusterWidgets::AppendIsoTelltaleStrip(OutBuffer, Typeface, 416.0f, 444.0f, 64.0f);
+}
+
+void InstrumentClusterEncoder::EncodeGrandTourerQuadWing(
+    InstrumentPrimitiveBuffer&      OutBuffer,
+    const ProceduralTypefaceSheet&  Typeface,
+    const VehicleInstrumentReading& Reading,
+    float                           SmoothedRpm,
+    float                           SmoothedSpeedKph)
+{
+    // Pure pitch-black OLED binnacle canvas
+    PanelBoxParameters BlackBackdrop {};
+    BlackBackdrop.CenterX        = 640.0f;
+    BlackBackdrop.CenterY        = 240.0f;
+    BlackBackdrop.WidthPx        = 1280.0f;
+    BlackBackdrop.HeightPx       = 480.0f;
+    BlackBackdrop.CornerRadiusPx = 18.0f;
+    BlackBackdrop.PrimaryColor   = { 0.0f, 0.0f, 0.0f, 1.0f };
+    BlackBackdrop.SecondaryColor = BlackBackdrop.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, BlackBackdrop);
+
+    const RgbaColor IconWhite { 0.90f, 0.92f, 0.96f, 0.94f };
+
+    // 1. Top-Left Wing: Coolant Temperature (100 .. 160 .. 210 .. 265°F)
+    constexpr WingScaleMark CoolantMarks[4] = {
+        { 0.00f, "100"   },
+        { 0.36f, "160"   },
+        { 0.67f, "210"   },
+        { 1.00f, "265^F" },
+    };
+    const float CoolantF = Reading.CoolantTempCelsius * 1.8f + 32.0f;
+
+    ConcentricWingGaugeDescriptor CoolantWing {};
+    CoolantWing.CenterX                = 640.0f;
+    CoolantWing.CenterY                = 240.0f;
+    CoolantWing.InnerRadiusPx          = 342.0f;
+    CoolantWing.OuterRadiusPx          = 351.5f;
+    CoolantWing.BottomAngleDeg         = 189.5f;
+    CoolantWing.SweepAngleDeg          = 27.5f;
+    CoolantWing.FillFraction01         = (CoolantF - 100.0f) / 165.0f;
+    CoolantWing.LeftSideWing           = true;
+    CoolantWing.HighWarningZoneEnabled = true;
+    CoolantWing.ScaleMarks             = CoolantMarks;
+    CoolantWing.ScaleMarkCount         = 4u;
+    ReusableClusterWidgets::AppendConcentricWingGauge(OutBuffer, Typeface, CoolantWing);
+    ReusableClusterWidgets::AppendCoolantThermometerIcon(OutBuffer, 384.0f, 134.0f, 0.78f, IconWhite);
+
+    // 2. Bottom-Left Wing: Fuel Level (E .. 1/1)
+    constexpr WingScaleMark FuelMarks[2] = {
+        { 0.00f, "E"   },
+        { 1.00f, "1/1" },
+    };
+    const float Fuel01 = std::clamp(Reading.FuelFraction01, 0.0f, 1.0f);
+
+    ConcentricWingGaugeDescriptor FuelWing {};
+    FuelWing.CenterX          = 640.0f;
+    FuelWing.CenterY          = 240.0f;
+    FuelWing.InnerRadiusPx    = 342.0f;
+    FuelWing.OuterRadiusPx    = 351.5f;
+    FuelWing.BottomAngleDeg   = 143.0f;
+    FuelWing.SweepAngleDeg    = 27.5f;
+    FuelWing.FillFraction01   = Fuel01;
+    FuelWing.LeftSideWing     = true;
+    FuelWing.LowWarningActive = (Fuel01 < 0.14f);
+    FuelWing.ScaleMarks       = FuelMarks;
+    FuelWing.ScaleMarkCount   = 2u;
+    ReusableClusterWidgets::AppendConcentricWingGauge(OutBuffer, Typeface, FuelWing);
+    ReusableClusterWidgets::AppendFuelDispenserIcon(
+        OutBuffer, 388.0f, 346.0f, 0.88f, IconWhite, { 0.0f, 0.0f, 0.0f, 1.0f }, true);
+
+    // 3. Top-Right Wing: Engine Oil Temperature (100 .. 210 .. 320°F)
+    constexpr WingScaleMark OilTempMarks[4] = {
+        { 0.00f, "100"   },
+        { 0.50f, "210"   },
+        { 0.75f, ""      },
+        { 1.00f, "320^F" },
+    };
+    const float WarmFactor = std::clamp((Reading.CoolantTempCelsius - 40.0f) / 50.0f, 0.0f, 1.0f);
+    const float OilTempF   = 100.0f + WarmFactor * 108.0f + std::clamp(SmoothedRpm / 10000.0f, 0.0f, 1.0f) * 34.0f;
+
+    ConcentricWingGaugeDescriptor OilTempWing {};
+    OilTempWing.CenterX                = 640.0f;
+    OilTempWing.CenterY                = 240.0f;
+    OilTempWing.InnerRadiusPx          = 342.0f;
+    OilTempWing.OuterRadiusPx          = 351.5f;
+    OilTempWing.BottomAngleDeg         = 350.5f;
+    OilTempWing.SweepAngleDeg          = -27.5f;
+    OilTempWing.FillFraction01         = (OilTempF - 100.0f) / 220.0f;
+    OilTempWing.LeftSideWing           = false;
+    OilTempWing.HighWarningZoneEnabled = true;
+    OilTempWing.ScaleMarks             = OilTempMarks;
+    OilTempWing.ScaleMarkCount         = 4u;
+    ReusableClusterWidgets::AppendConcentricWingGauge(OutBuffer, Typeface, OilTempWing);
+    ReusableClusterWidgets::AppendOilTemperatureIcon(OutBuffer, 892.0f, 136.0f, 40.0f, IconWhite);
+
+    // 4. Bottom-Right Wing: Engine Oil Pressure (x100kPa  0 .. 4 .. 8)
+    constexpr WingScaleMark OilPressMarks[5] = {
+        { 0.00f, "x100kPa  0" },
+        { 0.25f, ""           },
+        { 0.50f, "4"          },
+        { 0.75f, ""           },
+        { 1.00f, "8"          },
+    };
+    const float OilPressUnits = WarmFactor * 4.15f + std::clamp(SmoothedRpm / 10000.0f, 0.0f, 1.0f) * 3.10f
+                              + std::max(0.0f, Reading.TurboBoostBar) * 0.45f;
+
+    ConcentricWingGaugeDescriptor OilPressWing {};
+    OilPressWing.CenterX        = 640.0f;
+    OilPressWing.CenterY        = 240.0f;
+    OilPressWing.InnerRadiusPx  = 342.0f;
+    OilPressWing.OuterRadiusPx  = 351.5f;
+    OilPressWing.BottomAngleDeg = 37.0f;
+    OilPressWing.SweepAngleDeg  = -27.5f;
+    OilPressWing.FillFraction01 = OilPressUnits / 8.0f;
+    OilPressWing.LeftSideWing   = false;
+    OilPressWing.ScaleMarks     = OilPressMarks;
+    OilPressWing.ScaleMarkCount = 5u;
+    ReusableClusterWidgets::AppendConcentricWingGauge(OutBuffer, Typeface, OilPressWing);
+    ModularGaugeComponents::AppendComplicationMotif(
+        OutBuffer, 28u, 892.0f, 346.0f, 42.0f, 42.0f, IconWhite, IconWhite, 0.0f, 0.15f, 5.0f, 0.0f);
+
+    // 5. Symmetrical Mid-Line Ambient Temperature (70 °F) & Clock (10:10)
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "70 ^F", 322.0f, 240.0f, 19.5f,
+        { 0.94f, 0.96f, 0.99f, 0.98f }, TextHorizontalAlign::Center, 1.0f, 0.01f, 0.0f, {}, 0.90f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "10:10", 958.0f, 240.0f, 19.5f,
+        { 0.94f, 0.96f, 0.99f, 0.98f }, TextHorizontalAlign::Center, 1.2f, 0.01f, 0.0f, {}, 0.90f);
+
+    // 6. Central Brushed-Titanium 0..10 x1000 RPM Tachometer
+    BrushedCentralTachometerDescriptor CentralTach {};
+    CentralTach.CenterX          = 640.0f;
+    CentralTach.CenterY          = 240.0f;
+    CentralTach.SmoothedRpm      = SmoothedRpm;
+    CentralTach.SmoothedSpeedKph = SmoothedSpeedKph;
+    CentralTach.ActiveGear       = Reading.ActiveGear;
+    CentralTach.OdometerKm       = Reading.OdometerKm;
+    ReusableClusterWidgets::AppendBrushedCentralTachometer(OutBuffer, Typeface, CentralTach);
 }
 
 } // namespace Frontier::Components::Instrumentation

@@ -58,6 +58,19 @@ export const ClusterPageCatalogue = Object.freeze([
         defaultGear: 4,
         defaultProfile: 1,
     },
+    {
+        themeId: 4,
+        slug: "grand-tourer-quad-wing",
+        code: "05",
+        title: "Grand Tourer 10K Quad-Wing",
+        shortName: "GT 10K Quad-Wing",
+        subtitle: "Brushed-Titanium 0–10K Tach · 4 Concentric Fluid & Fuel Wings",
+        description: "Machined gunmetal-titanium 0–10,000 RPM central tachometer with glowing bezel pips, ice-blue sword needle, MPH + R-N-1 + Trip A center stack, and 4 concentric coolant/fuel/oil-temp/oil-pressure wings.",
+        defaultRpm: 0,
+        defaultSpeedKph: 0,
+        defaultGear: 0,
+        defaultProfile: 1,
+    },
 ]);
 
 export const ClusterLayerDefinitions = Object.freeze([
@@ -220,6 +233,23 @@ function classifyClusterPrimitive(themeId, rawIndex, d, base, bootOverlayStartIn
         }
         if (cat === PrimitiveCategory.RoundedBox && p1y >= 3.0)
             return "layer-rpm-sweep";
+        return "layer-speed-gear";
+    }
+
+    // Theme 4: Grand Tourer 10K Quad-Wing
+    if (themeId === 4)
+    {
+        if (cat === PrimitiveCategory.RoundedBox && (w >= 1100 || (w >= 360 && h >= 360)))
+            return "layer-backdrop";
+        if (Math.abs(cy - 240.0) < 22.0 && (cx < 380.0 || cx > 900.0))
+            return "layer-header-status";
+        const distCenter = Math.hypot(cx - 640.0, cy - 240.0);
+        if ((cat === PrimitiveCategory.SweptCircularArc && p0z >= 300.0) || distCenter > 224.0)
+            return "layer-aux-telemetry";
+        if (cat === PrimitiveCategory.RoundedBox && w >= 140.0 && h <= 8.0)
+            return "layer-rpm-sweep";
+        if (cat === PrimitiveCategory.PolarTickRing || cat === PrimitiveCategory.SweptCircularArc || distCenter >= 122.0)
+            return "layer-rpm-scale";
         return "layer-speed-gear";
     }
 

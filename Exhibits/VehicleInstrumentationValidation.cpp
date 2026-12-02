@@ -1945,7 +1945,7 @@ int main()
         return 1;
     }
 
-    static_assert(static_cast<uint8_t>(ClusterDesignTheme::Count) == 4u, "Expected 4 retained cluster themes.");
+    static_assert(static_cast<uint8_t>(ClusterDesignTheme::Count) == 5u, "Expected 5 cluster themes.");
 
     // Render 2: Cluster Theme 0 (Sport Chrono & G-Meter Cluster)
     {
@@ -2043,6 +2043,32 @@ int main()
         }
         RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.018f, 0.028f, 0.044f, 1.0f }, RgbaOut);
         if (!WriteUncompressedRgbaPng(OutDir / "ClusterCobaltDualDialRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+    }
+
+    // Render 8B: Instrument Cluster Theme 4 — GrandTourerQuadWing (0..10 x1000 RPM Brushed Titanium Bezel + 4 Concentric Wing Arcs)
+    {
+        InstrumentClusterEncoder FreshGtCluster {};
+        FreshGtCluster.Initialize();
+        VehicleInstrumentReading GtRead = Reading;
+        GtRead.EngineRpm          = 0.0f;
+        GtRead.SpeedKph           = 0.0f;
+        GtRead.ActiveGear         = 0;
+        GtRead.FuelFraction01     = 0.92f;
+        GtRead.CoolantTempCelsius = 88.0f; // ~190 °F
+        GtRead.TurboBoostBar      = 0.0f;
+        GtRead.OdometerKm         = 0.0f;
+        GtRead.DeltaSeconds       = 0.05f;
+        HmiInteractiveConfiguration GtCfg = Config;
+        GtCfg.ClusterTheme = ClusterDesignTheme::GrandTourerQuadWing;
+        for (int Warm = 0; Warm < 24; ++Warm)
+        {
+            FreshGtCluster.EncodeSurface(ClusterBuffer, Typeface, GtRead, GtCfg);
+        }
+        RasterizePrimitiveStreamReference(ClusterBuffer, Typeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.0f, 0.0f, 0.0f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "ClusterGrandTourerQuadWingRender.png", ClusterBuffer.QueryWidthPx(), ClusterBuffer.QueryHeightPx(), RgbaOut))
         {
             return 1;
         }
@@ -2291,16 +2317,17 @@ int main()
                   << MichromaSheet.InspectActiveTypefaceLabel() << " & "
                   << PoppinsSheet.InspectActiveTypefaceLabel() << ", 1024x1024 SDF).\n";
 
-        // 5. Verify 4 Bespoke Pure-Black OS Startup Screens (0.00..2.35 s) -> Unobstructed Cluster Load-In & Calibration (2.35..4.00 s)
-        const ClusterDesignTheme AllThemes[4] = {
+        // 5. Verify 5 Bespoke Pure-Black OS Startup Screens (0.00..2.35 s) -> Unobstructed Cluster Load-In & Calibration (2.35..4.00 s)
+        const ClusterDesignTheme AllThemes[5] = {
             ClusterDesignTheme::SportChronoGForce,
             ClusterDesignTheme::ApexHockeyRibbon,
             ClusterDesignTheme::LuxuryFiligreeMedallion,
             ClusterDesignTheme::CobaltDualDialShowcase,
+            ClusterDesignTheme::GrandTourerQuadWing,
         };
-        uint32_t StartupCountsAtMidpoint[4] {};
+        uint32_t StartupCountsAtMidpoint[5] {};
 
-        for (int ThemeIdx = 0; ThemeIdx < 4; ++ThemeIdx)
+        for (int ThemeIdx = 0; ThemeIdx < 5; ++ThemeIdx)
         {
             InstrumentClusterEncoder BootEncoder {};
             BootEncoder.Initialize();
@@ -2402,10 +2429,10 @@ int main()
             }
         }
 
-        // Verify all 4 themes have distinct bespoke OS startup compositions (not a shared template)
-        for (int A = 0; A < 4; ++A)
+        // Verify all 5 themes have distinct bespoke OS startup compositions (not a shared template)
+        for (int A = 0; A < 5; ++A)
         {
-            for (int B = A + 1; B < 4; ++B)
+            for (int B = A + 1; B < 5; ++B)
             {
                 if (StartupCountsAtMidpoint[A] == StartupCountsAtMidpoint[B])
                 {
@@ -2414,11 +2441,12 @@ int main()
                 }
             }
         }
-        std::cout << "[PASS] 4 Bespoke Pure-Black OS Startup Screens -> Unobstructed Cluster Load-In verified ("
+        std::cout << "[PASS] 5 Bespoke Pure-Black OS Startup Screens -> Unobstructed Cluster Load-In verified ("
                   << StartupCountsAtMidpoint[0] << ", " << StartupCountsAtMidpoint[1] << ", "
-                  << StartupCountsAtMidpoint[2] << ", " << StartupCountsAtMidpoint[3] << " startup primitives).\n";
+                  << StartupCountsAtMidpoint[2] << ", " << StartupCountsAtMidpoint[3] << ", "
+                  << StartupCountsAtMidpoint[4] << " startup primitives).\n";
     }
 
-    std::cout << "[PASS] Emitted 14 deterministic PNG renders in " << OutDir.string() << "\n";
+    std::cout << "[PASS] Emitted 15 deterministic PNG renders in " << OutDir.string() << "\n";
     return 0;
 }

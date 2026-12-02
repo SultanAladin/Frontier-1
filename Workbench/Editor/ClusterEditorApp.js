@@ -898,11 +898,11 @@ async function bootClusterEditor()
                         <button type="button" data-rpm-preset="8350" data-spd-preset="278" data-gear-preset="7">8.4k</button>
                     </div>
 
-                    ${sliderRowHtml("engineRpm", "Engine Speed", Math.round(s.engineRpm), 0, 9000, 25, "rpm", 0)}
+                    ${sliderRowHtml("engineRpm", "Engine Speed", Math.round(s.engineRpm), 0, 10000, 25, "rpm", 0)}
                     ${sliderRowHtml("speedKph", "Ground Speed", Math.round(s.speedKph), 0, 340, 1, "km/h", 0)}
                     ${sliderRowHtml("activeGear", "Transmission Gear", s.activeGear, -1, 8, 1, "gear", 0)}
-                    ${sliderRowHtml("redlineRpm", "Redline Threshold", s.redlineRpm, 5500, 8800, 50, "rpm", 0)}
-                    ${sliderRowHtml("maximumRpm", "Dial Max Scale", s.maximumRpm, 7000, 9500, 100, "rpm", 0)}
+                    ${sliderRowHtml("redlineRpm", "Redline Threshold", s.redlineRpm, 5500, 9500, 50, "rpm", 0)}
+                    ${sliderRowHtml("maximumRpm", "Dial Max Scale", s.maximumRpm, 7000, 10500, 100, "rpm", 0)}
                     ${sliderRowHtml("turboBoostBar", "Manifold Boost", s.turboBoostBar, -0.5, 1.8, 0.05, "bar", 2)}
                 </section>
 
@@ -1124,7 +1124,7 @@ async function bootClusterEditor()
 
             <section class="property-card">
                 <h3><span>Quick Telemetry Scrub</span><small>LIVE TEST</small></h3>
-                ${sliderRowHtml("quickRpm", "Engine RPM", Math.round(s.engineRpm), 0, 9000, 25, "rpm", 0)}
+                ${sliderRowHtml("quickRpm", "Engine RPM", Math.round(s.engineRpm), 0, 10000, 25, "rpm", 0)}
                 ${sliderRowHtml("quickSpeed", "Ground Speed", Math.round(s.speedKph), 0, 340, 1, "km/h", 0)}
             </section>
         `;

@@ -21,8 +21,9 @@ enum class ClusterDesignTheme : uint8_t
     SportChronoGForce       = 0u, // Single concentric sport dial + curved fuel/temp flanks + dedicated right G-Meter
     ApexHockeyRibbon        = 1u, // Curved-to-horizontal dot-matrix hockey-stick RPM bar + octagonal gear & mode drum
     LuxuryFiligreeMedallion = 2u, // Haute-horlogerie 18k champagne-gold & midnight mandala guilloche medallion
-    CobaltDualDialShowcase  = 3u, // Electric cobalt-blue dual dials + swept cyan radar fans & center GT wireframe
-    Count                   = 4u,
+    CobaltDualDialShowcase  = 3u, // Electric cobalt-blue dual dials + swept cyan radar fans & ISO telltales
+    GrandTourerQuadWing     = 4u, // Brushed-titanium 10,000-RPM central tachometer + 4 concentric wing fluid/fuel arcs
+    Count                   = 5u,
 };
 
 enum class HmiPageCategory : uint8_t

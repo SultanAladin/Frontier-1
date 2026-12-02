@@ -924,6 +924,315 @@ export const ReusableClusterWidgets = {
         }
     },
 
+    appendOilTemperatureIcon(buf, centerX, centerY, extentPx, foregroundTint)
+    {
+        GaugeComponents.appendComplicationGlyph(
+            buf, 28, centerX, centerY + 4.5, extentPx, extentPx,
+            foregroundTint, foregroundTint, 0.0, 0.15, 5, 0.0);
+
+        const stemX = centerX - 3.0;
+        GaugeComponents.appendOrientedBar(buf, stemX, centerY - 14.5, stemX, centerY - 2.0, 2.1, foregroundTint, 0.9, 0.0);
+        GaugeComponents.appendOrientedBar(buf, stemX, centerY - 12.2, stemX + 4.4, centerY - 12.2, 1.4, foregroundTint, 0.5, 0.0);
+        GaugeComponents.appendOrientedBar(buf, stemX, centerY - 8.5, stemX + 4.0, centerY - 8.5, 1.4, foregroundTint, 0.5, 0.0);
+    },
+
+    appendConcentricWingGauge(buf, typeface, desc)
+    {
+        const startRad     = desc.bottomAngleDeg * kDegToRad;
+        const fullSweepRad = desc.sweepAngleDeg * kDegToRad;
+        const fill01       = Math.max(0.0, Math.min(1.0, desc.fillFraction01 ?? 0.0));
+        const warnSplit    = desc.highWarningZoneEnabled ? 0.76 : 1.0;
+
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: desc.centerX, centerY: desc.centerY,
+            innerRadiusPx: desc.innerRadiusPx, outerRadiusPx: desc.outerRadiusPx,
+            startAngleRad: startRad, sweepAngleRad: fullSweepRad,
+            startColor: [0.05, 0.055, 0.065, 0.85],
+            endColor: [0.05, 0.055, 0.065, 0.85],
+        });
+
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: desc.centerX, centerY: desc.centerY,
+            innerRadiusPx: desc.outerRadiusPx - 1.6, outerRadiusPx: desc.outerRadiusPx,
+            startAngleRad: startRad, sweepAngleRad: fullSweepRad * warnSplit,
+            startColor: [0.44, 0.47, 0.52, 0.88],
+            endColor: [0.44, 0.47, 0.52, 0.88],
+        });
+
+        if (desc.highWarningZoneEnabled)
+        {
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: desc.centerX, centerY: desc.centerY,
+                innerRadiusPx: desc.outerRadiusPx - 1.8, outerRadiusPx: desc.outerRadiusPx,
+                startAngleRad: startRad + fullSweepRad * warnSplit,
+                sweepAngleRad: fullSweepRad * (1.0 - warnSplit),
+                haloRadiusPx: 1.5,
+                startColor: [0.82, 0.10, 0.14, 0.95],
+                endColor: [0.98, 0.14, 0.18, 1.00],
+            });
+        }
+
+        if (fill01 > 0.008)
+        {
+            const hotAlert = Boolean(desc.highWarningZoneEnabled && fill01 > 0.80);
+            let startColor = [0.68, 0.71, 0.76, 0.98];
+            let endColor   = [0.90, 0.92, 0.95, 1.00];
+            if (desc.lowWarningActive)
+            {
+                startColor = [0.94, 0.24, 0.18, 0.98];
+                endColor   = [1.00, 0.38, 0.22, 1.00];
+            }
+            else if (hotAlert)
+            {
+                startColor = [0.82, 0.85, 0.90, 0.98];
+                endColor   = [0.98, 0.16, 0.20, 1.00];
+            }
+
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: desc.centerX, centerY: desc.centerY,
+                innerRadiusPx: desc.innerRadiusPx, outerRadiusPx: desc.outerRadiusPx - 0.6,
+                startAngleRad: startRad, sweepAngleRad: fullSweepRad * fill01,
+                haloRadiusPx: 1.2, startColor, endColor,
+            });
+        }
+
+        for (let endIdx = 0; endIdx < 2; endIdx++)
+        {
+            const endAng = startRad + fullSweepRad * endIdx;
+            const endRed = Boolean(endIdx === 1 && desc.highWarningZoneEnabled);
+            GaugeComponents.appendOrientedBar(
+                buf,
+                desc.centerX + Math.cos(endAng) * (desc.innerRadiusPx - 5.5),
+                desc.centerY + Math.sin(endAng) * (desc.innerRadiusPx - 5.5),
+                desc.centerX + Math.cos(endAng) * desc.outerRadiusPx,
+                desc.centerY + Math.sin(endAng) * desc.outerRadiusPx,
+                1.5, endRed ? [0.92, 0.16, 0.20, 0.96] : [0.78, 0.81, 0.86, 0.92], 0.5, 0.0);
+        }
+
+        const marks = desc.scaleMarks || [];
+        for (let i = 0; i < marks.length; i++)
+        {
+            const mark = marks[i];
+            const ang  = startRad + fullSweepRad * mark.fraction01;
+            const cosA = Math.cos(ang);
+            const sinA = Math.sin(ang);
+            const redM = Boolean(desc.highWarningZoneEnabled && mark.fraction01 >= 0.80);
+
+            const tickIn  = desc.innerRadiusPx - 6.8;
+            const tickOut = desc.innerRadiusPx - 0.5;
+            GaugeComponents.appendOrientedBar(
+                buf,
+                desc.centerX + cosA * tickIn,  desc.centerY + sinA * tickIn,
+                desc.centerX + cosA * tickOut, desc.centerY + sinA * tickOut,
+                1.4, redM ? [0.92, 0.18, 0.22, 0.96] : [0.76, 0.80, 0.86, 0.92], 0.5, 0.0);
+
+            if (mark.labelText)
+            {
+                const lblR = desc.innerRadiusPx - 11.5;
+                GaugeComponents.appendText(
+                    buf, typeface, mark.labelText,
+                    desc.centerX + cosA * lblR, desc.centerY + sinA * lblR,
+                    12.2, [0.91, 0.93, 0.97, 0.96],
+                    desc.leftSideWing ? "left" : "right", 0.5, 0.008, 0.0, [0, 0, 0, 0], 0.88);
+            }
+        }
+    },
+
+    appendBrushedCentralTachometer(buf, typeface, desc)
+    {
+        const cx = desc.centerX;
+        const cy = desc.centerY;
+
+        // 1. Outer dark graphite binnacle housing ring (R = 220 px)
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx, centerY: cy, widthPx: 440.0, heightPx: 440.0,
+            cornerRadiusPx: 220.0, borderThicknessPx: 1.8, gradientMode: 1.0,
+            primaryColor: [0.10, 0.105, 0.115, 1.0],
+            secondaryColor: [0.03, 0.032, 0.038, 1.0],
+        });
+
+        // 2. Sculpted 3D dark anodized gunmetal-titanium bezel collar (R = 190..216 px)
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx, centerY: cy, widthPx: 432.0, heightPx: 432.0,
+            cornerRadiusPx: 216.0, borderThicknessPx: 1.5, gradientMode: 1.0,
+            primaryColor: [0.30, 0.31, 0.33, 1.0],
+            secondaryColor: [0.10, 0.105, 0.12, 1.0],
+        });
+
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: 213.2, outerRadiusPx: 215.0,
+            startAngleRad: 205.0 * kDegToRad, sweepAngleRad: 130.0 * kDegToRad,
+            startColor: [0.54, 0.56, 0.60, 0.48], endColor: [0.54, 0.56, 0.60, 0.48],
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: 201.0, outerRadiusPx: 205.5,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi,
+            startColor: [0.18, 0.19, 0.21, 0.44], endColor: [0.18, 0.19, 0.21, 0.44],
+        });
+
+        const seamAnglesDeg = [52.0, 128.0, 214.0, 326.0];
+        for (let sIdx = 0; sIdx < seamAnglesDeg.length; sIdx++)
+        {
+            const sa = seamAnglesDeg[sIdx] * kDegToRad;
+            GaugeComponents.appendOrientedBar(
+                buf,
+                cx + Math.cos(sa) * 191.0, cy + Math.sin(sa) * 191.0,
+                cx + Math.cos(sa) * 216.0, cy + Math.sin(sa) * 216.0,
+                1.2, [0.06, 0.07, 0.09, 0.78], 0.4, 0.0);
+        }
+
+        // 3. 11 Glowing Bezel Index Pips (0..9 ice-white, 10 crimson-red)
+        for (let k = 0; k <= 10; k++)
+        {
+            const ang    = (90.0 + k * 30.0) * kDegToRad;
+            const redPip = k === 10;
+            const pipCol = redPip ? [1.00, 0.15, 0.19, 1.00] : [0.96, 0.98, 1.00, 1.00];
+            GaugeComponents.appendOrientedBar(
+                buf,
+                cx + Math.cos(ang) * 197.5, cy + Math.sin(ang) * 197.5,
+                cx + Math.cos(ang) * 208.5, cy + Math.sin(ang) * 208.5,
+                redPip ? 3.5 : 3.2, pipCol, 1.0, redPip ? 6.5 : 5.2);
+        }
+
+        // 4. Deep obsidian inner dial bowl (R = 190 px)
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx, centerY: cy, widthPx: 380.0, heightPx: 380.0,
+            cornerRadiusPx: 190.0, borderThicknessPx: 2.2, gradientMode: 3.0,
+            primaryColor: [0.018, 0.022, 0.028, 1.0],
+            secondaryColor: [0.068, 0.074, 0.088, 1.0],
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: 148.0, outerRadiusPx: 186.0,
+            startAngleRad: 218.0 * kDegToRad, sweepAngleRad: 104.0 * kDegToRad,
+            startColor: [0.28, 0.31, 0.36, 0.08], endColor: [0.18, 0.20, 0.24, 0.04],
+        });
+
+        // 5. Redline crimson glow wash (8.7..10) & solid outer crimson redline band (9..10)
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: 132.0, outerRadiusPx: 186.0,
+            startAngleRad: 350.0 * kDegToRad, sweepAngleRad: 40.0 * kDegToRad,
+            startColor: [0.44, 0.02, 0.04, 0.26], endColor: [0.78, 0.05, 0.08, 0.56],
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: 176.5, outerRadiusPx: 186.5,
+            startAngleRad: 360.0 * kDegToRad, sweepAngleRad: 30.0 * kDegToRad,
+            haloRadiusPx: 3.5,
+            startColor: [0.94, 0.09, 0.13, 0.98], endColor: [1.00, 0.14, 0.18, 1.00],
+        });
+
+        // 6. Precision 0..10 x1000 RPM tick ring (90°..390°, 50 intervals = 200 RPM minor, 1000 RPM major)
+        GaugeComponents.appendPolarTickRing(buf, {
+            centerX: cx, centerY: cy,
+            majorInnerRadiusPx: 172.0, outerRadiusPx: 186.5,
+            startAngleRad: 90.0 * kDegToRad, sweepAngleRad: 300.0 * kDegToRad,
+            totalTickCount: 51, majorTickStride: 5, tickHalfWidthPx: 1.65,
+            redlineStartFrac: 0.895,
+            normalTickColor: [0.95, 0.97, 1.00, 0.96],
+            redlineTickColor: [1.00, 0.28, 0.30, 1.00],
+        });
+
+        for (let k = 0; k < 10; k++)
+        {
+            const halfAng = (105.0 + k * 30.0) * kDegToRad;
+            GaugeComponents.appendOrientedBar(
+                buf,
+                cx + Math.cos(halfAng) * 158.0, cy + Math.sin(halfAng) * 158.0,
+                cx + Math.cos(halfAng) * 167.0, cy + Math.sin(halfAng) * 167.0,
+                1.15, [0.50, 0.54, 0.60, 0.68], 0.4, 0.0);
+        }
+
+        // 7. Bold 0..10 Tachometer Numerals & x1000 RPM inscription
+        for (let k = 0; k <= 10; k++)
+        {
+            const ang  = (90.0 + k * 30.0) * kDegToRad;
+            const numR = (k === 10) ? 142.0 : 150.5;
+            GaugeComponents.appendText(
+                buf, typeface, String(k),
+                cx + Math.cos(ang) * numR, cy + Math.sin(ang) * numR,
+                23.0, [0.97, 0.98, 1.00, 1.0], "center", 0.0, 0.020, 0.0, [0, 0, 0, 0], 0.90);
+        }
+
+        GaugeComponents.appendText(
+            buf, typeface, "x1000", cx + 18.0, cy + 127.0, 10.4,
+            [0.88, 0.91, 0.96, 0.94], "left", 0.5, 0.01, 0.0, [0, 0, 0, 0], 0.88);
+        GaugeComponents.appendText(
+            buf, typeface, "RPM", cx + 19.0, cy + 140.0, 10.4,
+            [0.88, 0.91, 0.96, 0.94], "left", 0.8, 0.01, 0.0, [0, 0, 0, 0], 0.88);
+
+        // 8. Illuminated Electric-Blue-Halo / White-Core Sword Needle (90°..390° across 0..10,000 RPM)
+        const rpm01     = Math.max(0.0, Math.min(1.0, (desc.smoothedRpm || 0.0) / 10000.0));
+        const needleRad = (90.0 + rpm01 * 300.0) * kDegToRad;
+        const ncos      = Math.cos(needleRad);
+        const nsin      = Math.sin(needleRad);
+        const redNeedle = (desc.smoothedRpm || 0.0) >= 9000.0;
+        const glowTint  = redNeedle ? [1.00, 0.18, 0.22, 0.88] : [0.18, 0.52, 1.00, 0.88];
+
+        GaugeComponents.appendOrientedBar(
+            buf,
+            cx + ncos * 30.0,  cy + nsin * 30.0,
+            cx + ncos * 184.0, cy + nsin * 184.0,
+            5.4, glowTint, 2.5, 9.5);
+        GaugeComponents.appendOrientedBar(
+            buf,
+            cx + ncos * 28.0,  cy + nsin * 28.0,
+            cx + ncos * 185.0, cy + nsin * 185.0,
+            2.6, [0.98, 0.99, 1.00, 1.0], 1.2, 1.8);
+
+        // 9. Center Digital Speed (MPH), Divider, Gear Trio (R N 1), and TRIP A / miles
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx, centerY: cy - 58.0, widthPx: 92.0, heightPx: 68.0,
+            cornerRadiusPx: 34.0, gradientMode: 3.0,
+            primaryColor: [0.018, 0.022, 0.028, 0.78],
+            secondaryColor: [0.018, 0.022, 0.028, 0.0],
+        });
+
+        const speedMph = Math.max(0, Math.round((desc.smoothedSpeedKph || 0.0) * 0.621371));
+        GaugeComponents.appendText(
+            buf, typeface, String(speedMph), cx, cy - 76.0, 45.0,
+            [0.96, 0.98, 1.00, 1.0], "center", 1.2, 0.012, 0.0, [0, 0, 0, 0], 0.92);
+        GaugeComponents.appendText(
+            buf, typeface, "MPH", cx, cy - 42.0, 11.8,
+            [0.84, 0.87, 0.92, 0.95], "center", 1.6, 0.0, 0.0, [0, 0, 0, 0], 0.88);
+
+        GaugeComponents.appendOrientedBar(
+            buf, cx - 62.0, cy - 28.0, cx + 62.0, cy - 28.0,
+            1.2, [0.54, 0.58, 0.64, 0.85], 0.5, 0.0);
+
+        const activeGear = desc.activeGear ?? 0;
+        const prevGear   = this.formatTransmissionGearLabel(Math.max(-1, Math.min(8, activeGear - 1)));
+        const curGear    = this.formatTransmissionGearLabel(activeGear);
+        const nextGear   = this.formatTransmissionGearLabel(Math.max(-1, Math.min(8, activeGear + 1)));
+
+        if (activeGear > -1)
+        {
+            GaugeComponents.appendText(
+                buf, typeface, prevGear, cx - 35.0, cy + 8.0, 18.5,
+                [0.28, 0.31, 0.36, 0.82], "center", 0.0, 0.0, 0.0, [0, 0, 0, 0], 0.86);
+        }
+        GaugeComponents.appendText(
+            buf, typeface, curGear, cx, cy + 6.0, 43.0,
+            [0.98, 0.99, 1.00, 1.0], "center", 0.0, 0.028, 0.0, [0, 0, 0, 0], 0.92);
+        if (activeGear < 8)
+        {
+            GaugeComponents.appendText(
+                buf, typeface, nextGear, cx + 35.0, cy + 8.0, 18.5,
+                [0.28, 0.31, 0.36, 0.82], "center", 0.0, 0.0, 0.0, [0, 0, 0, 0], 0.86);
+        }
+
+        GaugeComponents.appendText(
+            buf, typeface, "TRIP A", cx - 24.0, cy + 60.0, 12.2,
+            [0.88, 0.91, 0.96, 0.94], "right", 0.6, 0.0, 0.0, [0, 0, 0, 0], 0.88);
+
+        const totalMiles = Math.max(0.0, (desc.odometerKm || 0.0) * 0.621371);
+        const tripMiles  = (totalMiles < 0.05) ? 0.0 : (totalMiles % 400.0);
+        GaugeComponents.appendText(
+            buf, typeface, `${tripMiles.toFixed(1)} miles`, cx + 24.0, cy + 60.0, 12.6,
+            [0.92, 0.95, 0.98, 0.96], "left", 0.5, 0.0, 0.0, [0, 0, 0, 0], 0.88);
+        GaugeComponents.appendText(
+            buf, typeface, `${Math.round(totalMiles)} miles`, cx + 24.0, cy + 79.0, 12.2,
+            [0.88, 0.91, 0.96, 0.92], "left", 0.5, 0.0, 0.0, [0, 0, 0, 0], 0.88);
+    },
+
     computeBootCalibrationReading(
         elapsedBootSeconds,
         totalBootDurationSeconds,
@@ -1017,10 +1326,14 @@ export const ReusableClusterWidgets = {
             sweep01 = 1.0 - easeInOutQuint((t - 3.12) / 0.76);
 
         const liveBlend   = smoothStep01(3.16, 3.94, t);
-        const maxDialRpm  = (themeId === 1 || themeId === 3)
-            ? 9000.0
-            : (themeId === 2 ? 8000.0 : Math.max(8000.0, liveReading.maximumRpm || 8500.0));
-        const maxDialSpeedKph = themeId === 3 ? 180.0 : (themeId === 1 ? 299.0 : 260.0);
+        const maxDialRpm  = themeId === 4
+            ? 10000.0
+            : ((themeId === 1 || themeId === 3)
+                ? 9000.0
+                : (themeId === 2 ? 8000.0 : Math.max(8000.0, liveReading.maximumRpm || 8500.0)));
+        const maxDialSpeedKph = themeId === 4
+            ? 320.0
+            : (themeId === 3 ? 180.0 : (themeId === 1 ? 299.0 : 260.0));
 
         const calibratedRpm      = (sweep01 * maxDialRpm) * (1.0 - liveBlend) + liveSmoothedRpm * liveBlend;
         const calibratedSpeedKph = (sweep01 * maxDialSpeedKph) * (1.0 - liveBlend) + liveSmoothedSpeedKph * liveBlend;
@@ -1672,6 +1985,154 @@ export const ReusableClusterWidgets = {
         }
     },
 
+    // Bespoke Pure-Black OS Startup 05: GT-Chrono 10K Atmospheric Titanium Bezel & Quad Fluid Check
+    appendGrandTourerStartupScreen(buf, typeface, elapsedBootSeconds)
+    {
+        const smoothStep01 = (e0, e1, x) => {
+            const t = Math.max(0.0, Math.min(1.0, (x - e0) / Math.max(e1 - e0, 1e-5)));
+            return t * t * (3.0 - 2.0 * t);
+        };
+        const easeInOutQuint = (x) => {
+            const t = Math.max(0.0, Math.min(1.0, x));
+            return t < 0.5 ? (16.0 * t * t * t * t * t) : (1.0 - Math.pow(-2.0 * t + 2.0, 5.0) * 0.5);
+        };
+        const scaleAlpha = (rgba, aMul) => [rgba[0], rgba[1], rgba[2], Math.max(0.0, Math.min(1.0, rgba[3] * aMul))];
+
+        const widthF  = buf.widthPx || 1280.0;
+        const heightF = buf.heightPx || 480.0;
+        const t       = elapsedBootSeconds;
+
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 0.5 * widthF, centerY: 0.5 * heightF, widthPx: widthF, heightPx: heightF,
+            cornerRadiusPx: 18.0,
+            primaryColor: [0.0, 0.0, 0.0, 1.0], secondaryColor: [0.0, 0.0, 0.0, 1.0],
+        });
+
+        const masterVis = smoothStep01(0.04, 0.26, t) * (1.0 - smoothStep01(2.08, 2.34, t));
+        if (masterVis <= 0.005) return;
+
+        const iceBlue      = [0.24, 0.58, 1.00, 1.00];
+        const titaniumTint = [0.76, 0.80, 0.86, 0.96];
+        const slateDim     = [0.44, 0.48, 0.54, 0.88];
+        const crimsonRed   = [1.00, 0.16, 0.20, 1.00];
+        const mintNominal  = [0.20, 0.92, 0.58, 1.00];
+
+        const dialCx     = 0.5 * widthF;
+        const dialCy     = 156.0;
+        const pipSweep01 = easeInOutQuint(Math.max(0.0, Math.min(1.0, (t - 0.06) / 1.32)));
+
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: dialCx, centerY: dialCy, innerRadiusPx: 68.0, outerRadiusPx: 70.0,
+            startAngleRad: 90.0 * kDegToRad, sweepAngleRad: 300.0 * kDegToRad,
+            startColor: scaleAlpha([0.24, 0.26, 0.30, 0.85], masterVis),
+            endColor: scaleAlpha([0.24, 0.26, 0.30, 0.85], masterVis),
+        });
+
+        if (pipSweep01 > 0.005)
+        {
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: dialCx, centerY: dialCy, innerRadiusPx: 61.5, outerRadiusPx: 64.0,
+                startAngleRad: 90.0 * kDegToRad, sweepAngleRad: 300.0 * kDegToRad * pipSweep01,
+                haloRadiusPx: 5.5, roundCaps: true,
+                startColor: scaleAlpha(iceBlue, 0.35 * masterVis),
+                endColor: scaleAlpha(pipSweep01 > 0.90 ? crimsonRed : iceBlue, masterVis),
+            });
+        }
+
+        for (let pipIdx = 0; pipIdx <= 10; pipIdx++)
+        {
+            const lit  = pipSweep01 >= (pipIdx / 10.0);
+            const ang  = (90.0 + pipIdx * 30.0) * kDegToRad;
+            const pCol = lit
+                ? scaleAlpha(pipIdx === 10 ? crimsonRed : [0.98, 0.99, 1.0, 1.0], masterVis)
+                : scaleAlpha([0.20, 0.22, 0.26, 0.70], masterVis);
+            GaugeComponents.appendOrientedBar(
+                buf,
+                dialCx + Math.cos(ang) * 73.0, dialCy + Math.sin(ang) * 73.0,
+                dialCx + Math.cos(ang) * 81.0, dialCy + Math.sin(ang) * 81.0,
+                2.6, pCol, 0.9, lit ? 4.5 : 0.0);
+        }
+
+        const needleAng = (90.0 + 300.0 * pipSweep01) * kDegToRad;
+        GaugeComponents.appendOrientedBar(
+            buf,
+            dialCx + Math.cos(needleAng) * 14.0, dialCy + Math.sin(needleAng) * 14.0,
+            dialCx + Math.cos(needleAng) * 60.0, dialCy + Math.sin(needleAng) * 60.0,
+            3.6, scaleAlpha(iceBlue, 0.85 * masterVis), 1.6, 6.5);
+        GaugeComponents.appendOrientedBar(
+            buf,
+            dialCx + Math.cos(needleAng) * 14.0, dialCy + Math.sin(needleAng) * 14.0,
+            dialCx + Math.cos(needleAng) * 61.0, dialCy + Math.sin(needleAng) * 61.0,
+            1.8, scaleAlpha([0.98, 0.99, 1.0, 1.0], masterVis), 0.8, 1.5);
+
+        GaugeComponents.appendText(
+            buf, typeface, String(Math.round(pipSweep01 * 10.0)), dialCx, dialCy - 4.0, 22.0,
+            scaleAlpha([0.98, 0.99, 1.0, 1.0], masterVis), "center", 0.0, 0.02, 0.0, [0, 0, 0, 0], 0.90);
+        GaugeComponents.appendText(
+            buf, typeface, "x1000", dialCx, dialCy + 18.0, 9.2,
+            scaleAlpha(slateDim, masterVis), "center", 0.8, 0.0, 0.0, [0, 0, 0, 0], 0.86);
+
+        const wingStations = [
+            { title: "COOLANT CIRCUIT", spec: "100-265^F",   posX:  168.0, posY: 118.0, leftAligned: true  },
+            { title: "FUEL CELL LEVEL", spec: "RESERVE 1/1", posX:  168.0, posY: 200.0, leftAligned: true  },
+            { title: "DRY-SUMP TEMP",   spec: "100-320^F",   posX: 1112.0, posY: 118.0, leftAligned: false },
+            { title: "OIL RAIL PRESS",  spec: "0-800 kPa",   posX: 1112.0, posY: 200.0, leftAligned: false },
+        ];
+        for (let wIdx = 0; wIdx < 4; wIdx++)
+        {
+            const wProg = Math.max(0.0, Math.min(1.0, (t - (0.24 + wIdx * 0.28)) / 0.34));
+            const done  = wProg >= 1.0;
+            const ws    = wingStations[wIdx];
+            const align = ws.leftAligned ? "left" : "right";
+
+            GaugeComponents.appendText(
+                buf, typeface, ws.title, ws.posX, ws.posY, 12.8,
+                scaleAlpha(done ? [0.96, 0.98, 1.0, 1.0] : titaniumTint, masterVis), align, 1.1, 0.008, 0.0, [0, 0, 0, 0], 0.88);
+            GaugeComponents.appendText(
+                buf, typeface, done ? "NOMINAL  //  OK" : ws.spec, ws.posX, ws.posY + 20.0, 10.6,
+                scaleAlpha(done ? mintNominal : iceBlue, masterVis), align, 0.9, 0.0, 0.0, [0, 0, 0, 0], 0.86);
+
+            const barX0 = ws.leftAligned ? ws.posX : (ws.posX - 210.0);
+            const barX1 = ws.leftAligned ? (ws.posX + 210.0) : ws.posX;
+            GaugeComponents.appendOrientedBar(
+                buf, barX0, ws.posY + 36.0, barX1, ws.posY + 36.0, 2.0,
+                scaleAlpha([0.16, 0.18, 0.22, 0.90], masterVis), 1.0, 0.0);
+            if (wProg > 0.01)
+            {
+                const fillEnd = ws.leftAligned ? (barX0 + 210.0 * wProg) : (barX1 - 210.0 * wProg);
+                GaugeComponents.appendOrientedBar(
+                    buf, ws.leftAligned ? barX0 : fillEnd, ws.posY + 36.0,
+                    ws.leftAligned ? fillEnd : barX1, ws.posY + 36.0,
+                    2.4, scaleAlpha(done ? titaniumTint : iceBlue, masterVis), 1.0, 3.5);
+            }
+        }
+
+        GaugeComponents.appendText(
+            buf, typeface, "GT-CHRONO  //  10K ATMOSPHERIC OS  v4.2",
+            dialCx, 286.0, 18.0, scaleAlpha([0.97, 0.98, 1.0, 1.0], masterVis), "center", 2.8, 0.014, 0.0, [0, 0, 0, 0], 0.90);
+        GaugeComponents.appendText(
+            buf, typeface, "BRUSHED TITANIUM CENTRAL TACHOMETER  &  QUAD FLUID TELEMETRY",
+            dialCx, 311.0, 10.8, scaleAlpha(slateDim, masterVis), "center", 1.8, 0.0, 0.0, [0, 0, 0, 0], 0.86);
+
+        const bootProg01 = smoothStep01(0.14, 1.82, t);
+        GaugeComponents.appendText(
+            buf, typeface,
+            bootProg01 >= 0.99
+                ? "QUAD-WING SENSORS VERIFIED  //  LOADING 10K TACHOMETER"
+                : "CALIBRATING 10,000 RPM STEPPER & FLUID TRANSDUCERS...",
+            dialCx, 396.0, 11.4, scaleAlpha(bootProg01 >= 0.99 ? mintNominal : iceBlue, masterVis), "center", 1.6, 0.0, 0.0, [0, 0, 0, 0], 0.88);
+
+        GaugeComponents.appendOrientedBar(
+            buf, 210.0, 420.0, widthF - 210.0, 420.0, 2.0,
+            scaleAlpha([0.15, 0.17, 0.21, 0.90], masterVis), 1.0, 0.0);
+        if (bootProg01 > 0.005)
+        {
+            GaugeComponents.appendOrientedBar(
+                buf, 210.0, 420.0, 210.0 + (widthF - 420.0) * bootProg01, 420.0, 2.4,
+                scaleAlpha(iceBlue, masterVis), 1.0, 5.0);
+        }
+    },
+
     appendThemeStartupScreen(buf, typeface, themeId, elapsedBootSeconds)
     {
         switch (themeId)
@@ -1686,8 +2147,11 @@ export const ReusableClusterWidgets = {
                 this.appendHorologicalStartupScreen(buf, typeface, elapsedBootSeconds);
                 break;
             case 3:
-            default:
                 this.appendCobaltDualStartupScreen(buf, typeface, elapsedBootSeconds);
+                break;
+            case 4:
+            default:
+                this.appendGrandTourerStartupScreen(buf, typeface, elapsedBootSeconds);
                 break;
         }
     },

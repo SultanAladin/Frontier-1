@@ -160,6 +160,38 @@ struct DirectionalHeaderStripDescriptor
     std::string_view StatusHeadline = "2018.01.31    12:36       16^C";
 };
 
+struct WingScaleMark
+{
+    float       Fraction01 = 0.0f;
+    const char* LabelText  = "";
+};
+
+struct ConcentricWingGaugeDescriptor
+{
+    float                CenterX                = 640.0f;
+    float                CenterY                = 240.0f;
+    float                InnerRadiusPx          = 342.0f;
+    float                OuterRadiusPx          = 352.0f;
+    float                BottomAngleDeg         = 189.5f;
+    float                SweepAngleDeg          = 27.5f;
+    float                FillFraction01         = 0.5f;
+    bool                 LeftSideWing           = true;
+    bool                 HighWarningZoneEnabled = false;
+    bool                 LowWarningActive       = false;
+    const WingScaleMark* ScaleMarks             = nullptr;
+    uint32_t             ScaleMarkCount         = 0u;
+};
+
+struct BrushedCentralTachometerDescriptor
+{
+    float   CenterX          = 640.0f;
+    float   CenterY          = 240.0f;
+    float   SmoothedRpm      = 0.0f;
+    float   SmoothedSpeedKph = 0.0f;
+    int32_t ActiveGear       = 0;
+    float   OdometerKm       = 0.0f;
+};
+
 enum class ClusterBootPhase : uint8_t
 {
     Inactive               = 0u,
@@ -322,6 +354,23 @@ public:
         float                          CenterY,
         float                          StepPx);
 
+    static void AppendOilTemperatureIcon(
+        InstrumentPrimitiveBuffer& Buffer,
+        float                      CenterX,
+        float                      CenterY,
+        float                      ExtentPx,
+        const RgbaColor&           ForegroundTint);
+
+    static void AppendConcentricWingGauge(
+        InstrumentPrimitiveBuffer&           Buffer,
+        const ProceduralTypefaceSheet&       Typeface,
+        const ConcentricWingGaugeDescriptor& Descriptor);
+
+    static void AppendBrushedCentralTachometer(
+        InstrumentPrimitiveBuffer&                Buffer,
+        const ProceduralTypefaceSheet&            Typeface,
+        const BrushedCentralTachometerDescriptor& Descriptor);
+
     [[nodiscard]] static ClusterBootCalibrationReading ComputeBootCalibrationReading(
         float                              ElapsedBootSeconds,
         float                              TotalBootDurationSeconds,
@@ -357,6 +406,11 @@ public:
         float                          ElapsedBootSeconds);
 
     static void AppendCobaltDualStartupScreen(
+        InstrumentPrimitiveBuffer&     Buffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          ElapsedBootSeconds);
+
+    static void AppendGrandTourerStartupScreen(
         InstrumentPrimitiveBuffer&     Buffer,
         const ProceduralTypefaceSheet& Typeface,
         float                          ElapsedBootSeconds);

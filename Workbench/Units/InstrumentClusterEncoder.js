@@ -160,6 +160,9 @@ export class InstrumentClusterEncoder
             case 3:
                 this.encodeCobaltDualDialShowcase(buf, typeface, effReading, dispRpm, dispSpd);
                 break;
+            case 4:
+                this.encodeGrandTourerQuadWing(buf, typeface, effReading, dispRpm, dispSpd);
+                break;
             default:
                 this.encodeSportChronoGForce(buf, typeface, effReading, effConfig, dispRpm, dispSpd, dispGLat, dispGLon, dispPeakG);
                 break;
@@ -532,5 +535,103 @@ export class InstrumentClusterEncoder
         ReusableClusterWidgets.appendCoolantThermometerIcon(buf, 1082.0, 438.0, 0.72, [0.22, 0.78, 0.92, 0.95]);
 
         ReusableClusterWidgets.appendIsoTelltaleStrip(buf, typeface, 416.0, 444.0, 64.0);
+    }
+
+    encodeGrandTourerQuadWing(buf, typeface, reading, sRpm, sSpd)
+    {
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 640.0, centerY: 240.0, widthPx: 1280.0, heightPx: 480.0,
+            cornerRadiusPx: 18.0,
+            primaryColor: [0.0, 0.0, 0.0, 1.0],
+            secondaryColor: [0.0, 0.0, 0.0, 1.0],
+        });
+
+        const iconWhite = [0.90, 0.92, 0.96, 0.94];
+        const coolantC  = reading.coolantCelsius ?? reading.coolantTempCelsius ?? 90.0;
+        const coolantF  = coolantC * 1.8 + 32.0;
+        const fuel01    = Math.max(0.0, Math.min(1.0, reading.fuelLevel01 ?? reading.fuelFraction01 ?? 0.72));
+
+        // 1. Top-Left Wing: Coolant Temperature (100 .. 160 .. 210 .. 265°F)
+        ReusableClusterWidgets.appendConcentricWingGauge(buf, typeface, {
+            centerX: 640.0, centerY: 240.0, innerRadiusPx: 342.0, outerRadiusPx: 351.5,
+            bottomAngleDeg: 189.5, sweepAngleDeg: 27.5,
+            fillFraction01: (coolantF - 100.0) / 165.0,
+            leftSideWing: true, highWarningZoneEnabled: true,
+            scaleMarks: [
+                { fraction01: 0.00, labelText: "100"   },
+                { fraction01: 0.36, labelText: "160"   },
+                { fraction01: 0.67, labelText: "210"   },
+                { fraction01: 1.00, labelText: "265^F" },
+            ],
+        });
+        ReusableClusterWidgets.appendCoolantThermometerIcon(buf, 384.0, 134.0, 0.78, iconWhite);
+
+        // 2. Bottom-Left Wing: Fuel Level (E .. 1/1)
+        ReusableClusterWidgets.appendConcentricWingGauge(buf, typeface, {
+            centerX: 640.0, centerY: 240.0, innerRadiusPx: 342.0, outerRadiusPx: 351.5,
+            bottomAngleDeg: 143.0, sweepAngleDeg: 27.5,
+            fillFraction01: fuel01,
+            leftSideWing: true, lowWarningActive: fuel01 < 0.14,
+            scaleMarks: [
+                { fraction01: 0.00, labelText: "E"   },
+                { fraction01: 1.00, labelText: "1/1" },
+            ],
+        });
+        ReusableClusterWidgets.appendFuelDispenserIcon(buf, 388.0, 346.0, 0.88, iconWhite, [0.0, 0.0, 0.0, 1.0], true);
+
+        // 3. Top-Right Wing: Engine Oil Temperature (100 .. 210 .. 320°F)
+        const warmFactor = Math.max(0.0, Math.min(1.0, (coolantC - 40.0) / 50.0));
+        const rpmNorm    = Math.max(0.0, Math.min(1.0, sRpm / 10000.0));
+        const oilTempF   = 100.0 + warmFactor * 108.0 + rpmNorm * 34.0;
+
+        ReusableClusterWidgets.appendConcentricWingGauge(buf, typeface, {
+            centerX: 640.0, centerY: 240.0, innerRadiusPx: 342.0, outerRadiusPx: 351.5,
+            bottomAngleDeg: 350.5, sweepAngleDeg: -27.5,
+            fillFraction01: (oilTempF - 100.0) / 220.0,
+            leftSideWing: false, highWarningZoneEnabled: true,
+            scaleMarks: [
+                { fraction01: 0.00, labelText: "100"   },
+                { fraction01: 0.50, labelText: "210"   },
+                { fraction01: 0.75, labelText: ""      },
+                { fraction01: 1.00, labelText: "320^F" },
+            ],
+        });
+        ReusableClusterWidgets.appendOilTemperatureIcon(buf, 892.0, 136.0, 40.0, iconWhite);
+
+        // 4. Bottom-Right Wing: Engine Oil Pressure (x100kPa  0 .. 4 .. 8)
+        const oilPressUnits = warmFactor * 4.15 + rpmNorm * 3.10 + Math.max(0.0, reading.turboBoostBar || 0.0) * 0.45;
+        ReusableClusterWidgets.appendConcentricWingGauge(buf, typeface, {
+            centerX: 640.0, centerY: 240.0, innerRadiusPx: 342.0, outerRadiusPx: 351.5,
+            bottomAngleDeg: 37.0, sweepAngleDeg: -27.5,
+            fillFraction01: oilPressUnits / 8.0,
+            leftSideWing: false,
+            scaleMarks: [
+                { fraction01: 0.00, labelText: "x100kPa  0" },
+                { fraction01: 0.25, labelText: ""           },
+                { fraction01: 0.50, labelText: "4"          },
+                { fraction01: 0.75, labelText: ""           },
+                { fraction01: 1.00, labelText: "8"          },
+            ],
+        });
+        GaugeComponents.appendComplicationGlyph(
+            buf, 28, 892.0, 346.0, 42.0, 42.0, iconWhite, iconWhite, 0.0, 0.15, 5, 0.0);
+
+        // 5. Symmetrical Mid-Line Ambient Temperature (70 °F) & Clock (10:10)
+        GaugeComponents.appendText(
+            buf, typeface, "70 ^F", 322.0, 240.0, 19.5,
+            [0.94, 0.96, 0.99, 0.98], "center", 1.0, 0.01, 0.0, [0, 0, 0, 0], 0.90);
+        GaugeComponents.appendText(
+            buf, typeface, "10:10", 958.0, 240.0, 19.5,
+            [0.94, 0.96, 0.99, 0.98], "center", 1.2, 0.01, 0.0, [0, 0, 0, 0], 0.90);
+
+        // 6. Central Brushed-Titanium 0..10 x1000 RPM Tachometer
+        ReusableClusterWidgets.appendBrushedCentralTachometer(buf, typeface, {
+            centerX: 640.0,
+            centerY: 240.0,
+            smoothedRpm: sRpm,
+            smoothedSpeedKph: sSpd,
+            activeGear: reading.activeGear ?? 0,
+            odometerKm: reading.odometerKm ?? 0.0,
+        });
     }
 }

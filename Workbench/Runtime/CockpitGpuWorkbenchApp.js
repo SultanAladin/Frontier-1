@@ -700,6 +700,7 @@ class CockpitGpuWorkbench
             if (e.code === "Digit2") { this.config.clusterTheme = 1; this.cluEncoder.beginBootSequence(); this.syncUiButtons(); }
             if (e.code === "Digit3") { this.config.clusterTheme = 2; this.cluEncoder.beginBootSequence(); this.syncUiButtons(); }
             if (e.code === "Digit4") { this.config.clusterTheme = 3; this.cluEncoder.beginBootSequence(); this.syncUiButtons(); }
+            if (e.code === "Digit5") { this.config.clusterTheme = 4; this.cluEncoder.beginBootSequence(); this.syncUiButtons(); }
             if (e.code === "KeyI")   { this.cluEncoder.beginBootSequence(); this.syncUiButtons(); }
             if (e.code === "KeyU")   { this.config.widgetLayout = (this.config.widgetLayout + 1) % 8; this.syncUiButtons(); }
             if (e.code === "KeyF")   { this.config.fuelStationRouteActive = !this.config.fuelStationRouteActive; this.syncUiButtons(); }

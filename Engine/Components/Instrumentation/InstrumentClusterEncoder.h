@@ -72,6 +72,13 @@ private:
         float                           SmoothedRpm,
         float                           SmoothedSpeedKph);
 
+    void EncodeGrandTourerQuadWing(
+        InstrumentPrimitiveBuffer&      OutBuffer,
+        const ProceduralTypefaceSheet&  Typeface,
+        const VehicleInstrumentReading& Reading,
+        float                           SmoothedRpm,
+        float                           SmoothedSpeedKph);
+
     DampedScalarMotion SmoothedRpm_           {};
     DampedScalarMotion SmoothedSpeedKph_      {};
     DampedScalarMotion SmoothedBoostBar_      {};
