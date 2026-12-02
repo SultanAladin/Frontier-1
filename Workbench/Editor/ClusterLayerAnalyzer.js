@@ -51,8 +51,8 @@ export const ClusterPageCatalogue = Object.freeze([
         code: "04",
         title: "Cobalt Dual-Dial Showcase",
         shortName: "Cobalt Dual-Dial",
-        subtitle: "Electric-Blue Radar Fans · Center GT Coupe Hologram",
-        description: "Chamfered midnight-cobalt binnacle with dual 0–180 km/h and 0–9000 RPM radar-fan dials, outer fuel/coolant arcs, center GT coupe wireframe, and 8 ISO telltales.",
+        subtitle: "Electric-Blue Radar Fans · Dual Digital Dials & ISO Telltales",
+        description: "Chamfered midnight-cobalt binnacle with dual 0–180 km/h and 0–9000 RPM radar-fan dials, outer fuel/coolant arcs, and 8 ISO telltales.",
         defaultRpm: 5200,
         defaultSpeedKph: 136,
         defaultGear: 4,
@@ -224,8 +224,7 @@ function classifyClusterPrimitive(themeId, rawIndex, d, base)
         return "layer-backdrop";
     if (cy <= 48.0 || (cy >= 420.0 && cx >= 380.0 && cx <= 900.0))
         return "layer-header-status";
-    if ((cx >= 440.0 && cx <= 840.0 && cy > 160.0 && cy < 425.0) ||
-        (cat === PrimitiveCategory.SweptCircularArc && p0w >= 188.0) ||
+    if ((cat === PrimitiveCategory.SweptCircularArc && p0w >= 188.0) ||
         (cy >= 420.0 && (cx < 320.0 || cx > 960.0) && cat !== PrimitiveCategory.MsdfCharacter))
         return "layer-aux-telemetry";
     if (cx > 820.0)

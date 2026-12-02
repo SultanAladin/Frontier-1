@@ -441,23 +441,25 @@ const loadedPresetKeys = new Set();
 
 export class ProceduralTypefaceSheet
 {
-    static SheetWidthPx          = 512;
-    static SheetHeightPx         = 512;
-    static CustomSheetWidthPx    = 1024;
-    static CustomSheetHeightPx   = 1024;
-    static DistanceRangePx       = 8.0;
+    static SheetWidthPx          = 1024;
+    static SheetHeightPx         = 1024;
+    static CustomSheetWidthPx    = 2048;
+    static CustomSheetHeightPx   = 2048;
+    static DistanceRangePx       = 16.0;
+    static CustomDistanceRangePx = 12.0;
 
     constructor()
     {
         const defaultQuadRatio = 1.0 / 0.72;
-        this.activeWidthPx     = 512;
-        this.activeHeightPx    = 512;
+        this.activeWidthPx     = 1024;
+        this.activeHeightPx    = 1024;
+        this.activeDistRangePx = 16.0;
         this.customActive      = false;
         this.activeFontId      = "procedural";
         this.activeFontLabel   = "Frontier Geometric (SDF)";
         this.activeCssFamily   = null;
         this.textureRevision   = 1;
-        this.rgba8Texels       = new Uint8Array(512 * 512 * 4);
+        this.rgba8Texels       = new Uint8Array(1024 * 1024 * 4);
         this.metrics           = new Array(128).fill(null).map(() => ({
             uvMinX: 0,
             uvMinY: 0,
@@ -474,31 +476,35 @@ export class ProceduralTypefaceSheet
     initialize()
     {
         const gridCols         = 12;
-        const cellPx           = 42;
+        const cellPx           = 84;
+        const padPx            = 6.0;
+        const interiorPx       = cellPx - 2.0 * padPx; // 72.0
         const strokeHw         = 0.058;
-        const W                = 512;
+        const W                = 1024;
+        const distRangePx      = 16.0;
         const defaultQuadRatio = 1.0 / 0.72;
 
-        this.activeWidthPx   = W;
-        this.activeHeightPx  = W;
-        this.customActive    = false;
-        this.activeFontId    = "procedural";
-        this.activeFontLabel = "Frontier Geometric (SDF)";
-        this.activeCssFamily = null;
-        this.rgba8Texels     = new Uint8Array(W * W * 4);
+        this.activeWidthPx     = W;
+        this.activeHeightPx    = W;
+        this.activeDistRangePx = distRangePx;
+        this.customActive      = false;
+        this.activeFontId      = "procedural";
+        this.activeFontLabel   = "Frontier Geometric (SDF)";
+        this.activeCssFamily   = null;
+        this.rgba8Texels       = new Uint8Array(W * W * 4);
 
         const rasterizeSlot = (code, ord) => {
             const col   = ord % gridCols;
             const row   = Math.floor(ord / gridCols);
-            const baseX = 4 + col * cellPx;
-            const baseY = 4 + row * cellPx;
+            const baseX = 8 + col * cellPx;
+            const baseY = 8 + row * cellPx;
             const { strokes, advanceRatio } = buildCharacterStrokes(String.fromCharCode(code));
 
             this.metrics[code] = {
-                uvMinX: (baseX + 3.0) / W,
-                uvMinY: (baseY + 3.0) / W,
-                uvMaxX: (baseX + cellPx - 3.0) / W,
-                uvMaxY: (baseY + cellPx - 3.0) / W,
+                uvMinX: (baseX + padPx) / W,
+                uvMinY: (baseY + padPx) / W,
+                uvMaxX: (baseX + cellPx - padPx) / W,
+                uvMaxY: (baseY + cellPx - padPx) / W,
                 advanceRatio,
                 quadWidthRatio: defaultQuadRatio,
                 quadHeightRatio: defaultQuadRatio,
@@ -509,10 +515,10 @@ export class ProceduralTypefaceSheet
 
             for (let py = 0; py < cellPx; py++)
             {
-                const ny = (py + 0.5 - 3.0) / (cellPx - 6.0);
+                const ny = (py + 0.5 - padPx) / interiorPx;
                 for (let px = 0; px < cellPx; px++)
                 {
-                    const nx = (px + 0.5 - 3.0) / (cellPx - 6.0);
+                    const nx = (px + 0.5 - padPx) / interiorPx;
                     let minDist = 10.0;
                     for (let s = 0; s < strokes.length; s++)
                     {
@@ -520,8 +526,8 @@ export class ProceduralTypefaceSheet
                         const d = pointToSegmentDist(nx, ny, seg[0], seg[1], seg[2], seg[3]);
                         if (d < minDist) minDist = d;
                     }
-                    const signedPx = (strokeHw - minDist) * (cellPx - 6.0);
-                    const enc = Math.max(0.0, Math.min(1.0, 0.5 + signedPx / ProceduralTypefaceSheet.DistanceRangePx));
+                    const signedPx = (strokeHw - minDist) * interiorPx;
+                    const enc = Math.max(0.0, Math.min(1.0, 0.5 + signedPx / distRangePx));
                     const q   = Math.round(enc * 255.0);
                     const idx = ((baseY + py) * W + (baseX + px)) * 4;
                     this.rgba8Texels[idx]     = q;
@@ -548,13 +554,14 @@ export class ProceduralTypefaceSheet
         if (typeof document === "undefined") return false;
 
         const W                = ProceduralTypefaceSheet.CustomSheetWidthPx;
+        const distRangePx      = ProceduralTypefaceSheet.CustomDistanceRangePx;
         const gridCols         = 12;
-        const cellPx           = 84;
-        const padPx            = 6;
+        const cellPx           = 168;
+        const padPx            = 12;
         const superSample      = 2;
-        const subCellPx        = cellPx * superSample;       // 168
-        const subInteriorPx    = (cellPx - 2 * padPx) * superSample; // 144
-        const targetCapSubPx   = subInteriorPx * 0.72;       // 103.68
+        const subCellPx        = cellPx * superSample;                // 336
+        const subInteriorPx    = (cellPx - 2 * padPx) * superSample;  // 288
+        const targetCapSubPx   = subInteriorPx * 0.72;                // 207.36
         const defaultQuadRatio = 1.0 / 0.72;
 
         const scratch = document.createElement("canvas");
@@ -563,7 +570,7 @@ export class ProceduralTypefaceSheet
         const ctx = scratch.getContext("2d", { willReadFrequently: true });
         if (!ctx) return false;
 
-        const probePx = 160;
+        const probePx = 220;
         ctx.font = `${fontWeight} ${probePx}px "${fontFamily}", sans-serif`;
         const hBox = ctx.measureText("H");
         const measuredCap = (hBox.actualBoundingBoxAscent && hBox.actualBoundingBoxAscent > 12)
@@ -593,8 +600,8 @@ export class ProceduralTypefaceSheet
         const bakeSlot = (code, ord, renderChar) => {
             const col   = ord % gridCols;
             const row   = Math.floor(ord / gridCols);
-            const baseX = 8 + col * cellPx;
-            const baseY = 8 + row * cellPx;
+            const baseX = 16 + col * cellPx;
+            const baseY = 16 + row * cellPx;
 
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             ctx.clearRect(0, 0, subCellPx, subCellPx);
@@ -627,8 +634,8 @@ export class ProceduralTypefaceSheet
                 Math.abs(inkLeft - 0.5 * advSubPx),
                 Math.abs(inkRight - 0.5 * advSubPx),
                 0.5 * advSubPx
-            ) + 6.0;
-            const maxHalfSub = 0.5 * (subInteriorPx - 8.0);
+            ) + 12.0;
+            const maxHalfSub = 0.5 * (subInteriorPx - 16.0);
             const aspectX    = Math.max(1.0, halfReach / maxHalfSub);
 
             ctx.save();
@@ -651,7 +658,7 @@ export class ProceduralTypefaceSheet
                 uvMinX: (baseX + padPx) / W,
                 uvMinY: (baseY + padPx) / W,
                 uvMaxX: (baseX + cellPx - padPx) / W,
-                uvMaxY: (baseY + cellPx - padPx) / W,
+                uvMaxY: (baseY + padPx + (cellPx - 2 * padPx)) / W,
                 advanceRatio,
                 quadWidthRatio: defaultQuadRatio * aspectX,
                 quadHeightRatio: defaultQuadRatio,
@@ -675,7 +682,7 @@ export class ProceduralTypefaceSheet
                         signedSubPx[sy1 * subCellPx + sx1]
                     );
                     const atlasDist = avgSubDist / superSample;
-                    const enc = Math.max(0.0, Math.min(1.0, 0.5 + atlasDist / ProceduralTypefaceSheet.DistanceRangePx));
+                    const enc = Math.max(0.0, Math.min(1.0, 0.5 + atlasDist / distRangePx));
                     const q   = Math.round(enc * 255.0);
                     const dst = ((baseY + py) * W + (baseX + px)) * 4;
                     outRgba[dst]     = q;
@@ -700,13 +707,14 @@ export class ProceduralTypefaceSheet
             bakeSlot(code, 96 + (code - 16), mapped);
         }
 
-        this.rgba8Texels     = outRgba;
-        this.activeWidthPx   = W;
-        this.activeHeightPx  = W;
-        this.customActive    = true;
-        this.activeFontId    = fontId;
-        this.activeFontLabel = displayLabel;
-        this.activeCssFamily = fontFamily;
+        this.rgba8Texels       = outRgba;
+        this.activeWidthPx     = W;
+        this.activeHeightPx    = W;
+        this.activeDistRangePx = distRangePx;
+        this.customActive      = true;
+        this.activeFontId      = fontId;
+        this.activeFontLabel   = displayLabel;
+        this.activeCssFamily   = fontFamily;
         this.textureRevision++;
         return true;
     }

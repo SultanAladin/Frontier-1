@@ -175,15 +175,32 @@ function compileProgram(gl, vsSrc, fsSrc)
     return prog;
 }
 
-function createRenderTarget(gl, width, height, withDepth = false)
+function applyAnisotropy(gl, maxRequested = 8)
 {
+    const ext = gl.getExtension("EXT_texture_filter_anisotropic") ||
+                gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic") ||
+                gl.getExtension("MOZ_EXT_texture_filter_anisotropic");
+    if (ext)
+    {
+        const maxSupported = gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1;
+        gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(maxRequested, maxSupported));
+    }
+}
+
+function createRenderTarget(gl, logicalWidth, logicalHeight, withDepth = false, hiDpiScale = 1)
+{
+    const width  = logicalWidth * hiDpiScale;
+    const height = logicalHeight * hiDpiScale;
+    const useMip = !withDepth;
+
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, useMip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (useMip) applyAnisotropy(gl, 8);
 
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -197,7 +214,7 @@ function createRenderTarget(gl, width, height, withDepth = false)
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rbo);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return { fbo, tex, width, height };
+    return { fbo, tex, width, height, logicalWidth, logicalHeight, useMip };
 }
 
 function createStaticMeshVao(gl, interleavedFloats)
@@ -338,11 +355,11 @@ class CockpitGpuWorkbench
         this.surfaceProg = compileProgram(gl, CockpitSurfaceVertexGlsl, CockpitSurfaceFragmentGlsl);
         this.blitProg    = compileProgram(gl, StudioBlitVs, StudioBlitFs);
 
-        this.auxRearFbo = createRenderTarget(gl, 512, 288, true);
-        this.hudFbo     = createRenderTarget(gl, 1024, 512, false);
-        this.cluFbo     = createRenderTarget(gl, 1280, 480, false);
-        this.hmiFbo     = createRenderTarget(gl, 1280, 720, false);
-        this.widgetFbo  = createRenderTarget(gl, 1280, 720, false);
+        this.auxRearFbo = createRenderTarget(gl, 512, 288, true, 1);
+        this.hudFbo     = createRenderTarget(gl, 1024, 512, false, 2);
+        this.cluFbo     = createRenderTarget(gl, 1280, 480, false, 2);
+        this.hmiFbo     = createRenderTarget(gl, 1280, 720, false, 2);
+        this.widgetFbo  = createRenderTarget(gl, 1280, 720, false, 2);
 
         this.typefaceTex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
@@ -354,7 +371,10 @@ class CockpitGpuWorkbench
 
         this.hmiTypefaceTex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.hmiTypefaceTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 512, 512, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.hmiTypeface.rgba8Texels);
+        gl.texImage2D(
+            gl.TEXTURE_2D, 0, gl.RGBA8,
+            this.hmiTypeface.activeWidthPx, this.hmiTypeface.activeHeightPx,
+            0, gl.RGBA, gl.UNSIGNED_BYTE, this.hmiTypeface.rgba8Texels);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -844,10 +864,12 @@ class CockpitGpuWorkbench
             if (!useLockedHmiFont)
                 this.syncTypefaceTexture();
             const fontTex   = useLockedHmiFont ? this.hmiTypefaceTex : this.typefaceTex;
-            const distRange = useLockedHmiFont ? ProceduralTypefaceSheet.DistanceRangePx : this.typeface.activeDistRangePx;
+            const distRange = useLockedHmiFont
+                ? (this.hmiTypeface.activeDistRangePx || ProceduralTypefaceSheet.DistanceRangePx)
+                : (this.typeface.activeDistRangePx || ProceduralTypefaceSheet.DistanceRangePx);
 
             gl.useProgram(this.primProg);
-            gl.uniform2f(gl.getUniformLocation(this.primProg, "uSurfaceSizePx"), targetFbo.width, targetFbo.height);
+            gl.uniform2f(gl.getUniformLocation(this.primProg, "uSurfaceSizePx"), targetFbo.logicalWidth, targetFbo.logicalHeight);
             gl.uniform1f(gl.getUniformLocation(this.primProg, "uElapsedSeconds"), this.simulator.reading.elapsedSeconds);
             gl.uniform1f(gl.getUniformLocation(this.primProg, "uDistanceRangePx"), distRange);
 
@@ -868,6 +890,12 @@ class CockpitGpuWorkbench
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, primitiveBuffer.activeSubarray());
             gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, primitiveBuffer.count);
             gl.bindVertexArray(null);
+        }
+
+        if (targetFbo.useMip)
+        {
+            gl.bindTexture(gl.TEXTURE_2D, targetFbo.tex);
+            gl.generateMipmap(gl.TEXTURE_2D);
         }
     }
 

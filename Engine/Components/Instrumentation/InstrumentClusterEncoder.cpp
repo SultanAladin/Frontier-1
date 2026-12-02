@@ -545,7 +545,6 @@ void InstrumentClusterEncoder::EncodeCobaltDualDialShowcase(
     ReusableClusterWidgets::AppendCurvedSegmentArc(OutBuffer, CoolantArc);
     ReusableClusterWidgets::AppendCoolantThermometerIcon(OutBuffer, 1082.0f, 438.0f, 0.72f, { 0.22f, 0.78f, 0.92f, 0.95f });
 
-    ReusableClusterWidgets::AppendFrontCoupeGraphic(OutBuffer, 640.0f, 250.0f);
     ReusableClusterWidgets::AppendIsoTelltaleStrip(OutBuffer, Typeface, 416.0f, 444.0f, 64.0f);
 }
 

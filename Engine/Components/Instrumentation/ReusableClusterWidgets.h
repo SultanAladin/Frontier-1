@@ -285,11 +285,6 @@ public:
         const ProceduralTypefaceSheet&          Typeface,
         const DirectionalHeaderStripDescriptor& Descriptor);
 
-    static void AppendFrontCoupeGraphic(
-        InstrumentPrimitiveBuffer& Buffer,
-        float                      CenterX,
-        float                      CenterY);
-
     static void AppendIsoTelltaleStrip(
         InstrumentPrimitiveBuffer&     Buffer,
         const ProceduralTypefaceSheet& Typeface,

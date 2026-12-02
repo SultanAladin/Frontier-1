@@ -908,15 +908,23 @@ void main()
         vec2 suv = mix(vShapeParams0.zw, vShapeParams1.xy, quv);
         vec3 msdf = texture(uTypefaceSheet, suv).rgb;
         float sig = max(min(msdf.r, msdf.g), min(max(msdf.r, msdf.g), msdf.b)) - 0.5 + vShapeParams1.z;
-        vec2 unitRange = vec2(uDistanceRangePx) / vec2(textureSize(uTypefaceSheet, 0));
-        vec2 screenTexSize = vec2(1.0) / max(fwidth(suv), vec2(1.0e-5));
+        vec2 unitRange = vec2(max(uDistanceRangePx, 1.0)) / vec2(textureSize(uTypefaceSheet, 0));
+        vec2 dxUv = dFdx(suv);
+        vec2 dyUv = dFdy(suv);
+        vec2 uvPerPx = max(vec2(length(vec2(dxUv.x, dyUv.x)), length(vec2(dxUv.y, dyUv.y))), vec2(1.0e-6));
+        vec2 screenTexSize = vec2(1.0) / uvPerPx;
         float screenPxRange = max(0.5 * dot(unitRange, screenTexSize), 1.0);
-        float op = clamp(sig * screenPxRange + 0.5, 0.0, 1.0);
-        float halo = 0.0;
-        if (vShapeParams1.w > 0.02)
-            halo = smoothstep(-0.42, 0.04, sig) * vShapeParams1.w * vSecondaryRgba.a;
-        vec3 col = mix(vSecondaryRgba.rgb, vPrimaryRgba.rgb, op);
-        res = vec4(col, clamp(vPrimaryRgba.a * op + halo * (1.0 - op), 0.0, 1.0));
+        float screenPxDist = sig * screenPxRange;
+        float op = clamp(screenPxDist + 0.5, 0.0, 1.0);
+        float coreA = vPrimaryRgba.a * op;
+        float haloA = 0.0;
+        if (vShapeParams1.w > 0.02 && screenPxDist < 0.5)
+            haloA = exp(min(screenPxDist, 0.0) * 0.42) * vShapeParams1.w * vSecondaryRgba.a * (1.0 - op);
+        float outA = clamp(coreA + haloA, 0.0, 1.0);
+        vec3 col = (haloA > 1.0e-4)
+            ? (vPrimaryRgba.rgb * coreA + vSecondaryRgba.rgb * haloA) / max(coreA + haloA, 1.0e-4)
+            : vPrimaryRgba.rgb;
+        res = vec4(col, outA);
     }
     else if (cat == 7)
     {

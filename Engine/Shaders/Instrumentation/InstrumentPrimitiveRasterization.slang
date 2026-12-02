@@ -1135,14 +1135,17 @@ float4 FragmentEntry(InstrumentVertexOutput In) : SV_Target0
         float  ScreenPxDist = SignedField * ScreenPxRange;
         float  CharOpacity  = saturate(ScreenPxDist + 0.5);
 
+        float  CoreAlpha    = Entry.PrimaryRgba.a * CharOpacity;
         float  HaloOpacity  = 0.0;
         if (HaloStrength > 0.01 && ScreenPxDist < 0.5)
         {
-            HaloOpacity = exp(min(ScreenPxDist, 0.0) * 0.42) * HaloStrength * Entry.SecondaryRgba.a;
+            HaloOpacity = exp(min(ScreenPxDist, 0.0) * 0.42) * HaloStrength * Entry.SecondaryRgba.a * (1.0 - CharOpacity);
         }
-        float OutAlpha = saturate(Entry.PrimaryRgba.a * CharOpacity + HaloOpacity);
-        float3 OutRgb  = lerp(Entry.SecondaryRgba.rgb, Entry.PrimaryRgba.rgb, CharOpacity);
-        ResolvedRgba   = float4(OutRgb, OutAlpha);
+        float  OutAlpha     = saturate(CoreAlpha + HaloOpacity);
+        float3 OutRgb       = (HaloOpacity > 1.0e-4)
+            ? (Entry.PrimaryRgba.rgb * CoreAlpha + Entry.SecondaryRgba.rgb * HaloOpacity) / max(CoreAlpha + HaloOpacity, 1.0e-4)
+            : Entry.PrimaryRgba.rgb;
+        ResolvedRgba        = float4(OutRgb, OutAlpha);
     }
     else if (CategoryCode == 7u)
     {

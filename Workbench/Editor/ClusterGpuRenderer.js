@@ -122,15 +122,28 @@ function compileProgram(gl, vsSrc, fsSrc)
     return prog;
 }
 
+function applyAnisotropy(gl, maxRequested = 8)
+{
+    const ext = gl.getExtension("EXT_texture_filter_anisotropic") ||
+                gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic") ||
+                gl.getExtension("MOZ_EXT_texture_filter_anisotropic");
+    if (ext)
+    {
+        const maxSupported = gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1;
+        gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(maxRequested, maxSupported));
+    }
+}
+
 function createRenderTarget(gl, width, height)
 {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    applyAnisotropy(gl, 8);
 
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -311,27 +324,34 @@ export class ClusterGpuRenderer
         const next = scale >= 2 ? 2 : 1;
         if (next === this.hiDpiScale) return;
         this.hiDpiScale = next;
+        this.ensureClusterFboScale(next);
+    }
+
+    ensureClusterFboScale(desiredScale)
+    {
         const gl = this.gl;
+        const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
+        const maxAllowedScale = Math.max(1, Math.floor(maxTex / 1280));
+        const clampedScale = Math.max(1, Math.min(maxAllowedScale, Math.min(4, desiredScale)));
+        const targetW = 1280 * clampedScale;
+        const targetH = 480 * clampedScale;
+        if (this.cluFbo && this.cluFbo.width === targetW && this.cluFbo.height === targetH)
+            return;
         if (this.cluFbo)
         {
             gl.deleteFramebuffer(this.cluFbo.fbo);
             gl.deleteTexture(this.cluFbo.tex);
         }
-        this.cluFbo = createRenderTarget(gl, 1280 * this.hiDpiScale, 480 * this.hiDpiScale);
+        this.cluFbo = createRenderTarget(gl, targetW, targetH);
     }
 
     snapEncoderSprings(reading)
     {
-        this.cluEncoder.rpmSpring.value   = reading.engineRpm;
-        this.cluEncoder.rpmSpring.vel     = 0.0;
-        this.cluEncoder.speedSpring.value = reading.speedKph;
-        this.cluEncoder.speedSpring.vel   = 0.0;
-        this.cluEncoder.boostSpring.value = reading.turboBoostBar;
-        this.cluEncoder.boostSpring.vel   = 0.0;
-        this.cluEncoder.gLatSpring.value  = reading.lateralG;
-        this.cluEncoder.gLatSpring.vel    = 0.0;
-        this.cluEncoder.gLonSpring.value  = reading.longitudinalG;
-        this.cluEncoder.gLonSpring.vel    = 0.0;
+        this.cluEncoder.rpmSpring.reset(reading.engineRpm);
+        this.cluEncoder.speedSpring.reset(reading.speedKph);
+        this.cluEncoder.boostSpring.reset(reading.turboBoostBar);
+        this.cluEncoder.gLatSpring.reset(reading.lateralG);
+        this.cluEncoder.gLonSpring.reset(reading.longitudinalG);
         this.cluEncoder.rpmPeak.peak      = reading.engineRpm;
         this.cluEncoder.rpmPeak.holdTimer = 0.6;
         this.cluEncoder.gPeak.peak        = Math.hypot(reading.lateralG, reading.longitudinalG);
@@ -480,10 +500,11 @@ export class ClusterGpuRenderer
         if (this.cluBuffer.filteredCount > 0)
         {
             this.syncTypefaceTexture();
+            const distRange = this.typeface.activeDistRangePx || ProceduralTypefaceSheet.DistanceRangePx;
             gl.useProgram(this.primProg);
             gl.uniform2f(gl.getUniformLocation(this.primProg, "uSurfaceSizePx"), 1280.0, 480.0);
             gl.uniform1f(gl.getUniformLocation(this.primProg, "uElapsedSeconds"), elapsedSeconds);
-            gl.uniform1f(gl.getUniformLocation(this.primProg, "uDistanceRangePx"), this.typeface.activeDistRangePx);
+            gl.uniform1f(gl.getUniformLocation(this.primProg, "uDistanceRangePx"), distRange);
 
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
@@ -503,6 +524,9 @@ export class ClusterGpuRenderer
             gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.cluBuffer.filteredCount);
             gl.bindVertexArray(null);
         }
+
+        gl.bindTexture(gl.TEXTURE_2D, this.cluFbo.tex);
+        gl.generateMipmap(gl.TEXTURE_2D);
     }
 
     render2DViewport(cssWidth, cssHeight)
@@ -701,6 +725,18 @@ export class ClusterGpuRenderer
         );
         const encodeUs = (performance.now() - t0) * 1000.0;
         this.cpuEncodeUs = this.cpuEncodeUs * 0.88 + encodeUs * 0.12;
+
+        if (editorState.dimension === "2D")
+        {
+            const dr  = this.compute2DDisplayRect(cssWidth, cssHeight);
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const neededScale = Math.ceil((dr.scalePx || 1.0) * dpr * (this.renderScalePct / 100.0));
+            this.ensureClusterFboScale(Math.max(this.hiDpiScale, neededScale));
+        }
+        else
+        {
+            this.ensureClusterFboScale(this.hiDpiScale);
+        }
 
         this.renderClusterFbo(reading.elapsedSeconds);
 

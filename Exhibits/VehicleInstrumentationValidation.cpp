@@ -1053,7 +1053,8 @@ void RasterizePrimitiveStreamReference(
                     const float Sv = E.ShapeParameters0[3] + (E.ShapeParameters1[1] - E.ShapeParameters0[3]) * Qv;
                     const float Sample = SampleBilinearRed01(
                         SheetTexels, Typeface.QueryActiveSheetWidthPx(), Typeface.QueryActiveSheetHeightPx(), Su, Sv);
-                    const float ScaleRatio = (2.0f * std::min(Hx, Hy)) / 36.0f;
+                    const float CellTexH = std::max(1.0f, (E.ShapeParameters1[1] - E.ShapeParameters0[3]) * static_cast<float>(Typeface.QueryActiveSheetHeightPx()));
+                    const float ScaleRatio = (2.0f * Hy) / CellTexH;
                     const float PxDist = (Sample - 0.5f + E.ShapeParameters1[2]) * ProceduralTypefaceSheet::DistanceRangePx * std::max(ScaleRatio, 0.65f);
                     const float Op = std::clamp(PxDist + 0.5f, 0.0f, 1.0f);
                     OutR = E.PrimaryRgba[0]; OutG = E.PrimaryRgba[1]; OutB = E.PrimaryRgba[2];

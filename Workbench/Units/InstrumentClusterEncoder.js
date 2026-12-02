@@ -391,7 +391,6 @@ export class InstrumentClusterEncoder
         });
         ReusableClusterWidgets.appendCoolantThermometerIcon(buf, 1082.0, 438.0, 0.72, [0.22, 0.78, 0.92, 0.95]);
 
-        ReusableClusterWidgets.appendFrontCoupeGraphic(buf, 640.0, 250.0);
         ReusableClusterWidgets.appendIsoTelltaleStrip(buf, typeface, 416.0, 444.0, 64.0);
     }
 }
