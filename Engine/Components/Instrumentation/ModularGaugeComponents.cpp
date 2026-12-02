@@ -494,6 +494,35 @@ void ModularGaugeComponents::AppendAuxiliaryCameraRegion(
     Entry.ShapeParameters0[1] = 0.0f;
     Entry.ShapeParameters0[2] = CornerRadiusPx;
     Entry.ShapeParameters0[3] = VignetteStrength;
+    Entry.ShapeParameters1[0] = 0.0f;
+    Entry.ShapeParameters1[1] = 0.0f;
+    Buffer.AppendEntry(Entry);
+}
+
+void ModularGaugeComponents::AppendStudioMeshViewport(
+    InstrumentPrimitiveBuffer& Buffer,
+    float                      CenterX,
+    float                      CenterY,
+    float                      WidthPx,
+    float                      HeightPx,
+    float                      CornerRadiusPx,
+    bool                       TransparentStage,
+    float                      VignetteStrength,
+    const RgbaColor&           TintColor)
+{
+    InstrumentPrimitiveEntry Entry {};
+    Entry.BoundsCenterHalf[0] = CenterX;
+    Entry.BoundsCenterHalf[1] = CenterY;
+    Entry.BoundsCenterHalf[2] = 0.5f * WidthPx;
+    Entry.BoundsCenterHalf[3] = 0.5f * HeightPx;
+    AssignRgba(Entry.PrimaryRgba, TintColor);
+    AssignRgba(Entry.SecondaryRgba, TintColor);
+    Entry.ShapeParameters0[0] = static_cast<float>(InstrumentPrimitiveCategory::AuxiliaryCameraRegion);
+    Entry.ShapeParameters0[1] = 0.0f;
+    Entry.ShapeParameters0[2] = CornerRadiusPx;
+    Entry.ShapeParameters0[3] = VignetteStrength;
+    Entry.ShapeParameters1[0] = TransparentStage ? 1.0f : 0.0f;
+    Entry.ShapeParameters1[1] = 1.0f;
     Buffer.AppendEntry(Entry);
 }
 

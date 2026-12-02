@@ -12,10 +12,12 @@
 #include "Engine/GeometricRaster/Instrumentation/CockpitSurfaceRegister.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -674,12 +676,887 @@ float SampleBilinearRed01(std::span<const uint8_t> Texels, uint32_t W, uint32_t 
     return Top * (1.0f - Ty) + Bot * Ty;
 }
 
+void SampleBilinearRgba01(
+    std::span<const uint8_t> Texels,
+    uint32_t                 W,
+    uint32_t                 H,
+    float                    U,
+    float                    V,
+    float&                   OutR,
+    float&                   OutG,
+    float&                   OutB,
+    float&                   OutA) noexcept
+{
+    const float Fx = std::clamp(U, 0.0f, 1.0f) * static_cast<float>(W - 1u);
+    const float Fy = std::clamp(V, 0.0f, 1.0f) * static_cast<float>(H - 1u);
+    const uint32_t X0 = static_cast<uint32_t>(Fx);
+    const uint32_t Y0 = static_cast<uint32_t>(Fy);
+    const uint32_t X1 = std::min(W - 1u, X0 + 1u);
+    const uint32_t Y1 = std::min(H - 1u, Y0 + 1u);
+    const float Tx = Fx - static_cast<float>(X0);
+    const float Ty = Fy - static_cast<float>(Y0);
+    auto SampleChan = [&](uint32_t C) -> float
+    {
+        const float P00 = static_cast<float>(Texels[(static_cast<std::size_t>(Y0) * W + X0) * 4u + C]) / 255.0f;
+        const float P10 = static_cast<float>(Texels[(static_cast<std::size_t>(Y0) * W + X1) * 4u + C]) / 255.0f;
+        const float P01 = static_cast<float>(Texels[(static_cast<std::size_t>(Y1) * W + X0) * 4u + C]) / 255.0f;
+        const float P11 = static_cast<float>(Texels[(static_cast<std::size_t>(Y1) * W + X1) * 4u + C]) / 255.0f;
+        const float Top = P00 * (1.0f - Tx) + P10 * Tx;
+        const float Bot = P01 * (1.0f - Tx) + P11 * Tx;
+        return Top * (1.0f - Ty) + Bot * Ty;
+    };
+    OutR = SampleChan(0u);
+    OutG = SampleChan(1u);
+    OutB = SampleChan(2u);
+    OutA = SampleChan(3u);
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+//                          3D CONTROLVEHICLE (.FACE) BINARY LOADER & 2X2 SSAA STUDIO RASTERIZER
+//------------------------------------------------------------------------------------------------------------------------
+
+struct Vec3f
+{
+    float X = 0.0f;
+    float Y = 0.0f;
+    float Z = 0.0f;
+};
+
+inline Vec3f Add3(Vec3f A, Vec3f B) noexcept { return { A.X + B.X, A.Y + B.Y, A.Z + B.Z }; }
+inline Vec3f Sub3(Vec3f A, Vec3f B) noexcept { return { A.X - B.X, A.Y - B.Y, A.Z - B.Z }; }
+inline Vec3f Scale3(Vec3f A, float S) noexcept { return { A.X * S, A.Y * S, A.Z * S }; }
+inline float Dot3(Vec3f A, Vec3f B) noexcept { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
+inline Vec3f Cross3(Vec3f A, Vec3f B) noexcept
+{
+    return {
+        A.Y * B.Z - A.Z * B.Y,
+        A.Z * B.X - A.X * B.Z,
+        A.X * B.Y - A.Y * B.X
+    };
+}
+inline Vec3f Normalize3(Vec3f V) noexcept
+{
+    const float L = std::sqrt(Dot3(V, V));
+    return (L > 1.0e-7f) ? Scale3(V, 1.0f / L) : Vec3f { 0.0f, 0.0f, 1.0f };
+}
+
+struct StudioTriangle
+{
+    Vec3f    P[3] {};
+    Vec3f    N[3] {};
+    uint32_t Family = 0u;
+};
+
+struct DecodedFacetMesh
+{
+    std::vector<StudioTriangle> Triangles {};
+};
+
+bool LoadFacetBinaryMesh(const std::filesystem::path& FilePath, Vec3f PositionOffset, float UniformScale, DecodedFacetMesh& OutMesh)
+{
+    std::ifstream In(FilePath, std::ios::binary | std::ios::ate);
+    if (!In) return false;
+    const std::streamsize TotalBytes = In.tellg();
+    if (TotalBytes < 48) return false;
+    In.seekg(0, std::ios::beg);
+    std::vector<uint8_t> Bytes(static_cast<std::size_t>(TotalBytes));
+    if (!In.read(reinterpret_cast<char*>(Bytes.data()), TotalBytes)) return false;
+
+    if (Bytes[0] != 'F' || Bytes[1] != 'C' || Bytes[2] != 'T' || Bytes[3] != '1') return false;
+
+    auto ReadU32 = [&](std::size_t Off) -> uint32_t
+    {
+        uint32_t V = 0u;
+        std::memcpy(&V, Bytes.data() + Off, sizeof(uint32_t));
+        return V;
+    };
+    auto ReadF32 = [&](std::size_t Off) -> float
+    {
+        float V = 0.0f;
+        std::memcpy(&V, Bytes.data() + Off, sizeof(float));
+        return V;
+    };
+
+    const uint32_t VertexCount = ReadU32(4u);
+    const uint32_t FaceCount   = ReadU32(8u);
+    const uint32_t Flags       = ReadU32(12u);
+
+    std::size_t Cursor = 48u;
+    const std::size_t PosBytes = static_cast<std::size_t>(VertexCount) * 12u;
+    const std::size_t IdxBytes = static_cast<std::size_t>(FaceCount) * 12u;
+    const std::size_t FamBytes = static_cast<std::size_t>(FaceCount) * 4u;
+    if (Cursor + PosBytes + IdxBytes + FamBytes > Bytes.size()) return false;
+
+    std::vector<Vec3f> Positions(VertexCount);
+    for (uint32_t V = 0u; V < VertexCount; ++V)
+    {
+        Positions[V] = {
+            ReadF32(Cursor + V * 12u + 0u) * UniformScale + PositionOffset.X,
+            ReadF32(Cursor + V * 12u + 4u) * UniformScale + PositionOffset.Y,
+            ReadF32(Cursor + V * 12u + 8u) * UniformScale + PositionOffset.Z
+        };
+    }
+    Cursor += PosBytes;
+
+    std::vector<std::array<uint32_t, 3>> Faces(FaceCount);
+    for (uint32_t F = 0u; F < FaceCount; ++F)
+    {
+        Faces[F][0] = ReadU32(Cursor + F * 12u + 0u);
+        Faces[F][1] = ReadU32(Cursor + F * 12u + 4u);
+        Faces[F][2] = ReadU32(Cursor + F * 12u + 8u);
+    }
+    Cursor += IdxBytes;
+
+    std::vector<uint32_t> Families(FaceCount);
+    for (uint32_t F = 0u; F < FaceCount; ++F)
+    {
+        Families[F] = ReadU32(Cursor + F * 4u);
+    }
+    Cursor += FamBytes;
+
+    const bool HasCornerNormals = ((Flags & 1u) != 0u) && (Cursor + static_cast<std::size_t>(FaceCount) * 36u <= Bytes.size());
+
+    std::vector<Vec3f> FaceNormals(FaceCount);
+    std::vector<std::vector<uint32_t>> VertexAdj(VertexCount);
+    if (!HasCornerNormals)
+    {
+        for (uint32_t F = 0u; F < FaceCount; ++F)
+        {
+            const Vec3f A = Positions[Faces[F][0]];
+            const Vec3f B = Positions[Faces[F][1]];
+            const Vec3f C = Positions[Faces[F][2]];
+            FaceNormals[F] = Normalize3(Cross3(Sub3(B, A), Sub3(C, A)));
+            VertexAdj[Faces[F][0]].push_back(F);
+            VertexAdj[Faces[F][1]].push_back(F);
+            VertexAdj[Faces[F][2]].push_back(F);
+        }
+    }
+
+    const float CosCrease = std::cos(38.0f * 3.14159265f / 180.0f);
+    OutMesh.Triangles.resize(FaceCount);
+    for (uint32_t F = 0u; F < FaceCount; ++F)
+    {
+        StudioTriangle Tri {};
+        Tri.Family = Families[F];
+        for (int C = 0; C < 3; ++C)
+        {
+            const uint32_t Vi = Faces[F][static_cast<std::size_t>(C)];
+            Tri.P[C] = Positions[Vi];
+            if (HasCornerNormals)
+            {
+                const std::size_t Noff = Cursor + (static_cast<std::size_t>(F) * 3u + static_cast<std::size_t>(C)) * 12u;
+                Tri.N[C] = Normalize3({ ReadF32(Noff + 0u), ReadF32(Noff + 4u), ReadF32(Noff + 8u) });
+            }
+            else
+            {
+                const Vec3f RefN = FaceNormals[F];
+                Vec3f Sum {};
+                for (uint32_t Other : VertexAdj[Vi])
+                {
+                    if (Families[Other] == Tri.Family && Dot3(RefN, FaceNormals[Other]) >= CosCrease)
+                    {
+                        Sum = Add3(Sum, FaceNormals[Other]);
+                    }
+                }
+                Tri.N[C] = Normalize3((Dot3(Sum, Sum) > 1.0e-6f) ? Sum : RefN);
+            }
+        }
+        OutMesh.Triangles[F] = Tri;
+    }
+    return true;
+}
+
+void AppendRoundedBoxTriangles(
+    std::vector<StudioTriangle>& Out,
+    float Cx, float Cy, float Cz,
+    float Hx, float Hy, float Hz,
+    float TiltPitchRad,
+    uint32_t Family)
+{
+    const float Cp = std::cos(TiltPitchRad);
+    const float Sp = std::sin(TiltPitchRad);
+    auto Xform = [&](float X, float Y, float Z) -> Vec3f
+    {
+        return { Cx + (X * Cp - Z * Sp), Cy + Y, Cz + (X * Sp + Z * Cp) };
+    };
+    auto Nform = [&](float Nx, float Ny, float Nz) -> Vec3f
+    {
+        return Normalize3({ Nx * Cp - Nz * Sp, Ny, Nx * Sp + Nz * Cp });
+    };
+    struct FaceDef { float N[3]; float C[4][3]; };
+    const FaceDef BoxFaces[6] = {
+        { {  0,  0,  1 }, { { -Hx, -Hy,  Hz }, {  Hx, -Hy,  Hz }, {  Hx,  Hy,  Hz }, { -Hx,  Hy,  Hz } } },
+        { {  0,  0, -1 }, { { -Hx,  Hy, -Hz }, {  Hx,  Hy, -Hz }, {  Hx, -Hy, -Hz }, { -Hx, -Hy, -Hz } } },
+        { {  1,  0,  0 }, { {  Hx, -Hy, -Hz }, {  Hx,  Hy, -Hz }, {  Hx,  Hy,  Hz }, {  Hx, -Hy,  Hz } } },
+        { { -1,  0,  0 }, { { -Hx,  Hy, -Hz }, { -Hx, -Hy, -Hz }, { -Hx, -Hy,  Hz }, { -Hx,  Hy,  Hz } } },
+        { {  0,  1,  0 }, { { -Hx,  Hy, -Hz }, { -Hx,  Hy,  Hz }, {  Hx,  Hy,  Hz }, {  Hx,  Hy, -Hz } } },
+        { {  0, -1,  0 }, { { -Hx, -Hy,  Hz }, { -Hx, -Hy, -Hz }, {  Hx, -Hy, -Hz }, {  Hx, -Hy,  Hz } } },
+    };
+    for (const auto& F : BoxFaces)
+    {
+        const Vec3f N = Nform(F.N[0], F.N[1], F.N[2]);
+        const Vec3f P0 = Xform(F.C[0][0], F.C[0][1], F.C[0][2]);
+        const Vec3f P1 = Xform(F.C[1][0], F.C[1][1], F.C[1][2]);
+        const Vec3f P2 = Xform(F.C[2][0], F.C[2][1], F.C[2][2]);
+        const Vec3f P3 = Xform(F.C[3][0], F.C[3][1], F.C[3][2]);
+        Out.push_back({ { P0, P1, P2 }, { N, N, N }, Family });
+        Out.push_back({ { P0, P2, P3 }, { N, N, N }, Family });
+    }
+}
+
+struct VehicleStudioAssets
+{
+    DecodedFacetMesh Body {};
+    DecodedFacetMesh Rim {};
+    DecodedFacetMesh Tyre {};
+    DecodedFacetMesh SeatCushion {};
+    DecodedFacetMesh SeatBackrest {};
+    DecodedFacetMesh CabinTub {};
+
+    bool LoadFromDisk()
+    {
+        constexpr float BodyZOffset   = 0.41715f;
+        constexpr float RimToHubScale = 0.34460f / 0.344818f;
+        if (!LoadFacetBinaryMesh("Content/Geometry/Vehicles/ControlVehicleBody.face", { 0.0f, 0.0f, BodyZOffset }, 1.0f, Body)) return false;
+        if (!LoadFacetBinaryMesh("Content/Geometry/Vehicles/ControlVehicleRim.face",  { 0.0f, 0.0f, 0.0f }, RimToHubScale, Rim)) return false;
+        if (!LoadFacetBinaryMesh("Content/Geometry/Vehicles/ControlVehicleTyre.face", { 0.0f, 0.0f, 0.0f }, 1.0f, Tyre)) return false;
+
+        AppendRoundedBoxTriangles(SeatCushion.Triangles,  0.0f,  0.0f,   0.07f, 0.27f, 0.25f, 0.065f, -0.06f, 20u);
+        AppendRoundedBoxTriangles(SeatCushion.Triangles,  0.02f,  0.235f, 0.12f, 0.24f, 0.045f, 0.055f, -0.06f, 21u);
+        AppendRoundedBoxTriangles(SeatCushion.Triangles,  0.02f, -0.235f, 0.12f, 0.24f, 0.045f, 0.055f, -0.06f, 21u);
+
+        AppendRoundedBoxTriangles(SeatBackrest.Triangles, 0.0f,  0.0f,   0.31f, 0.062f, 0.235f, 0.29f, 0.0f, 20u);
+        AppendRoundedBoxTriangles(SeatBackrest.Triangles, 0.03f,  0.225f, 0.27f, 0.065f, 0.048f, 0.21f, 0.0f, 21u);
+        AppendRoundedBoxTriangles(SeatBackrest.Triangles, 0.03f, -0.225f, 0.27f, 0.065f, 0.048f, 0.21f, 0.0f, 21u);
+        AppendRoundedBoxTriangles(SeatBackrest.Triangles, 0.01f,  0.0f,   0.69f, 0.050f, 0.125f, 0.095f, 0.08f, 21u);
+
+        AppendRoundedBoxTriangles(CabinTub.Triangles, -0.15f, 0.0f, 0.45f, 1.32f, 0.90f, 0.035f, 0.0f, 22u);
+        AppendRoundedBoxTriangles(CabinTub.Triangles, -0.05f, 0.0f, 0.59f, 0.84f, 0.12f, 0.115f, 0.0f, 22u);
+        AppendRoundedBoxTriangles(CabinTub.Triangles,  0.76f, 0.0f, 0.92f, 0.22f, 0.86f, 0.15f, -0.16f, 22u);
+        return true;
+    }
+};
+
+void RenderControlVehicleStudioRgba8(
+    const VehicleStudioAssets&         Assets,
+    const VehicleInstrumentReading&    Reading,
+    const HmiInteractiveConfiguration& Config,
+    uint32_t                           OutW,
+    uint32_t                           OutH,
+    std::vector<uint8_t>&              OutRgba8)
+{
+    const uint32_t SsW = OutW * 2u;
+    const uint32_t SsH = OutH * 2u;
+    const std::size_t TotalSs = static_cast<std::size_t>(SsW) * SsH;
+    std::vector<float> ColorSs(TotalSs * 4u, 0.0f);
+    std::vector<float> DepthSs(TotalSs, 1.0e9f);
+
+    static constexpr float AmbientPalette[6][3] = {
+        { 0.24f, 0.84f, 1.00f },
+        { 0.18f, 0.54f, 1.00f },
+        { 0.18f, 0.90f, 0.62f },
+        { 1.00f, 0.68f, 0.20f },
+        { 0.98f, 0.34f, 0.46f },
+        { 0.68f, 0.46f, 1.00f },
+    };
+    const uint32_t AmbIdx = std::min<uint32_t>(Config.CabinAmbientColorIndex, 5u);
+    const Vec3f AmbientCol { AmbientPalette[AmbIdx][0], AmbientPalette[AmbIdx][1], AmbientPalette[AmbIdx][2] };
+
+    float RideHeightM = 0.0f;
+    if (Config.RideHeightPreset == SuspensionHeightPreset::TrackLowered) RideHeightM = -0.042f;
+    else if (Config.RideHeightPreset == SuspensionHeightPreset::RampLift) RideHeightM = +0.058f;
+
+    float HeadPower = 0.72f;
+    if (Config.HeadlampMode == ExteriorHeadlampMode::Off)             HeadPower = 0.0f;
+    else if (Config.HeadlampMode == ExteriorHeadlampMode::LowBeam)    HeadPower = 0.42f;
+    else if (Config.HeadlampMode == ExteriorHeadlampMode::MatrixAuto) HeadPower = 0.78f;
+    else if (Config.HeadlampMode == ExteriorHeadlampMode::LaserHigh)  HeadPower = 1.18f;
+
+    int   FloorMode  = 2;
+    bool  XrayCabin  = false;
+    float Yaw        = 0.58f + Config.VehicleStudioYawRad;
+    float Pitch      = 0.22f + Config.VehicleStudioPitchRad;
+    float Dist       = 8.65f;
+    Vec3f Target     { 0.06f, 0.0f, 0.74f };
+    float FovDeg     = 25.0f;
+    float ViewAspect = static_cast<float>(OutW) / static_cast<float>(OutH);
+
+    if (Config.ActivePage == HmiPageCategory::AppLauncherHome)
+    {
+        FloorMode  = 1; // Transparent alpha-composited stage over Android wallpaper!
+        Yaw        = 0.58f + Config.VehicleStudioYawRad;
+        Pitch      = std::clamp(0.18f + Config.VehicleStudioPitchRad, 0.05f, 0.68f);
+        Dist       = 8.65f;
+        Target     = { 0.06f, 0.0f, 0.74f };
+        FovDeg     = 25.0f;
+        ViewAspect = 1060.0f / 424.0f;
+    }
+    else if (Config.ActivePage == HmiPageCategory::VehicleCustomizerApp)
+    {
+        ViewAspect = 952.0f / 304.0f;
+        if (Config.CustomizerSection == VehicleCustomizerSection::ExteriorCabinLighting)
+        {
+            FloorMode = 2;
+            Yaw       = 0.56f + Config.VehicleStudioYawRad;
+            Pitch     = std::clamp(0.34f + Config.VehicleStudioPitchRad, 0.08f, 0.82f);
+            Dist      = 9.60f;
+            Target    = { 0.95f, 0.0f, 0.62f };
+            FovDeg    = 22.0f;
+        }
+        else if (Config.CustomizerSection == VehicleCustomizerSection::AdaptiveAirSuspension)
+        {
+            FloorMode = 3;
+            Yaw       = 1.46f + Config.VehicleStudioYawRad;
+            Pitch     = std::clamp(0.10f + Config.VehicleStudioPitchRad, 0.04f, 0.65f);
+            Dist      = 8.45f;
+            Target    = { 0.02f, 0.0f, 0.72f };
+            FovDeg    = 20.0f;
+        }
+        else
+        {
+            FloorMode = 6;
+            XrayCabin = true;
+            Yaw       = 1.18f + Config.VehicleStudioYawRad;
+            Pitch     = std::clamp(0.31f + Config.VehicleStudioPitchRad, 0.10f, 0.85f);
+            Dist      = 7.45f;
+            Target    = { -0.08f, 0.0f, 0.82f };
+            FovDeg    = 22.5f;
+        }
+    }
+    else if (Config.ActivePage == HmiPageCategory::CabinClimate)
+    {
+        FloorMode  = 6;
+        XrayCabin  = true;
+        Yaw        = 1.32f + Config.VehicleStudioYawRad;
+        Pitch      = 0.42f;
+        Dist       = 7.10f;
+        Target     = { -0.02f, 0.0f, 0.88f };
+        FovDeg     = 21.5f;
+        ViewAspect = 1224.0f / 348.0f;
+    }
+    else if (Config.ActivePage == HmiPageCategory::ArcadeRacerApp)
+    {
+        FloorMode  = 5;
+        FovDeg     = 38.0f;
+        ViewAspect = 1232.0f / 608.0f;
+    }
+
+    Vec3f Eye {};
+    if (FloorMode == 5)
+    {
+        const float PlayerY = -(static_cast<float>(Config.ArcadePlayerLane) - 1.0f) * 3.35f;
+        Eye    = { -8.90f, PlayerY * 0.68f, 3.35f };
+        Target = {  9.50f, PlayerY * 0.25f, 0.72f };
+    }
+    else
+    {
+        Eye = {
+            Target.X + Dist * std::cos(Pitch) * std::cos(Yaw),
+            Target.Y + Dist * std::cos(Pitch) * std::sin(Yaw),
+            Target.Z + Dist * std::sin(Pitch)
+        };
+    }
+
+    const Vec3f CamFwd   = Normalize3(Sub3(Target, Eye));
+    const Vec3f CamRight = Normalize3(Cross3(CamFwd, { 0.0f, 0.0f, 1.0f }));
+    const Vec3f CamUp    = Cross3(CamRight, CamFwd);
+    const float TanHalfFovY = std::tan(0.5f * FovDeg * 3.14159265f / 180.0f);
+    const float TanHalfFovX = TanHalfFovY * ViewAspect;
+
+    // 1. Analytic ray-traced studio backdrop + floor ground plane (Z = 0.0) in 2x2 SSAA!
+    for (uint32_t Py = 0u; Py < SsH; ++Py)
+    {
+        // OpenGL bottom-up convention (row 0 = bottom, row SsH-1 = top) to match InstrumentPrimitiveShaders!
+        const float NdcY = ((static_cast<float>(Py) + 0.5f) / static_cast<float>(SsH)) * 2.0f - 1.0f;
+        for (uint32_t Px = 0u; Px < SsW; ++Px)
+        {
+            const float NdcX = ((static_cast<float>(Px) + 0.5f) / static_cast<float>(SsW)) * 2.0f - 1.0f;
+            const std::size_t Idx = static_cast<std::size_t>(Py) * SsW + Px;
+
+            const Vec3f RayDir = Normalize3(Add3(CamFwd, Add3(Scale3(CamRight, NdcX * TanHalfFovX), Scale3(CamUp, NdcY * TanHalfFovY))));
+
+            float BgR = 0.0f, BgG = 0.0f, BgB = 0.0f, BgA = 0.0f;
+            if (FloorMode != 1)
+            {
+                const float SkyT = std::clamp(NdcY * 0.5f + 0.5f, 0.0f, 1.0f);
+                if (FloorMode == 5)
+                {
+                    BgR = 0.020f + 0.035f * (1.0f - SkyT);
+                    BgG = 0.042f + 0.095f * (1.0f - SkyT);
+                    BgB = 0.095f + 0.165f * (1.0f - SkyT);
+                }
+                else
+                {
+                    BgR = 0.024f + 0.032f * SkyT;
+                    BgG = 0.034f + 0.048f * SkyT;
+                    BgB = 0.052f + 0.074f * SkyT;
+                }
+                BgA = 1.0f;
+            }
+
+            // Intersect Z = 0 studio floor / highway asphalt
+            if (RayDir.Z < -1.0e-4f && Eye.Z > 0.0f)
+            {
+                const float HitT = -Eye.Z / RayDir.Z;
+                if (HitT > 0.1f && HitT < 90.0f)
+                {
+                    const float Wx = Eye.X + RayDir.X * HitT;
+                    const float Wy = Eye.Y + RayDir.Y * HitT;
+                    const float R  = std::hypot(Wx, Wy);
+
+                    if (FloorMode == 1)
+                    {
+                        // Transparent Android Home plinth + soft ambient contact shadow + welcome carpet!
+                        const float Shadow = std::exp(-std::pow(Wx / 2.75f, 2.0f) - std::pow(Wy / 1.18f, 2.0f));
+                        const float Ring1  = std::clamp(1.0f - std::fabs(R - 3.38f) / 0.055f, 0.0f, 1.0f);
+                        const float Ring2  = std::clamp(1.0f - std::fabs(R - 2.68f) / 0.035f, 0.0f, 1.0f);
+                        const float Disc   = std::clamp(1.0f - (R - 2.8f) / 1.4f, 0.0f, 1.0f) * 0.24f;
+                        float Carpet = 0.0f;
+                        if (Config.WelcomeLightCarpetActive)
+                        {
+                            const float SdX = std::fabs(Wx + 0.10f) - 1.55f;
+                            const float SdY = std::fabs(std::fabs(Wy) - 1.55f) - 0.34f;
+                            if (SdX < 0.0f && SdY < 0.0f)
+                            {
+                                const float Chev = 0.55f + 0.45f * std::sin(Wx * 9.0f - std::fabs(Wy) * 4.0f);
+                                Carpet = Chev * 0.46f;
+                            }
+                        }
+                        float HeadPool = 0.0f;
+                        if (HeadPower > 0.05f && Wx > 2.6f)
+                        {
+                            const float Dx = Wx - 2.95f;
+                            const float Spread = 0.45f + Dx * 0.32f;
+                            HeadPool = (std::exp(-std::pow((Wy - 0.84f) / Spread, 2.0f)) + std::exp(-std::pow((Wy + 0.84f) / Spread, 2.0f)))
+                                     * std::exp(-Dx * 0.30f) * HeadPower * 0.40f;
+                        }
+                        const float Alpha = std::clamp(Shadow * 0.68f + Disc + Ring1 * 0.55f + Ring2 * 0.32f + Carpet + HeadPool * 0.72f, 0.0f, 0.90f);
+                        if (Alpha > 1.0e-3f)
+                        {
+                            const float GlowW = Ring1 * 0.62f + Ring2 * 0.34f + Carpet;
+                            const float Pr = 0.015f * Shadow + AmbientCol.X * GlowW + 0.90f * HeadPool;
+                            const float Pg = 0.022f * Shadow + AmbientCol.Y * GlowW + 0.96f * HeadPool;
+                            const float Pb = 0.036f * Shadow + AmbientCol.Z * GlowW + 1.00f * HeadPool;
+                            BgR = Pr;
+                            BgG = Pg;
+                            BgB = Pb;
+                            BgA = Alpha; // Premultiplied RGB!
+                        }
+                    }
+                    else if (FloorMode == 5 && std::fabs(Wy) < 8.4f && Wx > -14.0f && Wx < 72.0f)
+                    {
+                        DepthSs[Idx] = HitT;
+                        const float RoadMask = std::clamp((6.6f - std::fabs(Wy)) * 3.0f, 0.0f, 1.0f);
+                        float Fr = 0.055f * RoadMask + 0.022f * (1.0f - RoadMask);
+                        float Fg = 0.068f * RoadMask + 0.032f * (1.0f - RoadMask);
+                        float Fb = 0.092f * RoadMask + 0.048f * (1.0f - RoadMask);
+                        const float EdgeLine = std::clamp(1.0f - std::fabs(std::fabs(Wy) - 6.30f) / 0.10f, 0.0f, 1.0f);
+                        Fr += 0.22f * EdgeLine; Fg += 0.74f * EdgeLine; Fb += 0.96f * EdgeLine;
+                        const float ScrollX = Wx + Config.ArcadeRoadScroll01 * 5.0f;
+                        const float DashOn = (std::fmod(std::fabs(ScrollX), 5.0f) < 2.2f) ? 1.0f : 0.0f;
+                        for (float Ly : { -1.68f, 1.68f })
+                        {
+                            const float Lm = std::clamp(1.0f - std::fabs(Wy - Ly) / 0.075f, 0.0f, 1.0f) * DashOn;
+                            Fr += 0.62f * Lm; Fg += 0.72f * Lm; Fb += 0.86f * Lm;
+                        }
+                        const float Fog = std::clamp((HitT - 24.0f) / 54.0f, 0.0f, 1.0f);
+                        BgR = Fr * (1.0f - Fog) + BgR * Fog;
+                        BgG = Fg * (1.0f - Fog) + BgG * Fog;
+                        BgB = Fb * (1.0f - Fog) + BgB * Fog;
+                        BgA = 1.0f;
+                    }
+                    else if (FloorMode != 5 && R < 16.0f)
+                    {
+                        DepthSs[Idx] = HitT;
+                        const float Falloff = std::clamp(1.0f - (R - 3.5f) / 11.5f, 0.0f, 1.0f);
+                        const float Shadow  = std::exp(-std::pow(Wx / 2.75f, 2.0f) - std::pow(Wy / 1.18f, 2.0f));
+                        float Fr = (0.046f + 0.022f * Falloff) * (1.0f - 0.68f * Shadow);
+                        float Fg = (0.058f + 0.030f * Falloff) * (1.0f - 0.68f * Shadow);
+                        float Fb = (0.080f + 0.044f * Falloff) * (1.0f - 0.68f * Shadow);
+
+                        const float Gx = std::fabs(Wx - std::round(Wx));
+                        const float Gy = std::fabs(Wy - std::round(Wy));
+                        const float Grid = std::max(std::clamp(1.0f - Gx / 0.018f, 0.0f, 1.0f), std::clamp(1.0f - Gy / 0.018f, 0.0f, 1.0f)) * Falloff * 0.22f;
+                        Fr += AmbientCol.X * Grid; Fg += AmbientCol.Y * Grid; Fb += AmbientCol.Z * Grid;
+
+                        if (FloorMode == 3)
+                        {
+                            // Ride height ground laser datum line
+                            const float Laser = std::clamp(1.0f - std::fabs(Wy + 1.30f) / 0.032f, 0.0f, 1.0f) * std::clamp(1.0f - std::fabs(Wx) / 3.4f, 0.0f, 1.0f);
+                            Fr += 0.20f * Laser; Fg += 0.88f * Laser; Fb += 1.00f * Laser;
+                        }
+                        if (HeadPower > 0.05f && Wx > 2.7f)
+                        {
+                            const float Dx = Wx - 2.95f;
+                            const float Spread = 0.42f + Dx * (Config.HeadlampMode == ExteriorHeadlampMode::LaserHigh ? 0.24f : 0.36f);
+                            const float Pool = (std::exp(-std::pow((Wy - 0.84f) / Spread, 2.0f)) + std::exp(-std::pow((Wy + 0.84f) / Spread, 2.0f)))
+                                             * std::exp(-Dx * (Config.HeadlampMode == ExteriorHeadlampMode::LaserHigh ? 0.15f : 0.28f)) * HeadPower;
+                            Fr += 0.78f * Pool; Fg += 0.91f * Pool; Fb += 1.00f * Pool;
+                        }
+                        if (Wx < -2.75f)
+                        {
+                            const float Dx = -2.95f - Wx;
+                            const float Tail = std::exp(-std::pow(Wy / (0.85f + Dx * 0.35f), 2.0f)) * std::exp(-Dx * 0.55f) * 0.42f;
+                            Fr += 0.95f * Tail; Fg += 0.12f * Tail; Fb += 0.16f * Tail;
+                        }
+                        if (Config.WelcomeLightCarpetActive && FloorMode == 2)
+                        {
+                            const float SdX = std::fabs(Wx + 0.10f) - 1.55f;
+                            const float SdY = std::fabs(std::fabs(Wy) - 1.55f) - 0.34f;
+                            if (SdX < 0.0f && SdY < 0.0f)
+                            {
+                                const float Chev = (0.55f + 0.45f * std::sin(Wx * 9.5f - std::fabs(Wy) * 4.0f)) * 0.55f;
+                                Fr += AmbientCol.X * Chev; Fg += AmbientCol.Y * Chev; Fb += AmbientCol.Z * Chev;
+                            }
+                        }
+                        BgR = std::min(1.0f, Fr);
+                        BgG = std::min(1.0f, Fg);
+                        BgB = std::min(1.0f, Fb);
+                        BgA = 1.0f;
+                    }
+                }
+            }
+
+            ColorSs[Idx * 4u + 0u] = BgR;
+            ColorSs[Idx * 4u + 1u] = BgG;
+            ColorSs[Idx * 4u + 2u] = BgB;
+            ColorSs[Idx * 4u + 3u] = BgA;
+        }
+    }
+
+    // 2. Rasterize 3D triangles with perspective-correct depth + PBR clearcoat studio shading!
+    const Vec3f KeyDir  = Normalize3({ 0.48f, 0.52f, 0.71f });
+    const Vec3f FillDir = Normalize3({ -0.62f, -0.44f, 0.65f });
+
+    auto RasterizeMeshInstance = [&](
+        const DecodedFacetMesh& Mesh,
+        Vec3f Translate,
+        float YawInst,
+        float RollSpin,
+        float MirrorY,
+        float PitchInst,
+        Vec3f BodyPaintOverride,
+        bool  UseBodyOverride,
+        bool  ApplyXrayCutaway)
+    {
+        const float Cy = std::cos(YawInst), Sy = std::sin(YawInst);
+        const float Cr = std::cos(RollSpin), Sr = std::sin(RollSpin);
+        const float Cp = std::cos(PitchInst), Sp = std::sin(PitchInst);
+
+        auto TransformPos = [&](Vec3f P) -> Vec3f
+        {
+            P.Y *= MirrorY;
+            // Pitch around Y (for seat recline or wheel spin!)
+            const float X1 = P.X * Cp + P.Z * Sp;
+            const float Z1 = -P.X * Sp + P.Z * Cp;
+            // Wheel spin around Y if RollSpin != 0
+            const float X2 = X1 * Cr - Z1 * Sr;
+            const float Z2 = X1 * Sr + Z1 * Cr;
+            // Yaw around Z
+            const float X3 = X2 * Cy - P.Y * Sy;
+            const float Y3 = X2 * Sy + P.Y * Cy;
+            return { X3 + Translate.X, Y3 + Translate.Y, Z2 + Translate.Z };
+        };
+        auto TransformNrm = [&](Vec3f N) -> Vec3f
+        {
+            N.Y *= MirrorY;
+            const float X1 = N.X * Cp + N.Z * Sp;
+            const float Z1 = -N.X * Sp + N.Z * Cp;
+            const float X2 = X1 * Cr - Z1 * Sr;
+            const float Z2 = X1 * Sr + Z1 * Cr;
+            const float X3 = X2 * Cy - N.Y * Sy;
+            const float Y3 = X2 * Sy + N.Y * Cy;
+            return Normalize3({ X3, Y3, Z2 });
+        };
+
+        for (const StudioTriangle& SrcTri : Mesh.Triangles)
+        {
+            const uint32_t Fam = SrcTri.Family;
+            if (ApplyXrayCutaway && (Fam == 6u || Fam == 7u || Fam == 9u))
+            {
+                const float AvgZ = (SrcTri.P[0].Z + SrcTri.P[1].Z + SrcTri.P[2].Z) / 3.0f;
+                const float AvgX = (SrcTri.P[0].X + SrcTri.P[1].X + SrcTri.P[2].X) / 3.0f;
+                const float AvgY = (SrcTri.P[0].Y + SrcTri.P[1].Y + SrcTri.P[2].Y) / 3.0f;
+                if (AvgZ > 1.06f && AvgX > -1.30f && AvgX < 1.15f) continue;
+                if (AvgY > 0.36f && AvgZ > 0.56f && AvgX > -1.10f && AvgX < 0.98f) continue;
+            }
+
+            Vec3f Wp[3];
+            Vec3f Wn[3];
+            float CamZ[3];
+            float Sx[3], SyPx[3];
+            bool Behind = false;
+            for (int K = 0; K < 3; ++K)
+            {
+                const int Idx = (MirrorY < 0.0f) ? (K == 1 ? 2 : (K == 2 ? 1 : 0)) : K;
+                Wp[K] = TransformPos(SrcTri.P[Idx]);
+                Wn[K] = TransformNrm(SrcTri.N[Idx]);
+                const Vec3f Rel = Sub3(Wp[K], Eye);
+                const float Cz  = Dot3(Rel, CamFwd);
+                if (Cz <= 0.18f) { Behind = true; break; }
+                CamZ[K] = Cz;
+                const float NdcX = Dot3(Rel, CamRight) / (Cz * TanHalfFovX);
+                const float NdcY = Dot3(Rel, CamUp)    / (Cz * TanHalfFovY);
+                Sx[K]   = (NdcX * 0.5f + 0.5f) * static_cast<float>(SsW);
+                SyPx[K] = (NdcY * 0.5f + 0.5f) * static_cast<float>(SsH);
+            }
+            if (Behind) continue;
+
+            const float Area2 = (Sx[1] - Sx[0]) * (SyPx[2] - SyPx[0]) - (SyPx[1] - SyPx[0]) * (Sx[2] - Sx[0]);
+            if (std::fabs(Area2) < 1.0e-4f) continue;
+            // Allow double-sided rendering in X-ray cutaway so inner B-pillar/door shell shades cleanly; cull backfaces otherwise
+            if (!ApplyXrayCutaway && Area2 < 0.0f) continue;
+            const float InvArea2 = 1.0f / Area2;
+
+            const int MinX = std::max(0, static_cast<int>(std::floor(std::min({ Sx[0], Sx[1], Sx[2] }))));
+            const int MaxX = std::min(static_cast<int>(SsW) - 1, static_cast<int>(std::ceil(std::max({ Sx[0], Sx[1], Sx[2] }))));
+            const int MinY = std::max(0, static_cast<int>(std::floor(std::min({ SyPx[0], SyPx[1], SyPx[2] }))));
+            const int MaxY = std::min(static_cast<int>(SsH) - 1, static_cast<int>(std::ceil(std::max({ SyPx[0], SyPx[1], SyPx[2] }))));
+            if (MinX > MaxX || MinY > MaxY) continue;
+
+            for (int Py = MinY; Py <= MaxY; ++Py)
+            {
+                const float Fy = static_cast<float>(Py) + 0.5f;
+                for (int Px = MinX; Px <= MaxX; ++Px)
+                {
+                    const float Fx = static_cast<float>(Px) + 0.5f;
+                    const float W0 = ((Sx[1] - Fx) * (SyPx[2] - Fy) - (SyPx[1] - Fy) * (Sx[2] - Fx)) * InvArea2;
+                    const float W1 = ((Sx[2] - Fx) * (SyPx[0] - Fy) - (SyPx[2] - Fy) * (Sx[0] - Fx)) * InvArea2;
+                    const float W2 = 1.0f - W0 - W1;
+                    if (W0 < 0.0f || W1 < 0.0f || W2 < 0.0f) continue;
+
+                    const float InvZ = W0 / CamZ[0] + W1 / CamZ[1] + W2 / CamZ[2];
+                    const float HitDist = 1.0f / InvZ;
+                    const std::size_t PIdx = static_cast<std::size_t>(Py) * SsW + static_cast<std::size_t>(Px);
+                    if (HitDist >= DepthSs[PIdx]) continue;
+                    DepthSs[PIdx] = HitDist;
+
+                    const float B0 = (W0 / CamZ[0]) * HitDist;
+                    const float B1 = (W1 / CamZ[1]) * HitDist;
+                    const float B2 = (W2 / CamZ[2]) * HitDist;
+
+                    const Vec3f WorldP = Add3(Scale3(Wp[0], B0), Add3(Scale3(Wp[1], B1), Scale3(Wp[2], B2)));
+                    Vec3f N = Normalize3(Add3(Scale3(Wn[0], B0), Add3(Scale3(Wn[1], B1), Scale3(Wn[2], B2))));
+                    const Vec3f V = Normalize3(Sub3(Eye, WorldP));
+                    if (Dot3(N, V) < 0.0f) N = Scale3(N, -1.0f);
+
+                    Vec3f Albedo { 0.18f, 0.24f, 0.34f };
+                    float Rough = 0.28f;
+                    float Metal = 0.65f;
+                    float Coat  = 0.85f;
+                    Vec3f Emiss {};
+
+                    if (Fam == 6u) // Liquid Titanium-Sapphire Body Coat
+                    {
+                        Albedo = UseBodyOverride ? BodyPaintOverride : Vec3f { 0.16f, 0.29f, 0.48f };
+                        Rough  = 0.16f; Metal = 0.78f; Coat = 1.0f;
+                    }
+                    else if (Fam == 7u) // Smoked Acoustic Glass Canopy
+                    {
+                        Albedo = { 0.03f, 0.06f, 0.10f };
+                        Rough  = 0.06f; Metal = 0.10f; Coat = 1.0f;
+                        Emiss  = Scale3(AmbientCol, 0.08f);
+                    }
+                    else if (Fam == 8u || Fam == 15u) // Carbon Aero Splitters & Diffuser
+                    {
+                        Albedo = { 0.048f, 0.055f, 0.068f };
+                        Rough  = 0.36f; Metal = 0.35f; Coat = 0.38f;
+                    }
+                    else if (Fam == 9u) // Satin Graphite / Tyre Sidewall
+                    {
+                        const bool IsTyre = (&Mesh == &Assets.Tyre);
+                        Albedo = IsTyre ? Vec3f { 0.032f, 0.035f, 0.040f } : Vec3f { 0.085f, 0.100f, 0.125f };
+                        Rough  = IsTyre ? 0.72f : 0.32f;
+                        Metal  = IsTyre ? 0.08f : 0.65f;
+                        Coat   = IsTyre ? 0.05f : 0.35f;
+                    }
+                    else if (Fam == 10u || Fam == 12u) // Machined Forged Alloy Rims & Grille Trim
+                    {
+                        Albedo = { 0.66f, 0.71f, 0.79f };
+                        Rough  = 0.18f; Metal = 0.92f; Coat = 0.65f;
+                    }
+                    else if (Fam == 13u) // Matrix / Laser Headlight LEDs
+                    {
+                        Albedo = { 0.12f, 0.16f, 0.22f };
+                        Rough  = 0.08f; Coat = 1.0f;
+                        Emiss  = Scale3({ 0.84f, 0.95f, 1.00f }, HeadPower * 1.45f);
+                    }
+                    else if (Fam == 14u) // Full-Width Crimson Taillight Bar
+                    {
+                        Albedo = { 0.22f, 0.03f, 0.04f };
+                        Rough  = 0.10f; Coat = 1.0f;
+                        Emiss  = { 1.00f, 0.14f, 0.18f };
+                    }
+                    else if (Fam == 20u) // Perforated Nappa Leather Seat Center + Massage/Thermal Glow
+                    {
+                        Albedo = { 0.15f, 0.18f, 0.24f };
+                        Rough  = 0.44f; Metal = 0.08f; Coat = 0.16f;
+                        if (Config.SeatMassageMode > 0u)
+                        {
+                            const float Wave = 0.5f + 0.5f * std::sin(WorldP.Z * 22.0f - static_cast<float>(Reading.ElapsedSeconds) * 4.0f);
+                            Emiss = Scale3(AmbientCol, 0.18f * Wave * (static_cast<float>(Config.SeatMassageMode) / 2.0f));
+                        }
+                        if (Config.LeftSeatHeatLevel > 0u)
+                        {
+                            Emiss = Add3(Emiss, Scale3({ 0.96f, 0.42f, 0.22f }, 0.06f * static_cast<float>(Config.LeftSeatHeatLevel)));
+                        }
+                    }
+                    else if (Fam == 21u) // Seat Bolster + Ambient Piping
+                    {
+                        Albedo = { 0.22f, 0.26f, 0.34f };
+                        Rough  = 0.38f; Metal = 0.12f; Coat = 0.22f;
+                        Emiss  = Scale3(AmbientCol, 0.09f);
+                    }
+                    else if (Fam == 22u) // Cabin Tub & Ambient Footwell Wash
+                    {
+                        Albedo = { 0.048f, 0.056f, 0.072f };
+                        Rough  = 0.55f; Metal = 0.18f; Coat = 0.12f;
+                        const float Wash = std::clamp(1.0f - std::fabs(WorldP.Z - 0.54f) * 2.6f, 0.0f, 1.0f);
+                        Emiss  = Scale3(AmbientCol, 0.24f * Wash);
+                    }
+
+                    const float NdL1  = std::max(Dot3(N, KeyDir), 0.0f);
+                    const float NdL2  = std::max(Dot3(N, FillDir), 0.0f);
+                    const float NdV   = std::max(Dot3(N, V), 0.02f);
+                    const float Fres  = std::pow(1.0f - NdV, 4.0f);
+                    const Vec3f H1    = Normalize3(Add3(KeyDir, V));
+                    const Vec3f H2    = Normalize3(Add3(FillDir, V));
+                    const float SpecP = 18.0f + (1.0f - Rough) * 140.0f;
+                    const float Spec1 = std::pow(std::max(Dot3(N, H1), 0.0f), SpecP) * (0.35f + 0.95f * Coat);
+                    const float Spec2 = std::pow(std::max(Dot3(N, H2), 0.0f), SpecP * 0.55f) * 0.38f;
+
+                    // Overhead softbox reflection strip on clearcoat!
+                    const Vec3f Refl  = Sub3(Scale3(N, 2.0f * Dot3(N, V)), V);
+                    const float Strip1 = std::clamp((Refl.Z - 0.36f) / 0.42f, 0.0f, 1.0f)
+                                       * std::clamp(1.0f - std::fabs(Refl.Y) / 0.68f, 0.0f, 1.0f) * Coat;
+                    const float Strip2 = std::clamp(1.0f - std::fabs(Refl.Z - 0.16f) / 0.11f, 0.0f, 1.0f) * Coat * 0.52f;
+
+                    const float Hemi = 0.5f + 0.5f * N.Z;
+                    const Vec3f SkyAmb = {
+                        0.06f + (0.20f - 0.06f) * Hemi,
+                        0.08f + (0.28f - 0.08f) * Hemi,
+                        0.12f + (0.42f - 0.12f) * Hemi
+                    };
+                    const Vec3f Diff = Scale3(Albedo, 1.0f - 0.55f * Metal);
+                    Vec3f Col {};
+                    Col.X = Diff.X * (SkyAmb.X + 0.95f * NdL1 + 0.34f * NdL2) + (Albedo.X * Metal + 0.38f) * (Spec1 + Spec2) + (0.78f * Strip1 + 0.55f * Strip2) + AmbientCol.X * Fres * 0.42f + Emiss.X;
+                    Col.Y = Diff.Y * (SkyAmb.Y + 0.97f * NdL1 + 0.38f * NdL2) + (Albedo.Y * Metal + 0.40f) * (Spec1 + Spec2) + (0.88f * Strip1 + 0.72f * Strip2) + AmbientCol.Y * Fres * 0.42f + Emiss.Y;
+                    Col.Z = Diff.Z * (SkyAmb.Z + 1.00f * NdL1 + 0.46f * NdL2) + (Albedo.Z * Metal + 0.44f) * (Spec1 + Spec2) + (1.00f * Strip1 + 0.95f * Strip2) + AmbientCol.Z * Fres * 0.42f + Emiss.Z;
+
+                    // Soft Filmic ACES-like tone map so highlights stay crisp without clipping
+                    auto Tone = [](float X) -> float { return std::clamp((X * (2.51f * X + 0.03f)) / (X * (2.43f * X + 0.59f) + 0.14f), 0.0f, 1.0f); };
+                    ColorSs[PIdx * 4u + 0u] = Tone(Col.X);
+                    ColorSs[PIdx * 4u + 1u] = Tone(Col.Y);
+                    ColorSs[PIdx * 4u + 2u] = Tone(Col.Z);
+                    ColorSs[PIdx * 4u + 3u] = 1.0f;
+                }
+            }
+        }
+    };
+
+    auto DrawCompleteVehicle = [&](Vec3f Pos, float CarYaw, float RideZ, float WheelSpin, Vec3f PaintCol, bool UseOverride, bool Cutaway)
+    {
+        RasterizeMeshInstance(Assets.Body, { Pos.X, Pos.Y, Pos.Z + RideZ }, CarYaw, 0.0f, 1.0f, 0.0f, PaintCol, UseOverride, Cutaway);
+
+        static constexpr struct { float X; float Y; float Z; float MirrorY; } Hubs[4] = {
+            {  1.7274f,  1.0475f, 0.50855f,  1.0f },
+            {  1.7274f, -1.0475f, 0.50855f, -1.0f },
+            { -1.6686f,  1.0475f, 0.50855f,  1.0f },
+            { -1.6686f, -1.0475f, 0.50855f, -1.0f },
+        };
+        const float Cy = std::cos(CarYaw), Sy = std::sin(CarYaw);
+        for (const auto& H : Hubs)
+        {
+            const Vec3f HubWorld {
+                Pos.X + (H.X * Cy - H.Y * Sy),
+                Pos.Y + (H.X * Sy + H.Y * Cy),
+                Pos.Z + H.Z
+            };
+            RasterizeMeshInstance(Assets.Tyre, HubWorld, CarYaw, WheelSpin, H.MirrorY, 0.0f, PaintCol, false, false);
+            RasterizeMeshInstance(Assets.Rim,  HubWorld, CarYaw, WheelSpin, H.MirrorY, 0.0f, PaintCol, false, false);
+        }
+
+        if (Cutaway)
+        {
+            RasterizeMeshInstance(Assets.CabinTub, { Pos.X, Pos.Y, Pos.Z + RideZ }, CarYaw, 0.0f, 1.0f, 0.0f, PaintCol, false, false);
+            const float SlideM     = (Config.SeatSlideNormalized - 0.5f) * 0.22f;
+            const float ReclineRad = -(Config.SeatReclineDegrees * 3.14159265f / 180.0f);
+            const float FrontX     = 0.08f - SlideM;
+            for (float SideY : { 0.43f, -0.43f })
+            {
+                RasterizeMeshInstance(Assets.SeatCushion,  { Pos.X + FrontX,        Pos.Y + SideY, Pos.Z + RideZ + 0.50f }, CarYaw, 0.0f, 1.0f, 0.0f,       PaintCol, false, false);
+                RasterizeMeshInstance(Assets.SeatBackrest, { Pos.X + FrontX - 0.21f, Pos.Y + SideY, Pos.Z + RideZ + 0.55f }, CarYaw, 0.0f, 1.0f, ReclineRad, PaintCol, false, false);
+            }
+            const float RearRec = -0.30f;
+            for (float SideY : { 0.42f, -0.42f })
+            {
+                RasterizeMeshInstance(Assets.SeatCushion,  { Pos.X - 0.84f, Pos.Y + SideY, Pos.Z + RideZ + 0.53f }, CarYaw, 0.0f, 1.0f, 0.0f,    PaintCol, false, false);
+                RasterizeMeshInstance(Assets.SeatBackrest, { Pos.X - 1.05f, Pos.Y + SideY, Pos.Z + RideZ + 0.58f }, CarYaw, 0.0f, 1.0f, RearRec, PaintCol, false, false);
+            }
+        }
+    };
+
+    if (FloorMode == 5)
+    {
+        const float PlayerY   = -(static_cast<float>(Config.ArcadePlayerLane) - 1.0f) * 3.35f;
+        const float SpinAngle = Config.ArcadeRoadScroll01 * 6.2831853f;
+        DrawCompleteVehicle({ 0.0f, PlayerY, 0.0f }, 0.0f, -0.02f, SpinAngle, { 0.14f, 0.58f, 0.98f }, true, false);
+
+        static constexpr Vec3f RivalPaints[3] = {
+            { 0.92f, 0.20f, 0.24f },
+            { 0.96f, 0.64f, 0.14f },
+            { 0.56f, 0.30f, 0.95f },
+        };
+        for (std::size_t R = 0u; R < 3u; ++R)
+        {
+            const float Prog = Config.ArcadeTrafficProgress01[R];
+            if (Prog < 0.0f || Prog > 1.08f) continue;
+            const float RivalX = 54.0f * (0.90f - Prog);
+            const float RivalY = -(static_cast<float>(Config.ArcadeTrafficLane[R]) - 1.0f) * 3.35f;
+            DrawCompleteVehicle({ RivalX, RivalY, 0.0f }, 0.0f, 0.0f, SpinAngle * 0.8f, RivalPaints[R], true, false);
+        }
+    }
+    else
+    {
+        DrawCompleteVehicle({ 0.0f, 0.0f, 0.0f }, 0.0f, RideHeightM, 0.0f, {}, false, XrayCabin);
+    }
+
+    // 3. 2x2 SSAA Box Downsample into OutRgba8 (OpenGL bottom-up row order)
+    OutRgba8.resize(static_cast<std::size_t>(OutW) * OutH * 4u);
+    for (uint32_t Y = 0u; Y < OutH; ++Y)
+    {
+        for (uint32_t X = 0u; X < OutW; ++X)
+        {
+            float Sum[4] { 0.0f, 0.0f, 0.0f, 0.0f };
+            for (uint32_t Dy = 0u; Dy < 2u; ++Dy)
+            {
+                for (uint32_t Dx = 0u; Dx < 2u; ++Dx)
+                {
+                    const std::size_t SIdx = (static_cast<std::size_t>(Y * 2u + Dy) * SsW + (X * 2u + Dx)) * 4u;
+                    Sum[0] += ColorSs[SIdx + 0u];
+                    Sum[1] += ColorSs[SIdx + 1u];
+                    Sum[2] += ColorSs[SIdx + 2u];
+                    Sum[3] += ColorSs[SIdx + 3u];
+                }
+            }
+            const std::size_t DIdx = (static_cast<std::size_t>(Y) * OutW + X) * 4u;
+            for (int C = 0; C < 4; ++C)
+            {
+                OutRgba8[DIdx + static_cast<std::size_t>(C)] = static_cast<uint8_t>(std::lround(std::clamp(Sum[C] * 0.25f, 0.0f, 1.0f) * 255.0f));
+            }
+        }
+    }
+}
+
 void RasterizePrimitiveStreamReference(
     const InstrumentPrimitiveBuffer& Buffer,
     const ProceduralTypefaceSheet&   Typeface,
     std::span<const uint8_t>         WaveformTexels,
     const RgbaColor&                 BackdropClear,
-    std::vector<uint8_t>&            OutRgba8)
+    std::vector<uint8_t>&            OutRgba8,
+    std::span<const uint8_t>         StudioTexels = {},
+    uint32_t                         StudioWidth  = 0u,
+    uint32_t                         StudioHeight = 0u)
 {
     const uint32_t W = Buffer.QueryWidthPx();
     const uint32_t H = Buffer.QueryHeightPx();
@@ -1113,14 +1990,53 @@ void RasterizePrimitiveStreamReference(
                 }
                 else if (Cat == 10u)
                 {
-                    const float Sd = RoundedBoxSdf(Lx, Ly, Hx, Hy, E.ShapeParameters0[2]);
+                    const float Sd               = RoundedBoxSdf(Lx, Ly, Hx, Hy, E.ShapeParameters0[2]);
+                    const float VignetteStrength = E.ShapeParameters0[3];
+                    const bool  TransparentStage = (E.ShapeParameters1[0] >= 0.5f);
+                    const bool  PreserveHorizUv  = (E.ShapeParameters1[1] >= 0.5f);
                     const float Nu = std::clamp((Lx + Hx) / std::max(2.0f * Hx, 1.0f), 0.0f, 1.0f);
                     const float Nv = std::clamp((Ly + Hy) / std::max(2.0f * Hy, 1.0f), 0.0f, 1.0f);
-                    const bool Sky = (Nv < 0.44f);
-                    OutR = Sky ? (0.12f + 0.16f * Nv) : (0.14f + 0.05f * std::sin(Nu * 40.0f));
-                    OutG = Sky ? (0.20f + 0.22f * Nv) : (0.16f + 0.05f * std::sin(Nu * 40.0f));
-                    OutB = Sky ? (0.34f + 0.24f * Nv) : (0.19f + 0.05f * std::sin(Nu * 40.0f));
-                    OutA = std::clamp(0.5f - Sd, 0.0f, 1.0f);
+                    const float Op = std::clamp(0.5f - Sd, 0.0f, 1.0f);
+
+                    if (!StudioTexels.empty() && StudioWidth > 0u && StudioHeight > 0u)
+                    {
+                        const float SampleU = PreserveHorizUv ? Nu : (1.0f - Nu);
+                        const float SampleV = PreserveHorizUv ? (1.0f - Nv) : Nv;
+                        float Tr = 0.0f, Tg = 0.0f, Tb = 0.0f, Ta = 1.0f;
+                        SampleBilinearRgba01(StudioTexels, StudioWidth, StudioHeight, SampleU, SampleV, Tr, Tg, Tb, Ta);
+                        const float Vig = 1.0f - VignetteStrength * ((Nu - 0.5f) * (Nu - 0.5f) + (Nv - 0.5f) * (Nv - 0.5f)) * 1.4f;
+                        if (TransparentStage)
+                        {
+                            auto SmoothStep = [](float E0, float E1, float X) -> float
+                            {
+                                const float T = std::clamp((X - E0) / (E1 - E0), 0.0f, 1.0f);
+                                return T * T * (3.0f - 2.0f * T);
+                            };
+                            const float EdgeUx       = std::fabs(Nu - 0.5f) * 2.0f;
+                            const float EdgeUy       = std::fabs(Nv - 0.5f) * 2.0f;
+                            const float StageFeather = (1.0f - SmoothStep(0.76f, 0.99f, EdgeUx)) * (1.0f - SmoothStep(0.74f, 0.99f, EdgeUy));
+                            const float InvTa        = 1.0f / std::max(Ta, 1.0e-4f);
+                            OutR = std::min(1.0f, Tr * InvTa) * E.PrimaryRgba[0];
+                            OutG = std::min(1.0f, Tg * InvTa) * E.PrimaryRgba[1];
+                            OutB = std::min(1.0f, Tb * InvTa) * E.PrimaryRgba[2];
+                            OutA = Op * E.PrimaryRgba[3] * Ta * StageFeather;
+                        }
+                        else
+                        {
+                            OutR = Tr * E.PrimaryRgba[0] * Vig;
+                            OutG = Tg * E.PrimaryRgba[1] * Vig;
+                            OutB = Tb * E.PrimaryRgba[2] * Vig;
+                            OutA = Op * E.PrimaryRgba[3];
+                        }
+                    }
+                    else
+                    {
+                        const bool Sky = (Nv < 0.44f);
+                        OutR = Sky ? (0.12f + 0.16f * Nv) : (0.14f + 0.05f * std::sin(Nu * 40.0f));
+                        OutG = Sky ? (0.20f + 0.22f * Nv) : (0.16f + 0.05f * std::sin(Nu * 40.0f));
+                        OutB = Sky ? (0.34f + 0.24f * Nv) : (0.19f + 0.05f * std::sin(Nu * 40.0f));
+                        OutA = Op;
+                    }
                 }
                 else if (Cat == 11u)
                 {
@@ -1873,8 +2789,11 @@ int main()
         }
     }
 
-    // Verify touching Android Home Screen Climate squircle icon (140, 486) switches HMI page cleanly
-    const HmiTouchCommand ClimateBtn = HmiEncoder.ResolveTouchCommand(140.0f / 1280.0f, 486.0f / 720.0f);
+    // Verify opening All-Apps Drawer from Android Home Dock (900, 616) -> tapping Climate squircle (190, 412) activates CabinClimate
+    const HmiTouchCommand OpenAllAppsBtn = HmiEncoder.ResolveTouchCommand(900.0f / 1280.0f, 616.0f / 720.0f);
+    CenterConsoleHmiEncoder::ApplyTouchCommand(OpenAllAppsBtn, Config);
+    HmiEncoder.EncodeSurface(HmiBuffer, Typeface, Reading, Config);
+    const HmiTouchCommand ClimateBtn = HmiEncoder.ResolveTouchCommand(190.0f / 1280.0f, 412.0f / 720.0f);
     CenterConsoleHmiEncoder::ApplyTouchCommand(ClimateBtn, Config);
     if (Config.ActivePage != HmiPageCategory::CabinClimate)
     {
@@ -2103,36 +3022,76 @@ int main()
         return 1;
     }
 
-    // Render 9B..9H + Android 14 Material You App Suite Functional Lifecycle Verification
+    // Render 9B..9I + Android 14 Material You App Suite & 3D ControlVehicle Studio Verification
     {
+        VehicleStudioAssets StudioAssets {};
+        if (!StudioAssets.LoadFromDisk())
+        {
+            std::cerr << "[FAIL] Could not load Content/Geometry/Vehicles/ControlVehicle{Body,Rim,Tyre}.face!\n";
+            return 1;
+        }
+        std::cout << "[PASS] Loaded 3D ControlVehicle binary .face meshes ("
+                  << StudioAssets.Body.Triangles.size() << " body + "
+                  << StudioAssets.Rim.Triangles.size()  << " rim + "
+                  << StudioAssets.Tyre.Triangles.size() << " tyre faces).\n";
+
+        constexpr uint32_t StudioW = 960u;
+        constexpr uint32_t StudioH = 540u;
+        std::vector<uint8_t> StudioRgba {};
+
         CenterConsoleHmiEncoder AppHmi {};
         AppHmi.Initialize();
         HmiInteractiveConfiguration AppCfg {};
-        AppCfg.ActivePage = HmiPageCategory::AppLauncherHome;
+        AppCfg.ActivePage          = HmiPageCategory::AppLauncherHome;
+        AppCfg.LauncherAllAppsOpen = false;
         VehicleInstrumentReading AppRead {}; // Default parked at 0 km/h, 0 RPM, Neutral!
         AppRead.DeltaSeconds   = 0.05f;
         AppRead.ElapsedSeconds = 2.4;
 
+        // Screen 1: Spacious Android Home Screen with 3D ControlVehicle centerpiece + Favorites Dock
         for (int Warm = 0; Warm < 18; ++Warm)
         {
             AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
         }
-        RasterizePrimitiveStreamReference(HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
+        if (!WriteUncompressedRgbaPng(OutDir / "HmiAndroidHomeRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Screen 2: Tap All-Apps Drawer button (900, 616 in bottom Favorites Dock) -> Clean 6x2 Squircle App Grid!
+        const HmiTouchCommand OpenDrawerCmd = AppHmi.ResolveTouchCommand(900.0f / 1280.0f, 616.0f / 720.0f);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(OpenDrawerCmd, AppCfg);
+        if (!AppCfg.LauncherAllAppsOpen)
+        {
+            std::cerr << "[FAIL] Tapping AppDrawerDots in Favorites Dock did not open All-Apps Drawer!\n";
+            return 1;
+        }
+        for (int Warm = 0; Warm < 8; ++Warm)
+        {
+            AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        }
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
         if (!WriteUncompressedRgbaPng(OutDir / "HmiAppLauncherGridRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
         {
             return 1;
         }
 
-        // Verify tapping the first squircle icon (Car settings at 140, 316) on the Home Screen launches VehicleCustomizerApp
-        const HmiTouchCommand LaunchCustomCmd = AppHmi.ResolveTouchCommand(140.0f / 1280.0f, 316.0f / 720.0f);
+        // Verify tapping the first squircle icon (Car settings at 190, 226) in the All-Apps Drawer launches VehicleCustomizerApp
+        const HmiTouchCommand LaunchCustomCmd = AppHmi.ResolveTouchCommand(190.0f / 1280.0f, 226.0f / 720.0f);
         CenterConsoleHmiEncoder::ApplyTouchCommand(LaunchCustomCmd, AppCfg);
-        if (AppCfg.ActivePage != HmiPageCategory::VehicleCustomizerApp)
+        if (AppCfg.ActivePage != HmiPageCategory::VehicleCustomizerApp || AppCfg.LauncherAllAppsOpen)
         {
             std::cerr << "[FAIL] Tapping Car settings squircle did not launch VehicleCustomizerApp!\n";
             return 1;
         }
 
-        // Car Settings Tab 1: Lights & ambient (Laser High + Ice Cyan Ambient)
+        // Car Settings Tab 1: Lights & ambient (3D ControlVehicle + Laser High + Ice Cyan Ambient + Welcome Carpet)
         AppCfg.CustomizerSection      = VehicleCustomizerSection::ExteriorCabinLighting;
         AppCfg.HeadlampMode           = ExteriorHeadlampMode::LaserHigh;
         AppCfg.CabinAmbientColorIndex = 0u;
@@ -2140,27 +3099,36 @@ int main()
         {
             AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
         }
-        RasterizePrimitiveStreamReference(HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
         if (!WriteUncompressedRgbaPng(OutDir / "HmiCarConfigLightingRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
         {
             return 1;
         }
 
-        // Car Settings Tab 2: Air suspension
+        // Car Settings Tab 2: Air suspension (3D ControlVehicle side profile + Aero Low -18 mm)
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectCustomizerSuspension, AppCfg);
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectRideHeightLow, AppCfg);
         AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
-        RasterizePrimitiveStreamReference(HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
         if (!WriteUncompressedRgbaPng(OutDir / "HmiCarConfigSuspensionRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
         {
             return 1;
         }
 
-        // Car Settings Tab 3: Seats & cabin (Lounge recline + Lumbar Wave)
+        // Car Settings Tab 3: Seats & cabin (3D ControlVehicle X-ray cutaway + articulating 3D Lounge seats + Lumbar Wave)
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectCustomizerSeating, AppCfg);
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectSeatingLounge, AppCfg);
         AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
-        RasterizePrimitiveStreamReference(HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
         if (!WriteUncompressedRgbaPng(OutDir / "HmiCarConfigSeatingRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
         {
             return 1;
@@ -2204,7 +3172,7 @@ int main()
             return 1;
         }
 
-        // Playable Game Center App (Apex GT Rush): Run live frames, trigger nitro boost, render, and verify Play Again reset!
+        // Playable Game Center App (Apex GT Rush): 4-lane 3D ControlVehicle highway racer!
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::LaunchArcadeGameApp, AppCfg);
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeTriggerBoost, AppCfg);
         for (int Step = 0; Step < 28; ++Step)
@@ -2212,7 +3180,10 @@ int main()
             CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.05f, AppCfg);
             AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
         }
-        RasterizePrimitiveStreamReference(HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
         if (!WriteUncompressedRgbaPng(OutDir / "HmiArcadeGameCenterRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
         {
             return 1;
@@ -2227,7 +3198,7 @@ int main()
             return 1;
         }
 
-        // Verify Android Recents button (▢ at 748, 692) opens RecentAppsOverview, and Android Back (◁) returns Home
+        // Verify Android Recents button (at 748, 692) opens RecentAppsOverview, and Android Back returns to clean Android Home
         const HmiTouchCommand RecentsCmd = AppHmi.ResolveTouchCommand(748.0f / 1280.0f, 692.0f / 720.0f);
         CenterConsoleHmiEncoder::ApplyTouchCommand(RecentsCmd, AppCfg);
         if (AppCfg.ActivePage != HmiPageCategory::RecentAppsOverview)
@@ -2236,12 +3207,12 @@ int main()
             return 1;
         }
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::AndroidNavigateBack, AppCfg);
-        if (AppCfg.ActivePage != HmiPageCategory::AppLauncherHome)
+        if (AppCfg.ActivePage != HmiPageCategory::AppLauncherHome || AppCfg.LauncherAllAppsOpen)
         {
             std::cerr << "[FAIL] Android Back navigation did not return to AppLauncherHome!\n";
             return 1;
         }
-        std::cout << "[PASS] Android 14 Material You Tablet Suite verified (Home Widgets & 12-App Grid -> Car Settings -> Discover -> Play Store -> Apex GT Rush -> Recents).\n";
+        std::cout << "[PASS] Android 14 Material You Tablet Suite verified (3D Android Home -> Clean 12-App Drawer -> 3D Car Settings -> Discover -> Play Store -> 3D Apex GT Rush -> Recents).\n";
     }
 
     // Render 10 & 11 + Popup Self-Destruction Lifecycle Proof: On-Screen Dashboard Widgets & 1-5s Transient Popups

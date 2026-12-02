@@ -12,6 +12,7 @@ import { CenterConsoleHmiEncoder, HmiCommand } from "../Units/CenterConsoleHmiEn
 import { DashboardWidgetOverlayEncoder, WidgetLayoutMode, DashboardPopupKind } from "../Units/DashboardWidgetOverlayEncoder.js";
 import { AxleMounts, loadControlVehicleGeometry } from "./VehicleGeometryLoader.js";
 import { ControlVehicleSurfaces, DriverEyeLocal, buildWorldSurfaceDescriptors, intersectRayWithCockpitSurfaces, VehicleDynamicsSimulator } from "./VehicleDynamicsSimulator.js";
+import { VehicleStudioShowcase } from "./VehicleStudioShowcase.js";
 
 //------------------------------------------------------------------------------------------------------------------------
 //                                           MINIMAL COLUMN-MAJOR MAT4 ALGEBRA
@@ -357,11 +358,12 @@ class CockpitGpuWorkbench
         this.surfaceProg = compileProgram(gl, CockpitSurfaceVertexGlsl, CockpitSurfaceFragmentGlsl);
         this.blitProg    = compileProgram(gl, StudioBlitVs, StudioBlitFs);
 
-        this.auxRearFbo = createRenderTarget(gl, 512, 288, true, 1);
-        this.hudFbo     = createRenderTarget(gl, 1024, 512, false, 2);
-        this.cluFbo     = createRenderTarget(gl, 1280, 480, false, 2);
-        this.hmiFbo     = createRenderTarget(gl, 1280, 720, false, 2);
-        this.widgetFbo  = createRenderTarget(gl, 1280, 720, false, 2);
+        this.auxRearFbo    = createRenderTarget(gl, 512, 288, true, 1);
+        this.vehicleStudio = new VehicleStudioShowcase(gl, 1024, 576);
+        this.hudFbo        = createRenderTarget(gl, 1024, 512, false, 2);
+        this.cluFbo        = createRenderTarget(gl, 1280, 480, false, 2);
+        this.hmiFbo        = createRenderTarget(gl, 1280, 720, false, 2);
+        this.widgetFbo     = createRenderTarget(gl, 1280, 720, false, 2);
 
         this.typefaceTex = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.typefaceTex);
@@ -372,7 +374,10 @@ class CockpitGpuWorkbench
         this.syncTypefaceTexture();
 
         this.hmiTypefaceTex = gl.createTexture();
-        await this.hmiTypeface.activatePreset("poppins");
+        await Promise.all([
+            this.hmiTypeface.activatePreset("poppins"),
+            this.vehicleStudio.initialize(),
+        ]);
         gl.bindTexture(gl.TEXTURE_2D, this.hmiTypefaceTex);
         gl.texImage2D(
             gl.TEXTURE_2D, 0, gl.RGBA8,
@@ -905,7 +910,7 @@ class CockpitGpuWorkbench
         }
     }
 
-    renderInstrumentFbo(targetFbo, primitiveBuffer, clearAlpha, useLockedHmiFont = false)
+    renderInstrumentFbo(targetFbo, primitiveBuffer, clearAlpha, useLockedHmiFont = false, auxTexOverride = null)
     {
         const gl = this.gl;
         gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo.fbo);
@@ -940,7 +945,7 @@ class CockpitGpuWorkbench
             gl.uniform1i(gl.getUniformLocation(this.primProg, "uWaveformStrip"), 1);
 
             gl.activeTexture(gl.TEXTURE2);
-            gl.bindTexture(gl.TEXTURE_2D, this.auxRearFbo.tex);
+            gl.bindTexture(gl.TEXTURE_2D, auxTexOverride || this.auxRearFbo.tex);
             gl.uniform1i(gl.getUniformLocation(this.primProg, "uAuxCameraFeed"), 2);
 
             gl.bindVertexArray(this.primVao);
@@ -1280,9 +1285,11 @@ class CockpitGpuWorkbench
         this.lastTimeMs = nowMs;
 
         this.simulator.advance(dt, this.config);
+        CenterConsoleHmiEncoder.advanceApplicationTimeline(dt, this.config);
         const sim = this.simulator;
         this.worldSurfaces = buildWorldSurfaceDescriptors([sim.posX, sim.posY, 0.0], sim.yaw);
 
+        let hmiAuxTex = this.auxRearFbo.tex;
         if (this.config.activePage === 3)
         {
             const gl = this.gl;
@@ -1295,6 +1302,10 @@ class CockpitGpuWorkbench
             const rearLook = [sim.posX - 18.0 * c, sim.posY - 18.0 * s, 0.42];
             const rearVP   = mat4Multiply(mat4Perspective(65.0 * Math.PI / 180.0, 512 / 288, 0.2, 240.0), mat4LookAt(rearEye, rearLook, [0, 0, 1]));
             this.renderWorldScene(rearVP, rearEye, false);
+        }
+        else if (VehicleStudioShowcase.requiresStudioViewport(this.config))
+        {
+            hmiAuxTex = this.vehicleStudio.render(dt, sim.reading, this.config) || this.auxRearFbo.tex;
         }
 
         const t0 = performance.now();
@@ -1312,7 +1323,7 @@ class CockpitGpuWorkbench
 
         this.renderInstrumentFbo(this.hudFbo, this.hudBuffer, 0.0, false);
         this.renderInstrumentFbo(this.cluFbo, this.cluBuffer, 1.0, false);
-        this.renderInstrumentFbo(this.hmiFbo, this.hmiBuffer, 1.0, true);
+        this.renderInstrumentFbo(this.hmiFbo, this.hmiBuffer, 1.0, true, hmiAuxTex);
         this.renderInstrumentFbo(this.widgetFbo, this.widgetBuffer, 1.0, false);
 
         if (this.cameraMode === 4)

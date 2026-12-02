@@ -404,7 +404,7 @@ void CenterConsoleHmiEncoder::EncodeSurface(
     char CenterStatusBuf[40] {};
     if (Reading.SpeedKph < 0.5f && Reading.ActiveGear == 0)
     {
-        std::snprintf(CenterStatusBuf, sizeof(CenterStatusBuf), "Parked  ·  Neutral");
+        std::snprintf(CenterStatusBuf, sizeof(CenterStatusBuf), "Parked  |  Neutral");
     }
     else
     {
@@ -412,7 +412,7 @@ void CenterConsoleHmiEncoder::EncodeSurface(
             ? 'R'
             : ((Reading.ActiveGear == 0) ? 'N' : static_cast<char>('0' + std::clamp(Reading.ActiveGear, 1, 8)));
         std::snprintf(
-            CenterStatusBuf, sizeof(CenterStatusBuf), "Gear %c  ·  %d km/h",
+            CenterStatusBuf, sizeof(CenterStatusBuf), "Gear %c  |  %d km/h",
             GearChar, std::max(0, static_cast<int>(std::lround(Reading.SpeedKph))));
     }
 
@@ -452,7 +452,7 @@ void CenterConsoleHmiEncoder::EncodeSurface(
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-//                                  1. ANDROID 14 MATERIAL YOU HOME SCREEN (LAUNCHER)
+//                      1. ANDROID 14 HOME SCREEN (3D CONTROLVEHICLE STAGE) & UNCLUTTERED APP DRAWER
 //------------------------------------------------------------------------------------------------------------------------
 
 void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
@@ -463,156 +463,6 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
 {
     const RgbaColor Accent = GraphicalInterfaceWidgets::QueryAmbientAccentTint(Configuration.CabinAmbientColorIndex);
 
-    // Top Widget 1: Android At-a-Glance Clock & Weather Glass Widget (x = 36..428, y = 54..222)
-    SurfaceContainerDescriptor ClockSurface {};
-    ClockSurface.CenterX        = 232.0f;
-    ClockSurface.CenterY        = 138.0f;
-    ClockSurface.WidthPx        = 392.0f;
-    ClockSurface.HeightPx       = 168.0f;
-    ClockSurface.CornerRadiusPx = 28.0f;
-    ClockSurface.PrimaryTint    = { 0.095f, 0.125f, 0.195f, 0.84f };
-    ClockSurface.SecondaryTint  = { 0.068f, 0.088f, 0.145f, 0.90f };
-    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, ClockSurface);
-
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "10:24",
-        64.0f, 108.0f, 44.0f, { 0.97f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.5f);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Monday, Nov 30",
-        66.0f, 152.0f, 13.5f, { 0.72f, 0.80f, 0.94f, 0.94f }, TextHorizontalAlign::Left, 0.2f);
-
-    char TelemetrySub[48] {};
-    if (Reading.SpeedKph < 0.5f && Reading.ActiveGear == 0)
-    {
-        std::snprintf(TelemetrySub, sizeof(TelemetrySub), "Ready  ·  0 km/h  ·  Neutral");
-    }
-    else
-    {
-        std::snprintf(
-            TelemetrySub, sizeof(TelemetrySub), "%d km/h  ·  %d rpm",
-            static_cast<int>(std::lround(Reading.SpeedKph)),
-            static_cast<int>(std::lround(Reading.EngineRpm)));
-    }
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, TelemetrySub,
-        66.0f, 186.0f, 12.0f, Accent, TextHorizontalAlign::Left, 0.2f);
-
-    SquircleIconDescriptor WeatherMini {};
-    WeatherMini.CenterX     = 368.0f;
-    WeatherMini.CenterY     = 106.0f;
-    WeatherMini.DimensionPx = 56.0f;
-    WeatherMini.Motif       = ApplicationIconMotif::WeatherSunCloud;
-    GraphicalInterfaceWidgets::AppendSquircleApplicationIcon(OutBuffer, nullptr, Typeface, HmiTouchCommand::None, WeatherMini);
-
-    GraphicalInterfaceWidgets::AppendDegreeTemperatureText(
-        OutBuffer, Typeface, 22.0f, 358.0f, 160.0f, 17.5f, { 0.96f, 0.98f, 1.00f, 1.0f });
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Clear sky",
-        368.0f, 186.0f, 12.0f, { 0.68f, 0.76f, 0.88f, 0.90f }, TextHorizontalAlign::Center, 0.2f);
-
-    // Top Widget 2: Android Material You Media Player Widget (x = 444..836, y = 54..222)
-    SurfaceContainerDescriptor MediaWidget {};
-    MediaWidget.CenterX        = 640.0f;
-    MediaWidget.CenterY        = 138.0f;
-    MediaWidget.WidthPx        = 392.0f;
-    MediaWidget.HeightPx       = 168.0f;
-    MediaWidget.CornerRadiusPx = 28.0f;
-    MediaWidget.PrimaryTint    = { 0.145f, 0.120f, 0.245f, 0.92f };
-    MediaWidget.SecondaryTint  = { 0.095f, 0.082f, 0.168f, 0.96f };
-    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, MediaWidget);
-
-    static constexpr std::array<const char*, 3u> kHomeTracks  {{ "Midnight City", "Solaris Horizon", "Nightcall" }};
-    static constexpr std::array<const char*, 3u> kHomeArtists {{ "M83  ·  Lossless", "Bicep  ·  Spatial", "Kavinsky  ·  Studio" }};
-    const size_t TrackIdx = Configuration.MediaTrackIndex % 3u;
-
-    SquircleIconDescriptor AlbumDiscIcon {};
-    AlbumDiscIcon.CenterX     = 504.0f;
-    AlbumDiscIcon.CenterY     = 124.0f;
-    AlbumDiscIcon.DimensionPx = 74.0f;
-    AlbumDiscIcon.Motif       = ApplicationIconMotif::HeadphoneAudio;
-    GraphicalInterfaceWidgets::AppendSquircleApplicationIcon(
-        OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::SelectPageMedia, AlbumDiscIcon);
-
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, kHomeTracks[TrackIdx],
-        558.0f, 102.0f, 17.5f, { 0.98f, 0.98f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, kHomeArtists[TrackIdx],
-        558.0f, 128.0f, 12.5f, { 0.74f, 0.72f, 0.90f, 0.92f }, TextHorizontalAlign::Left, 0.2f);
-
-    const float SongFrac = Configuration.MediaPlaying
-        ? std::fmod(0.32f + static_cast<float>(Reading.ElapsedSeconds) * 0.035f, 1.0f)
-        : 0.32f;
-    ContinuousSliderDescriptor MediaProg {};
-    MediaProg.CenterX              = 616.0f;
-    MediaProg.CenterY              = 182.0f;
-    MediaProg.TrackWidthPx         = 272.0f;
-    MediaProg.NormalizedFraction01 = SongFrac;
-    MediaProg.ActiveTrackTint      = { 0.78f, 0.64f, 1.00f, 1.0f };
-    GraphicalInterfaceWidgets::AppendContinuousSlider(OutBuffer, MediaProg);
-
-    CommandCapsuleDescriptor PlayBtn {};
-    PlayBtn.CenterX       = 790.0f;
-    PlayBtn.CenterY       = 118.0f;
-    PlayBtn.WidthPx       = 62.0f;
-    PlayBtn.HeightPx      = 42.0f;
-    PlayBtn.LabelText     = Configuration.MediaPlaying ? "Pause" : "Play";
-    PlayBtn.FilledPrimary = true;
-    PlayBtn.HoveredFocus  = (Configuration.HoveredCommand == HmiTouchCommand::ToggleMediaPlayback);
-    PlayBtn.AccentTint    = { 0.78f, 0.64f, 1.00f, 1.0f };
-    PlayBtn.TextScalePx   = 12.5f;
-    GraphicalInterfaceWidgets::AppendCommandCapsule(
-        OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ToggleMediaPlayback, PlayBtn);
-
-    CommandCapsuleDescriptor SkipBtn {};
-    SkipBtn.CenterX      = 792.0f;
-    SkipBtn.CenterY      = 182.0f;
-    SkipBtn.WidthPx      = 58.0f;
-    SkipBtn.HeightPx     = 32.0f;
-    SkipBtn.LabelText    = "Next";
-    SkipBtn.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::NextMediaTrack);
-    SkipBtn.AccentTint   = { 0.78f, 0.64f, 1.00f, 1.0f };
-    SkipBtn.TextScalePx  = 12.0f;
-    GraphicalInterfaceWidgets::AppendCommandCapsule(
-        OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::NextMediaTrack, SkipBtn);
-
-    // Top Widget 3: Android Search & Material You Quick Tiles (x = 852..1244, y = 54..222)
-    SurfaceContainerDescriptor QuickWidget {};
-    QuickWidget.CenterX        = 1048.0f;
-    QuickWidget.CenterY        = 138.0f;
-    QuickWidget.WidthPx        = 392.0f;
-    QuickWidget.HeightPx       = 168.0f;
-    QuickWidget.CornerRadiusPx = 28.0f;
-    QuickWidget.PrimaryTint    = { 0.095f, 0.120f, 0.175f, 0.88f };
-    QuickWidget.SecondaryTint  = { 0.072f, 0.090f, 0.135f, 0.94f };
-    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, QuickWidget);
-
-    GraphicalInterfaceWidgets::AppendSearchFieldCapsule(
-        OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::LaunchApplicationMarket,
-        1048.0f, 86.0f, 354.0f, 40.0f, "Search apps & Play Store",
-        Configuration.HoveredCommand == HmiTouchCommand::LaunchApplicationMarket);
-
-    auto AppendQuickTile = [&](float Cx, float Cy, const char* Label, bool Active, HmiTouchCommand Cmd)
-    {
-        CommandCapsuleDescriptor Tile {};
-        Tile.CenterX        = Cx;
-        Tile.CenterY        = Cy;
-        Tile.WidthPx        = 170.0f;
-        Tile.HeightPx       = 38.0f;
-        Tile.LabelText      = Label;
-        Tile.SelectedActive = Active;
-        Tile.HoveredFocus   = (Configuration.HoveredCommand == Cmd);
-        Tile.AccentTint     = Accent;
-        Tile.TextScalePx    = 12.5f;
-        GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, Cmd, Tile);
-    };
-
-    AppendQuickTile(958.0f,  136.0f, "Matrix beam",  Configuration.HeadlampMode != ExteriorHeadlampMode::Off, HmiTouchCommand::CycleHeadlampMode);
-    AppendQuickTile(1138.0f, 136.0f, "Optic HUD",    Configuration.WindshieldHudEnabled,                      HmiTouchCommand::ToggleWindshieldHud);
-    AppendQuickTile(958.0f,  184.0f, "Stability ESC",Configuration.StabilityEscEnabled,                       HmiTouchCommand::ToggleStabilityEsc);
-    AppendQuickTile(1138.0f, 184.0f, "Active aero",  Configuration.ActiveAeroEnabled,                         HmiTouchCommand::ToggleAeroWing);
-
-    // 12 Tactile Squircle Android Applications (6 columns x 2 rows)
     struct HomeIconEntry
     {
         ApplicationIconMotif Motif;
@@ -622,14 +472,14 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
     };
 
     static constexpr std::array<HomeIconEntry, 12u> kHomeApps {{
-        // Row 0 (y = 316)
+        // Row 0
         { ApplicationIconMotif::VehicleSliders,     "Car settings",    HmiTouchCommand::LaunchCarCustomizerApp,  false },
         { ApplicationIconMotif::RoutePin,           "Maps",            HmiTouchCommand::SelectPageNavigation,    false },
         { ApplicationIconMotif::PrismMarket,        "Play Store",      HmiTouchCommand::LaunchApplicationMarket, false },
         { ApplicationIconMotif::EditorialLayers,    "Discover",        HmiTouchCommand::LaunchEditorialFeedApp,  true  },
         { ApplicationIconMotif::ArcadeGamepad,      "Game center",     HmiTouchCommand::LaunchArcadeGameApp,     false },
         { ApplicationIconMotif::HeadphoneAudio,     "Bluetooth music", HmiTouchCommand::SelectPageMedia,         false },
-        // Row 1 (y = 486)
+        // Row 1
         { ApplicationIconMotif::ClimateBreeze,      "Climate",         HmiTouchCommand::SelectPageClimate,       false },
         { ApplicationIconMotif::RadioDial,          "Radio",           HmiTouchCommand::SelectPageMedia,         false },
         { ApplicationIconMotif::AppearanceSwatches, "Themes",          HmiTouchCommand::LaunchAppearanceApp,     false },
@@ -638,14 +488,169 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
         { ApplicationIconMotif::ChronoGauge,        "Performance",     HmiTouchCommand::SelectPageDynamics,      false },
     }};
 
+    if (!Configuration.LauncherAllAppsOpen)
+    {
+        // --- SCREEN A: CLEAN, UNCLUTTERED ANDROID HOME SCREEN WITH 3D CONTROLVEHICLE CENTERPIECE ---
+        // Seamless alpha-composited 3D ControlVehicle mesh showcase floating directly on the Android Home wallpaper
+        ModularGaugeComponents::AppendStudioMeshViewport(
+            OutBuffer, 640.0f, 294.0f, 1060.0f, 424.0f, 0.0f, true, 0.0f);
+
+        // Minimal floating Android 14 "At a Glance" typography (upper-left, zero card clutter)
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "10:24",
+            56.0f, 84.0f, 52.0f, { 0.98f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.4f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "Monday, Nov 30  |  22.0 deg Clear sky",
+            58.0f, 130.0f, 14.0f, { 0.76f, 0.84f, 0.95f, 0.92f }, TextHorizontalAlign::Left, 0.2f);
+
+        // Minimal floating Google Search capsule (upper-right)
+        GraphicalInterfaceWidgets::AppendSearchFieldCapsule(
+            OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::OpenAllAppsDrawer,
+            1068.0f, 82.0f, 316.0f, 42.0f, "Search apps & vehicle",
+            Configuration.HoveredCommand == HmiTouchCommand::OpenAllAppsDrawer);
+
+        // Unobtrusive single-line quick pills + live 3D vehicle status below the 3D ControlVehicle stage
+        static constexpr std::array<const char*, 4u> kBeamShort {{
+            "Lights: Off", "Lights: Low", "Lights: Matrix", "Lights: Laser"
+        }};
+        CommandCapsuleDescriptor LightPill {};
+        LightPill.CenterX        = 248.0f;
+        LightPill.CenterY        = 496.0f;
+        LightPill.WidthPx        = 168.0f;
+        LightPill.HeightPx       = 36.0f;
+        LightPill.LabelText      = kBeamShort[static_cast<size_t>(Configuration.HeadlampMode) % 4u];
+        LightPill.SelectedActive = (Configuration.HeadlampMode != ExteriorHeadlampMode::Off);
+        LightPill.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::CycleHeadlampMode);
+        LightPill.AccentTint     = Accent;
+        LightPill.TextScalePx    = 12.5f;
+        GraphicalInterfaceWidgets::AppendCommandCapsule(
+            OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::CycleHeadlampMode, LightPill);
+
+        char StageCaption[64] {};
+        if (Reading.SpeedKph < 0.5f && Reading.ActiveGear == 0)
+        {
+            std::snprintf(StageCaption, sizeof(StageCaption), "ControlVehicle GT  |  0 km/h  |  Neutral  |  360 Orbit");
+        }
+        else
+        {
+            std::snprintf(
+                StageCaption, sizeof(StageCaption), "ControlVehicle GT  |  %d km/h  |  %d rpm",
+                static_cast<int>(std::lround(Reading.SpeedKph)),
+                static_cast<int>(std::lround(Reading.EngineRpm)));
+        }
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, StageCaption,
+            640.0f, 496.0f, 13.0f, { 0.74f, 0.82f, 0.94f, 0.90f }, TextHorizontalAlign::Center, 0.2f);
+
+        static constexpr std::array<const char*, 3u> kMiniTracks {{
+            "Midnight City", "Solaris Horizon", "Nightcall"
+        }};
+        char MediaMiniLabel[48] {};
+        std::snprintf(
+            MediaMiniLabel, sizeof(MediaMiniLabel), "%s  |  %s",
+            Configuration.MediaPlaying ? "Playing" : "Paused",
+            kMiniTracks[Configuration.MediaTrackIndex % 3u]);
+
+        CommandCapsuleDescriptor MediaPill {};
+        MediaPill.CenterX        = 1030.0f;
+        MediaPill.CenterY        = 496.0f;
+        MediaPill.WidthPx        = 244.0f;
+        MediaPill.HeightPx       = 36.0f;
+        MediaPill.LabelText      = MediaMiniLabel;
+        MediaPill.SelectedActive = Configuration.MediaPlaying;
+        MediaPill.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ToggleMediaPlayback);
+        MediaPill.AccentTint     = { 0.76f, 0.62f, 1.00f, 1.0f };
+        MediaPill.TextScalePx    = 12.0f;
+        GraphicalInterfaceWidgets::AppendCommandCapsule(
+            OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ToggleMediaPlayback, MediaPill);
+
+        // Interactive Home / All-Apps page indicator dots (y = 538)
+        GraphicalInterfaceWidgets::RegisterInteractiveZone(
+            &HitRegions_, HmiTouchCommand::OpenAndroidHomeScreen, 624.0f, 538.0f, 32.0f, 24.0f);
+        GraphicalInterfaceWidgets::RegisterInteractiveZone(
+            &HitRegions_, HmiTouchCommand::OpenAllAppsDrawer, 656.0f, 538.0f, 32.0f, 24.0f);
+
+        PanelBoxParameters HomeDot {};
+        HomeDot.CenterX        = 628.0f;
+        HomeDot.CenterY        = 538.0f;
+        HomeDot.WidthPx        = 22.0f;
+        HomeDot.HeightPx       = 6.0f;
+        HomeDot.CornerRadiusPx = 3.0f;
+        HomeDot.PrimaryColor   = { 0.94f, 0.97f, 1.00f, 0.96f };
+        HomeDot.SecondaryColor = HomeDot.PrimaryColor;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, HomeDot);
+
+        PanelBoxParameters DrawerDot = HomeDot;
+        DrawerDot.CenterX        = 652.0f;
+        DrawerDot.WidthPx        = 7.0f;
+        DrawerDot.HeightPx       = 7.0f;
+        DrawerDot.CornerRadiusPx = 3.5f;
+        DrawerDot.PrimaryColor   = { 0.52f, 0.62f, 0.78f, 0.72f };
+        DrawerDot.SecondaryColor = DrawerDot.PrimaryColor;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, DrawerDot);
+
+        // Floating Frosted Android Favorites Dock (5 favorite apps + 9-dot All Apps launcher button)
+        SurfaceContainerDescriptor DockTray {};
+        DockTray.CenterX            = 640.0f;
+        DockTray.CenterY            = 602.0f;
+        DockTray.WidthPx            = 616.0f;
+        DockTray.HeightPx           = 84.0f;
+        DockTray.CornerRadiusPx     = 30.0f;
+        DockTray.PrimaryTint        = { 0.092f, 0.114f, 0.168f, 0.78f };
+        DockTray.SecondaryTint      = { 0.064f, 0.080f, 0.124f, 0.86f };
+        DockTray.OutlineThicknessPx = 1.0f;
+        GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, DockTray);
+
+        struct DockEntry
+        {
+            ApplicationIconMotif Motif;
+            HmiTouchCommand      Command;
+            float                CenterX;
+            bool                 Notify;
+        };
+        static constexpr std::array<DockEntry, 6u> kDockItems {{
+            { ApplicationIconMotif::RoutePin,        HmiTouchCommand::SelectPageNavigation,    392.0f, false },
+            { ApplicationIconMotif::VehicleSliders,  HmiTouchCommand::LaunchCarCustomizerApp,  482.0f, false },
+            { ApplicationIconMotif::PrismMarket,     HmiTouchCommand::LaunchApplicationMarket, 572.0f, false },
+            { ApplicationIconMotif::EditorialLayers, HmiTouchCommand::LaunchEditorialFeedApp,  662.0f, true  },
+            { ApplicationIconMotif::HeadphoneAudio,  HmiTouchCommand::SelectPageMedia,         752.0f, false },
+            { ApplicationIconMotif::AppDrawerDots,   HmiTouchCommand::OpenAllAppsDrawer,       876.0f, false },
+        }};
+
+        // Subtle dock divider before All-Apps drawer button
+        ModularGaugeComponents::AppendOrientedBar(
+            OutBuffer, 816.0f, 578.0f, 816.0f, 626.0f, 1.0f, { 0.42f, 0.52f, 0.68f, 0.36f }, 0.0f);
+
+        for (const auto& Item : kDockItems)
+        {
+            SquircleIconDescriptor DockIcon {};
+            DockIcon.CenterX         = Item.CenterX;
+            DockIcon.CenterY         = 602.0f;
+            DockIcon.DimensionPx     = 58.0f;
+            DockIcon.Motif           = Item.Motif;
+            DockIcon.CaptionText     = "";
+            DockIcon.HoveredFocus    = (Configuration.HoveredCommand == Item.Command);
+            DockIcon.NotificationDot = Item.Notify;
+            GraphicalInterfaceWidgets::AppendSquircleApplicationIcon(
+                OutBuffer, &HitRegions_, Typeface, Item.Command, DockIcon);
+        }
+        return;
+    }
+
+    // --- SCREEN B: UNCLUTTERED FULL-SCREEN ANDROID ALL-APPS DRAWER GRID ---
+    GraphicalInterfaceWidgets::AppendSearchFieldCapsule(
+        OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::LaunchApplicationMarket,
+        640.0f, 84.0f, 440.0f, 44.0f, "Search applications",
+        Configuration.HoveredCommand == HmiTouchCommand::LaunchApplicationMarket);
+
     for (size_t Idx = 0u; Idx < kHomeApps.size(); ++Idx)
     {
         const size_t Col = Idx % 6u;
         const size_t Row = Idx / 6u;
         SquircleIconDescriptor Icon {};
         Icon.CenterX         = 140.0f + static_cast<float>(Col) * 200.0f;
-        Icon.CenterY         = 316.0f + static_cast<float>(Row) * 170.0f;
-        Icon.DimensionPx     = 78.0f;
+        Icon.CenterY         = 236.0f + static_cast<float>(Row) * 200.0f;
+        Icon.DimensionPx     = 84.0f;
         Icon.Motif           = kHomeApps[Idx].Motif;
         Icon.CaptionText     = kHomeApps[Idx].Caption;
         Icon.HoveredFocus    = (Configuration.HoveredCommand == kHomeApps[Idx].Command);
@@ -654,22 +659,30 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
             OutBuffer, &HitRegions_, Typeface, kHomeApps[Idx].Command, Icon);
     }
 
-    // Home page indicator dots above bottom navigation bar
-    PanelBoxParameters ActiveDot {};
-    ActiveDot.CenterX        = 632.0f;
-    ActiveDot.CenterY        = 638.0f;
-    ActiveDot.WidthPx        = 18.0f;
-    ActiveDot.HeightPx       = 6.0f;
-    ActiveDot.CornerRadiusPx = 3.0f;
-    ActiveDot.PrimaryColor   = { 0.92f, 0.96f, 1.00f, 0.95f };
-    ActiveDot.SecondaryColor = ActiveDot.PrimaryColor;
-    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, ActiveDot);
+    // Interactive page indicator dots above bottom navigation bar (return to Home on left dot)
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(
+        &HitRegions_, HmiTouchCommand::OpenAndroidHomeScreen, 624.0f, 616.0f, 32.0f, 24.0f);
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(
+        &HitRegions_, HmiTouchCommand::OpenAllAppsDrawer, 656.0f, 616.0f, 32.0f, 24.0f);
 
-    PanelBoxParameters SecondDot = ActiveDot;
-    SecondDot.CenterX      = 652.0f;
-    SecondDot.WidthPx      = 6.0f;
-    SecondDot.PrimaryColor = { 0.50f, 0.58f, 0.72f, 0.65f };
-    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, SecondDot);
+    PanelBoxParameters FirstDot {};
+    FirstDot.CenterX        = 626.0f;
+    FirstDot.CenterY        = 616.0f;
+    FirstDot.WidthPx        = 7.0f;
+    FirstDot.HeightPx       = 7.0f;
+    FirstDot.CornerRadiusPx = 3.5f;
+    FirstDot.PrimaryColor   = { 0.52f, 0.62f, 0.78f, 0.72f };
+    FirstDot.SecondaryColor = FirstDot.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, FirstDot);
+
+    PanelBoxParameters ActiveDrawerDot = FirstDot;
+    ActiveDrawerDot.CenterX        = 650.0f;
+    ActiveDrawerDot.WidthPx        = 22.0f;
+    ActiveDrawerDot.HeightPx       = 6.0f;
+    ActiveDrawerDot.CornerRadiusPx = 3.0f;
+    ActiveDrawerDot.PrimaryColor   = { 0.94f, 0.97f, 1.00f, 0.96f };
+    ActiveDrawerDot.SecondaryColor = ActiveDrawerDot.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, ActiveDrawerDot);
 }
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -771,12 +784,21 @@ void CenterConsoleHmiEncoder::EncodeVehicleCustomizerPage(
 
     if (Configuration.CustomizerSection == VehicleCustomizerSection::ExteriorCabinLighting)
     {
-        GraphicalInterfaceWidgets::AppendVehicleLightingIllustration(
-            OutBuffer, Typeface, RightCx, 198.0f, RightW, 304.0f,
-            Configuration.HeadlampMode,
-            Configuration.DaytimeSignatureAmber,
-            Configuration.WelcomeLightCarpetActive,
-            Accent);
+        ModularGaugeComponents::AppendStudioMeshViewport(
+            OutBuffer, RightCx, 198.0f, RightW, 304.0f, 24.0f, false, 0.14f);
+
+        static constexpr std::array<const char*, 4u> kLightingOverlayNames {{
+            "3D ControlVehicle  |  Headlamps Off",
+            "3D ControlVehicle  |  Low Beam LED",
+            "3D ControlVehicle  |  Adaptive Matrix Beam",
+            "3D ControlVehicle  |  Laser High-Throw"
+        }};
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, kLightingOverlayNames[static_cast<size_t>(Configuration.HeadlampMode) % 4u],
+            332.0f, 74.0f, 13.0f, { 0.86f, 0.92f, 1.00f, 0.92f }, TextHorizontalAlign::Left, 0.2f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "Drag 360 deg to inspect",
+            1228.0f, 74.0f, 12.0f, Accent, TextHorizontalAlign::Right, 0.2f);
 
         // Segmented Headlamp Mode Selector Row
         AppendRowSettingContainer(
@@ -878,12 +900,23 @@ void CenterConsoleHmiEncoder::EncodeVehicleCustomizerPage(
     }
     else if (Configuration.CustomizerSection == VehicleCustomizerSection::AdaptiveAirSuspension)
     {
-        GraphicalInterfaceWidgets::AppendVehicleSuspensionIllustration(
-            OutBuffer, Typeface, RightCx, 198.0f, RightW, 304.0f,
-            Configuration.RideHeightPreset,
-            Configuration.SuspensionStiffness01,
-            Configuration.AntiRollFirmActive,
-            Reading.ElapsedSeconds);
+        ModularGaugeComponents::AppendStudioMeshViewport(
+            OutBuffer, RightCx, 198.0f, RightW, 304.0f, 24.0f, false, 0.14f);
+
+        static constexpr std::array<const char*, 3u> kHeightOverlay {{
+            "3D ControlVehicle  |  Track Stance  -20 mm",
+            "3D ControlVehicle  |  Normal Road   0 mm",
+            "3D ControlVehicle  |  Ramp Clearance  +30 mm"
+        }};
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, kHeightOverlay[static_cast<size_t>(Configuration.RideHeightPreset) % 3u],
+            332.0f, 74.0f, 13.0f, { 0.86f, 0.92f, 1.00f, 0.92f }, TextHorizontalAlign::Left, 0.2f);
+        char DamperCaption[48] {};
+        std::snprintf(DamperCaption, sizeof(DamperCaption), "Damper %d%%  |  Drag 360 deg",
+            static_cast<int>(std::lround(Configuration.SuspensionStiffness01 * 100.0f)));
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, DamperCaption,
+            1228.0f, 74.0f, 12.0f, Accent, TextHorizontalAlign::Right, 0.2f);
 
         // Ride Height Preset Row
         AppendRowSettingContainer(
@@ -988,14 +1021,19 @@ void CenterConsoleHmiEncoder::EncodeVehicleCustomizerPage(
     }
     else
     {
-        // Tab 3: Cabin Seating Arrangement
-        GraphicalInterfaceWidgets::AppendCabinSeatingIllustration(
-            OutBuffer, Typeface, RightCx, 198.0f, RightW, 304.0f,
-            Configuration.SeatingPreset,
-            Configuration.SeatReclineDegrees,
-            Configuration.SeatSlideNormalized,
-            Configuration.SeatMassageMode,
-            Reading.ElapsedSeconds);
+        // Tab 3: Cabin Seating Arrangement (3D ControlVehicle X-Ray Canopy + Sculpted Cockpit Seats)
+        ModularGaugeComponents::AppendStudioMeshViewport(
+            OutBuffer, RightCx, 198.0f, RightW, 304.0f, 24.0f, false, 0.14f);
+
+        char SeatCaption[64] {};
+        std::snprintf(SeatCaption, sizeof(SeatCaption), "3D ControlVehicle X-Ray Cabin  |  %d deg Recline",
+            static_cast<int>(std::lround(Configuration.SeatReclineDegrees)));
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, SeatCaption,
+            332.0f, 74.0f, 13.0f, { 0.86f, 0.92f, 1.00f, 0.92f }, TextHorizontalAlign::Left, 0.2f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "Drag 360 deg to inspect",
+            1228.0f, 74.0f, 12.0f, Accent, TextHorizontalAlign::Right, 0.2f);
 
         AppendRowSettingContainer(
             OutBuffer, Typeface, RightCx, 404.0f, RightW, 74.0f,
@@ -1340,10 +1378,10 @@ void CenterConsoleHmiEncoder::EncodeApplicationMarketPage(
     GraphicalInterfaceWidgets::AppendSquircleApplicationIcon(OutBuffer, nullptr, Typeface, HmiTouchCommand::None, FeaturedIcon);
 
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Editors' Choice  ·  Spatial Cabin Audio",
+        OutBuffer, Typeface, "Editors' Choice  |  Spatial Cabin Audio",
         152.0f, 142.0f, 12.5f, { 0.52f, 0.88f, 0.96f, 0.96f }, TextHorizontalAlign::Left, 0.2f);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Tidal Lossless HiFi  —  24-bit Studio Masters",
+        OutBuffer, Typeface, "Tidal Lossless HiFi  -  24-bit Studio Masters",
         152.0f, 170.0f, 19.5f, { 0.98f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "Stream uncompressed FLAC & Dolby Atmos directly to the 24-channel soundstage.",
@@ -1465,87 +1503,9 @@ void CenterConsoleHmiEncoder::EncodeArcadeRacerPage(
 {
     const RgbaColor Accent = GraphicalInterfaceWidgets::QueryAmbientAccentTint(Configuration.CabinAmbientColorIndex);
 
-    // Full-screen Game Viewport Container (x = 24..1256, y = 44..652)
-    const ScissorRegionPx GameClip { 24.0f, 44.0f, 1256.0f, 652.0f };
-    OutBuffer.PushClipRegion(GameClip);
-
-    // Twilight horizon sky gradient
-    PanelBoxParameters Sky {};
-    Sky.CenterX        = 640.0f;
-    Sky.CenterY        = 136.0f;
-    Sky.WidthPx        = 1232.0f;
-    Sky.HeightPx       = 184.0f;
-    Sky.CornerRadiusPx = 22.0f;
-    Sky.Gradient       = BoxGradientDirection::VerticalLinear;
-    Sky.PrimaryColor   = { 0.08f, 0.10f, 0.24f, 1.0f };
-    Sky.SecondaryColor = { 0.28f, 0.14f, 0.34f, 1.0f };
-    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Sky);
-
-    // Setting neon sun disc on horizon
-    PanelBoxParameters SunDisc {};
-    SunDisc.CenterX        = 640.0f;
-    SunDisc.CenterY        = 198.0f;
-    SunDisc.WidthPx        = 124.0f;
-    SunDisc.HeightPx       = 124.0f;
-    SunDisc.CornerRadiusPx = 62.0f;
-    SunDisc.Gradient       = BoxGradientDirection::VerticalLinear;
-    SunDisc.PrimaryColor   = { 1.00f, 0.72f, 0.28f, 0.92f };
-    SunDisc.SecondaryColor = { 0.98f, 0.26f, 0.48f, 0.85f };
-    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, SunDisc);
-
-    // Ground & highway asphalt
-    PanelBoxParameters Ground {};
-    Ground.CenterX        = 640.0f;
-    Ground.CenterY        = 424.0f;
-    Ground.WidthPx        = 1232.0f;
-    Ground.HeightPx       = 456.0f;
-    Ground.CornerRadiusPx = 22.0f;
-    Ground.Gradient       = BoxGradientDirection::VerticalLinear;
-    Ground.PrimaryColor   = { 0.055f, 0.065f, 0.095f, 1.0f };
-    Ground.SecondaryColor = { 0.035f, 0.042f, 0.062f, 1.0f };
-    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Ground);
-
-    const float HorizonY = 196.0f;
-    const float BottomY  = 652.0f;
-
-    auto EvalLaneX = [&](float LaneIdxF, float Depth01) -> float
-    {
-        const float TopSpan    = 92.0f;
-        const float BottomSpan = 268.0f;
-        const float Span       = TopSpan + (BottomSpan - TopSpan) * Depth01;
-        return 640.0f + (LaneIdxF - 1.0f) * Span;
-    };
-    auto EvalRoadY = [&](float Depth01) -> float
-    {
-        return HorizonY + (BottomY - HorizonY) * (Depth01 * Depth01 * 0.45f + Depth01 * 0.55f);
-    };
-
-    // Road shoulders (glowing cyan/coral kerbs)
-    ModularGaugeComponents::AppendOrientedBar(
-        OutBuffer, EvalLaneX(-0.55f, 0.0f), HorizonY, EvalLaneX(-0.55f, 1.0f), BottomY,
-        3.2f, { 0.32f, 0.80f, 1.00f, 0.90f }, 5.0f);
-    ModularGaugeComponents::AppendOrientedBar(
-        OutBuffer, EvalLaneX(2.55f, 0.0f), HorizonY, EvalLaneX(2.55f, 1.0f), BottomY,
-        3.2f, { 0.32f, 0.80f, 1.00f, 0.90f }, 5.0f);
-
-    // Animated perspective lane dashes
-    for (int Divider = 0; Divider < 2; ++Divider)
-    {
-        const float DivLane = 0.5f + static_cast<float>(Divider);
-        for (int Seg = 0; Seg < 7; ++Seg)
-        {
-            const float D0 = std::fmod((static_cast<float>(Seg) + Configuration.ArcadeRoadScroll01) / 7.0f, 1.0f);
-            const float D1 = std::min(1.0f, D0 + 0.075f);
-            if (D1 > D0 + 0.01f)
-            {
-                ModularGaugeComponents::AppendOrientedBar(
-                    OutBuffer,
-                    EvalLaneX(DivLane, D0), EvalRoadY(D0),
-                    EvalLaneX(DivLane, D1), EvalRoadY(D1),
-                    1.2f + 2.2f * D0, { 0.86f, 0.92f, 1.00f, 0.72f }, 0.0f);
-            }
-        }
-    }
+    // Full-screen 3D ControlVehicle Highway Chase Viewport (x = 24..1256, y = 44..652)
+    ModularGaugeComponents::AppendStudioMeshViewport(
+        OutBuffer, 640.0f, 348.0f, 1232.0f, 608.0f, 22.0f, false, 0.08f);
 
     // Direct touch zones on the 3 highway lanes so tapping any lane steers immediately!
     if (!Configuration.ArcadeRoundOver)
@@ -1554,70 +1514,6 @@ void CenterConsoleHmiEncoder::EncodeArcadeRacerPage(
         GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ArcadeSelectLane1, 640.0f, 396.0f, 250.0f, 340.0f);
         GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ArcadeSelectLane2, 920.0f, 396.0f, 250.0f, 340.0f);
     }
-
-    // Golden Nitro Energy Orb
-    if (Configuration.ArcadeBonusOrbProgress01 > 0.02f && Configuration.ArcadeBonusOrbProgress01 < 1.0f)
-    {
-        const float D    = Configuration.ArcadeBonusOrbProgress01;
-        const float OrbX = EvalLaneX(static_cast<float>(Configuration.ArcadeBonusOrbLane), D);
-        const float OrbY = EvalRoadY(D);
-        const float OrbR = 7.0f + 16.0f * D;
-        PanelBoxParameters OrbGlow {};
-        OrbGlow.CenterX        = OrbX;
-        OrbGlow.CenterY        = OrbY;
-        OrbGlow.WidthPx        = OrbR * 2.4f;
-        OrbGlow.HeightPx       = OrbR * 2.4f;
-        OrbGlow.CornerRadiusPx = OrbR * 1.2f;
-        OrbGlow.Gradient       = BoxGradientDirection::RadialCenter;
-        OrbGlow.PrimaryColor   = { 1.00f, 0.86f, 0.24f, 0.95f };
-        OrbGlow.SecondaryColor = { 1.00f, 0.56f, 0.12f, 0.0f };
-        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, OrbGlow);
-    }
-
-    // Sculpted Traffic Sports Cars
-    for (size_t Idx = 0u; Idx < 3u; ++Idx)
-    {
-        const float D = Configuration.ArcadeTrafficProgress01[Idx];
-        if (D < 0.03f || D > 1.02f)
-        {
-            continue;
-        }
-        const float Scale = 0.34f + 0.72f * D;
-        const float CarX  = EvalLaneX(static_cast<float>(Configuration.ArcadeTrafficLane[Idx]), D);
-        const float CarY  = EvalRoadY(D);
-        GraphicalInterfaceWidgets::AppendTopDownSportsCarGraphic(
-            OutBuffer, CarX, CarY, 56.0f * Scale, 98.0f * Scale,
-            (Idx == 0u) ? RgbaColor{ 0.92f, 0.26f, 0.32f, 1.0f }
-                        : ((Idx == 1u) ? RgbaColor{ 0.96f, 0.64f, 0.18f, 1.0f } : RgbaColor{ 0.68f, 0.36f, 0.96f, 1.0f }),
-            { 0.18f, 0.12f, 0.22f, 1.0f }, false, true);
-    }
-
-    // Sculpted Player Hero GT Car + Nitro Flame Plumes
-    const float PlayerX = EvalLaneX(ArcadeLaneMotion_.Position, 0.88f);
-    const float PlayerY = 548.0f;
-    if (Configuration.ArcadeBoostRemainingSec > 0.0f)
-    {
-        for (float ExhaustOff : { -14.0f, 14.0f })
-        {
-            TaperedNeedleParameters Plume {};
-            Plume.CenterX          = PlayerX + ExhaustOff;
-            Plume.CenterY          = PlayerY + 48.0f;
-            Plume.AngleRadians     = 0.5f * PiConst;
-            Plume.InnerStartRadius = 0.0f;
-            Plume.TipRadius        = 48.0f;
-            Plume.RootHalfWidthPx  = 5.5f;
-            Plume.TipHalfWidthPx   = 1.0f;
-            Plume.BossRadiusPx     = 0.0f;
-            Plume.NeedleColor      = { 0.36f, 0.88f, 1.00f, 0.92f };
-            Plume.TrailColor       = Plume.NeedleColor;
-            ModularGaugeComponents::AppendTaperedNeedle(OutBuffer, Plume);
-        }
-    }
-    GraphicalInterfaceWidgets::AppendTopDownSportsCarGraphic(
-        OutBuffer, PlayerX, PlayerY, 66.0f, 116.0f,
-        { 0.26f, 0.72f, 1.00f, 1.0f }, { 0.10f, 0.36f, 0.78f, 1.0f }, true, true);
-
-    OutBuffer.PopClipRegion();
 
     // Floating Android Game Dashboard Pill Header (y = 56..102)
     SurfaceContainerDescriptor HudOverlay {};
@@ -1645,7 +1541,7 @@ void CenterConsoleHmiEncoder::EncodeArcadeRacerPage(
         166.0f, 80.0f, 17.5f, { 0.97f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
 
     char ScoreBuf[64] {};
-    std::snprintf(ScoreBuf, sizeof(ScoreBuf), "Score  %u     ·     Best  %u",
+    std::snprintf(ScoreBuf, sizeof(ScoreBuf), "Score  %u     |     Best  %u",
         Configuration.ArcadeScorePoints, Configuration.ArcadeBestPoints);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, ScoreBuf,
@@ -1998,16 +1894,9 @@ void CenterConsoleHmiEncoder::EncodeCabinClimatePage(
         "Climate", "Dual-zone HEPA cabin airflow & seat comfort",
         Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack, Accent);
 
-    // Airflow Visual Container
-    SurfaceContainerDescriptor AirflowSheet {};
-    AirflowSheet.CenterX        = 640.0f;
-    AirflowSheet.CenterY        = 284.0f;
-    AirflowSheet.WidthPx        = 1224.0f;
-    AirflowSheet.HeightPx       = 348.0f;
-    AirflowSheet.CornerRadiusPx = 28.0f;
-    AirflowSheet.PrimaryTint    = { 0.082f, 0.106f, 0.156f, 0.98f };
-    AirflowSheet.SecondaryTint  = { 0.062f, 0.080f, 0.122f, 0.98f };
-    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, AirflowSheet);
+    // 3D ControlVehicle X-Ray Cabin Airflow Stage
+    ModularGaugeComponents::AppendStudioMeshViewport(
+        OutBuffer, 640.0f, 284.0f, 1224.0f, 348.0f, 28.0f, false, 0.16f);
 
     // Animated laminar Bezier cabin breeze streams
     for (int Stream = -2; Stream <= 2; ++Stream)
@@ -2138,7 +2027,7 @@ void CenterConsoleHmiEncoder::EncodeMediaAcousticsPage(
     ModularGaugeComponents::AppendRadialArc(OutBuffer, Vinyl);
 
     static constexpr std::array<const char*, 3u> kTracks  {{ "Midnight City", "Solaris Horizon", "Nightcall" }};
-    static constexpr std::array<const char*, 3u> kArtists {{ "M83  ·  Hurry Up, We're Dreaming", "Bicep  ·  Isles", "Kavinsky  ·  OutRun" }};
+    static constexpr std::array<const char*, 3u> kArtists {{ "M83  |  Hurry Up, We're Dreaming", "Bicep  |  Isles", "Kavinsky  |  OutRun" }};
     const size_t Trk = Configuration.MediaTrackIndex % 3u;
 
     ModularGaugeComponents::AppendCharacterRun(
@@ -2315,11 +2204,11 @@ void CenterConsoleHmiEncoder::EncodeTelemetryStoragePage(
         "Cabin_Lighting_Profile_GT.toml",
     }};
     static constexpr std::array<const char*, 5u> kFileSizes {{
-        "1.42 GB  ·  4K 60fps HDR10",
-        "18.4 MB  ·  200 Hz CAN-FD trace",
-        "68.2 MB  ·  96 kHz / 24-bit FLAC",
-        "2.1 MB   ·  GPS + Lateral-G replay",
-        "48 KB    ·  Material You preset",
+        "1.42 GB  |  4K 60fps HDR10",
+        "18.4 MB  |  200 Hz CAN-FD trace",
+        "68.2 MB  |  96 kHz / 24-bit FLAC",
+        "2.1 MB   |  GPS + Lateral-G replay",
+        "48 KB    |  Material You preset",
     }};
 
     for (uint8_t Idx = 0u; Idx < 5u; ++Idx)
@@ -2372,46 +2261,73 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
     switch (Command)
     {
         case HmiTouchCommand::SelectPageNavigation:
-            InOutConfiguration.ActivePage = HmiPageCategory::RouteNavigation;
+            InOutConfiguration.ActivePage          = HmiPageCategory::RouteNavigation;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::SelectPageDynamics:
-            InOutConfiguration.ActivePage = HmiPageCategory::VehicleDynamics;
+            InOutConfiguration.ActivePage          = HmiPageCategory::VehicleDynamics;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::SelectPageClimate:
-            InOutConfiguration.ActivePage = HmiPageCategory::CabinClimate;
+            InOutConfiguration.ActivePage          = HmiPageCategory::CabinClimate;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::SelectPageCamera:
-            InOutConfiguration.ActivePage = HmiPageCategory::CameraTelemetry;
+            InOutConfiguration.ActivePage          = HmiPageCategory::CameraTelemetry;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::SelectPageMedia:
-            InOutConfiguration.ActivePage = HmiPageCategory::MediaAcoustics;
+            InOutConfiguration.ActivePage          = HmiPageCategory::MediaAcoustics;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::OpenAppLauncherGrid:
-            InOutConfiguration.ActivePage = HmiPageCategory::AppLauncherHome;
+        case HmiTouchCommand::OpenAndroidHomeScreen:
+            InOutConfiguration.ActivePage          = HmiPageCategory::AppLauncherHome;
+            InOutConfiguration.LauncherAllAppsOpen = false;
+            break;
+        case HmiTouchCommand::OpenAllAppsDrawer:
+            InOutConfiguration.ActivePage          = HmiPageCategory::AppLauncherHome;
+            InOutConfiguration.LauncherAllAppsOpen = true;
             break;
         case HmiTouchCommand::OpenRecentAppsOverview:
-            InOutConfiguration.ActivePage = HmiPageCategory::RecentAppsOverview;
+            InOutConfiguration.ActivePage          = HmiPageCategory::RecentAppsOverview;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::AndroidNavigateBack:
-            InOutConfiguration.ActivePage = HmiPageCategory::AppLauncherHome;
+            if (InOutConfiguration.ActivePage == HmiPageCategory::AppLauncherHome &&
+                InOutConfiguration.LauncherAllAppsOpen)
+            {
+                InOutConfiguration.LauncherAllAppsOpen = false;
+            }
+            else
+            {
+                InOutConfiguration.ActivePage          = HmiPageCategory::AppLauncherHome;
+                InOutConfiguration.LauncherAllAppsOpen = false;
+            }
             break;
         case HmiTouchCommand::LaunchCarCustomizerApp:
-            InOutConfiguration.ActivePage = HmiPageCategory::VehicleCustomizerApp;
+            InOutConfiguration.ActivePage          = HmiPageCategory::VehicleCustomizerApp;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::LaunchEditorialFeedApp:
-            InOutConfiguration.ActivePage = HmiPageCategory::EditorialFeedApp;
+            InOutConfiguration.ActivePage          = HmiPageCategory::EditorialFeedApp;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::LaunchApplicationMarket:
-            InOutConfiguration.ActivePage = HmiPageCategory::ApplicationMarketApp;
+            InOutConfiguration.ActivePage          = HmiPageCategory::ApplicationMarketApp;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::LaunchArcadeGameApp:
-            InOutConfiguration.ActivePage = HmiPageCategory::ArcadeRacerApp;
+            InOutConfiguration.ActivePage          = HmiPageCategory::ArcadeRacerApp;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::LaunchAppearanceApp:
-            InOutConfiguration.ActivePage = HmiPageCategory::AppearanceThemeApp;
+            InOutConfiguration.ActivePage          = HmiPageCategory::AppearanceThemeApp;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::LaunchStorageFilesApp:
-            InOutConfiguration.ActivePage = HmiPageCategory::TelemetryStorageApp;
+            InOutConfiguration.ActivePage          = HmiPageCategory::TelemetryStorageApp;
+            InOutConfiguration.LauncherAllAppsOpen = false;
             break;
 
         case HmiTouchCommand::SelectDriveComfort:

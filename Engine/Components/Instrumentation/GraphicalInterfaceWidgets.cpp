@@ -25,7 +25,7 @@ struct IconGradientPair
     RgbaColor BottomRightTint {};
 };
 
-constexpr std::array<IconGradientPair, 16u> kApplicationIconGradients {{
+constexpr std::array<IconGradientPair, 17u> kApplicationIconGradients {{
     // 0: RoutePin (Emerald-Teal Google Maps inspired)
     { { 0.12f, 0.72f, 0.56f, 1.0f }, { 0.08f, 0.42f, 0.68f, 1.0f } },
     // 1: VehicleSliders (Slate-Cobalt Car Settings)
@@ -58,6 +58,8 @@ constexpr std::array<IconGradientPair, 16u> kApplicationIconGradients {{
     { { 0.16f, 0.86f, 0.54f, 1.0f }, { 0.06f, 0.52f, 0.34f, 1.0f } },
     // 15: RadarShield (Cobalt-Teal V2X Shield)
     { { 0.18f, 0.64f, 0.92f, 1.0f }, { 0.08f, 0.30f, 0.62f, 1.0f } },
+    // 16: AppDrawerDots (Frosted Slate-Indigo Android All-Apps Drawer)
+    { { 0.20f, 0.25f, 0.36f, 0.96f }, { 0.12f, 0.15f, 0.24f, 0.98f } },
 }};
 
 void AppendFilledDisc(
@@ -1181,6 +1183,21 @@ void GraphicalInterfaceWidgets::AppendSquircleApplicationIcon(
                 OutBuffer, Cx - 7.0f * S, Cy + 1.0f * S, Cx + 6.0f * S, Cy + 1.0f * S, 2.8f * S, PureWhite, 1.0f);
             ModularGaugeComponents::AppendOrientedBar(
                 OutBuffer, Cx + 6.0f * S, Cy + 1.0f * S, Cx - 4.0f * S, Cy + 16.0f * S, 3.2f * S, PureWhite, 1.0f);
+            break;
+        }
+        case ApplicationIconMotif::AppDrawerDots:
+        {
+            for (int Row = -1; Row <= 1; ++Row)
+            {
+                for (int Col = -1; Col <= 1; ++Col)
+                {
+                    AppendFilledDisc(
+                        OutBuffer,
+                        Cx + static_cast<float>(Col) * 11.5f * S,
+                        Cy + static_cast<float>(Row) * 11.5f * S,
+                        3.4f * S, PureWhite);
+                }
+            }
             break;
         }
         case ApplicationIconMotif::RadarShield:

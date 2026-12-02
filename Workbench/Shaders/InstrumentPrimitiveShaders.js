@@ -981,17 +981,34 @@ void main()
         float sd = roundedBoxSdf(vLocalPx, vHalfExtentPx, vShapeParams0.z);
         float op = aaOpacity(sd);
         vec2 nuv = clamp((vLocalPx + vHalfExtentPx) / max(2.0 * vHalfExtentPx, vec2(1.0)), vec2(0.0), vec2(1.0));
+        float sampleU = (vShapeParams1.y > 0.5) ? nuv.x : (1.0 - nuv.x);
         // Flip Y because WebGL FBO texture has v=0 at bottom
-        vec3 camRgb = texture(uAuxCameraFeed, vec2(1.0 - nuv.x, 1.0 - nuv.y)).rgb;
-        if (vShapeParams0.w > 0.5)
+        vec4 camTexel = texture(uAuxCameraFeed, vec2(sampleU, 1.0 - nuv.y));
+        if (vShapeParams1.x > 0.5)
         {
-            float leftRail  = abs(nuv.x - mix(0.18, 0.36, 1.0 - nuv.y)) - 0.006;
-            float rightRail = abs(nuv.x - mix(0.82, 0.64, 1.0 - nuv.y)) - 0.006;
-            float railMask  = clamp(1.0 - min(leftRail, rightRail) / 0.005, 0.0, 1.0) * step(0.40, nuv.y);
-            vec3 railCol    = mix(vec3(0.24, 0.92, 0.56), vec3(1.0, 0.34, 0.28), clamp((nuv.y - 0.52) * 2.2, 0.0, 1.0));
-            camRgb = mix(camRgb, railCol, railMask * 0.90);
+            vec2  edgeUv       = abs(nuv - vec2(0.5)) * 2.0;
+            float stageFeather = (1.0 - smoothstep(0.76, 0.99, edgeUv.x)) * (1.0 - smoothstep(0.74, 0.99, edgeUv.y));
+            vec3  straightRgb  = (camTexel.a > 1.0e-3) ? min(camTexel.rgb / camTexel.a, vec3(1.0)) : vec3(0.0);
+            res = vec4(straightRgb * vPrimaryRgba.rgb, op * vPrimaryRgba.a * camTexel.a * stageFeather);
         }
-        res = vec4(camRgb * vPrimaryRgba.rgb, op * vPrimaryRgba.a);
+        else
+        {
+            vec3 camRgb = camTexel.rgb;
+            if (vShapeParams0.w > 0.5 && vShapeParams1.y < 0.5)
+            {
+                float leftRail  = abs(nuv.x - mix(0.18, 0.36, 1.0 - nuv.y)) - 0.006;
+                float rightRail = abs(nuv.x - mix(0.82, 0.64, 1.0 - nuv.y)) - 0.006;
+                float railMask  = clamp(1.0 - min(leftRail, rightRail) / 0.005, 0.0, 1.0) * step(0.40, nuv.y);
+                vec3 railCol    = mix(vec3(0.24, 0.92, 0.56), vec3(1.0, 0.34, 0.28), clamp((nuv.y - 0.52) * 2.2, 0.0, 1.0));
+                camRgb = mix(camRgb, railCol, railMask * 0.90);
+            }
+            else if (vShapeParams0.w > 0.001)
+            {
+                vec2 cuv = nuv * 2.0 - 1.0;
+                camRgb *= (1.0 - vShapeParams0.w * dot(cuv, cuv) * 0.24);
+            }
+            res = vec4(camRgb * vPrimaryRgba.rgb, op * vPrimaryRgba.a);
+        }
     }
     else if (cat == 11)
     {

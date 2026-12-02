@@ -346,6 +346,17 @@ export const GaugeComponents = {
         );
     },
 
+    appendStudioMeshViewport(buf, cx, cy, widthPx, heightPx, radiusPx, transparentStage = false, vignetteStrength = 0.0, tintCol = [1, 1, 1, 1])
+    {
+        buf.appendRaw(
+            cx, cy, 0.5 * widthPx, 0.5 * heightPx,
+            tintCol[0], tintCol[1], tintCol[2], tintCol[3],
+            tintCol[0], tintCol[1], tintCol[2], tintCol[3],
+            PrimitiveCategory.AuxiliaryCameraRegion, 0.0, radiusPx, vignetteStrength,
+            transparentStage ? 1.0 : 0.0, 1.0, 0.0, 0.0
+        );
+    },
+
     appendChassisSilhouette(buf, cx, cy, widthPx, heightPx, fillCol, outlineCol)
     {
         buf.appendRaw(

@@ -38,7 +38,8 @@ enum class ApplicationIconMotif : uint8_t
     VideoCinema        = 13u,
     ChargingBolt       = 14u,
     RadarShield        = 15u,
-    Count              = 16u,
+    AppDrawerDots      = 16u,
+    Count              = 17u,
 };
 
 //------------------------------------------------------------------------------------------------------------------------

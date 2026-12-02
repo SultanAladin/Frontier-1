@@ -241,6 +241,17 @@ public:
         float                      VignetteStrength,
         const RgbaColor&           TintColor = { 1.0f, 1.0f, 1.0f, 1.0f });
 
+    static void AppendStudioMeshViewport(
+        InstrumentPrimitiveBuffer& Buffer,
+        float                      CenterX,
+        float                      CenterY,
+        float                      WidthPx,
+        float                      HeightPx,
+        float                      CornerRadiusPx,
+        bool                       TransparentStage,
+        float                      VignetteStrength = 0.0f,
+        const RgbaColor&           TintColor        = { 1.0f, 1.0f, 1.0f, 1.0f });
+
     static void AppendChassisThermalZone(
         InstrumentPrimitiveBuffer& Buffer,
         float                      CenterX,

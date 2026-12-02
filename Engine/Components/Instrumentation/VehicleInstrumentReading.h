@@ -225,6 +225,8 @@ enum class HmiTouchCommand : uint8_t
     ArcadeSelectLane0          = 101u,
     ArcadeSelectLane1          = 102u,
     ArcadeSelectLane2          = 103u,
+    OpenAndroidHomeScreen      = 104u,
+    OpenAllAppsDrawer          = 105u,
 };
 
 enum class HudTouchCommand : uint8_t
@@ -309,6 +311,11 @@ struct HmiInteractiveConfiguration
     bool                       FuelStationRouteActive   = false;
     bool                       HazardAlertDismissed     = false;
     float                      TouchPulse01             = 0.0f;  // [0..1]
+
+    // Android Home & 3D ControlVehicle Studio parameters
+    bool                       LauncherAllAppsOpen      = false;
+    float                      VehicleStudioYawRad      = 0.0f;  // [rad] Interactive turntable yaw offset
+    float                      VehicleStudioPitchRad    = 0.0f;  // [rad] Interactive turntable pitch offset
 
     // Android Application Suite interactive parameters
     VehicleCustomizerSection   CustomizerSection        = VehicleCustomizerSection::ExteriorCabinLighting;

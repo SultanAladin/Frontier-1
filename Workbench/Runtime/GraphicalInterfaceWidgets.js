@@ -25,6 +25,7 @@ export const ApplicationIconMotif = Object.freeze({
     VideoCinema:        13,
     ChargingBolt:       14,
     RadarShield:        15,
+    AppDrawerDots:      16,
 });
 
 const kApplicationIconGradients = [
@@ -44,6 +45,7 @@ const kApplicationIconGradients = [
     [[0.88, 0.18, 0.42, 1.0], [0.42, 0.08, 0.28, 1.0]], // 13: VideoCinema
     [[0.16, 0.86, 0.54, 1.0], [0.06, 0.52, 0.34, 1.0]], // 14: ChargingBolt
     [[0.18, 0.64, 0.92, 1.0], [0.08, 0.30, 0.62, 1.0]], // 15: RadarShield
+    [[0.20, 0.25, 0.36, 0.96], [0.12, 0.15, 0.24, 0.98]], // 16: AppDrawerDots
 ];
 
 function appendFilledDisc(buf, cx, cy, radiusPx, tint)
@@ -692,6 +694,16 @@ export const GraphicalInterfaceWidgets = {
                 GaugeComponents.appendOrientedBar(buf, cx + 4.0 * s, cy - 16.0 * s, cx - 7.0 * s, cy + 1.0 * s, 3.2 * s, pureWhite, 1.0);
                 GaugeComponents.appendOrientedBar(buf, cx - 7.0 * s, cy + 1.0 * s, cx + 6.0 * s, cy + 1.0 * s, 2.8 * s, pureWhite, 1.0);
                 GaugeComponents.appendOrientedBar(buf, cx + 6.0 * s, cy + 1.0 * s, cx - 4.0 * s, cy + 16.0 * s, 3.2 * s, pureWhite, 1.0);
+                break;
+
+            case ApplicationIconMotif.AppDrawerDots:
+                for (let row = -1; row <= 1; row++)
+                {
+                    for (let col = -1; col <= 1; col++)
+                    {
+                        appendFilledDisc(buf, cx + col * 11.5 * s, cy + row * 11.5 * s, 3.4 * s, pureWhite);
+                    }
+                }
                 break;
 
             default:

@@ -7,6 +7,7 @@ import { InstrumentPrimitiveVertexGlsl, InstrumentPrimitiveFragmentGlsl } from "
 import { CockpitFontPresets, InstrumentPrimitiveBuffer, ProceduralTypefaceSheet } from "./ProceduralTypefaceBuilder.js";
 import { CenterConsoleHmiEncoder, HmiCommand, HmiPageId } from "../Units/CenterConsoleHmiEncoder.js";
 import { VehicleDynamicsSimulator } from "./VehicleDynamicsSimulator.js";
+import { VehicleStudioShowcase } from "./VehicleStudioShowcase.js";
 
 function compileShader(gl, stage, src)
 {
@@ -37,11 +38,13 @@ class TabletHmiStandaloneApp
         this.gl = this.canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
         if (!this.gl) throw new Error("WebGL2 context required.");
 
-        this.typeface   = new ProceduralTypefaceSheet();
-        this.hmiEncoder = new CenterConsoleHmiEncoder();
-        this.hmiBuffer  = new InstrumentPrimitiveBuffer(4096);
+        this.typeface      = new ProceduralTypefaceSheet();
+        this.hmiEncoder    = new CenterConsoleHmiEncoder();
+        this.hmiBuffer     = new InstrumentPrimitiveBuffer(4096);
         this.hmiBuffer.configureSurface(1280, 720);
-        this.simulator  = new VehicleDynamicsSimulator();
+        this.simulator     = new VehicleDynamicsSimulator();
+        this.vehicleStudio = new VehicleStudioShowcase(this.gl, 1024, 576);
+        this.orbitDrag     = null;
 
         this.uploadedFontRev    = -1;
         this.customFontRegistry = [];
@@ -78,6 +81,10 @@ class TabletHmiStandaloneApp
             const appNum = Number(params.get("app"));
             if (!Number.isNaN(appNum) && appNum >= 0 && appNum <= 12)
                 this.config.activePage = appNum;
+        }
+        if (params.get("drawer") === "1")
+        {
+            this.config.launcherAllAppsOpen = true;
         }
     }
 
@@ -135,7 +142,10 @@ class TabletHmiStandaloneApp
         }
         gl.bindVertexArray(null);
 
-        await this.typeface.activatePreset("poppins");
+        await Promise.all([
+            this.typeface.activatePreset("poppins"),
+            this.vehicleStudio.initialize(),
+        ]);
         this.syncFontTexture();
         this.syncFontDropdown();
         this.bindEvents();
@@ -170,9 +180,12 @@ class TabletHmiStandaloneApp
     syncPillButtons()
     {
         document.querySelectorAll("[data-app]").forEach(btn => {
-            const appId = Number(btn.dataset.app);
-            const sub   = btn.dataset.sub !== undefined ? Number(btn.dataset.sub) : null;
-            const match = (this.config.activePage === appId) && (sub === null || this.config.customizerSection === sub);
+            const appId  = Number(btn.dataset.app);
+            const sub    = btn.dataset.sub !== undefined ? Number(btn.dataset.sub) : null;
+            const drawer = btn.dataset.drawer !== undefined ? (btn.dataset.drawer === "1") : null;
+            const match  = (this.config.activePage === appId)
+                && (sub === null || this.config.customizerSection === sub)
+                && (drawer === null || Boolean(this.config.launcherAllAppsOpen) === drawer);
             btn.classList.toggle("active", match);
         });
     }
@@ -200,11 +213,32 @@ class TabletHmiStandaloneApp
             };
         };
 
+        const isInsideStudioStage = (u, v) => {
+            const px = u * 1280.0, py = v * 720.0;
+            if (this.config.activePage === HmiPageId.AppLauncherHome && !this.config.launcherAllAppsOpen)
+                return py > 54.0 && py < 476.0;
+            if (this.config.activePage === HmiPageId.VehicleCustomizerApp)
+                return px > 304.0 && px < 1256.0 && py > 46.0 && py < 350.0;
+            if (this.config.activePage === HmiPageId.CabinClimate)
+                return px > 28.0 && px < 1252.0 && py > 110.0 && py < 458.0;
+            return false;
+        };
+
         this.canvas.addEventListener("pointermove", e => {
             const { u, v } = uvFromEvent(e);
+            if (this.orbitDrag && (e.buttons & 1) !== 0)
+            {
+                const du = u - this.orbitDrag.startU;
+                const dv = v - this.orbitDrag.startV;
+                this.config.vehicleStudioYawRad   = this.orbitDrag.baseYaw - du * 4.2;
+                this.config.vehicleStudioPitchRad = Math.max(-0.22, Math.min(0.45, this.orbitDrag.basePitch + dv * 2.2));
+                return;
+            }
+            this.orbitDrag = null;
+
             const hit = this.hmiEncoder.resolveTouch(u, v);
             this.config.hoveredCommand = hit.command;
-            this.canvas.classList.toggle("interactive-touch", hit.command !== HmiCommand.None);
+            this.canvas.classList.toggle("interactive-touch", hit.command !== HmiCommand.None || isInsideStudioStage(u, v));
             if ((e.buttons & 1) !== 0 && (
                 hit.command === HmiCommand.SliderDamperScrub ||
                 hit.command === HmiCommand.SliderSeatReclineScrub ||
@@ -224,11 +258,31 @@ class TabletHmiStandaloneApp
                 CenterConsoleHmiEncoder.applyTouchResult(hit, this.config);
                 this.syncPillButtons();
             }
+            else if (isInsideStudioStage(u, v))
+            {
+                this.orbitDrag = {
+                    startU:    u,
+                    startV:    v,
+                    baseYaw:   this.config.vehicleStudioYawRad ?? 0.0,
+                    basePitch: this.config.vehicleStudioPitchRad ?? 0.0,
+                };
+                this.canvas.setPointerCapture?.(e.pointerId);
+            }
+        });
+
+        this.canvas.addEventListener("pointerup", e => {
+            if (this.orbitDrag)
+            {
+                this.orbitDrag = null;
+                this.canvas.releasePointerCapture?.(e.pointerId);
+            }
         });
 
         document.querySelectorAll("[data-app]").forEach(btn => {
             btn.addEventListener("click", () => {
                 this.config.activePage = Number(btn.dataset.app);
+                if (btn.dataset.drawer !== undefined)
+                    this.config.launcherAllAppsOpen = (btn.dataset.drawer === "1");
                 if (btn.dataset.sub !== undefined)
                     this.config.customizerSection = Number(btn.dataset.sub);
                 this.syncPillButtons();
@@ -295,6 +349,12 @@ class TabletHmiStandaloneApp
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 64, 4, gl.RGBA, gl.UNSIGNED_BYTE, this.hmiEncoder.waveformRgba8);
         }
 
+        let activeAuxTex = this.auxCamTex;
+        if (VehicleStudioShowcase.requiresStudioViewport(this.config))
+        {
+            activeAuxTex = this.vehicleStudio.render(dt, this.simulator.reading, this.config) || this.auxCamTex;
+        }
+
         this.hmiEncoder.encodeSurface(this.hmiBuffer, this.typeface, this.simulator.reading, this.config);
         this.syncFontTexture();
 
@@ -320,7 +380,7 @@ class TabletHmiStandaloneApp
         gl.uniform1i(gl.getUniformLocation(this.prog, "uWaveformStrip"), 1);
 
         gl.activeTexture(gl.TEXTURE2);
-        gl.bindTexture(gl.TEXTURE_2D, this.auxCamTex);
+        gl.bindTexture(gl.TEXTURE_2D, activeAuxTex);
         gl.uniform1i(gl.getUniformLocation(this.prog, "uAuxCameraFeed"), 2);
 
         gl.bindVertexArray(this.vao);
