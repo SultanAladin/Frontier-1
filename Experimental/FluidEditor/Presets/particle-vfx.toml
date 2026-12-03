@@ -1,0 +1,51 @@
+# Particle Studio · Fireworks & VFX — Fireworks, Fire, Smoke, Embers, and Coin fountain from the original Particle Studio.
+
+[Document]
+Format = "frontier-fluid-preset"
+Revision = 2
+SpecificationHash = "c0d4526879189117"
+
+[Scene]
+Order = 106
+Id = "preset-particle-vfx"
+Name = "Particle Studio · Fireworks & VFX"
+Family = "Particle Studio"
+Icon = "particles"
+Summary = "Original Particle Studio VFX showcase: Fireworks, Buoyant Fire, Wind-bent Smoke, Glowing Embers, and Coin Fountain."
+
+[Grid]
+Resolution = [32, 24, 32]
+Size = [12, 8, 12]
+
+[[Volume]]
+  Token = "gas-volume"
+  Category = 1
+
+  [[Volume.Layer]]
+    Token = "layer-1"
+    Category = 101
+    Enabled = true
+    Solo = false
+    Weight = 1.0
+    Blend = 0
+    Parameters = { Gravity = 0.25, ForceResponse = 1.0, PressureIterations = 36, TimeScale = 1.0, SceneLoop = 0.0, Advection = 1 }
+
+[[Particle]]
+  Template = "fireworks"
+  Name = "Fireworks"
+
+[[Particle]]
+  Template = "fire"
+  Name = "Fire"
+
+[[Particle]]
+  Template = "smoke"
+  Name = "Smoke"
+
+[[Particle]]
+  Template = "embers"
+  Name = "Embers"
+
+[[Particle]]
+  Template = "coin-fountain"
+  Name = "Coin fountain"

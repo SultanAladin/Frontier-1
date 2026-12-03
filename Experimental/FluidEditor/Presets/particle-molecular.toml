@@ -1,0 +1,47 @@
+# Particle Studio · Molecular & Fields — Atoms (LJ gas), Chemicals A+B→C, Magnetic field lines, and Magnetic particles.
+
+[Document]
+Format = "frontier-fluid-preset"
+Revision = 2
+SpecificationHash = "c0d4526879189117"
+
+[Scene]
+Order = 105
+Id = "preset-particle-molecular"
+Name = "Particle Studio · Molecular & Fields"
+Family = "Particle Studio"
+Icon = "particles"
+Summary = "Spatial-hash Lennard-Jones Atoms, Reactive Chemicals A+B→C, and Magnetic Dipole field lines with steered particles."
+
+[Grid]
+Resolution = [32, 24, 32]
+Size = [12, 8, 12]
+
+[[Volume]]
+  Token = "gas-volume"
+  Category = 1
+
+  [[Volume.Layer]]
+    Token = "layer-1"
+    Category = 101
+    Enabled = true
+    Solo = false
+    Weight = 1.0
+    Blend = 0
+    Parameters = { Gravity = 0.25, ForceResponse = 1.0, PressureIterations = 36, TimeScale = 1.0, SceneLoop = 0.0, Advection = 1 }
+
+[[Particle]]
+  Template = "atoms"
+  Name = "Atoms (LJ gas)"
+
+[[Particle]]
+  Template = "chemicals"
+  Name = "Chemicals A+B→C"
+
+[[Particle]]
+  Template = "magnetic-lines"
+  Name = "Magnetic field lines"
+
+[[Particle]]
+  Template = "magnetic-particles"
+  Name = "Magnetic particles"
