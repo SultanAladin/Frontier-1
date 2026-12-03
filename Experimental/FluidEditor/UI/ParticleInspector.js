@@ -255,6 +255,26 @@ export function buildParticleInspectorPages({
                             setParam('effBlend', next);
                         }),
                     );
+                    const effGizmoRow = element('div', 'status-grid');
+                    effGizmoRow.appendChild(statusTile('Gizmo: EFF A', 'MOVE 3D', 'target', false, () =>
+                    {
+                        if (!params.effBlend && (params.gridEffector || 0) !== 5) setParam('effBlend', true);
+                        if ((params.effSize ?? 0) < 0.2) setParam('effSize', 1.15);
+                        if (!Array.isArray(params.effPos)) setParam('effPos', [(params.origin?.[0] || 0) + 0.85, (params.origin?.[1] || 0) + 0.35, (params.origin?.[2] || 0) + 0.5]);
+                        if (app.focusGizmo) app.focusGizmo(`effA:${cloud.Id}`);
+                    }));
+                    effGizmoRow.appendChild(statusTile('Gizmo: EFF B', 'MOVE 3D', 'target', false, () =>
+                    {
+                        if (!params.effBlend && (params.gridEffector || 0) !== 5) setParam('effBlend', true);
+                        if ((params.effSize2 ?? 0) < 0.2) setParam('effSize2', 1.0);
+                        if (!Array.isArray(params.effPos2)) setParam('effPos2', [(params.origin?.[0] || 0) - 0.95, (params.origin?.[1] || 0) + 0.35, (params.origin?.[2] || 0) + 0.45]);
+                        if (app.focusGizmo) app.focusGizmo(`effB:${cloud.Id}`);
+                    }));
+                    effGizmoRow.appendChild(statusTile('Gizmo: Object', 'MOVE 3D', 'cube', false, () =>
+                    {
+                        if (app.focusGizmo) app.focusGizmo(null);
+                    }));
+                    gridControls.push(effGizmoRow);
                     if ((params.gridEffector || 0) === 5 || params.effBlend)
                     {
                         if (!Array.isArray(params.effPos)) params.effPos = [0, 1.5, 0];
@@ -355,6 +375,7 @@ export function buildParticleInspectorPages({
                             const next = !params.ferroMagnetFree;
                             if (next && !Array.isArray(params.effPos)) setParam('effPos', [(params.origin?.[0] || 0) + 0.8, (params.origin?.[1] || 0) + 0.65, params.origin?.[2] || 0]);
                             setParam('ferroMagnetFree', next);
+                            if (next && app.focusGizmo) app.focusGizmo(`mag:${cloud.Id}`);
                         }),
                         statusTile('Dish & Magnet', params.showObject !== false ? 'SHOWN' : 'HIDDEN', 'eye', params.showObject !== false, () => setParam('showObject', params.showObject === false)),
                     ];
@@ -456,6 +477,7 @@ export function buildParticleInspectorPages({
                     if ((params.arcMode | 0) <= 1)
                     {
                         arcControls.push(
+                            statusTile('Move Electrode B', 'GIZMO', 'target', false, () => { if (app.focusGizmo) app.focusGizmo(`elecB:${cloud.Id}`); }),
                             vector(params, 'targetPos', 'Electrode B Position (m)', 0.1, false, (v) => setParam('targetPos', v)),
                             slider(params, 'targetRadius', 'Electrode B Radius', 0.08, 4.0, 0.02, 'm', 2, (v) => setParam('targetRadius', v)),
                             slider(params, 'arcBow', 'Thermal Arch Lift', -1.5, 2.5, 0.02, 'm', 2, (v) => setParam('arcBow', v)),
@@ -474,6 +496,7 @@ export function buildParticleInspectorPages({
                 {
                     if (!Array.isArray(params.targetPos)) params.targetPos = [(params.origin?.[0] || 0) + 4.8, (params.origin?.[1] || 1.5) - 0.8, params.origin?.[2] || 0];
                     target.appendChild(card('Coherent Plasma / Laser Beam', 'Directed Energy', [
+                        statusTile('Move Beam Target', 'GIZMO', 'target', false, () => { if (app.focusGizmo) app.focusGizmo(`elecB:${cloud.Id}`); }),
                         vector(params, 'targetPos', 'Target Impact XYZ (m)', 0.1, false, (v) => setParam('targetPos', v)),
                         slider(params, 'targetRadius', 'Target Ring Radius', 0.08, 2.0, 0.02, 'm', 2, (v) => setParam('targetRadius', v)),
                         slider(params, 'beamWidth', 'Beam Core Radius', 0.01, 0.25, 0.004, 'm', 3, (v) => setParam('beamWidth', v)),
@@ -826,6 +849,7 @@ export function buildParticleInspectorPages({
                         forceControls.push(statusTile(label, isOn ? 'ACTIVE' : 'OFF', 'vortex', isOn, () => app.updateParticleForce(idx, keyEnabled, !isOn)));
                         if (isOn)
                         {
+                            forceControls.push(statusTile(`Move ${label}`, 'GIZMO', 'target', false, () => { if (app.focusGizmo) app.focusGizmo(`pforce:${idx}`); }));
                             forceControls.push(slider(f, keyStrength, `${label} Strength`, -20, 25, 0.2, '', 1, (v) => app.updateParticleForce(idx, keyStrength, v)));
                             if (typeof f.Radius === 'number')
                             {

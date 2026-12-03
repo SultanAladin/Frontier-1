@@ -11,6 +11,7 @@ import { VolumeRenderer } from './VolumeRenderer.js';
 import { OrbitCamera, Vec3 } from './OrbitCamera.js';
 import { createDomain, createEmitter, createForceGenerator, createCollider, createVisualizerSet, ForceTypeById, resolveDomainGrid, emitterTransform, gridWindowCentre, gridTileOf } from './ForceGeneratorCatalog.js';
 import { ParticleEngineHost } from './ParticleEngineHost.js';
+import { ViewportGizmoOverlay } from './ViewportGizmoOverlay.js';
 import {
     PE, createParticleSystem, syncParticleNode, createParticleEnvironment, ParticleTemplateById, MaximumParticleSystems,
     ParseCustomMeshFile, RegisterCustomMesh,
@@ -119,6 +120,7 @@ export class FluidStudioApp
             this.renderer = new VolumeRenderer(this.context, this.solver);
             this.particles = new ParticleEngineHost(this.canvas);
             this.particles.onReady = () => this.notify();
+            this.gizmo = new ViewportGizmoOverlay(this.canvas);
             this.checkpoints = new CheckpointRing(this.context);
         }
         catch (error)
@@ -178,6 +180,7 @@ export class FluidStudioApp
             }
             this.lastMatrices = this.renderer.render(this.scene, this.camera, this.selection, deltaTime);
             this.particles.render(this.scene, this.camera, this.solver, stepping, this.selection);
+            if (this.gizmo) this.gizmo.render(this, this.lastMatrices);
         }
         catch (error)
         {
@@ -807,8 +810,56 @@ export class FluidStudioApp
     applyDomainResolution()
     {
         const domain = resolveDomainGrid(this.scene.Domain);
+        const centre = Array.isArray(domain.Centre) && domain.Centre.length === 3 ? domain.Centre : gridWindowCentre(domain);
         if (domain.Grid === 'Infinite') this.solver.configureInfinite(domain.TileResolution, domain.CellSize, domain.TilePool);
-        else this.solver.configure(domain.Resolution, domain.CellSize, gridWindowCentre(domain));
+        else this.solver.configure(domain.Resolution, domain.CellSize, centre);
+    }
+
+    /** Moves the Fluid Domain simulation volume (along with its emitters, forces & colliders) smoothly in 3D space. */
+    moveFluidDomain(newCentre)
+    {
+        if (!this.scene || !this.solver || !Array.isArray(newCentre)) return;
+        const prev = this.solver.domainCentre || [0, 0, 0];
+        const next = [Math.round(newCentre[0] * 100) / 100, Math.round(newCentre[1] * 100) / 100, Math.round(newCentre[2] * 100) / 100];
+        const dx = next[0] - prev[0], dy = next[1] - prev[1], dz = next[2] - prev[2];
+        if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 1e-5) return;
+        this.scene.Domain.Centre = next;
+        this.solver.gridCentre = [...next];
+        for (const list of [this.scene.Emitters, this.scene.Forces, this.scene.Colliders])
+        {
+            for (const item of list)
+            {
+                if (Array.isArray(item.Position))
+                {
+                    this.placeNode(item, [
+                        Math.round((item.Position[0] + dx) * 100) / 100,
+                        Math.round((item.Position[1] + dy) * 100) / 100,
+                        Math.round((item.Position[2] + dz) * 100) / 100,
+                    ]);
+                }
+            }
+        }
+        this.notify();
+    }
+
+    get gizmoEnabled()
+    {
+        return this.gizmo ? this.gizmo.enabled : false;
+    }
+
+    toggleGizmo(forceState = null)
+    {
+        if (!this.gizmo) return false;
+        this.gizmo.enabled = forceState === null ? !this.gizmo.enabled : Boolean(forceState);
+        this.notify();
+        return this.gizmo.enabled;
+    }
+
+    focusGizmo(targetKey)
+    {
+        if (!this.gizmo) return;
+        this.gizmo.focusTarget(targetKey);
+        this.notify();
     }
 
     //------------------------------------------------------------------------------------------------------------------------
@@ -956,6 +1007,7 @@ export class FluidStudioApp
                 }
             }
         }
+        if (this.selection !== id && this.gizmo) this.gizmo.clearSubTarget();
         this.selection = id;
         this.notify();
     }
@@ -1749,6 +1801,7 @@ export class FluidStudioApp
             if (event.code === 'Space') { event.preventDefault(); this.togglePlay(); }
             else if (event.key === 'f' || event.key === 'F') this.frameDomain();
             else if (event.key === 'r' || event.key === 'R') this.reset();
+            else if (event.key === 'g' || event.key === 'G' || event.key === 'w' || event.key === 'W') this.toggleGizmo();
             else if (event.key === 't' || event.key === 'T')
             {
                 const node = this.findNode(this.selection);
@@ -1808,6 +1861,12 @@ export class FluidStudioApp
         this.pointer.x = x; this.pointer.y = y; this.pointer.moved = false;
         if (event.button === 0)
         {
+            if (this.gizmo && this.lastMatrices && this.gizmo.onPointerDown(x, y, this, this.lastMatrices))
+            {
+                this.pointer.mode = 'gizmo';
+                this.canvas.style.cursor = 'grabbing';
+                return;
+            }
             const hit = this.pick(x, y);
             if (hit)
             {
@@ -1831,11 +1890,22 @@ export class FluidStudioApp
         const dx = x - this.pointer.x, dy = y - this.pointer.y;
         if (!this.pointer.mode)
         {
+            if (this.gizmo && this.lastMatrices)
+            {
+                this.gizmo.onPointerMove(x, y, event.shiftKey, this, this.lastMatrices);
+                const hint = this.gizmo.cursorHint();
+                if (hint) { this.canvas.style.cursor = hint; return; }
+            }
             const hit = this.pick(x, y);
             this.canvas.style.cursor = hit ? 'grab' : 'default';
             return;
         }
         if (Math.abs(dx) + Math.abs(dy) > 0) this.pointer.moved = true;
+        if (this.pointer.mode === 'gizmo' && this.gizmo && this.lastMatrices)
+        {
+            this.gizmo.onPointerMove(x, y, event.shiftKey, this, this.lastMatrices);
+            return;
+        }
         if (this.pointer.mode === 'orbit') this.camera.orbit(dx, dy);
         else if (this.pointer.mode === 'pan') this.camera.pan(dx, dy);
         else if (this.pointer.mode === 'drag' && this.lastMatrices)
@@ -1876,8 +1946,14 @@ export class FluidStudioApp
     onPointerUp(event)
     {
         if (!this.pointer.mode) return;
+        if (this.pointer.mode === 'gizmo' && this.gizmo)
+        {
+            this.gizmo.onPointerUp();
+            this.canvas.style.cursor = 'default';
+        }
         if (this.pointer.mode === 'orbit' && !this.pointer.moved)
         {
+            if (this.gizmo) this.gizmo.clearSubTarget();
             this.select('domain');
         }
         this.pointer.mode = null;

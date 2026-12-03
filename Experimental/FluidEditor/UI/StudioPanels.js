@@ -2433,6 +2433,11 @@ export function mountStudioUI({ app, refs })
         frame.addEventListener('click', () => app.frameDomain());
         rowB.appendChild(frame);
 
+        const gizmoBtn = element('button', 'pill' + (app.gizmoEnabled ? ' active' : ''), `${icon('target', 12)} Gizmo`);
+        gizmoBtn.title = 'Toggle 3D Move Gizmo for Fluids, Particles & Effectors (G / W)';
+        gizmoBtn.addEventListener('click', () => app.toggleGizmo());
+        rowB.appendChild(gizmoBtn);
+
         const cameraSelect = element('div', 'pill-select', `<span class="leading-icon">${icon('perspective', 13)}</span>`);
         const select = document.createElement('select');
         for (const [value, label] of [['threeQuarter', 'Perspective'], ['front', 'Front'], ['side', 'Side'], ['top', 'Top']])

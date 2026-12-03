@@ -602,6 +602,51 @@ console.log('\n[8] ParticleEditor Final WebGPU Port (ParticleCore, 102 Presets &
     app.addParticleForce('Tornado');
     check(app.particleEnvironment().Forces.length === beforeForces + 1, 'addParticleForce appends ForceFieldCatalogue bounded force');
 
+    // Verify 3D Viewport Transform Gizmo for Fluids (Domain + Emitter), Particles, and Effectors (EFF A / EFF B)
+    const { ViewportGizmoOverlay } = await import('./Engine/ViewportGizmoOverlay.js');
+    const gizmo = new ViewportGizmoOverlay(app.canvas);
+    const matrices = realCam.matrices();
+    app.loadPreset('preset-campfire');
+    const emitter0 = app.scene.Emitters[0];
+    const startDomX = app.solver.domainCentre[0];
+    const startEmitX = emitter0.Position[0];
+
+    // Move Fluid Domain via gizmo
+    gizmo.applyWorldPos({ kind: 'domain' }, [startDomX + 1.5, app.solver.domainCentre[1], app.solver.domainCentre[2]], app);
+    check(Math.abs(app.solver.domainCentre[0] - (startDomX + 1.5)) < 0.02, '3D Gizmo moves Fluid Domain centre cleanly');
+    check(Math.abs(emitter0.Position[0] - (startEmitX + 1.5)) < 0.02, 'Moving Fluid Domain translates fluid emitters in sync');
+
+    // Move individual Fluid Emitter via gizmo
+    const emBefore = [...emitter0.Position];
+    gizmo.applyWorldPos({ kind: 'node', nodeId: emitter0.Id }, [emBefore[0] + 0.75, emBefore[1] + 0.5, emBefore[2]], app);
+    check(Math.abs(emitter0.Position[0] - (emBefore[0] + 0.75)) < 0.02 && Math.abs(emitter0.Position[1] - (emBefore[1] + 0.5)) < 0.02, '3D Gizmo moves individual Fluid Emitter in 3D');
+
+    // Move Particle System & Effectors A/B via gizmo
+    const effNode = app.addParticles('effector-hand-halftone');
+    app.updateParticleParam(effNode.Id, 'effBlend', true);
+    app.updateParticleParam(effNode.Id, 'effSize', 1.2);
+    app.updateParticleParam(effNode.Id, 'effSize2', 1.0);
+    app.updateParticleParam(effNode.Id, 'effPos', [0.5, 1.0, 0.2]);
+    app.updateParticleParam(effNode.Id, 'effPos2', [-0.5, 1.0, 0.2]);
+    const gizmoTargets = gizmo.collectTargets(app);
+    check(gizmoTargets.some((t) => t.kind === 'domain'), 'Gizmo collects Fluid Domain target');
+    check(gizmoTargets.some((t) => t.kind === 'node' && t.nodeId === emitter0.Id), 'Gizmo collects Fluid Emitter target');
+    check(gizmoTargets.some((t) => t.kind === 'node' && t.nodeId === effNode.Id), 'Gizmo collects Particle System target');
+    check(gizmoTargets.some((t) => t.key === `effA:${effNode.Id}`), 'Gizmo collects Effector A target');
+    check(gizmoTargets.some((t) => t.key === `effB:${effNode.Id}`), 'Gizmo collects Effector B target');
+
+    const floorY = app.particles.computeFloorY(app.solver);
+    gizmo.applyWorldPos({ kind: 'node', nodeId: effNode.Id }, [1.25, floorY + 0.8, -0.5], app);
+    check(Math.abs(effNode.Params.origin[0] - 1.25) < 0.02 && Math.abs(effNode.Params.origin[1] - 0.8) < 0.02, '3D Gizmo moves Particle System origin cleanly');
+
+    gizmo.applyWorldPos({ kind: 'effector', nodeId: effNode.Id, which: 'effPos' }, [2.1, floorY + 1.3, 0.4], app);
+    gizmo.applyWorldPos({ kind: 'effector', nodeId: effNode.Id, which: 'effPos2' }, [-1.8, floorY + 0.9, -0.3], app);
+    check(Math.abs(effNode.Params.effPos[0] - 2.1) < 0.02 && Math.abs(effNode.Params.effPos[1] - 1.3) < 0.02, '3D Gizmo moves Effector A in 3D');
+    check(Math.abs(effNode.Params.effPos2[0] - (-1.8)) < 0.02 && Math.abs(effNode.Params.effPos2[1] - 0.9) < 0.02, '3D Gizmo moves Effector B in 3D');
+
+    gizmo.render(app, matrices);
+    gizmo.dispose();
+
     app.loadPreset('preset-campfire');
 }
 
