@@ -931,6 +931,17 @@ void RenderControlVehicleStudioRgba8(
         FovDeg     = 22.5f;
         ViewAspect = 600.0f / 332.0f;
     }
+    else if (Config.ActivePage == HmiPageCategory::VehicleDynamics)
+    {
+        FloorMode  = 0;
+        XrayCabin  = (Config.DriveProfile == VehicleDriveProfile::Track || Config.DriveProfile == VehicleDriveProfile::Drift);
+        Yaw        = 3.14159265f + Config.VehicleStudioYawRad;
+        Pitch      = std::clamp(1.38f + Config.VehicleStudioPitchRad, 0.25f, 1.48f);
+        Dist       = 13.4f;
+        Target     = { 0.0f, 0.0f, 0.55f };
+        FovDeg     = 28.0f;
+        ViewAspect = 420.0f / 440.0f;
+    }
     else if (Config.ActivePage == HmiPageCategory::CameraTelemetry)
     {
         FloorMode  = 4;
@@ -939,7 +950,7 @@ void RenderControlVehicleStudioRgba8(
         Dist       = 8.20f;
         Target     = { -0.40f, 0.0f, 0.72f };
         FovDeg     = 28.0f;
-        ViewAspect = 836.0f / 456.0f;
+        ViewAspect = 536.0f / 468.0f;
     }
     else if (Config.ActivePage == HmiPageCategory::ArcadeRacerApp)
     {
@@ -2052,10 +2063,10 @@ void RasterizePrimitiveStreamReference(
                     }
                     else
                     {
-                        const bool Sky = (Nv < 0.44f);
-                        OutR = Sky ? (0.12f + 0.16f * Nv) : (0.14f + 0.05f * std::sin(Nu * 40.0f));
-                        OutG = Sky ? (0.20f + 0.22f * Nv) : (0.16f + 0.05f * std::sin(Nu * 40.0f));
-                        OutB = Sky ? (0.34f + 0.24f * Nv) : (0.19f + 0.05f * std::sin(Nu * 40.0f));
+                        const float Radial = std::clamp(1.0f - ((Nu - 0.5f) * (Nu - 0.5f) + (Nv - 0.5f) * (Nv - 0.5f)) * 2.2f, 0.0f, 1.0f);
+                        OutR = 0.035f + 0.030f * Radial;
+                        OutG = 0.037f + 0.032f * Radial;
+                        OutB = 0.042f + 0.036f * Radial;
                         OutA = Op;
                     }
                 }

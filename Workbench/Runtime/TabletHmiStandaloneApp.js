@@ -163,7 +163,7 @@ class TabletHmiStandaloneApp
         gl.bindVertexArray(null);
 
         await Promise.all([
-            this.typeface.activatePreset("poppins"),
+            this.typeface.activatePreset("dm-sans-light"),
             this.vehicleStudio.initialize(),
         ]);
         this.syncFontTexture();
@@ -236,9 +236,13 @@ class TabletHmiStandaloneApp
         const isInsideStudioStage = (u, v) => {
             const px = u * 1280.0, py = v * 720.0;
             if (this.config.activePage === HmiPageId.AppLauncherHome && !this.config.launcherAllAppsOpen)
-                return py > 54.0 && py < 476.0;
+                return py > 54.0 && py < 476.0 && !(px > 1038.0 && py < 210.0);
             if (this.config.activePage === HmiPageId.VehicleCustomizerApp)
-                return px > 304.0 && px < 1256.0 && py > 46.0 && py < 350.0;
+                return px > 290.0 && px < 990.0 && py > 86.0 && py < 470.0;
+            if (this.config.activePage === HmiPageId.VehicleDynamics)
+                return px > 410.0 && px < 870.0 && py > 100.0 && py < 620.0;
+            if (this.config.activePage === HmiPageId.CameraTelemetry)
+                return px > 420.0 && px < 956.0 && py > 98.0 && py < 566.0;
             if (this.config.activePage === HmiPageId.CabinClimate)
                 return px > 28.0 && px < 1252.0 && py > 110.0 && py < 458.0;
             return false;

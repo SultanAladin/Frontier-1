@@ -177,6 +177,8 @@ uniform float uPlayerY;
 uniform vec2  uPlayerPos;
 uniform int   uTargetZone;
 uniform float uBoostGlow;
+uniform float uScanMode;         // 0 = solid obsidian, 1 = Ref 3 cyan laser-scan X-ray sweep, 2 = Ref 2 emerald-cyan holographic blueprint
+uniform float uScanTime;
 
 out vec4 oFragColor;
 
@@ -532,19 +534,54 @@ void main()
     float softboxBand = smoothstep(0.52, 0.86, R.z) * (1.0 - smoothstep(0.32, 0.78, abs(R.y))) * mix(0.75, 0.04, rough);
     float fresnel     = pow(1.0 - ndv, 4.0) * mix(0.68, 0.06, rough);
 
-    vec3 envSky = mix(vec3(0.07, 0.09, 0.14), vec3(0.28, 0.35, 0.48), clamp(N.z * 0.5 + 0.5, 0.0, 1.0));
-    vec3 lit = albedo * (envSky * 0.95 + vec3(1.00, 0.98, 0.95) * ndlKey * 0.88 + uAccentRgb * ndlRim * 0.34 + vec3(0.55, 0.66, 0.84) * ndlTop * 0.25)
-             + vec3(0.94, 0.97, 1.00) * (spec1 + softboxBand * 0.82)
-             + mix(vec3(0.80, 0.90, 1.00), uAccentRgb, 0.35) * (spec2 + fresnel * 0.65);
+    vec3 envSky = mix(vec3(0.055, 0.058, 0.064), vec3(0.24, 0.25, 0.27), clamp(N.z * 0.5 + 0.5, 0.0, 1.0));
+    vec3 lit = albedo * (envSky * 0.95 + vec3(1.00, 0.99, 0.97) * ndlKey * 0.88 + vec3(0.75, 0.78, 0.84) * ndlRim * 0.28 + vec3(0.62, 0.65, 0.70) * ndlTop * 0.24)
+             + vec3(0.95, 0.97, 1.00) * (spec1 + softboxBand * 0.86)
+             + vec3(0.84, 0.88, 0.94) * (spec2 + fresnel * 0.58);
 
     // Tone-map highlights smoothly so metallic reflections stay silky
     lit = lit / (vec3(1.0) + lit * 0.24);
 
+    // Holographic wireframe grid helper (Refs 2 & 3)
+    vec3 gFrac = abs(fract(vWorldPos * 6.5) - 0.5);
+    float wireX = 1.0 - smoothstep(0.02, 0.065, min(gFrac.x, gFrac.y));
+    float wireZ = 1.0 - smoothstep(0.02, 0.065, gFrac.z);
+    float wireMask = clamp(max(wireX, wireZ * 0.75), 0.0, 1.0);
+    bool isTyreOrWheel = (vFamily >= 4.5 && vFamily <= 5.5) || (vFamily >= 2.5 && vFamily <= 3.5);
+
+    if (uScanMode > 0.5)
+    {
+        // Ref 3: Animated luminous cyan horizontal laser-scan sweep transitioning solid obsidian <-> glowing wireframe & cyan tyres
+        float scanPos = sin(uScanTime * 1.10) * 2.45;
+        float distToBeam = vWorldPos.x - scanPos;
+        float scannedSide = smoothstep(-0.18, 0.22, distToBeam);
+        float beamCore = exp(-abs(distToBeam) * 9.5);
+        float beamHalo = exp(-abs(distToBeam) * 2.8);
+
+        vec3 holoTint = (uScanMode > 1.5) ? vec3(0.16, 0.92, 0.66) : vec3(0.16, 0.74, 1.00);
+        vec3 tyreGlow = (vWorldPos.y < 0.0) ? vec3(0.96, 0.52, 0.14) : vec3(0.16, 0.76, 1.00);
+        vec3 xrayColor = isTyreOrWheel
+            ? mix(lit * 0.45, tyreGlow, 0.55 + fresnel * 0.45) + tyreGlow * wireMask * 0.55
+            : mix(lit * 0.22, holoTint, fresnel * 0.72 + wireMask * 0.52);
+
+        vec3 finalRgb = mix(lit, xrayColor, (uScanMode > 1.5) ? 0.92 : scannedSide);
+        finalRgb += vec3(0.32, 0.88, 1.00) * (beamCore * 1.55 + beamHalo * 0.32);
+
+        if (uMeshAlpha < 0.999)
+        {
+            float shellA = clamp(mix(uMeshAlpha, 0.18 + fresnel * 0.55 + wireMask * 0.35 + beamCore * 0.65, scannedSide), 0.10, 0.94);
+            oFragColor = vec4(finalRgb * shellA, shellA);
+            return;
+        }
+        oFragColor = vec4(finalRgb, 1.0);
+        return;
+    }
+
     if (uMeshAlpha < 0.999)
     {
-        // X-Ray translucent ControlVehicle shell for Cabin Seating & Climate views
-        float shellAlpha = clamp(uMeshAlpha + fresnel * 0.48, 0.08, 0.82);
-        vec3 xrayRgb = mix(lit, uAccentRgb * 0.85 + vec3(0.35), fresnel * 0.55);
+        // Clean obsidian X-Ray translucent ControlVehicle shell for Cabin Seating & Climate views
+        float shellAlpha = clamp(uMeshAlpha + fresnel * 0.48 + wireMask * 0.14, 0.10, 0.82);
+        vec3 xrayRgb = mix(lit, vec3(0.28, 0.78, 0.96), fresnel * 0.48 + wireMask * 0.22);
         oFragColor = vec4(xrayRgb * shellAlpha, shellAlpha);
         return;
     }
@@ -944,6 +981,7 @@ export class VehicleStudioShowcase
         const page = config.activePage;
         if (page === HmiPageId.AppLauncherHome && !config.launcherAllAppsOpen) return true;
         return (
+            page === HmiPageId.VehicleDynamics ||
             page === HmiPageId.VehicleCustomizerApp ||
             page === HmiPageId.CabinClimate ||
             page === HmiPageId.CameraTelemetry ||
@@ -1138,6 +1176,7 @@ export class VehicleStudioShowcase
         let goalTarget = [0.05, 0.0, 0.78];
         let fovDeg     = 30.0;
         let xrayCabin  = false;
+        let scanMode   = 0.0;
 
         const userYaw   = config.vehicleStudioYawRad ?? 0.0;
         const userPitch = config.vehicleStudioPitchRad ?? 0.0;
@@ -1151,6 +1190,18 @@ export class VehicleStudioShowcase
             goalTarget     = [0.06, 0.0, 0.74];
             fovDeg         = 25.0;
             viewportAspect = 1060.0 / 424.0;
+        }
+        else if (page === HmiPageId.VehicleDynamics)
+        {
+            // Refs 1, 2, 3: Top-down nose-up holographic obsidian / laser-scan X-ray studio stage (drag to orbit 3D!)
+            floorMode      = 1;
+            goalYaw        = Math.PI + userYaw;
+            goalPitch      = Math.max(0.18, Math.min(1.48, 1.38 + userPitch));
+            goalDist       = 13.4;
+            goalTarget     = [0.0, 0.0, 0.55];
+            fovDeg         = 28.0;
+            viewportAspect = 420.0 / 440.0;
+            scanMode       = (config.driveProfile === 2 || config.driveProfile === 3) ? 2.0 : 1.0;
         }
         else if (page === HmiPageId.VehicleCustomizerApp)
         {
@@ -1176,8 +1227,9 @@ export class VehicleStudioShowcase
             }
             else
             {
-                floorMode  = 6; // Cabin Seating X-Ray Cutaway
+                floorMode  = 6; // Ref 3: Animated Cyan Laser-Scan X-Ray Cabin Cutaway
                 xrayCabin  = true;
+                scanMode   = 1.0;
                 goalYaw    = 1.18 + userYaw;
                 goalPitch  = Math.max(0.10, Math.min(0.85, 0.31 + userPitch));
                 goalDist   = 7.45;
@@ -1272,6 +1324,8 @@ export class VehicleStudioShowcase
         const uPlayerPosLoc  = gl.getUniformLocation(this.prog, "uPlayerPos");
         const uTargetZoneLoc = gl.getUniformLocation(this.prog, "uTargetZone");
         const uBoostLoc      = gl.getUniformLocation(this.prog, "uBoostGlow");
+        const uScanModeLoc   = gl.getUniformLocation(this.prog, "uScanMode");
+        const uScanTimeLoc   = gl.getUniformLocation(this.prog, "uScanTime");
 
         gl.uniform1i(uFloorLoc, floorMode);
         gl.uniform1i(uHeadLoc, config.headlampMode ?? 2);
@@ -1280,6 +1334,8 @@ export class VehicleStudioShowcase
         gl.uniform3fv(uAccentLoc, accentRgb);
         gl.uniform2f(uPlayerPosLoc, 0.0, 0.0);
         gl.uniform1i(uTargetZoneLoc, config.arcadeDriftTargetZone ?? 0);
+        gl.uniform1f(uScanModeLoc, scanMode);
+        gl.uniform1f(uScanTimeLoc, reading.elapsedSeconds ?? 0.0);
 
         if (floorMode === 5)
         {

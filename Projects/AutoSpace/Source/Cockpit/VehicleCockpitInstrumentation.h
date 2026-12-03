@@ -220,6 +220,7 @@ public:
     [[nodiscard]] bool QueryStudioViewportActive() const noexcept
     {
         return HmiConfig_.ActivePage == Frontier::Components::Instrumentation::HmiPageCategory::AppLauncherHome ||
+               HmiConfig_.ActivePage == Frontier::Components::Instrumentation::HmiPageCategory::VehicleDynamics ||
                HmiConfig_.ActivePage == Frontier::Components::Instrumentation::HmiPageCategory::VehicleCustomizerApp ||
                HmiConfig_.ActivePage == Frontier::Components::Instrumentation::HmiPageCategory::ArcadeRacerApp;
     }

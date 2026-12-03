@@ -53,10 +53,10 @@ struct SurfaceContainerDescriptor
     float     CenterY            = 0.0f;
     float     WidthPx            = 240.0f;
     float     HeightPx           = 120.0f;
-    float     CornerRadiusPx     = 24.0f;
-    RgbaColor PrimaryTint        { 0.098f, 0.118f, 0.160f, 0.96f };
-    RgbaColor SecondaryTint      { 0.078f, 0.094f, 0.132f, 0.98f };
-    float     OutlineThicknessPx = 0.0f;
+    float     CornerRadiusPx     = 20.0f;
+    RgbaColor PrimaryTint        { 0.075f, 0.078f, 0.085f, 0.98f };
+    RgbaColor SecondaryTint      { 1.000f, 1.000f, 1.000f, 0.055f };
+    float     OutlineThicknessPx = 1.0f;
     bool      ElevatedShadow     = true;
 };
 
@@ -407,6 +407,112 @@ public:
         float                      WidthPx,
         float                      HeightPx,
         uint32_t                   TileIndex);
+
+    //----------------------------------------------------------------------------------------------------------------
+    // 0bab2767 OBSIDIAN MONOCHROME + FLAGSHIP AUTOMOTIVE VISUALIZATION WIDGETS (Refs 1-5)
+    //----------------------------------------------------------------------------------------------------------------
+    struct PillTabEntry
+    {
+        std::string_view Label;
+        HmiTouchCommand  Command = HmiTouchCommand::None;
+        float            WidthPx = 96.0f;
+    };
+
+    static void AppendPillNavigationTabs(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        std::vector<TouchHitRegion>*   OutHitRegions,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          StartX,
+        float                          CenterY,
+        const PillTabEntry*            Tabs,
+        size_t                         TabCount,
+        size_t                         ActiveIndex,
+        HmiTouchCommand                HoveredCommand);
+
+    static void AppendPrecisionKpiCard(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          CenterX,
+        float                          CenterY,
+        float                          WidthPx,
+        float                          HeightPx,
+        uint8_t                        StatusKind, // 0=ok(green), 1=warn(red), 2=amber
+        std::string_view               LabelText,
+        std::string_view               ValueText,
+        std::string_view               UnitText,
+        bool                           ShowExpandArrow = false);
+
+    static void AppendOperationalEfficiencyChart(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          CenterX,
+        float                          CenterY,
+        float                          WidthPx,
+        float                          HeightPx,
+        std::string_view               TitleText,
+        std::string_view               MajorValueText,
+        std::string_view               MinorValueText,
+        std::string_view               UnitText,
+        std::string_view               TargetLabel,
+        std::string_view               TargetValue,
+        double                         PhaseSeconds);
+
+    static void AppendCircularHudReticleStage(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          CenterX,
+        float                          CenterY,
+        float                          RadiusPx,
+        float                          FrameWidthPx,
+        float                          FrameHeightPx,
+        float                          LeftArcFrac01,
+        float                          RightArcFrac01,
+        std::string_view               LeftLabel,
+        std::string_view               RightLabel);
+
+    static void AppendTopDownTpmsBlueprint(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          CenterX,
+        float                          CenterY,
+        float                          Scale,
+        bool                           ShowDrivetrain,
+        bool                           AmberTyres,
+        bool                           ShowCallouts,
+        double                         ScanPhaseSeconds,
+        const VehicleInstrumentReading& Reading);
+
+    static void AppendUltrasonicSensorRadar(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          CenterX,
+        float                          CenterY,
+        float                          RadiusPx,
+        float                          SteerDegrees,
+        float                          HeadingDegrees,
+        float                          ObstacleDistCm,
+        double                         PhaseSeconds);
+
+    static void AppendVehicleAttitudeInclinometer(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          CenterX,
+        float                          CenterY,
+        float                          RadiusPx,
+        float                          AngleRadians,
+        bool                           IsPitchMode);
+
+    static void AppendTopographicElevationCard(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          CenterX,
+        float                          CenterY,
+        float                          WidthPx,
+        float                          HeightPx,
+        float                          BaroKpa,
+        float                          AltitudeMeters,
+        int                            RideHeightMm,
+        double                         PhaseSeconds);
 };
 
 } // namespace Frontier::Components::Instrumentation

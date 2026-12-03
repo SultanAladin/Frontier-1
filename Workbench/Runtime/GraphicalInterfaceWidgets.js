@@ -116,56 +116,59 @@ export const GraphicalInterfaceWidgets = {
         });
     },
 
-    appendAuroraSilkWallpaper(buf, originX, originY, widthPx, heightPx, accentTint = [0.95, 0.35, 0.16, 1.0])
+    appendAuroraSilkWallpaper(buf, originX, originY, widthPx, heightPx, _accentTint = [0.95, 0.35, 0.16, 1.0])
     {
+        // Pure matte obsidian canvas (#090A0B -> #0B0C0E) matching flagship monochrome automotive UI
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: originX + 0.5 * widthPx, centerY: originY + 0.5 * heightPx,
-            widthPx, heightPx, cornerRadiusPx: 20.0, gradientMode: 1.0,
-            primaryColor: [0.088, 0.092, 0.106, 1.0], secondaryColor: [0.044, 0.046, 0.056, 1.0],
+            widthPx, heightPx, cornerRadiusPx: 18.0, gradientMode: 1.0,
+            primaryColor: [0.043, 0.045, 0.049, 1.0], secondaryColor: [0.029, 0.031, 0.034, 1.0],
         });
 
+        // Subtle studio radial vignette glow behind center stage
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: originX + widthPx * 0.48, centerY: originY + heightPx * 0.44,
-            widthPx: widthPx * 0.88, heightPx: heightPx * 0.88, cornerRadiusPx: heightPx * 0.44, gradientMode: 3.0,
-            primaryColor: [0.145, 0.152, 0.172, 0.52], secondaryColor: [0.035, 0.037, 0.045, 0.0],
+            centerX: originX + widthPx * 0.50, centerY: originY + heightPx * 0.44,
+            widthPx: widthPx * 0.72, heightPx: heightPx * 0.72, cornerRadiusPx: heightPx * 0.36, gradientMode: 3.0,
+            primaryColor: [0.110, 0.114, 0.122, 0.24], secondaryColor: [0.030, 0.032, 0.035, 0.0],
         });
 
-        GaugeComponents.appendRoundedPanel(buf, {
-            centerX: originX + widthPx * 0.72, centerY: originY + heightPx * 0.62,
-            widthPx: widthPx * 0.66, heightPx: heightPx * 0.70, cornerRadiusPx: heightPx * 0.38, gradientMode: 3.0,
-            primaryColor: [accentTint[0] * 0.30, accentTint[1] * 0.18, accentTint[2] * 0.20, 0.32],
-            secondaryColor: [0.035, 0.037, 0.045, 0.0],
-        });
-
-        GaugeComponents.appendQuadraticBezier(
-            buf,
-            originX + 20.0, originY + heightPx * 0.74,
-            originX + widthPx * 0.44, originY + heightPx * 0.22,
-            originX + widthPx - 20.0, originY + heightPx * 0.48,
-            18.0, [0.24, 0.26, 0.32, 0.14], [accentTint[0], accentTint[1], accentTint[2], 0.09]);
-        GaugeComponents.appendQuadraticBezier(
-            buf,
-            originX + 60.0, originY + heightPx * 0.88,
-            originX + widthPx * 0.56, originY + heightPx * 0.46,
-            originX + widthPx - 30.0, originY + heightPx * 0.20,
-            10.0, [accentTint[0], accentTint[1], accentTint[2], 0.14], [accentTint[0], accentTint[1], accentTint[2], 0.04]);
+        // Delicate matte topographic contour ribbons (inspired by dark terrain telemetry)
+        const topoColA = [0.90, 0.92, 0.95, 0.026];
+        const topoColB = [0.90, 0.92, 0.95, 0.012];
+        for (let i = 0; i < 4; i++)
+        {
+            const yOff = i * 38.0;
+            GaugeComponents.appendQuadraticBezier(
+                buf,
+                originX + 10.0, originY + heightPx * 0.68 + yOff,
+                originX + widthPx * 0.42, originY + heightPx * 0.44 + yOff * 0.65,
+                originX + widthPx - 10.0, originY + heightPx * 0.62 + yOff * 0.85,
+                1.0, topoColA, topoColB);
+        }
     },
 
     appendSurfaceContainer(buf, desc)
     {
-        const cornerR = Math.min(desc.cornerRadiusPx ?? 18.0, 20.0);
+        // Neutral charcoal-graphite bento container (#141517) with razor-thin 1px hairline border
+        const cornerR = Math.min(desc.cornerRadiusPx ?? 20.0, 24.0);
         if (desc.elevatedShadow === true)
         {
             GaugeComponents.appendRoundedPanel(buf, {
-                centerX: desc.centerX, centerY: desc.centerY + 3.0,
+                centerX: desc.centerX, centerY: desc.centerY + 4.0,
                 widthPx: desc.widthPx + 2.0, heightPx: desc.heightPx + 2.0,
                 cornerRadiusPx: cornerR + 1.0,
-                primaryColor: [0.0, 0.0, 0.0, 0.22], secondaryColor: [0.0, 0.0, 0.0, 0.22],
+                primaryColor: [0.0, 0.0, 0.0, 0.32], secondaryColor: [0.0, 0.0, 0.0, 0.32],
             });
         }
         const hasOutline = (desc.outlineThicknessPx ?? 0.0) > 0.01;
-        const pri = desc.primaryTint ?? [0.088, 0.096, 0.114, 0.98];
-        const sec = hasOutline ? (desc.secondaryTint ?? [1.0, 1.0, 1.0, 0.10]) : [1.0, 1.0, 1.0, 0.065];
+        // Neutralize any legacy bluish primaryTint into clean charcoal-graphite unless explicitly semantic
+        const rawPri = desc.primaryTint;
+        const pri = rawPri
+            ? (rawPri[2] > rawPri[0] + 0.025 && rawPri[0] < 0.16 && rawPri[1] < 0.18
+                ? [0.078, 0.082, 0.088, rawPri[3] ?? 0.98]
+                : rawPri)
+            : [0.078, 0.082, 0.088, 0.98];
+        const sec = hasOutline ? (desc.secondaryTint ?? [1.0, 1.0, 1.0, 0.11]) : [1.0, 1.0, 1.0, 0.055];
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: desc.centerX, centerY: desc.centerY,
             widthPx: desc.widthPx, heightPx: desc.heightPx,
@@ -180,79 +183,69 @@ export const GraphicalInterfaceWidgets = {
     appendCommandCapsule(buf, hitRegions, typeface, command, desc)
     {
         this.registerInteractiveZone(hitRegions, command, desc.centerX, desc.centerY, desc.widthPx, desc.heightPx);
-        const accent    = desc.accentTint ?? [0.42, 0.68, 0.98, 1.0];
-        const hoverLift = desc.hoveredFocus ? 0.045 : 0.0;
-        let fillTop, fillBot, textCol, borderPx = 0.0;
+        const hoverLift = desc.hoveredFocus ? 0.035 : 0.0;
+        let fillTop, fillBot, textCol, borderPx = 1.0;
 
         if (desc.filledPrimary)
         {
-            fillTop = [Math.min(1, accent[0] + hoverLift), Math.min(1, accent[1] + hoverLift), Math.min(1, accent[2] + hoverLift), 1.0];
-            fillBot = fillTop;
-            const luma = 0.299 * fillTop[0] + 0.587 * fillTop[1] + 0.114 * fillTop[2];
-            textCol = luma > 0.56 ? [0.05, 0.08, 0.14, 1.0] : [0.98, 0.99, 1.00, 1.0];
+            // Clean monochrome active pill (#24262A) with bright crisp text — matches reference top pill nav
+            fillTop  = [0.155 + hoverLift, 0.162 + hoverLift, 0.175 + hoverLift, 1.0];
+            fillBot  = [1.0, 1.0, 1.0, desc.hoveredFocus ? 0.22 : 0.12];
+            textCol  = [0.96, 0.97, 0.98, 1.0];
         }
         else if (desc.selectedActive)
         {
-            fillTop  = [0.10 + accent[0] * 0.20 + hoverLift, 0.12 + accent[1] * 0.20 + hoverLift, 0.16 + accent[2] * 0.22 + hoverLift, 0.98];
-            fillBot  = [accent[0], accent[1], accent[2], 0.42];
-            borderPx = 1.0;
-            textCol  = [Math.min(1, 0.72 + accent[0] * 0.28), Math.min(1, 0.78 + accent[1] * 0.22), Math.min(1, 0.86 + accent[2] * 0.14), 1.0];
+            fillTop  = [0.135 + hoverLift, 0.140 + hoverLift, 0.152 + hoverLift, 0.98];
+            fillBot  = [1.0, 1.0, 1.0, 0.16];
+            textCol  = [0.95, 0.96, 0.98, 1.0];
         }
         else
         {
-            fillTop  = [0.122 + hoverLift, 0.132 + hoverLift, 0.156 + hoverLift, 0.96];
-            fillBot  = [1.0, 1.0, 1.0, desc.hoveredFocus ? 0.18 : 0.08];
-            borderPx = 1.0;
-            textCol  = [0.88, 0.90, 0.95, 0.95];
+            fillTop  = [0.095 + hoverLift, 0.099 + hoverLift, 0.108 + hoverLift, 0.96];
+            fillBot  = [1.0, 1.0, 1.0, desc.hoveredFocus ? 0.14 : 0.055];
+            textCol  = [0.76, 0.78, 0.82, 0.95];
         }
 
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: desc.centerX, centerY: desc.centerY,
             widthPx: desc.widthPx, heightPx: desc.heightPx,
-            cornerRadiusPx: Math.min(0.5 * desc.heightPx, 16.0),
+            cornerRadiusPx: 0.5 * desc.heightPx,
             borderThicknessPx: borderPx,
             gradientMode: 0.0, primaryColor: fillTop, secondaryColor: fillBot,
         });
 
         if (desc.labelText)
         {
-            const rawScale = desc.textScalePx ?? 10.6;
-            const cleanScale = Math.min(rawScale, 11.4);
+            const rawScale = desc.textScalePx ?? 10.4;
+            const cleanScale = Math.min(rawScale, 11.2);
             GaugeComponents.appendText(
                 buf, typeface, desc.labelText, desc.centerX, desc.centerY,
-                cleanScale, textCol, "center", 0.1);
+                cleanScale, textCol, "center", 0.04);
         }
     },
 
-    appendFilterChip(buf, hitRegions, typeface, command, cx, cy, widthPx, heightPx, labelText, selectedActive, hoveredFocus, accentTint = [0.42, 0.76, 1.0, 1.0])
+    appendFilterChip(buf, hitRegions, typeface, command, cx, cy, widthPx, heightPx, labelText, selectedActive, hoveredFocus, _accentTint = [0.95, 0.96, 0.98, 1.0])
     {
         this.registerInteractiveZone(hitRegions, command, cx, cy, widthPx, heightPx);
-        const hoverAdd = hoveredFocus ? 0.045 : 0.0;
+        const hoverAdd = hoveredFocus ? 0.035 : 0.0;
         const chipH    = Math.min(heightPx, 32.0);
+        // Full-pill filter chip (24 Bus / 100 Taxi style): active = #202226 + hairline, inactive = #131416
         const pri = selectedActive
-            ? [0.11 + accentTint[0] * 0.20 + hoverAdd, 0.13 + accentTint[1] * 0.20 + hoverAdd, 0.17 + accentTint[2] * 0.22 + hoverAdd, 0.98]
-            : [0.105 + hoverAdd, 0.114 + hoverAdd, 0.136 + hoverAdd, 0.94];
-        const sec = selectedActive ? [accentTint[0], accentTint[1], accentTint[2], 0.45] : [1.0, 1.0, 1.0, 0.12];
+            ? [0.138 + hoverAdd, 0.144 + hoverAdd, 0.156 + hoverAdd, 0.98]
+            : [0.082 + hoverAdd, 0.086 + hoverAdd, 0.094 + hoverAdd, 0.94];
+        const sec = selectedActive ? [1.0, 1.0, 1.0, 0.15] : [1.0, 1.0, 1.0, 0.055];
 
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: cx, centerY: cy, widthPx, heightPx: chipH,
-            cornerRadiusPx: 10.0, borderThicknessPx: 1.0,
+            cornerRadiusPx: 0.5 * chipH, borderThicknessPx: 1.0,
             primaryColor: pri, secondaryColor: sec,
         });
 
         const textTint = selectedActive
-            ? [Math.min(1, 0.84 + accentTint[0] * 0.16), Math.min(1, 0.90 + accentTint[1] * 0.10), 1.0, 1.0]
-            : [0.78, 0.82, 0.88, 0.94];
+            ? [0.96, 0.97, 0.98, 1.0]
+            : [0.64, 0.66, 0.70, 0.94];
 
-        if (selectedActive)
-        {
-            appendCheckmarkSymbol(buf, cx - 0.5 * widthPx + 15.0, cy, 0.74, textTint);
-            GaugeComponents.appendText(buf, typeface, labelText, cx + 6.0, cy, 10.2, textTint, "center", 0.1);
-        }
-        else
-        {
-            GaugeComponents.appendText(buf, typeface, labelText, cx, cy, 10.2, textTint, "center", 0.1);
-        }
+        GaugeComponents.appendText(buf, typeface, labelText, cx, cy, 10.2, textTint, "center", 0.04);
     },
 
     appendToggleSwitch(buf, hitRegions, command, desc)
@@ -363,22 +356,22 @@ export const GraphicalInterfaceWidgets = {
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: originX + 0.5 * widthPx, centerY: midY,
             widthPx, heightPx: barH, cornerRadiusPx: 0.0,
-            primaryColor: [0.045, 0.050, 0.062, 0.86], secondaryColor: [0.045, 0.050, 0.062, 0.86],
+            primaryColor: [0.034, 0.036, 0.040, 0.92], secondaryColor: [0.034, 0.036, 0.040, 0.92],
         });
 
-        GaugeComponents.appendText(buf, typeface, desc.clockText ?? "10:24", originX + 22.0, midY, 10.6, iconTint, "left", 0.12);
-        GaugeComponents.appendText(buf, typeface, desc.dateText ?? "Mon, Nov 30", originX + 74.0, midY, 9.8, [0.62, 0.67, 0.76, 0.88], "left", 0.1);
+        GaugeComponents.appendText(buf, typeface, desc.clockText ?? "10:24", originX + 22.0, midY, 10.4, iconTint, "left", 0.06);
+        GaugeComponents.appendText(buf, typeface, desc.dateText ?? "Mon, Nov 30", originX + 72.0, midY, 9.6, [0.56, 0.58, 0.64, 0.88], "left", 0.06);
 
         if (desc.centerStatusText)
         {
             GaugeComponents.appendRoundedPanel(buf, {
                 centerX: originX + 0.5 * widthPx, centerY: midY,
-                widthPx: 176.0, heightPx: 20.0, cornerRadiusPx: 10.0,
-                primaryColor: [0.11, 0.125, 0.16, 0.86], secondaryColor: [0.11, 0.125, 0.16, 0.86],
+                widthPx: 176.0, heightPx: 20.0, cornerRadiusPx: 10.0, borderThicknessPx: 1.0,
+                primaryColor: [0.086, 0.090, 0.098, 0.92], secondaryColor: [1.0, 1.0, 1.0, 0.06],
             });
             GaugeComponents.appendText(
                 buf, typeface, desc.centerStatusText,
-                originX + 0.5 * widthPx, midY, 9.4, [0.78, 0.84, 0.94, 0.92], "center", 0.1);
+                originX + 0.5 * widthPx, midY, 9.2, [0.78, 0.80, 0.85, 0.92], "center", 0.06);
         }
 
         const rightEdge = originX + widthPx - 22.0;
@@ -440,9 +433,9 @@ export const GraphicalInterfaceWidgets = {
 
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: originX + 0.5 * widthPx, centerY: midY, widthPx, heightPx, cornerRadiusPx: 0.0, gradientMode: 0.0,
-            primaryColor: [0.052, 0.058, 0.072, 0.96], secondaryColor: [0.052, 0.058, 0.072, 0.96],
+            primaryColor: [0.036, 0.038, 0.042, 0.96], secondaryColor: [0.036, 0.038, 0.042, 0.96],
         });
-        GaugeComponents.appendOrientedBar(buf, originX, originY + 0.5, originX + widthPx, originY + 0.5, 0.8, [1.0, 1.0, 1.0, 0.07], 0.0);
+        GaugeComponents.appendOrientedBar(buf, originX, originY + 0.5, originX + widthPx, originY + 0.5, 0.8, [1.0, 1.0, 1.0, 0.06], 0.0);
 
         // Left Driver Climate Capsule
         GaugeComponents.appendRoundedPanel(buf, {
@@ -527,18 +520,22 @@ export const GraphicalInterfaceWidgets = {
         const midY   = originY + 20.0;
         const backCx = originX + 18.0;
         this.registerInteractiveZone(hitRegions, backCmd, backCx, midY, 38.0, 36.0);
-        appendFilledDisc(buf, backCx, midY, 15.5, backHovered ? [0.18, 0.21, 0.27, 0.98] : [0.115, 0.125, 0.150, 0.95]);
-        GaugeComponents.appendChevronSignal(buf, backCx + 1.5, midY, 5.2, 1.8, 3.6, kPi, 0.0, [0.92, 0.95, 1.0, 1.0]);
-        GaugeComponents.appendText(buf, typeface, titleText, originX + 44.0, midY, 14.5, [0.96, 0.97, 0.99, 1.0], "left", 0.12);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: backCx, centerY: midY, widthPx: 30.0, heightPx: 30.0, cornerRadiusPx: 15.0,
+            borderThicknessPx: 1.0,
+            primaryColor: backHovered ? [0.16, 0.17, 0.19, 1.0] : [0.095, 0.098, 0.108, 1.0],
+            secondaryColor: [1.0, 1.0, 1.0, backHovered ? 0.16 : 0.06],
+        });
+        GaugeComponents.appendChevronSignal(buf, backCx + 1.5, midY, 4.8, 1.6, 3.4, kPi, 0.0, [0.92, 0.94, 0.97, 0.96]);
+        GaugeComponents.appendText(buf, typeface, titleText, originX + 44.0, midY, 14.0, [0.95, 0.96, 0.98, 0.98], "left", 0.04);
 
         if (subtitleText)
         {
-            const ac = accentTint ?? [0.52, 0.75, 1.0, 1.0];
             GaugeComponents.appendText(
-                buf, typeface, subtitleText, originX + widthPx - 6.0, midY, 10.0,
-                [ac[0] * 0.40 + 0.50, ac[1] * 0.40 + 0.50, ac[2] * 0.40 + 0.52, 0.86], "right", 0.1);
+                buf, typeface, subtitleText, originX + widthPx - 6.0, midY, 9.8,
+                [0.54, 0.56, 0.62, 0.90], "right", 0.04);
         }
-        GaugeComponents.appendOrientedBar(buf, originX, originY + 42.0, originX + widthPx, originY + 42.0, 0.8, [1.0, 1.0, 1.0, 0.065], 0.0);
+        GaugeComponents.appendOrientedBar(buf, originX, originY + 42.0, originX + widthPx, originY + 42.0, 0.8, [1.0, 1.0, 1.0, 0.055], 0.0);
     },
 
     appendSquircleApplicationIcon(buf, hitRegions, typeface, command, desc)
@@ -1522,5 +1519,662 @@ export const GraphicalInterfaceWidgets = {
             appendFilledDisc(buf, cx + 8.0, cy - 4.0, 8.5, st.fg1);
         }
         buf.popClipRegion();
+    },
+
+    //====================================================================================================================
+    // FLAGSHIP AUTOMOTIVE TELEMETRY & SCHEMATIC WIDGETS (Ref 0bab2767 + Refs 1-5)
+    //====================================================================================================================
+
+    // Clean top-level pill tab bar matching 0bab2767 (active pill #222428, inactive bare muted text)
+    appendPillNavigationTabs(buf, hitRegions, typeface, originX, centerY, tabs, activeIndex, hoveredCommand)
+    {
+        let x = originX;
+        for (let i = 0; i < tabs.length; i++)
+        {
+            const tab    = tabs[i];
+            const w      = tab.widthPx ?? (Math.max(76.0, tab.label.length * 7.2 + 28.0));
+            const cx     = x + 0.5 * w;
+            const active = (i === activeIndex);
+            const hover  = (hoveredCommand === tab.command);
+
+            this.registerInteractiveZone(hitRegions, tab.command, cx, centerY, w, 34.0);
+            if (active || hover)
+            {
+                GaugeComponents.appendRoundedPanel(buf, {
+                    centerX: cx, centerY, widthPx: w, heightPx: 30.0, cornerRadiusPx: 15.0,
+                    borderThicknessPx: active ? 1.0 : 0.0,
+                    primaryColor: active ? [0.145, 0.152, 0.164, 1.0] : [0.105, 0.110, 0.120, 0.85],
+                    secondaryColor: [1.0, 1.0, 1.0, 0.09],
+                });
+            }
+            GaugeComponents.appendText(
+                buf, typeface, tab.label, cx, centerY, 10.6,
+                active ? [0.96, 0.97, 0.99, 1.0] : (hover ? [0.84, 0.86, 0.90, 0.96] : [0.56, 0.58, 0.62, 0.92]),
+                "center", 0.04);
+            x += w + 6.0;
+        }
+    },
+
+    // Precision KPI bento card (0bab2767: semantic status dot/triangle, muted caption, split-tone thin numeric readout)
+    appendPrecisionKpiCard(buf, typeface, desc)
+    {
+        const cx = desc.centerX, cy = desc.centerY, w = desc.widthPx, h = desc.heightPx;
+        this.appendSurfaceContainer(buf, {
+            centerX: cx, centerY: cy, widthPx: w, heightPx: h, cornerRadiusPx: 20.0,
+            primaryTint: [0.075, 0.078, 0.085, 0.98],
+        });
+
+        const leftX = cx - 0.5 * w + 18.0;
+        const rightX = cx + 0.5 * w - 18.0;
+        const topY = cy - 0.5 * h + 20.0;
+
+        // Semantic status badge (ok = green check circle, warn = red triangle, amber = amber dot)
+        if (desc.statusKind === "ok")
+        {
+            appendFilledDisc(buf, leftX + 6.0, topY, 6.8, [0.30, 0.82, 0.44, 1.0]);
+            appendCheckmarkSymbol(buf, leftX + 6.0, topY, 0.52, [0.04, 0.10, 0.06, 1.0]);
+        }
+        else if (desc.statusKind === "warn")
+        {
+            GaugeComponents.appendOrientedBar(buf, leftX + 6.0, topY - 6.0, leftX, topY + 5.0, 2.2, [0.92, 0.22, 0.22, 1.0], 0.8);
+            GaugeComponents.appendOrientedBar(buf, leftX + 6.0, topY - 6.0, leftX + 12.0, topY + 5.0, 2.2, [0.92, 0.22, 0.22, 1.0], 0.8);
+            GaugeComponents.appendOrientedBar(buf, leftX, topY + 5.0, leftX + 12.0, topY + 5.0, 2.2, [0.92, 0.22, 0.22, 1.0], 0.8);
+        }
+        else if (desc.statusKind === "amber")
+        {
+            appendFilledDisc(buf, leftX + 6.0, topY, 5.5, [0.96, 0.62, 0.14, 1.0]);
+        }
+        else
+        {
+            appendFilledDisc(buf, leftX + 6.0, topY, 4.5, [0.34, 0.82, 0.74, 0.95]);
+        }
+
+        // Subtle top-right diagonal arrow cue (↗)
+        if (desc.showExpandArrow)
+        {
+            const ax = rightX - 4.0, ay = topY;
+            const col = [0.56, 0.58, 0.63, 0.85];
+            GaugeComponents.appendOrientedBar(buf, ax - 5.0, ay + 5.0, ax + 3.0, ay - 3.0, 1.1, col, 0.3);
+            GaugeComponents.appendOrientedBar(buf, ax - 2.0, ay - 3.0, ax + 3.0, ay - 3.0, 1.1, col, 0.3);
+            GaugeComponents.appendOrientedBar(buf, ax + 3.0, ay - 3.0, ax + 3.0, ay + 2.0, 1.1, col, 0.3);
+        }
+
+        GaugeComponents.appendText(
+            buf, typeface, desc.labelText ?? "",
+            leftX, cy + 12.0, 10.2, [0.60, 0.62, 0.67, 0.92], "left", 0.04);
+
+        const valScale = desc.valueScalePx ?? 24.0;
+        const unitText = desc.unitText ?? "";
+        const unitPad  = unitText ? (unitText.length * 6.8 + 8.0) : 0.0;
+        GaugeComponents.appendText(
+            buf, typeface, desc.valueText ?? "0",
+            rightX - unitPad, cy + 4.0, valScale, [0.95, 0.96, 0.98, 1.0], "right", 0.02);
+        if (unitText)
+        {
+            GaugeComponents.appendText(
+                buf, typeface, unitText,
+                rightX, cy + 8.0, 11.0, [0.46, 0.48, 0.53, 0.90], "right", 0.04);
+        }
+    },
+
+    // Operational Efficiency precision telemetry line chart (0bab2767: split-tone 78.3%, dashed Target line, peak spans)
+    appendOperationalEfficiencyChart(buf, typeface, desc)
+    {
+        const cx = desc.centerX, cy = desc.centerY, w = desc.widthPx, h = desc.heightPx;
+        this.appendSurfaceContainer(buf, {
+            centerX: cx, centerY: cy, widthPx: w, heightPx: h, cornerRadiusPx: 22.0,
+            primaryTint: [0.075, 0.078, 0.085, 0.98],
+        });
+
+        const leftX  = cx - 0.5 * w + 20.0;
+        const rightX = cx + 0.5 * w - 20.0;
+        const topY   = cy - 0.5 * h + 22.0;
+        const botY   = cy + 0.5 * h - 16.0;
+
+        GaugeComponents.appendText(buf, typeface, desc.titleText ?? "Operational Efficiency", leftX, topY, 11.4, [0.84, 0.86, 0.90, 0.96], "left", 0.04);
+
+        // Diagonal arrow top-right
+        const arX = rightX - 4.0, arY = topY;
+        GaugeComponents.appendOrientedBar(buf, arX - 5.0, arY + 5.0, arX + 3.0, arY - 3.0, 1.1, [0.62, 0.64, 0.69, 0.85], 0.3);
+        GaugeComponents.appendOrientedBar(buf, arX - 2.0, arY - 3.0, arX + 3.0, arY - 3.0, 1.1, [0.62, 0.64, 0.69, 0.85], 0.3);
+        GaugeComponents.appendOrientedBar(buf, arX + 3.0, arY - 3.0, arX + 3.0, arY + 2.0, 1.1, [0.62, 0.64, 0.69, 0.85], 0.3);
+
+        // Split-tone large value: "78" bright white + ".3 %" dimmed graphite
+        const majorStr = desc.majorValueText ?? "78";
+        const minorStr = desc.minorValueText ?? ".3";
+        const unitStr  = desc.unitText ?? "%";
+        GaugeComponents.appendText(buf, typeface, majorStr, leftX, topY + 34.0, 29.0, [0.95, 0.96, 0.98, 1.0], "left", 0.02);
+        const minorX = leftX + majorStr.length * 20.5 + 3.0;
+        GaugeComponents.appendText(buf, typeface, minorStr, minorX, topY + 34.0, 29.0, [0.42, 0.44, 0.48, 0.92], "left", 0.02);
+        GaugeComponents.appendText(buf, typeface, unitStr, minorX + minorStr.length * 18.5 + 4.0, topY + 40.0, 10.5, [0.56, 0.58, 0.63, 0.90], "left", 0.04);
+
+        // Chart plot rectangle
+        const plotL = leftX;
+        const plotR = rightX - 36.0;
+        const plotT = topY + 66.0;
+        const plotB = botY - 18.0;
+        const plotW = plotR - plotL;
+        const plotH = plotB - plotT;
+
+        GaugeComponents.appendText(buf, typeface, desc.targetLabel ?? "Target:", plotL, plotT - 10.0, 8.8, [0.48, 0.50, 0.55, 0.88], "left", 0.04);
+        GaugeComponents.appendText(buf, typeface, desc.targetValue ?? ">80%", plotR + 34.0, plotT - 10.0, 8.8, [0.60, 0.62, 0.67, 0.90], "right", 0.04);
+
+        // Dashed horizontal target threshold line (at ~78% height)
+        const targetY = plotB - plotH * 0.72;
+        for (let dx = 0; dx < plotW; dx += 14.0)
+        {
+            GaugeComponents.appendOrientedBar(
+                buf, plotL + dx, targetY, Math.min(plotR, plotL + dx + 6.5), targetY,
+                0.8, [0.52, 0.54, 0.60, 0.38], 0.0);
+        }
+
+        // Y-axis ticks (100%, 75%, 50%, 25%)
+        const yLabels = ["100%", "75%", "50%", "25%"];
+        for (let yi = 0; yi < 4; yi++)
+        {
+            const yPos = plotT + (yi / 3.0) * plotH;
+            GaugeComponents.appendText(buf, typeface, yLabels[yi], rightX, yPos, 8.2, [0.46, 0.48, 0.52, 0.85], "right", 0.04);
+        }
+
+        // Animated precision efficiency waveform with highlighted peak columns
+        const phase = (desc.phaseSec ?? 0.0) * 0.45;
+        const samples = 44;
+        const pts = [];
+        for (let i = 0; i < samples; i++)
+        {
+            const t = i / (samples - 1);
+            const base = 0.42
+                + 0.16 * Math.sin(t * 11.5 + phase)
+                + 0.10 * Math.cos(t * 24.0 - phase * 1.3)
+                + 0.06 * Math.sin(t * 47.0);
+            // Two crisp highlighted peaks (around t=0.42 and t=0.82) + amber dip around t=0.14
+            const peak1 = 0.34 * Math.exp(-Math.pow((t - 0.44) / 0.055, 2.0));
+            const peak2 = 0.28 * Math.exp(-Math.pow((t - 0.82) / 0.050, 2.0));
+            const dip   = -0.22 * Math.exp(-Math.pow((t - 0.14) / 0.040, 2.0));
+            const v = Math.max(0.12, Math.min(0.95, base + peak1 + peak2 + dip));
+            pts.push({ x: plotL + t * plotW, y: plotB - v * plotH, t, v });
+        }
+
+        // Subtle translucent vertical column fill beneath the two peaks
+        for (const pCenter of [0.44, 0.82])
+        {
+            const colX = plotL + pCenter * plotW;
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: colX, centerY: 0.5 * (targetY + plotB),
+                widthPx: plotW * 0.085, heightPx: plotB - targetY, cornerRadiusPx: 3.0, gradientMode: 1.0,
+                primaryColor: [1.0, 1.0, 1.0, 0.075], secondaryColor: [1.0, 1.0, 1.0, 0.01],
+            });
+        }
+
+        // Draw segmented precision curve
+        for (let i = 0; i < samples - 1; i++)
+        {
+            const a = pts[i], b = pts[i + 1];
+            const isPeak = (a.y < targetY || b.y < targetY);
+            const isDip  = (a.t > 0.10 && a.t < 0.19);
+            const col = isPeak
+                ? [0.96, 0.97, 0.99, 0.96]
+                : (isDip ? [0.96, 0.60, 0.18, 0.92] : [0.46, 0.48, 0.54, 0.72]);
+            GaugeComponents.appendOrientedBar(buf, a.x, a.y, b.x, b.y, isPeak ? 1.55 : 1.05, col, 0.3);
+        }
+
+        // Crisp circular highlight nodes at peak/dip edges
+        for (const idx of [5, 8, 17, 21, 34, 38])
+        {
+            const p = pts[idx];
+            if (!p) continue;
+            const isAmber = idx <= 8;
+            appendFilledDisc(buf, p.x, p.y, 2.6, isAmber ? [0.98, 0.62, 0.18, 1.0] : [0.97, 0.98, 1.0, 1.0]);
+        }
+
+        // X-axis time ticks
+        const xLabels = desc.xLabels ?? ["06:00", "09:00", "12:00", "15:00", "18:00", "21:00"];
+        for (let xi = 0; xi < xLabels.length; xi++)
+        {
+            const xPos = plotL + (xi / Math.max(1, xLabels.length - 1)) * plotW;
+            GaugeComponents.appendText(buf, typeface, xLabels[xi], xPos, botY, 8.0, [0.44, 0.46, 0.50, 0.82], "center", 0.04);
+        }
+    },
+
+    // Ref 1 (3821dd9a) + Ref 3 (9fd09253): Concentric circular HUD reticle + symmetrical metallic curved gauges + amber pointers + corner brackets
+    appendCircularHudReticleStage(buf, typeface, desc)
+    {
+        const cx = desc.centerX, cy = desc.centerY;
+        const r  = desc.radiusPx ?? 198.0;
+        const w  = desc.frameWidthPx ?? (r * 2.55);
+        const h  = desc.frameHeightPx ?? (r * 2.22);
+
+        // Ultra-thin outer circular ring & secondary inner ring
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: r - 0.8, outerRadiusPx: r,
+            startAngleRad: 0.0, sweepAngleRad: Math.PI * 2.0, roundCaps: false,
+            startColor: [0.85, 0.87, 0.90, 0.14], endColor: [0.85, 0.87, 0.90, 0.14],
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: r * 0.63 - 0.7, outerRadiusPx: r * 0.63,
+            startAngleRad: 0.0, sweepAngleRad: Math.PI * 2.0, roundCaps: false,
+            startColor: [0.92, 0.58, 0.22, 0.20], endColor: [0.85, 0.87, 0.90, 0.12],
+        });
+
+        // Symmetrical left & right brushed-metallic curved telemetry arc housings (Ref 1)
+        const leftFrac  = Math.max(0.05, Math.min(1.0, desc.leftArcFrac01 ?? 0.62));
+        const rightFrac = Math.max(0.05, Math.min(1.0, desc.rightArcFrac01 ?? 0.74));
+        const arcInner  = r * 0.77;
+        const arcOuter  = r * 0.84;
+
+        // Left housing track + active fill
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: arcInner, outerRadiusPx: arcOuter,
+            startAngleRad: Math.PI * 0.72, sweepAngleRad: Math.PI * 0.56, roundCaps: false,
+            startColor: [0.22, 0.23, 0.25, 0.82], endColor: [0.15, 0.16, 0.18, 0.82],
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: arcInner + 1.5, outerRadiusPx: arcOuter - 1.5,
+            startAngleRad: Math.PI * 1.28 - Math.PI * 0.56 * leftFrac,
+            sweepAngleRad: Math.PI * 0.56 * leftFrac, roundCaps: false,
+            startColor: [0.68, 0.72, 0.76, 0.55], endColor: [0.94, 0.95, 0.98, 0.85],
+        });
+
+        // Right housing track + active fill
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: arcInner, outerRadiusPx: arcOuter,
+            startAngleRad: -Math.PI * 0.28, sweepAngleRad: Math.PI * 0.56, roundCaps: false,
+            startColor: [0.15, 0.16, 0.18, 0.82], endColor: [0.22, 0.23, 0.25, 0.82],
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: arcInner + 1.5, outerRadiusPx: arcOuter - 1.5,
+            startAngleRad: Math.PI * 0.28 - Math.PI * 0.56 * rightFrac,
+            sweepAngleRad: Math.PI * 0.56 * rightFrac, roundCaps: false,
+            startColor: [0.95, 0.58, 0.20, 0.88], endColor: [0.96, 0.97, 0.99, 0.78],
+        });
+
+        // Delicate secondary tick arcs inside left/right housings
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: r * 0.70, outerRadiusPx: r * 0.708,
+            startAngleRad: Math.PI * 0.78, sweepAngleRad: Math.PI * 0.44, roundCaps: false,
+            startColor: [0.85, 0.88, 0.92, 0.22], endColor: [0.85, 0.88, 0.92, 0.22],
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: r * 0.70, outerRadiusPx: r * 0.708,
+            startAngleRad: -Math.PI * 0.22, sweepAngleRad: Math.PI * 0.44, roundCaps: false,
+            startColor: [0.85, 0.88, 0.92, 0.22], endColor: [0.85, 0.88, 0.92, 0.22],
+        });
+
+        // 4 subtle amber directional chevron pointers (Top, Bottom, Left, Right — Ref 1)
+        const amber = [0.95, 0.56, 0.14, 0.92];
+        GaugeComponents.appendChevronSignal(buf, cx, cy - r * 0.78, 5.2, 2.0, 3.6,  Math.PI * 0.5, 0.0, amber);
+        GaugeComponents.appendChevronSignal(buf, cx, cy + r * 0.78, 5.2, 2.0, 3.6, -Math.PI * 0.5, 0.0, amber);
+        GaugeComponents.appendChevronSignal(buf, cx - r * 0.56, cy, 5.2, 2.0, 3.6,  0.0,           0.0, amber);
+        GaugeComponents.appendChevronSignal(buf, cx + r * 0.56, cy, 5.2, 2.0, 3.6,  Math.PI,       0.0, amber);
+
+        // Horizontal hairline calibration rails extending left & right
+        const railCol = [0.75, 0.78, 0.82, 0.22];
+        GaugeComponents.appendOrientedBar(buf, cx - 0.5 * w + 10.0, cy, cx - r - 8.0, cy, 0.8, railCol, 0.0);
+        GaugeComponents.appendOrientedBar(buf, cx + r + 8.0, cy, cx + 0.5 * w - 10.0, cy, 0.8, railCol, 0.0);
+
+        // Ref 3 crisp technical corner brackets [ ]
+        const bx0 = cx - 0.5 * w, bx1 = cx + 0.5 * w;
+        const by0 = cy - 0.5 * h, by1 = cy + 0.5 * h;
+        const bLen = 12.0;
+        const brCol = [0.82, 0.85, 0.90, 0.34];
+        GaugeComponents.appendOrientedBar(buf, bx0, by0, bx0 + bLen, by0, 1.1, brCol, 0.0);
+        GaugeComponents.appendOrientedBar(buf, bx0, by0, bx0, by0 + bLen, 1.1, brCol, 0.0);
+        GaugeComponents.appendOrientedBar(buf, bx1, by0, bx1 - bLen, by0, 1.1, brCol, 0.0);
+        GaugeComponents.appendOrientedBar(buf, bx1, by0, bx1, by0 + bLen, 1.1, brCol, 0.0);
+        GaugeComponents.appendOrientedBar(buf, bx0, by1, bx0 + bLen, by1, 1.1, brCol, 0.0);
+        GaugeComponents.appendOrientedBar(buf, bx0, by1, bx0, by1 - bLen, 1.1, brCol, 0.0);
+        GaugeComponents.appendOrientedBar(buf, bx1, by1, bx1 - bLen, by1, 1.1, brCol, 0.0);
+        GaugeComponents.appendOrientedBar(buf, bx1, by1, bx1, by1 - bLen, 1.1, brCol, 0.0);
+
+        // Clean left/right arc captions positioned inside the circular reticle frame (zero border clip)
+        if (desc.leftLabel)
+        {
+            GaugeComponents.appendText(buf, typeface, desc.leftLabel, cx - r * 0.86, cy - r * 0.72, 8.6, [0.58, 0.60, 0.65, 0.90], "center", 0.08);
+        }
+        if (desc.rightLabel)
+        {
+            GaugeComponents.appendText(buf, typeface, desc.rightLabel, cx + r * 0.86, cy - r * 0.72, 8.6, [0.58, 0.60, 0.65, 0.90], "center", 0.08);
+        }
+    },
+
+    // Ref 2 (1a277bc0) + Ref 4 (91eb6771): Top-Down X-Ray Drivetrain & Thermal TPMS Blueprint
+    appendTopDownTpmsBlueprint(buf, typeface, desc)
+    {
+        const cx = desc.centerX, cy = desc.centerY;
+        const s  = desc.scale ?? 1.0;
+        const showDrivetrain = desc.showDrivetrain !== false;
+        const scanPhase = desc.scanPhase ?? -1.0;
+
+        const bodyW = 68.0 * s;
+        const bodyH = 152.0 * s;
+
+        // Wireframe body shell contour (crisp blueprint outline + greenhouse canopy)
+        const wireCol = showDrivetrain ? [0.24, 0.72, 0.82, 0.42] : [0.68, 0.72, 0.78, 0.36];
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx, centerY: cy, widthPx: bodyW, heightPx: bodyH, cornerRadiusPx: 26.0 * s,
+            borderThicknessPx: 1.1, primaryColor: [0.055, 0.065, 0.072, 0.85], secondaryColor: wireCol,
+        });
+        // Cabin greenhouse inner wireframe ellipse
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx, centerY: cy + 6.0 * s, widthPx: bodyW * 0.70, heightPx: bodyH * 0.56, cornerRadiusPx: 18.0 * s,
+            borderThicknessPx: 0.9, primaryColor: [0.04, 0.05, 0.06, 0.0], secondaryColor: [wireCol[0], wireCol[1], wireCol[2], 0.28],
+        });
+
+        // Glowing emerald-cyan internal drivetrain schematic (Ref 2: front axle, propshaft, rear engine/transaxle)
+        if (showDrivetrain)
+        {
+            const emGlow = [0.20, 0.92, 0.64, 0.86];
+            const emSoft = [0.16, 0.76, 0.58, 0.38];
+            const frontY = cy - 46.0 * s;
+            const rearY  = cy + 44.0 * s;
+
+            // Front steering rack & double-wishbone arms
+            GaugeComponents.appendOrientedBar(buf, cx - 28.0 * s, frontY, cx + 28.0 * s, frontY, 2.2 * s, emGlow, 1.0);
+            GaugeComponents.appendOrientedBar(buf, cx - 22.0 * s, frontY - 6.0 * s, cx - 8.0 * s, frontY, 1.2 * s, emSoft, 0.4);
+            GaugeComponents.appendOrientedBar(buf, cx + 22.0 * s, frontY - 6.0 * s, cx + 8.0 * s, frontY, 1.2 * s, emSoft, 0.4);
+
+            // Central torque tube / driveshaft
+            GaugeComponents.appendOrientedBar(buf, cx, frontY, cx, rearY - 12.0 * s, 2.6 * s, emGlow, 1.0);
+
+            // Mid/rear engine & transaxle glowing assembly
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: cx, centerY: rearY - 6.0 * s, widthPx: 26.0 * s, heightPx: 36.0 * s, cornerRadiusPx: 5.0 * s,
+                borderThicknessPx: 1.2, primaryColor: [0.14, 0.58, 0.42, 0.45], secondaryColor: emGlow,
+                haloRadiusPx: 4.0 * s,
+            });
+            // Cylinder bank detail ribs
+            for (let ri = -1; ri <= 1; ri++)
+            {
+                const ry = rearY - 6.0 * s + ri * 8.0 * s;
+                GaugeComponents.appendOrientedBar(buf, cx - 10.0 * s, ry, cx + 10.0 * s, ry, 1.1 * s, emGlow, 0.4);
+            }
+            // Rear axle half-shafts
+            GaugeComponents.appendOrientedBar(buf, cx - 28.0 * s, rearY + 4.0 * s, cx + 28.0 * s, rearY + 4.0 * s, 2.2 * s, emGlow, 1.0);
+        }
+
+        // 4 color-coded thermal/load tyres (cool cyan <-> warm amber-orange matching Refs 2 & 4)
+        const wheels = desc.wheels ?? [
+            { pressureBar: 2.54, treadTempC: 36.0 },
+            { pressureBar: 2.54, treadTempC: 48.0 },
+            { pressureBar: 2.52, treadTempC: 42.0 },
+            { pressureBar: 2.54, treadTempC: 68.0 },
+        ];
+        const offsets = [
+            { dx: -33.0 * s, dy: -46.0 * s, align: "right", tx: -46.0 * s }, // FL
+            { dx:  33.0 * s, dy: -46.0 * s, align: "left",  tx:  46.0 * s }, // FR
+            { dx: -33.0 * s, dy:  44.0 * s, align: "right", tx: -46.0 * s }, // RL
+            { dx:  33.0 * s, dy:  44.0 * s, align: "left",  tx:  46.0 * s }, // RR
+        ];
+        for (let i = 0; i < 4; i++)
+        {
+            const wData = wheels[i] ?? { pressureBar: 2.54, treadTempC: 32.0 };
+            const tempC = wData.treadTempC ?? wData.treadTemperatureCelsius ?? 32.0;
+            const kpa   = Math.round((wData.pressureBar ?? 2.54) * 100.0);
+            const hot01 = Math.max(0.0, Math.min(1.0, (tempC - 30.0) / 55.0));
+            // Cool cyan (#38BDF8) -> Warm Amber/Orange (#F97316)
+            const tireCol = desc.amberTyres
+                ? [0.94, 0.54, 0.16, 0.92]
+                : [0.18 + 0.78 * hot01, 0.74 - 0.24 * hot01, 0.92 - 0.76 * hot01, 0.95];
+
+            const wx = cx + offsets[i].dx;
+            const wy = cy + offsets[i].dy;
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: wx, centerY: wy, widthPx: 12.5 * s, heightPx: 30.0 * s, cornerRadiusPx: 4.0 * s,
+                borderThicknessPx: 1.1, haloRadiusPx: 3.0 * s,
+                primaryColor: [tireCol[0] * 0.35, tireCol[1] * 0.35, tireCol[2] * 0.35, 0.92],
+                secondaryColor: tireCol,
+            });
+
+            if (desc.showCallouts !== false)
+            {
+                const tx = cx + offsets[i].tx;
+                GaugeComponents.appendText(
+                    buf, typeface, `${kpa} kPa`, tx, wy - 6.0, 9.2, [0.92, 0.94, 0.97, 0.96], offsets[i].align, 0.04);
+                GaugeComponents.appendText(
+                    buf, typeface, `${Math.round(tempC)} C`, tx, wy + 7.5, 8.6, [0.58, 0.61, 0.66, 0.90], offsets[i].align, 0.04);
+            }
+        }
+
+        // Optional animated cyan laser-scan sweep bar (Ref 3)
+        if (scanPhase >= 0.0)
+        {
+            const sweep01 = 0.5 + 0.5 * Math.sin(scanPhase * 1.6);
+            const scanY   = (cy - 0.5 * bodyH) + sweep01 * bodyH;
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: cx, centerY: scanY, widthPx: bodyW + 30.0 * s, heightPx: 6.0 * s, cornerRadiusPx: 3.0,
+                haloRadiusPx: 8.0 * s,
+                primaryColor: [0.22, 0.80, 1.00, 0.72], secondaryColor: [0.22, 0.80, 1.00, 0.0],
+            });
+            GaugeComponents.appendOrientedBar(buf, cx - 0.5 * bodyW - 14.0 * s, scanY, cx + 0.5 * bodyW + 14.0 * s, scanY, 1.5, [0.80, 0.96, 1.0, 0.96], 0.5);
+        }
+    },
+
+    // Ref 5 (f4a32b90): Ultrasonic Proximity Sensor Radar (25/50/75/100cm rings + Steer XX° crimson arc + obstacle hatch + compass)
+    appendUltrasonicSensorRadar(buf, typeface, desc)
+    {
+        const cx = desc.centerX, cy = desc.centerY;
+        const r  = desc.radiusPx ?? 138.0;
+        const steerDeg = Math.max(-35.0, Math.min(35.0, desc.steerDegrees ?? 14.0));
+
+        // 4 concentric dark proximity range rings (25cm, 50cm, 75cm, 100cm)
+        const ringRadii = [0.36, 0.56, 0.76, 0.96];
+        const ringText  = ["25cm", "50cm", "75cm", "100cm"];
+        for (let i = 0; i < 4; i++)
+        {
+            const rr = r * ringRadii[i];
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: cx, centerY: cy, innerRadiusPx: rr - 0.8, outerRadiusPx: rr,
+                startAngleRad: -Math.PI * 0.92, sweepAngleRad: Math.PI * 0.84, roundCaps: false,
+                startColor: [0.68, 0.72, 0.78, 0.14 + i * 0.04], endColor: [0.68, 0.72, 0.78, 0.14 + i * 0.04],
+            });
+            GaugeComponents.appendText(
+                buf, typeface, ringText[i], cx, cy - rr + 7.0, 7.6, [0.46, 0.48, 0.54, 0.86], "center", 0.04);
+        }
+
+        // Top graduated steering angle arc + crimson active steering wedge & pointer needle
+        const steerR = r * 1.04;
+        const tickCount = 29;
+        for (let ti = 0; ti < tickCount; ti++)
+        {
+            const frac = (ti / (tickCount - 1)) * 2.0 - 1.0; // -1..+1
+            const ang  = -Math.PI * 0.5 + frac * 0.62;
+            const major = (ti % 4 === 0);
+            const r0 = steerR - (major ? 7.0 : 4.0);
+            const r1 = steerR + 2.0;
+            GaugeComponents.appendOrientedBar(
+                buf,
+                cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0,
+                cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1,
+                major ? 1.1 : 0.7, [0.66, 0.70, 0.76, major ? 0.52 : 0.28], 0.0);
+        }
+
+        const steerSweep = (steerDeg / 35.0) * 0.58;
+        const crimson = [0.92, 0.14, 0.24, 0.96];
+        if (Math.abs(steerSweep) > 0.01)
+        {
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: cx, centerY: cy, innerRadiusPx: steerR - 8.0, outerRadiusPx: steerR + 1.0,
+                startAngleRad: steerSweep > 0 ? -Math.PI * 0.5 : -Math.PI * 0.5 + steerSweep,
+                sweepAngleRad: Math.abs(steerSweep), roundCaps: false,
+                startColor: crimson, endColor: [0.98, 0.24, 0.34, 0.96],
+            });
+        }
+        // Center zero marker & active pointer ray
+        GaugeComponents.appendOrientedBar(buf, cx, cy - steerR - 8.0, cx, cy - steerR + 6.0, 1.4, crimson, 0.0);
+        const needleAng = -Math.PI * 0.5 + steerSweep;
+        GaugeComponents.appendOrientedBar(
+            buf,
+            cx + Math.cos(needleAng) * (r * 0.50), cy + Math.sin(needleAng) * (r * 0.50),
+            cx + Math.cos(needleAng) * (steerR + 2.0), cy + Math.sin(needleAng) * (steerR + 2.0),
+            1.2, crimson, 0.0);
+
+        // Top Steer XX° readout
+        GaugeComponents.appendText(buf, typeface, "Steer", cx - 10.0, cy - steerR - 18.0, 9.2, [0.60, 0.62, 0.68, 0.90], "right", 0.04);
+        GaugeComponents.appendText(buf, typeface, `${Math.round(Math.abs(steerDeg))}°`, cx + 8.0, cy - steerR - 18.0, 13.5, [0.96, 0.97, 0.99, 1.0], "left", 0.04);
+
+        // Hatched crimson ultrasonic obstacle wedge on front-left sector when obstacle is within range
+        const obsProx = desc.obstacleProximity01 ?? 0.62;
+        if (obsProx > 0.15)
+        {
+            const obsR0 = r * 0.52;
+            const obsR1 = r * (0.56 + 0.24 * obsProx);
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: cx, centerY: cy, innerRadiusPx: obsR0, outerRadiusPx: obsR1,
+                startAngleRad: -Math.PI * 0.78, sweepAngleRad: 0.42, roundCaps: false,
+                startColor: [0.85, 0.12, 0.20, 0.26], endColor: [0.95, 0.18, 0.28, 0.42],
+            });
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: cx, centerY: cy, innerRadiusPx: obsR1 - 1.5, outerRadiusPx: obsR1,
+                startAngleRad: -Math.PI * 0.78, sweepAngleRad: 0.42, roundCaps: false,
+                startColor: crimson, endColor: crimson,
+            });
+        }
+
+        // Top-down vehicle nose silhouette at center-bottom of radar
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx, centerY: cy + 32.0, widthPx: 74.0, heightPx: 112.0, cornerRadiusPx: 30.0,
+            borderThicknessPx: 1.2, gradientMode: 1.0,
+            primaryColor: [0.36, 0.38, 0.42, 0.92], secondaryColor: [0.10, 0.11, 0.13, 0.95],
+        });
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx, centerY: cy + 44.0, widthPx: 54.0, heightPx: 60.0, cornerRadiusPx: 16.0,
+            borderThicknessPx: 1.0, primaryColor: [0.06, 0.065, 0.075, 0.92], secondaryColor: [0.75, 0.78, 0.84, 0.24],
+        });
+
+        // Bottom linear compass heading (117° SE)
+        const heading = Math.round(desc.headingDeg ?? 117);
+        GaugeComponents.appendText(buf, typeface, `${heading}° SE`, cx, cy + 72.0, 11.4, [0.95, 0.96, 0.98, 1.0], "center", 0.06);
+        const compY = cy + 92.0;
+        for (let ci = -10; ci <= 10; ci++)
+        {
+            const tx = cx + ci * 9.5;
+            const maj = (ci % 5 === 0);
+            GaugeComponents.appendOrientedBar(buf, tx, compY - (maj ? 6.0 : 3.0), tx, compY + 3.0, maj ? 1.1 : 0.7, [0.58, 0.60, 0.66, maj ? 0.55 : 0.28], 0.0);
+        }
+        appendFilledDisc(buf, cx, compY + 1.0, 3.0, crimson);
+    },
+
+    // Ref 5 (f4a32b90): Circular Pitch / Roll Vehicle Attitude Inclinometer with crimson horizon & tilting vehicle silhouette
+    appendVehicleAttitudeInclinometer(buf, typeface, desc)
+    {
+        const cx = desc.centerX, cy = desc.centerY;
+        const r  = desc.radiusPx ?? 56.0;
+        const angleRad = desc.angleRad ?? 0.0;
+        const isPitch  = desc.mode === "pitch";
+        const crimson  = [0.92, 0.16, 0.26, 0.96];
+
+        // Subtle obsidian dial disc
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx, centerY: cy, widthPx: r * 2.0, heightPx: r * 2.0, cornerRadiusPx: r,
+            borderThicknessPx: 1.0,
+            primaryColor: [0.065, 0.068, 0.074, 0.96], secondaryColor: [1.0, 1.0, 1.0, 0.065],
+        });
+
+        // Left & right graduated angle tick arcs
+        for (let side = -1; side <= 1; side += 2)
+        {
+            for (let ti = -5; ti <= 5; ti++)
+            {
+                const a = (side < 0 ? Math.PI : 0.0) + ti * 0.10;
+                const r0 = r - (ti === 0 ? 11.0 : 7.0);
+                const r1 = r - 2.0;
+                GaugeComponents.appendOrientedBar(
+                    buf,
+                    cx + Math.cos(a) * r0, cy + Math.sin(a) * r0,
+                    cx + Math.cos(a) * r1, cy + Math.sin(a) * r1,
+                    ti === 0 ? 1.3 : 0.8, ti === 0 ? crimson : [0.55, 0.58, 0.64, 0.42], 0.0);
+            }
+        }
+
+        // Tilting crimson artificial horizon line across dial
+        const c = Math.cos(angleRad), s = Math.sin(angleRad);
+        const hLen = r - 11.0;
+        GaugeComponents.appendOrientedBar(
+            buf, cx - c * hLen, cy - s * hLen, cx + c * hLen, cy + s * hLen,
+            1.2, crimson, 0.0);
+
+        // Helper to draw rotated wireframe line segment in vehicle local coordinates
+        const seg = (x0, y0, x1, y1, th = 1.2, col = [0.90, 0.92, 0.96, 0.92]) => {
+            GaugeComponents.appendOrientedBar(
+                buf,
+                cx + x0 * c - y0 * s, cy + x0 * s + y0 * c,
+                cx + x1 * c - y1 * s, cy + x1 * s + y1 * c,
+                th, col, 0.4);
+        };
+
+        if (isPitch)
+        {
+            // Side-profile coupe wireframe silhouette
+            seg(-28,  4,  28,  4, 1.3);
+            seg(-26,  4, -22, -6, 1.2);
+            seg(-22, -6,  -8, -14, 1.2);
+            seg( -8, -14, 10, -14, 1.2);
+            seg( 10, -14, 24,  -4, 1.2);
+            seg( 24,  -4, 28,   4, 1.2);
+            // Wheels
+            appendFilledDisc(buf, cx - 16 * c - 5 * s, cy - 16 * s + 5 * c, 5.2, [0.85, 0.88, 0.92, 0.92]);
+            appendFilledDisc(buf, cx + 16 * c - 5 * s, cy + 16 * s + 5 * c, 5.2, [0.85, 0.88, 0.92, 0.92]);
+            appendFilledDisc(buf, cx - 16 * c - 5 * s, cy - 16 * s + 5 * c, 2.4, [0.08, 0.09, 0.10, 1.0]);
+            appendFilledDisc(buf, cx + 16 * c - 5 * s, cy + 16 * s + 5 * c, 2.4, [0.08, 0.09, 0.10, 1.0]);
+        }
+        else
+        {
+            // Rear-profile coupe wireframe silhouette (Roll)
+            seg(-21,  6,  21,  6, 1.4);
+            seg(-21,  6, -19, -5, 1.2);
+            seg(-19, -5, -12, -14, 1.2);
+            seg(-12, -14, 12, -14, 1.2);
+            seg( 12, -14, 19,  -5, 1.2);
+            seg( 19,  -5, 21,   6, 1.2);
+            // Taillight bar & wheel haunches
+            seg(-16, -2, -7, -2, 1.8, crimson);
+            seg(  7, -2, 16, -2, 1.8, crimson);
+            seg(-18,  6, -18, 12, 4.2, [0.78, 0.80, 0.85, 0.90]);
+            seg( 18,  6,  18, 12, 4.2, [0.78, 0.80, 0.85, 0.90]);
+        }
+
+        const degVal = Math.round(angleRad * 180.0 / Math.PI);
+        GaugeComponents.appendText(
+            buf, typeface, `${isPitch ? "Pitch" : "Roll"}  ${degVal >= 0 ? "+" : ""}${degVal}°`,
+            cx, cy + r - 14.0, 8.2, [0.64, 0.66, 0.72, 0.92], "center", 0.04);
+    },
+
+    // Ref 4 (91eb6771): Topographic Wireframe Elevation Ridge + Barometric / Altitude Telemetry Card
+    appendTopographicElevationCard(buf, typeface, desc)
+    {
+        const cx = desc.centerX, cy = desc.centerY, w = desc.widthPx, h = desc.heightPx;
+        this.appendSurfaceContainer(buf, {
+            centerX: cx, centerY: cy, widthPx: w, heightPx: h, cornerRadiusPx: 20.0,
+            primaryTint: [0.075, 0.078, 0.085, 0.98],
+        });
+
+        const leftX = cx - 0.5 * w + 18.0;
+        const topY  = cy - 0.5 * h + 18.0;
+
+        // Glowing amber wireframe topographic mountain ridges (Ref 4)
+        const baseY = topY + 50.0;
+        const ridgeW = w - 36.0;
+        for (let layer = 0; layer < 4; layer++)
+        {
+            const ly   = baseY - layer * 7.0;
+            const peak = 28.0 - layer * 5.0;
+            const colA = layer === 0 ? [0.95, 0.62, 0.22, 0.88] : [0.76, 0.56, 0.30, 0.42 - layer * 0.07];
+            const colB = [0.40, 0.42, 0.48, 0.22];
+            GaugeComponents.appendQuadraticBezier(
+                buf, leftX, ly, leftX + ridgeW * 0.36, ly - peak, leftX + ridgeW * 0.64, ly - peak * 0.35, 1.1, colA, colB);
+            GaugeComponents.appendQuadraticBezier(
+                buf, leftX + ridgeW * 0.42, ly - peak * 0.30, leftX + ridgeW * 0.68, ly - peak * 0.85, leftX + ridgeW, ly, 1.0, colA, colB);
+        }
+
+        // Crisp split-tone barometric pressure & elevation readouts (Ref 4)
+        const pressure = desc.pressureKpa ?? "97.5";
+        const altitude = desc.altitudeM ?? "36.4";
+        GaugeComponents.appendText(buf, typeface, pressure, leftX, baseY + 26.0, 17.5, [0.95, 0.96, 0.98, 1.0], "left", 0.02);
+        GaugeComponents.appendText(buf, typeface, "kPa", leftX + 46.0, baseY + 28.0, 10.2, [0.54, 0.56, 0.62, 0.90], "left", 0.04);
+        GaugeComponents.appendText(buf, typeface, "Barometric Pressure", leftX, baseY + 42.0, 8.6, [0.46, 0.48, 0.54, 0.88], "left", 0.04);
+
+        GaugeComponents.appendText(buf, typeface, altitude, leftX, baseY + 68.0, 17.5, [0.95, 0.96, 0.98, 1.0], "left", 0.02);
+        GaugeComponents.appendText(buf, typeface, "M", leftX + 46.0, baseY + 70.0, 10.2, [0.54, 0.56, 0.62, 0.90], "left", 0.04);
+        GaugeComponents.appendText(buf, typeface, "Altitude", leftX, baseY + 84.0, 8.6, [0.46, 0.48, 0.54, 0.88], "left", 0.04);
     },
 };

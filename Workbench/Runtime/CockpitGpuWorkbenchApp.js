@@ -375,7 +375,7 @@ class CockpitGpuWorkbench
 
         this.hmiTypefaceTex = gl.createTexture();
         await Promise.all([
-            this.hmiTypeface.activatePreset("poppins"),
+            this.hmiTypeface.activatePreset("dm-sans-light"),
             this.vehicleStudio.initialize(),
         ]);
         gl.bindTexture(gl.TEXTURE_2D, this.hmiTypefaceTex);

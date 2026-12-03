@@ -419,10 +419,13 @@ VehicleCockpitInstrumentation::VehicleCockpitInstrumentation()
     HmiConfig_.ActivePage   = Frontier::Components::Instrumentation::HmiPageCategory::AppLauncherHome;
     HmiConfig_.ClusterTheme = Frontier::Components::Instrumentation::ClusterDesignTheme::SportChronoGForce;
 
-    // Try loading crisp TrueType SDF fonts from Workbench/Fonts/ immediately (falls back cleanly to geometric SDF)
-    if (const auto PoppinsPath = ResolveWorkbenchFontFile({}, "Poppins-Regular.ttf"); !PoppinsPath.empty())
+    // Try loading crisp DM Sans Light TrueType SDF font from Workbench/Fonts/ immediately (falls back cleanly to geometric SDF)
+    for (const char* Candidate : { "DMSans-Light.ttf", "DMSans-Regular.ttf", "Poppins-Regular.ttf" })
     {
-        (void)HmiTypeface_.LoadTrueTypeFile(PoppinsPath, false);
+        if (const auto FontPath = ResolveWorkbenchFontFile({}, Candidate); !FontPath.empty())
+        {
+            if (HmiTypeface_.LoadTrueTypeFile(FontPath, false)) break;
+        }
     }
     LoadClusterTypefaceByIndex(0u);
 
@@ -434,9 +437,12 @@ VehicleCockpitInstrumentation::VehicleCockpitInstrumentation()
 void VehicleCockpitInstrumentation::ConfigureRepositoryRoot(const std::filesystem::path& RepositoryRoot)
 {
     RepositoryRoot_ = RepositoryRoot;
-    if (const auto PoppinsPath = ResolveWorkbenchFontFile(RepositoryRoot_, "Poppins-Regular.ttf"); !PoppinsPath.empty())
+    for (const char* Candidate : { "DMSans-Light.ttf", "DMSans-Regular.ttf", "Poppins-Regular.ttf" })
     {
-        (void)HmiTypeface_.LoadTrueTypeFile(PoppinsPath, false);
+        if (const auto FontPath = ResolveWorkbenchFontFile(RepositoryRoot_, Candidate); !FontPath.empty())
+        {
+            if (HmiTypeface_.LoadTrueTypeFile(FontPath, false)) break;
+        }
     }
     LoadClusterTypefaceByIndex(ClusterFontIndex_);
     StudioLoadTried_ = false;

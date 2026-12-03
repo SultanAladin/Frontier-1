@@ -486,23 +486,16 @@ int main()
     // Render 9: Center-Console HMI Tablet (Vehicle Dynamics + Dyno + Chassis Thermal Page)
     Config.ActivePage   = HmiPageCategory::VehicleDynamics;
     Config.DriveProfile = VehicleDriveProfile::Sport;
-    // Render 9: Interactive Android Center-Console HMI + Full Application Suite using TrueType Poppins-Medium
+    // Render 9: Interactive Android Center-Console HMI + Full Application Suite using TrueType DM Sans Light (300)
     ProceduralTypefaceSheet AndroidTypeface {};
     AndroidTypeface.InitializeGeometricTypeface();
-    if (!AndroidTypeface.LoadTrueTypeFile("Workbench/Fonts/Poppins-Medium.ttf", false))
+    if (!AndroidTypeface.LoadTrueTypeFile("Workbench/Fonts/DMSans-Light.ttf", false))
     {
-        std::cerr << "[FAIL] Could not load Workbench/Fonts/Poppins-Medium.ttf for Android HMI renders!\n";
+        std::cerr << "[FAIL] Could not load Workbench/Fonts/DMSans-Light.ttf for Android HMI renders!\n";
         return 1;
     }
 
-    HmiEncoder.EncodeSurface(HmiBuffer, AndroidTypeface, Reading, Config);
-    RasterizePrimitiveStreamReference(HmiBuffer, AndroidTypeface, HmiEncoder.InspectWaveformTexelsRgba8(), { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
-    if (!WriteUncompressedRgbaPng(OutDir / "CenterConsoleHmiPagesRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
-    {
-        return 1;
-    }
-
-    // Render 9B..9I + Android 14 Material You App Suite & 3D ControlVehicle Studio Verification
+    // Render 9..9I + Android 14 Material You App Suite & 3D ControlVehicle Studio Verification
     {
         VehicleStudioAssets StudioAssets {};
         if (!StudioAssets.LoadFromDisk())
@@ -518,6 +511,29 @@ int main()
         constexpr uint32_t StudioW = 960u;
         constexpr uint32_t StudioH = 540u;
         std::vector<uint8_t> StudioRgba {};
+
+        HmiEncoder.EncodeSurface(HmiBuffer, AndroidTypeface, Reading, Config);
+        RenderControlVehicleStudioRgba8(StudioAssets, Reading, Config, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, HmiEncoder.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.022f, 0.026f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
+        if (!WriteUncompressedRgbaPng(OutDir / "CenterConsoleHmiPagesRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Also render Sensors & Ultrasonic Proximity Radar page (Ref 5 + Ref 0bab2767)
+        HmiInteractiveConfiguration SensorCfg = Config;
+        SensorCfg.ActivePage = HmiPageCategory::CameraTelemetry;
+        HmiEncoder.EncodeSurface(HmiBuffer, AndroidTypeface, Reading, SensorCfg);
+        RenderControlVehicleStudioRgba8(StudioAssets, Reading, SensorCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, HmiEncoder.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.022f, 0.026f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
+        if (!WriteUncompressedRgbaPng(OutDir / "HmiSensorsRadarRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
 
         CenterConsoleHmiEncoder AppHmi {};
         AppHmi.Initialize();
