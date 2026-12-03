@@ -1441,6 +1441,8 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/SimulationSpace/EffectLayers/SimulationCheckpointRing.cpp
     Engine/ParticleSpace/FireworkPatternSampler.cpp
     Engine/ParticleSpace/ParticleTemplateRegistry.cpp
+    Engine/ParticleSpace/ParticleUnifiedParameters.cpp
+    Engine/ParticleSpace/ParticleUnifiedSimulator.cpp
     Engine/ParticleSpace/CarrierSolidRegistry.cpp
     Engine/ParticleSpace/ParticleGpuSimulation.cpp
     Engine/ParticleSpace/ParticleGpuRenderer.cpp
