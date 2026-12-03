@@ -148,6 +148,18 @@ export const HmiCommand = Object.freeze({
     SliderMediaProgressScrub:   110,
     OpenAndroidHomeScreen:      111,
     OpenAllAppsDrawer:          112,
+    RideHeightDecrease:         113,
+    RideHeightIncrease:         114,
+    ToggleSuspensionBounceDemo: 115,
+    SliderRideHeightScrub:      116,
+    ArcadeSelectGameOutrun:     117,
+    ArcadeSelectGameDrift:      118,
+    ArcadeSelectGameSlalom:     119,
+    ArcadeToggleGearReverse:    120,
+    MediaPrevTrack:             121,
+    ToggleMediaShuffle:         122,
+    ToggleMediaMute:            123,
+    ToggleMediaRepeat:          124,
 });
 
 const kEditorialArticles = [
@@ -231,20 +243,20 @@ function appendRowSettingContainer(buf, typeface, cx, cy, widthPx, heightPx, tit
     GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
         centerX: cx, centerY: cy, widthPx, heightPx,
         cornerRadiusPx: 20.0,
-        primaryTint: [0.105, 0.125, 0.172, 0.96],
-        secondaryTint: [0.090, 0.108, 0.148, 0.96],
+        primaryTint: [0.094, 0.098, 0.114, 0.96],
+        secondaryTint: [0.074, 0.078, 0.092, 0.96],
         elevatedShadow: false,
     });
 
     const leftTextX = cx - 0.5 * widthPx + 24.0;
     if (subtitleText)
     {
-        GaugeComponents.appendText(buf, typeface, titleText, leftTextX, cy - 10.0, 15.0, [0.95, 0.97, 1.00, 1.0], "left", 0.2);
-        GaugeComponents.appendText(buf, typeface, subtitleText, leftTextX, cy + 13.0, 12.0, [0.60, 0.68, 0.80, 0.92], "left", 0.15);
+        GaugeComponents.appendText(buf, typeface, titleText, leftTextX, cy - 10.0, 15.0, [0.95, 0.97, 0.99, 1.0], "left", 0.2);
+        GaugeComponents.appendText(buf, typeface, subtitleText, leftTextX, cy + 13.0, 12.0, [0.64, 0.68, 0.76, 0.92], "left", 0.15);
     }
     else
     {
-        GaugeComponents.appendText(buf, typeface, titleText, leftTextX, cy, 15.0, [0.95, 0.97, 1.00, 1.0], "left", 0.2);
+        GaugeComponents.appendText(buf, typeface, titleText, leftTextX, cy, 15.0, [0.95, 0.97, 0.99, 1.0], "left", 0.2);
     }
 }
 
@@ -324,9 +336,17 @@ export class CenterConsoleHmiEncoder
         if (config.daytimeSignatureAmber === undefined)      config.daytimeSignatureAmber = false;
         if (config.welcomeLightCarpetActive === undefined)   config.welcomeLightCarpetActive = true;
         if (config.cabinAmbientColorIndex === undefined)     config.cabinAmbientColorIndex = 0;
-        if (config.rideHeightPreset === undefined)           config.rideHeightPreset = 1;  // 0=-20mm, 1=0mm, 2=+30mm
+        if (config.rideHeightPreset === undefined)           config.rideHeightPreset = 1;  // 0=-25mm, 1=0mm, 2=+45mm
+        if (config.rideHeightMillimeters === undefined)      config.rideHeightMillimeters = 0.0;
+        if (config.suspensionBounceDemoActive === undefined) config.suspensionBounceDemoActive = false;
+        if (config.suspensionHeaveMeters === undefined)      config.suspensionHeaveMeters = 0.0;
+        if (config.suspensionPitchRad === undefined)         config.suspensionPitchRad = 0.0;
+        if (config.suspensionBouncePhaseRad === undefined)   config.suspensionBouncePhaseRad = 0.0;
         if (config.suspensionStiffness01 === undefined)      config.suspensionStiffness01 = 0.62;
         if (config.antiRollFirmActive === undefined)         config.antiRollFirmActive = true;
+        if (config.mediaShuffleEnabled === undefined)        config.mediaShuffleEnabled = true;
+        if (config.mediaMuted === undefined)                 config.mediaMuted = false;
+        if (config.mediaRepeatEnabled === undefined)         config.mediaRepeatEnabled = false;
         if (config.seatingPreset === undefined)              config.seatingPreset = 0;     // 0=Sport, 1=Lounge, 2=Cargo, 3=Camp
         if (config.seatReclineDegrees === undefined)         config.seatReclineDegrees = 22.0;
         if (config.seatSlideNormalized === undefined)        config.seatSlideNormalized = 0.50;
@@ -339,11 +359,18 @@ export class CenterConsoleHmiEncoder
         if (config.marketInstalledMask === undefined)        config.marketInstalledMask = 0x05;
         if (config.marketDownloadingSlot === undefined)      config.marketDownloadingSlot = -1;
         if (config.marketDownloadProgress01 === undefined)   config.marketDownloadProgress01 = 0.0;
+        if (config.arcadeSelectedGame === undefined)         config.arcadeSelectedGame = 0; // 0=HighwayOutrun, 1=TougeDriftArena, 2=ParktronicSlalom
         if (config.arcadePlayerLane === undefined)           config.arcadePlayerLane = 1;
+        if (config.arcadeLateralMeters === undefined)        config.arcadeLateralMeters = 0.0;
+        if (config.arcadeSteerAnalog === undefined)          config.arcadeSteerAnalog = 0.0;
         if (config.arcadeShieldCount === undefined)          config.arcadeShieldCount = 3;
         if (config.arcadeRoundOver === undefined)            config.arcadeRoundOver = false;
         if (config.arcadeScorePoints === undefined)          config.arcadeScorePoints = 0;
         if (config.arcadeHighScorePoints === undefined)      config.arcadeHighScorePoints = 1280;
+        if (config.arcadeComboMultiplier === undefined)      config.arcadeComboMultiplier = 1;
+        if (config.arcadeComboTimerSec === undefined)        config.arcadeComboTimerSec = 0.0;
+        if (config.arcadeNearMissFlashSec === undefined)     config.arcadeNearMissFlashSec = 0.0;
+        if (config.arcadeHitCooldownSec === undefined)       config.arcadeHitCooldownSec = 0.0;
         if (config.arcadeRoadScrollPhase === undefined)      config.arcadeRoadScrollPhase = 0.0;
         if (config.arcadeBoostRemainingSec === undefined)    config.arcadeBoostRemainingSec = 0.0;
         if (config.arcadeRandomSeed === undefined)           config.arcadeRandomSeed = 0xA341316C;
@@ -351,6 +378,21 @@ export class CenterConsoleHmiEncoder
         if (!Array.isArray(config.arcadeObstacleProgress))   config.arcadeObstacleProgress = [0.12, 0.46, 0.78];
         if (config.arcadeEnergyOrbLane === undefined)        config.arcadeEnergyOrbLane = 1;
         if (config.arcadeEnergyOrbProgress === undefined)    config.arcadeEnergyOrbProgress = 0.62;
+        if (config.arcadeDriftPosX === undefined)            config.arcadeDriftPosX = 0.0;
+        if (config.arcadeDriftPosY === undefined)            config.arcadeDriftPosY = -10.6;
+        if (config.arcadeDriftVelX === undefined)            config.arcadeDriftVelX = 11.5;
+        if (config.arcadeDriftVelY === undefined)            config.arcadeDriftVelY = 0.0;
+        if (config.arcadeDriftHeadingRad === undefined)      config.arcadeDriftHeadingRad = 0.48;
+        if (config.arcadeDriftSlipDeg === undefined)         config.arcadeDriftSlipDeg = 27.5;
+        if (config.arcadeDriftTargetZone === undefined)      config.arcadeDriftTargetZone = 0;
+        if (config.arcadeSlalomPosX === undefined)           config.arcadeSlalomPosX = -13.0;
+        if (config.arcadeSlalomPosY === undefined)           config.arcadeSlalomPosY = -2.4;
+        if (config.arcadeSlalomHeadingRad === undefined)     config.arcadeSlalomHeadingRad = 0.0;
+        if (config.arcadeSlalomSpeedMps === undefined)       config.arcadeSlalomSpeedMps = 5.4;
+        if (config.arcadeSlalomReverseGear === undefined)    config.arcadeSlalomReverseGear = false;
+        if (config.arcadeSlalomStageIndex === undefined)     config.arcadeSlalomStageIndex = 0;
+        if (config.arcadeSlalomFrontProx01 === undefined)    config.arcadeSlalomFrontProx01 = 0.25;
+        if (config.arcadeSlalomRearProx01 === undefined)     config.arcadeSlalomRearProx01 = 0.18;
         if (config.radioFrequencyMhz === undefined)          config.radioFrequencyMhz = 98.4;
         if (config.storageSelectedIndex === undefined)       config.storageSelectedIndex = 0;
         if (!Array.isArray(config.navigationBackStack))      config.navigationBackStack = [];
@@ -437,55 +479,214 @@ export class CenterConsoleHmiEncoder
             }
         }
 
+        // Live Pneumatic Air Suspension Heave & Active Bounce Demonstration
+        {
+            const targetLiftM = (config.rideHeightMillimeters / 45.0) * 0.21;
+            let goalHeaveM    = targetLiftM;
+            if (config.suspensionBounceDemoActive)
+            {
+                config.suspensionBouncePhaseRad = (config.suspensionBouncePhaseRad + clampedDt * 3.8) % (Math.PI * 20.0);
+                const ph = config.suspensionBouncePhaseRad;
+                goalHeaveM += 0.145 * Math.sin(ph) + 0.032 * Math.sin(ph * 2.0);
+                config.suspensionPitchRad = 0.028 * Math.cos(ph);
+            }
+            else
+            {
+                const diff = goalHeaveM - config.suspensionHeaveMeters;
+                config.suspensionPitchRad = Math.max(-0.045, Math.min(0.045, diff * 0.22));
+            }
+            const blend = Math.min(1.0, clampedDt * 7.5);
+            config.suspensionHeaveMeters += (goalHeaveM - config.suspensionHeaveMeters) * blend;
+        }
+
+        // Live 60-FPS 3-Game 3D ControlVehicle Motorsport Arcade Suite
         if (config.activePage === HmiPageId.ArcadeRacerApp && !config.arcadeRoundOver)
         {
-            const boostActive = config.arcadeBoostRemainingSec > 0.0;
-            if (boostActive)
+            if (config.arcadeBoostRemainingSec > 0.0)
                 config.arcadeBoostRemainingSec = Math.max(0.0, config.arcadeBoostRemainingSec - clampedDt);
-
-            const speedUnits = boostActive ? 0.92 : 0.56;
-            config.arcadeRoadScrollPhase = (config.arcadeRoadScrollPhase + clampedDt * speedUnits * 2.8) % 1.0;
-            config.arcadeScorePoints += Math.max(1, Math.round(clampedDt * (boostActive ? 190.0 : 95.0)));
-            if (config.arcadeScorePoints > config.arcadeHighScorePoints)
-                config.arcadeHighScorePoints = config.arcadeScorePoints;
-
-            for (let i = 0; i < 3; i++)
+            if (config.arcadeHitCooldownSec > 0.0)
+                config.arcadeHitCooldownSec = Math.max(0.0, config.arcadeHitCooldownSec - clampedDt);
+            if (config.arcadeNearMissFlashSec > 0.0)
+                config.arcadeNearMissFlashSec = Math.max(0.0, config.arcadeNearMissFlashSec - clampedDt);
+            if (config.arcadeComboTimerSec > 0.0)
             {
-                config.arcadeObstacleProgress[i] += clampedDt * speedUnits;
-                if (config.arcadeObstacleProgress[i] >= 0.84 && config.arcadeObstacleProgress[i] <= 0.95)
-                {
-                    if (config.arcadeObstacleLane[i] === config.arcadePlayerLane)
-                    {
-                        config.arcadeObstacleProgress[i] = 1.22;
-                        if (!boostActive)
-                        {
-                            if (config.arcadeShieldCount > 0) config.arcadeShieldCount -= 1;
-                            if (config.arcadeShieldCount === 0) config.arcadeRoundOver = true;
-                        }
-                    }
-                }
-                if (config.arcadeObstacleProgress[i] > 1.12)
-                {
-                    config.arcadeObstacleProgress[i] -= 1.18;
-                    config.arcadeRandomSeed = nextLcgSeed(config.arcadeRandomSeed);
-                    config.arcadeObstacleLane[i] = (config.arcadeRandomSeed >>> 16) % 3;
-                }
+                config.arcadeComboTimerSec = Math.max(0.0, config.arcadeComboTimerSec - clampedDt);
+                if (config.arcadeComboTimerSec <= 0.0) config.arcadeComboMultiplier = 1;
             }
 
-            config.arcadeEnergyOrbProgress += clampedDt * speedUnits * 0.90;
-            if (config.arcadeEnergyOrbProgress >= 0.82 && config.arcadeEnergyOrbProgress <= 0.96 &&
-                config.arcadeEnergyOrbLane === config.arcadePlayerLane)
+            if (config.arcadeSelectedGame === 0)
             {
-                config.arcadeScorePoints += 150;
+                // Game 0: Wangan Outrun GT (3D Highway Night Weaver + Near-Miss Slipstream!)
+                const targetY = -(config.arcadePlayerLane - 1.0) * 3.35 + (config.arcadeSteerAnalog ?? 0.0) * -2.2;
+                config.arcadeLateralMeters += (targetY - config.arcadeLateralMeters) * Math.min(1.0, clampedDt * 14.0);
+
+                const boostActive = config.arcadeBoostRemainingSec > 0.0;
+                const speedMul    = boostActive ? 1.85 : 1.0;
+                const combo       = Math.max(1, config.arcadeComboMultiplier);
+                config.arcadeRoadScrollPhase = (config.arcadeRoadScrollPhase + clampedDt * 2.1 * speedMul) % 1.0;
+                config.arcadeScorePoints += Math.max(1, Math.round(clampedDt * 90.0 * speedMul * combo));
                 if (config.arcadeScorePoints > config.arcadeHighScorePoints)
                     config.arcadeHighScorePoints = config.arcadeScorePoints;
-                config.arcadeEnergyOrbProgress = 1.25;
+
+                config.arcadeEnergyOrbProgress += clampedDt * 0.52 * speedMul;
+                if (config.arcadeEnergyOrbProgress >= 0.82 && config.arcadeEnergyOrbProgress <= 0.96 &&
+                    config.arcadeEnergyOrbLane === config.arcadePlayerLane)
+                {
+                    config.arcadeScorePoints += 200 * combo;
+                    config.arcadeBoostRemainingSec = Math.min(3.0, config.arcadeBoostRemainingSec + 1.4);
+                    if (config.arcadeScorePoints > config.arcadeHighScorePoints)
+                        config.arcadeHighScorePoints = config.arcadeScorePoints;
+                    config.arcadeEnergyOrbProgress = 1.25;
+                }
+                if (config.arcadeEnergyOrbProgress > 1.15)
+                {
+                    config.arcadeEnergyOrbProgress = -0.08;
+                    config.arcadeRandomSeed = nextLcgSeed(config.arcadeRandomSeed);
+                    config.arcadeEnergyOrbLane = (config.arcadeRandomSeed >>> 18) % 3;
+                }
+
+                for (let i = 0; i < 3; i++)
+                {
+                    const prevProg = config.arcadeObstacleProgress[i];
+                    const laneRate = (0.46 + 0.07 * i) * speedMul;
+                    config.arcadeObstacleProgress[i] += clampedDt * laneRate;
+                    const prog = config.arcadeObstacleProgress[i];
+
+                    if (prog >= 0.82 && prog <= 0.95 && config.arcadeHitCooldownSec <= 0.0)
+                    {
+                        const laneDiff = Math.abs(config.arcadeObstacleLane[i] - config.arcadePlayerLane);
+                        if (laneDiff === 0)
+                        {
+                            if (boostActive)
+                            {
+                                config.arcadeScorePoints += 180 * combo;
+                                config.arcadeObstacleProgress[i] = 1.22;
+                            }
+                            else
+                            {
+                                config.arcadeHitCooldownSec  = 0.85;
+                                config.arcadeComboMultiplier = 1;
+                                if (config.arcadeShieldCount > 0) config.arcadeShieldCount -= 1;
+                                if (config.arcadeShieldCount === 0) config.arcadeRoundOver = true;
+                            }
+                        }
+                        else if (laneDiff === 1 && prevProg < 0.88 && prog >= 0.88)
+                        {
+                            config.arcadeComboMultiplier = Math.min(8, config.arcadeComboMultiplier + 1);
+                            config.arcadeComboTimerSec   = 3.8;
+                            config.arcadeNearMissFlashSec = 0.75;
+                            config.arcadeScorePoints += 250 * config.arcadeComboMultiplier;
+                            if (config.arcadeScorePoints > config.arcadeHighScorePoints)
+                                config.arcadeHighScorePoints = config.arcadeScorePoints;
+                        }
+                    }
+                    if (config.arcadeObstacleProgress[i] > 1.12)
+                    {
+                        config.arcadeObstacleProgress[i] -= 1.18;
+                        config.arcadeRandomSeed = nextLcgSeed(config.arcadeRandomSeed);
+                        config.arcadeObstacleLane[i] = (config.arcadeRandomSeed >>> 16) % 3;
+                    }
+                }
             }
-            if (config.arcadeEnergyOrbProgress > 1.15)
+            else if (config.arcadeSelectedGame === 1)
             {
-                config.arcadeEnergyOrbProgress = -0.10;
-                config.arcadeRandomSeed = nextLcgSeed(config.arcadeRandomSeed);
-                config.arcadeEnergyOrbLane = (config.arcadeRandomSeed >>> 18) % 3;
+                // Game 1: Touge Drift Arena (Real 2D Slip-Angle Counter-Steer Powerslide + 4 Apex Clipping Zones!)
+                config.arcadeRoadScrollPhase = (config.arcadeRoadScrollPhase + clampedDt * 1.4) % 1.0;
+                const curRadius = Math.max(3.5, Math.hypot(config.arcadeDriftPosX, config.arcadeDriftPosY));
+                const curTheta  = Math.atan2(config.arcadeDriftPosY, config.arcadeDriftPosX);
+                const steerCmd  = (config.arcadePlayerLane - 1) + (config.arcadeSteerAnalog ?? 0.0);
+                const targetR   = Math.max(6.8, Math.min(14.2, 10.6 + steerCmd * 2.8));
+                const nextR     = curRadius + (targetR - curRadius) * Math.min(1.0, clampedDt * 4.5);
+                const omega     = (config.arcadeBoostRemainingSec > 0.0) ? 1.48 : 1.08;
+                const nextTheta = curTheta + clampedDt * omega;
+
+                const nextX = nextR * Math.cos(nextTheta);
+                const nextY = nextR * Math.sin(nextTheta);
+                config.arcadeDriftVelX = (nextX - config.arcadeDriftPosX) / Math.max(clampedDt, 1.0e-3);
+                config.arcadeDriftVelY = (nextY - config.arcadeDriftPosY) / Math.max(clampedDt, 1.0e-3);
+                config.arcadeDriftPosX = nextX;
+                config.arcadeDriftPosY = nextY;
+
+                const velHeading = Math.atan2(config.arcadeDriftVelY, config.arcadeDriftVelX);
+                const slipKick   = ((config.arcadeBoostRemainingSec > 0.0) ? 0.72 : 0.48) - steerCmd * 0.16;
+                config.arcadeDriftHeadingRad = velHeading + slipKick;
+                config.arcadeDriftSlipDeg    = Math.abs(slipKick) * (180.0 / Math.PI);
+
+                const combo = Math.max(1, config.arcadeComboMultiplier);
+                if (config.arcadeDriftSlipDeg > 14.0)
+                    config.arcadeScorePoints += Math.max(1, Math.round(clampedDt * config.arcadeDriftSlipDeg * 3.4 * combo));
+
+                const zoneAng = (config.arcadeDriftTargetZone % 4) * (0.5 * Math.PI);
+                const zoneX   = 10.6 * Math.cos(zoneAng);
+                const zoneY   = 10.6 * Math.sin(zoneAng);
+                if (Math.hypot(nextX - zoneX, nextY - zoneY) < 3.4)
+                {
+                    config.arcadeDriftTargetZone  = (config.arcadeDriftTargetZone + 1) % 4;
+                    config.arcadeComboMultiplier  = Math.min(8, config.arcadeComboMultiplier + 1);
+                    config.arcadeComboTimerSec    = 4.5;
+                    config.arcadeNearMissFlashSec = 0.80;
+                    config.arcadeScorePoints     += 350 * config.arcadeComboMultiplier;
+                }
+                if (config.arcadeScorePoints > config.arcadeHighScorePoints)
+                    config.arcadeHighScorePoints = config.arcadeScorePoints;
+            }
+            else
+            {
+                // Game 2: Parktronic Slalom & Target Bay Challenge (Live Ultrasonic Proximity!)
+                const gearSign  = config.arcadeSlalomReverseGear ? -1.0 : 1.0;
+                const targetSpd = gearSign * ((config.arcadeBoostRemainingSec > 0.0) ? 8.2 : 5.4);
+                config.arcadeSlalomSpeedMps += (targetSpd - config.arcadeSlalomSpeedMps) * Math.min(1.0, clampedDt * 6.0);
+
+                const steerNorm = -(config.arcadePlayerLane - 1) - (config.arcadeSteerAnalog ?? 0.0);
+                config.arcadeSlalomHeadingRad += steerNorm * (config.arcadeSlalomSpeedMps * 0.14) * clampedDt;
+                config.arcadeSlalomPosX       += Math.cos(config.arcadeSlalomHeadingRad) * config.arcadeSlalomSpeedMps * clampedDt;
+                config.arcadeSlalomPosY       += Math.sin(config.arcadeSlalomHeadingRad) * config.arcadeSlalomSpeedMps * clampedDt;
+                config.arcadeSlalomPosY        = Math.max(-6.2, Math.min(6.2, config.arcadeSlalomPosY));
+                config.arcadeSlalomPosX        = Math.max(-15.0, Math.min(15.5, config.arcadeSlalomPosX));
+                config.arcadeRoadScrollPhase   = (config.arcadeRoadScrollPhase + clampedDt * 0.9) % 1.0;
+
+                const stageShift = (config.arcadeSlalomStageIndex % 3) * 0.85;
+                const pylons = [
+                    [-5.0,  2.1 - stageShift],
+                    [ 1.2, -2.2 + stageShift],
+                    [ 7.2,  1.9 - stageShift * 0.5],
+                ];
+                const ch = Math.cos(config.arcadeSlalomHeadingRad);
+                const sh = Math.sin(config.arcadeSlalomHeadingRad);
+                const fx = config.arcadeSlalomPosX + ch * 2.8, fy = config.arcadeSlalomPosY + sh * 2.8;
+                const rx = config.arcadeSlalomPosX - ch * 2.8, ry = config.arcadeSlalomPosY - sh * 2.8;
+
+                let minFront = 12.0, minRear = 12.0;
+                for (const [px, py] of pylons)
+                {
+                    const df = Math.hypot(fx - px, fy - py);
+                    const dr = Math.hypot(rx - px, ry - py);
+                    minFront = Math.min(minFront, df);
+                    minRear  = Math.min(minRear,  dr);
+                    if (Math.min(df, dr) < 1.35 && config.arcadeHitCooldownSec <= 0.0)
+                    {
+                        config.arcadeHitCooldownSec  = 0.95;
+                        config.arcadeComboMultiplier = 1;
+                        if (config.arcadeShieldCount > 0) config.arcadeShieldCount -= 1;
+                        if (config.arcadeShieldCount === 0) config.arcadeRoundOver = true;
+                    }
+                }
+                config.arcadeSlalomFrontProx01 = Math.max(0.08, Math.min(1.0, 1.0 - (minFront - 1.4) / 6.5));
+                config.arcadeSlalomRearProx01  = Math.max(0.08, Math.min(1.0, 1.0 - (minRear  - 1.4) / 6.5));
+
+                if (Math.hypot(config.arcadeSlalomPosX - 12.8, config.arcadeSlalomPosY) < 2.8)
+                {
+                    config.arcadeComboMultiplier  = Math.min(8, config.arcadeComboMultiplier + 1);
+                    config.arcadeComboTimerSec    = 6.0;
+                    config.arcadeNearMissFlashSec = 1.0;
+                    config.arcadeScorePoints     += 1000 * config.arcadeComboMultiplier;
+                    if (config.arcadeScorePoints > config.arcadeHighScorePoints)
+                        config.arcadeHighScorePoints = config.arcadeScorePoints;
+                    config.arcadeSlalomStageIndex = (config.arcadeSlalomStageIndex + 1) % 3;
+                    config.arcadeSlalomPosX       = -13.0;
+                    config.arcadeSlalomPosY       = (config.arcadeSlalomStageIndex === 1) ? 2.6 : -2.6;
+                    config.arcadeSlalomHeadingRad = 0.0;
+                }
             }
         }
     }
@@ -583,10 +784,17 @@ export class CenterConsoleHmiEncoder
             case HmiCommand.ToggleSeatHeatRight:      config.passengerSeatHeatLevel = (config.passengerSeatHeatLevel + 1) % 4; break;
 
             case HmiCommand.MediaPlayPause:           config.mediaPlaying = !config.mediaPlaying; break;
+            case HmiCommand.MediaPrevTrack:
+                config.mediaTrackIndex      = (config.mediaTrackIndex + kAudioPlaylist.length - 1) % kAudioPlaylist.length;
+                config.mediaTrackProgress01 = 0.08;
+                break;
             case HmiCommand.MediaNextTrack:
                 config.mediaTrackIndex      = (config.mediaTrackIndex + 1) % kAudioPlaylist.length;
                 config.mediaTrackProgress01 = 0.08;
                 break;
+            case HmiCommand.ToggleMediaShuffle:       config.mediaShuffleEnabled = !config.mediaShuffleEnabled; break;
+            case HmiCommand.ToggleMediaMute:          config.mediaMuted          = !config.mediaMuted; break;
+            case HmiCommand.ToggleMediaRepeat:        config.mediaRepeatEnabled  = !config.mediaRepeatEnabled; break;
             case HmiCommand.SliderMediaProgressScrub:
                 config.mediaTrackProgress01 = Math.max(0.0, Math.min(1.0, localU));
                 break;
@@ -616,16 +824,40 @@ export class CenterConsoleHmiEncoder
             case HmiCommand.SelectAmbientSwatch4:       config.cabinAmbientColorIndex = 4; break;
 
             case HmiCommand.SelectRideHeightLow:
-                config.rideHeightPreset      = 0;
-                config.suspensionStiffness01 = 0.84;
+                config.rideHeightPreset           = 0;
+                config.rideHeightMillimeters      = -25.0;
+                config.suspensionBounceDemoActive = false;
+                config.suspensionStiffness01      = 0.84;
                 break;
             case HmiCommand.SelectRideHeightNormal:
-                config.rideHeightPreset      = 1;
-                config.suspensionStiffness01 = 0.54;
+                config.rideHeightPreset           = 1;
+                config.rideHeightMillimeters      = 0.0;
+                config.suspensionBounceDemoActive = false;
+                config.suspensionStiffness01      = 0.54;
                 break;
             case HmiCommand.SelectRideHeightLift:
-                config.rideHeightPreset      = 2;
-                config.suspensionStiffness01 = 0.36;
+                config.rideHeightPreset           = 2;
+                config.rideHeightMillimeters      = 45.0;
+                config.suspensionBounceDemoActive = false;
+                config.suspensionStiffness01      = 0.36;
+                break;
+            case HmiCommand.RideHeightDecrease:
+                config.suspensionBounceDemoActive = false;
+                config.rideHeightMillimeters      = Math.max(-45.0, config.rideHeightMillimeters - 10.0);
+                config.rideHeightPreset           = config.rideHeightMillimeters <= -15.0 ? 0 : (config.rideHeightMillimeters >= 15.0 ? 2 : 1);
+                break;
+            case HmiCommand.RideHeightIncrease:
+                config.suspensionBounceDemoActive = false;
+                config.rideHeightMillimeters      = Math.min(65.0, config.rideHeightMillimeters + 10.0);
+                config.rideHeightPreset           = config.rideHeightMillimeters <= -15.0 ? 0 : (config.rideHeightMillimeters >= 15.0 ? 2 : 1);
+                break;
+            case HmiCommand.SliderRideHeightScrub:
+                config.suspensionBounceDemoActive = false;
+                config.rideHeightMillimeters      = -45.0 + Math.max(0.0, Math.min(1.0, localU)) * 110.0;
+                config.rideHeightPreset           = config.rideHeightMillimeters <= -15.0 ? 0 : (config.rideHeightMillimeters >= 15.0 ? 2 : 1);
+                break;
+            case HmiCommand.ToggleSuspensionBounceDemo:
+                config.suspensionBounceDemoActive = !config.suspensionBounceDemoActive;
                 break;
             case HmiCommand.SuspensionSoften:
                 config.suspensionStiffness01 = Math.max(0.10, config.suspensionStiffness01 - 0.12);
@@ -702,6 +934,26 @@ export class CenterConsoleHmiEncoder
             case HmiCommand.MarketTriggerSlot4:  triggerMarketSlot(4); break;
             case HmiCommand.MarketTriggerSlot5:  triggerMarketSlot(5); break;
 
+            case HmiCommand.ArcadeSelectGameOutrun:
+            case HmiCommand.ArcadeSelectGameDrift:
+            case HmiCommand.ArcadeSelectGameSlalom:
+                config.arcadeSelectedGame       = (cmd === HmiCommand.ArcadeSelectGameOutrun) ? 0 : ((cmd === HmiCommand.ArcadeSelectGameDrift) ? 1 : 2);
+                config.arcadeRoundOver          = false;
+                config.arcadeShieldCount        = 3;
+                config.arcadePlayerLane         = 1;
+                config.arcadeComboMultiplier    = 1;
+                config.arcadeComboTimerSec      = 0.0;
+                config.arcadeNearMissFlashSec   = 0.0;
+                config.arcadeBoostRemainingSec  = 0.0;
+                config.arcadeHitCooldownSec     = 0.0;
+                config.arcadeSlalomPosX         = -13.0;
+                config.arcadeSlalomPosY         = -2.4;
+                config.arcadeSlalomHeadingRad   = 0.0;
+                config.arcadeSlalomReverseGear  = false;
+                break;
+            case HmiCommand.ArcadeToggleGearReverse:
+                config.arcadeSlalomReverseGear = !config.arcadeSlalomReverseGear;
+                break;
             case HmiCommand.ArcadeSteerLeft:
                 if (!config.arcadeRoundOver && config.arcadePlayerLane > 0) config.arcadePlayerLane -= 1;
                 break;
@@ -725,11 +977,19 @@ export class CenterConsoleHmiEncoder
                 config.arcadeShieldCount        = 3;
                 config.arcadeScorePoints        = 0;
                 config.arcadePlayerLane         = 1;
+                config.arcadeComboMultiplier    = 1;
+                config.arcadeComboTimerSec      = 0.0;
+                config.arcadeNearMissFlashSec   = 0.0;
                 config.arcadeBoostRemainingSec  = 0.0;
+                config.arcadeHitCooldownSec     = 0.0;
                 config.arcadeObstacleLane       = [0, 2, 1];
                 config.arcadeObstacleProgress   = [0.05, 0.42, 0.76];
                 config.arcadeEnergyOrbLane      = 1;
                 config.arcadeEnergyOrbProgress  = 0.58;
+                config.arcadeSlalomPosX         = -13.0;
+                config.arcadeSlalomPosY         = -2.4;
+                config.arcadeSlalomHeadingRad   = 0.0;
+                config.arcadeSlalomReverseGear  = false;
                 break;
 
             case HmiCommand.ThemeSelectCluster0:   config.clusterTheme = 0; break;
@@ -771,8 +1031,11 @@ export class CenterConsoleHmiEncoder
         const dt = Math.max(0.001, Math.min(0.1, reading.deltaSeconds ?? (1.0 / 60.0)));
         this.arcadeLaneSpring.advance(config.arcadePlayerLane, dt);
 
-        // 1. Full-bleed Android 14 silk wallpaper
-        GraphicalInterfaceWidgets.appendAuroraSilkWallpaper(buf, 0.0, 0.0, 1280.0, 720.0, accent);
+        // 1. Full-bleed Matte-Obsidian Vignette or Home Aurora Silk Wallpaper
+        if (config.activePage === HmiPageId.AppLauncherHome || config.activePage === HmiPageId.RecentAppsOverview)
+            GraphicalInterfaceWidgets.appendAuroraSilkWallpaper(buf, 0.0, 0.0, 1280.0, 720.0, accent);
+        else
+            GraphicalInterfaceWidgets.appendObsidianVignetteCanvas(buf, 0.0, 0.0, 1280.0, 720.0, accent);
 
         // 2. Active full-bleed application page (y = 34..664)
         switch (config.activePage)
@@ -1093,47 +1356,56 @@ export class CenterConsoleHmiEncoder
         else if (config.customizerSection === 1)
         {
             GaugeComponents.appendStudioMeshViewport(buf, rightCx, 198.0, rightW, 304.0, 24.0, false, 0.14);
-            const heightOverlay = [
-                "3D ControlVehicle  |  Track Stance  -20 mm",
-                "3D ControlVehicle  |  Normal Road   0 mm",
-                "3D ControlVehicle  |  Ramp Clearance  +30 mm",
-            ];
+            const liveMm  = Math.round(((config.suspensionHeaveMeters ?? 0.0) / 0.21) * 45.0);
+            const setMm   = Math.round(config.rideHeightMillimeters ?? 0.0);
+            const fmtMm   = v => (v > 0 ? `+${v}` : `${v}`);
+            const overlay = config.suspensionBounceDemoActive
+                ? `3D ControlVehicle  |  Active Pneumatic Heave  ${fmtMm(liveMm)} mm`
+                : `3D ControlVehicle  |  Air Suspension Height  ${fmtMm(setMm)} mm`;
+            GaugeComponents.appendText(buf, typeface, overlay, 332.0, 74.0, 13.0, [0.92, 0.94, 0.98, 0.95], "left", 0.2);
             GaugeComponents.appendText(
-                buf, typeface, heightOverlay[(config.rideHeightPreset ?? 1) % 3],
-                332.0, 74.0, 13.0, [0.86, 0.92, 1.0, 0.92], "left", 0.2);
-            GaugeComponents.appendText(
-                buf, typeface, `Damper ${Math.round((config.suspensionStiffness01 ?? 0.62) * 100)}%  |  Drag 360 deg`,
+                buf, typeface, "Drag up/down for height  |  Left/right to orbit",
                 1228.0, 74.0, 12.0, accent, "right", 0.2);
 
-            appendRowSettingContainer(buf, typeface, rightCx, 404.0, rightW, 74.0, "Air spring ride height", "Twin-chamber pneumatic axle leveling");
+            appendRowSettingContainer(buf, typeface, rightCx, 404.0, rightW, 74.0, "Air spring ride height", "Pneumatic springs & live heave");
             const heights = [
-                { preset: 0, cmd: HmiCommand.SelectRideHeightLow,    label: "Track  -20 mm" },
-                { preset: 1, cmd: HmiCommand.SelectRideHeightNormal, label: "Normal   0 mm" },
-                { preset: 2, cmd: HmiCommand.SelectRideHeightLift,   label: "Lift  +30 mm" },
+                { preset: 0, cmd: HmiCommand.SelectRideHeightLow,    label: "Track -25 mm" },
+                { preset: 1, cmd: HmiCommand.SelectRideHeightNormal, label: "Normal  0 mm" },
+                { preset: 2, cmd: HmiCommand.SelectRideHeightLift,   label: "Lift +45 mm" },
             ];
             for (let i = 0; i < heights.length; i++)
             {
                 const h = heights[i];
                 GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, h.cmd, {
-                    centerX: 806.0 + i * 168.0, centerY: 404.0, widthPx: 154.0, heightPx: 40.0,
-                    labelText: h.label, filledPrimary: config.rideHeightPreset === h.preset,
-                    hoveredFocus: config.hoveredCommand === h.cmd, accentTint: accent, textScalePx: 13.0,
+                    centerX: 692.0 + i * 140.0, centerY: 404.0, widthPx: 130.0, heightPx: 40.0,
+                    labelText: h.label,
+                    filledPrimary: !config.suspensionBounceDemoActive && config.rideHeightPreset === h.preset,
+                    hoveredFocus: config.hoveredCommand === h.cmd, accentTint: accent, textScalePx: 11.8,
                 });
             }
+            GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ToggleSuspensionBounceDemo, {
+                centerX: 1142.0, centerY: 404.0, widthPx: 152.0, heightPx: 40.0,
+                labelText: config.suspensionBounceDemoActive ? "Heave active!" : "Bounce demo",
+                filledPrimary: config.suspensionBounceDemoActive,
+                selectedActive: !config.suspensionBounceDemoActive,
+                hoveredFocus: config.hoveredCommand === HmiCommand.ToggleSuspensionBounceDemo,
+                accentTint: accent, textScalePx: 12.0,
+            });
 
-            appendRowSettingContainer(buf, typeface, 634.0, 494.0, 660.0, 76.0, "Adaptive dampers", "Magnetorheological stiffness");
-            GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.SuspensionSoften, {
-                centerX: 662.0, centerY: 494.0, widthPx: 44.0, heightPx: 36.0,
-                labelText: "-", hoveredFocus: config.hoveredCommand === HmiCommand.SuspensionSoften, accentTint: accent, textScalePx: 17.0,
+            appendRowSettingContainer(buf, typeface, 634.0, 494.0, 660.0, 76.0, "Continuous height trim", "Scrub -45 mm to +65 mm lift");
+            GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.RideHeightDecrease, {
+                centerX: 636.0, centerY: 494.0, widthPx: 44.0, heightPx: 36.0,
+                labelText: "-", hoveredFocus: config.hoveredCommand === HmiCommand.RideHeightDecrease, accentTint: accent, textScalePx: 17.0,
             });
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderDamperScrub, 792.0, 494.0, 176.0, 36.0);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderRideHeightScrub, 778.0, 494.0, 200.0, 40.0);
             GraphicalInterfaceWidgets.appendContinuousSlider(buf, {
-                centerX: 792.0, centerY: 494.0, trackWidthPx: 176.0,
-                normalizedFraction01: config.suspensionStiffness01, activeTrackTint: accent,
+                centerX: 778.0, centerY: 494.0, trackWidthPx: 200.0,
+                normalizedFraction01: Math.max(0.0, Math.min(1.0, ((config.rideHeightMillimeters ?? 0.0) + 45.0) / 110.0)),
+                activeTrackTint: accent,
             });
-            GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.SuspensionStiffen, {
-                centerX: 922.0, centerY: 494.0, widthPx: 44.0, heightPx: 36.0,
-                labelText: "+", hoveredFocus: config.hoveredCommand === HmiCommand.SuspensionStiffen, accentTint: accent, textScalePx: 17.0,
+            GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.RideHeightIncrease, {
+                centerX: 920.0, centerY: 494.0, widthPx: 44.0, heightPx: 36.0,
+                labelText: "+", hoveredFocus: config.hoveredCommand === HmiCommand.RideHeightIncrease, accentTint: accent, textScalePx: 17.0,
             });
 
             appendRowSettingContainer(buf, typeface, 1118.0, 494.0, 276.0, 76.0, "48V Anti-roll", "Active roll control");
@@ -1436,170 +1708,145 @@ export class CenterConsoleHmiEncoder
 
     encodeArcadeRacerPage(buf, typeface, config, accent)
     {
-        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 640.0, centerY: 350.0, widthPx: 1224.0, heightPx: 596.0, cornerRadiusPx: 28.0,
-            primaryTint: [0.18, 0.08, 0.28, 1.0], secondaryTint: [0.05, 0.05, 0.10, 1.0],
-        });
+        // Full-screen 3D ControlVehicle Motorsport Viewport (rendered live by VehicleStudioShowcase!)
+        GaugeComponents.appendStudioMeshViewport(buf, 640.0, 348.0, 1232.0, 608.0, 22.0, false, 0.08);
 
-        const arenaLeft = 28.0, arenaTop = 52.0, arenaRight = 1252.0, arenaBottom = 648.0;
-        buf.pushClipRegion(arenaLeft, arenaTop, arenaRight, arenaBottom);
-
-        // Synthwave sun + dusk asphalt
-        const horizonY = 192.0;
-        GaugeComponents.appendRoundedPanel(buf, {
-            centerX: 640.0, centerY: horizonY - 12.0, widthPx: 120.0, heightPx: 120.0, cornerRadiusPx: 60.0, gradientMode: 1.0,
-            primaryColor: [1.00, 0.72, 0.24, 0.92], secondaryColor: [0.96, 0.24, 0.48, 0.88],
-        });
-        GaugeComponents.appendRoundedPanel(buf, {
-            centerX: 640.0, centerY: 420.0, widthPx: 1224.0, heightPx: 456.0, cornerRadiusPx: 20.0, gradientMode: 1.0,
-            primaryColor: [0.06, 0.07, 0.10, 1.0], secondaryColor: [0.04, 0.05, 0.08, 1.0],
-        });
-
-        // Perspective 3-lane highway + direct tap-a-lane hit zones
-        const roadHalfTop = 148.0;
-        const roadHalfBot = 408.0;
-        for (let lane = 0; lane < 3; lane++)
+        if (!config.arcadeRoundOver)
         {
-            const laneCx = 640.0 + (lane - 1.0) * 240.0;
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.ArcadeSelectLane0 + lane, laneCx, 430.0, 232.0, 390.0);
-        }
-
-        GaugeComponents.appendOrientedBar(buf, 640.0 - roadHalfTop, horizonY, 640.0 - roadHalfBot, arenaBottom, 3.5, [0.36, 0.84, 1.00, 0.90], 4.0);
-        GaugeComponents.appendOrientedBar(buf, 640.0 + roadHalfTop, horizonY, 640.0 + roadHalfBot, arenaBottom, 3.5, [0.36, 0.84, 1.00, 0.90], 4.0);
-
-        for (let div = 1; div <= 2; div++)
-        {
-            const f = div / 3.0;
-            for (let seg = 0; seg < 7; seg++)
+            for (let lane = 0; lane < 3; lane++)
             {
-                const t0 = (seg + config.arcadeRoadScrollPhase) / 7.0;
-                const t1 = Math.min(1.0, t0 + 0.07);
-                if (t0 >= 1.0) continue;
-                const p0 = t0 * t0, p1 = t1 * t1;
-                const hw0 = roadHalfTop + (roadHalfBot - roadHalfTop) * p0;
-                const hw1 = roadHalfTop + (roadHalfBot - roadHalfTop) * p1;
-                const x0 = (640.0 - hw0) + 2.0 * hw0 * f;
-                const x1 = (640.0 - hw1) + 2.0 * hw1 * f;
-                const y0 = horizonY + (arenaBottom - horizonY) * p0;
-                const y1 = horizonY + (arenaBottom - horizonY) * p1;
-                GaugeComponents.appendOrientedBar(buf, x0, y0, x1, y1, 2.4, [0.78, 0.84, 0.96, 0.72], 0.0);
+                const laneCx = 360.0 + lane * 280.0;
+                GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.ArcadeSelectLane0 + lane, laneCx, 396.0, 250.0, 320.0);
             }
         }
 
-        const projectLanePoint = (laneIdx, progress01) => {
-            const p    = Math.max(0.0, Math.min(1.15, progress01));
-            const pers = p * p;
-            const hw   = roadHalfTop + (roadHalfBot - roadHalfTop) * pers;
-            const lf   = (laneIdx + 0.5) / 3.0;
-            return {
-                x: (640.0 - hw) + 2.0 * hw * lf,
-                y: horizonY + (arenaBottom - 70.0 - horizonY) * pers,
-                scale: 0.34 + 0.76 * pers,
-            };
-        };
-
-        // Golden bonus orb
-        if (config.arcadeEnergyOrbProgress >= 0.0 && config.arcadeEnergyOrbProgress <= 1.05)
-        {
-            const orb = projectLanePoint(config.arcadeEnergyOrbLane, config.arcadeEnergyOrbProgress);
-            GaugeComponents.appendRoundedPanel(buf, {
-                centerX: orb.x, centerY: orb.y, widthPx: 30.0 * orb.scale, heightPx: 30.0 * orb.scale,
-                cornerRadiusPx: 15.0 * orb.scale, haloRadiusPx: 8.0,
-                primaryColor: [1.00, 0.84, 0.24, 1.0], secondaryColor: [1.00, 0.56, 0.14, 1.0],
-            });
-        }
-
-        // Traffic rivals
-        const rivalTints = [
-            [0.92, 0.26, 0.32, 1.0],
-            [0.94, 0.62, 0.18, 1.0],
-            [0.68, 0.34, 0.94, 1.0],
-        ];
-        for (let i = 0; i < 3; i++)
-        {
-            const prog = config.arcadeObstacleProgress[i];
-            if (prog < 0.0 || prog > 1.08) continue;
-            const pt = projectLanePoint(config.arcadeObstacleLane[i], prog);
-            GraphicalInterfaceWidgets.appendTopDownSportsCoupe(buf, pt.x, pt.y, 64.0 * pt.scale, 110.0 * pt.scale, rivalTints[i], false, true);
-        }
-
-        // Player GT Coupe
-        const smoothLane = this.arcadeLaneSpring.pos;
-        const playerX = (640.0 - roadHalfBot) + 2.0 * roadHalfBot * ((smoothLane + 0.5) / 3.0);
-        const playerY = 548.0;
-        if (config.arcadeBoostRemainingSec > 0.0)
-        {
-            for (const ex of [-14.0, 14.0])
-            {
-                GaugeComponents.appendTaperedNeedle(buf, {
-                    centerX: playerX + ex, centerY: playerY + 48.0,
-                    angleRad: 0.5 * kPi, innerStartRadiusPx: 0.0, tipRadiusPx: 48.0,
-                    rootHalfWidthPx: 5.5, tipHalfWidthPx: 1.0, bossRadiusPx: 0.0,
-                    needleColor: [0.36, 0.88, 1.00, 0.92], trailColor: [0.36, 0.88, 1.00, 0.92],
-                });
-            }
-        }
-        GraphicalInterfaceWidgets.appendTopDownSportsCoupe(buf, playerX, playerY, 68.0, 118.0, [0.22, 0.68, 1.00, 1.0], true, true);
-        buf.popClipRegion();
-
-        // Top Floating Arcade HUD Pill
+        // Top Floating Matte-Obsidian Game Center Header Bar
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 640.0, centerY: 88.0, widthPx: 1184.0, heightPx: 50.0, cornerRadiusPx: 25.0,
-            primaryTint: [0.06, 0.08, 0.13, 0.86], secondaryTint: [0.06, 0.08, 0.13, 0.86], elevatedShadow: false,
+            centerX: 640.0, centerY: 80.0, widthPx: 1196.0, heightPx: 54.0, cornerRadiusPx: 27.0,
+            primaryTint: [0.08, 0.085, 0.10, 0.90], secondaryTint: [0.05, 0.055, 0.07, 0.94], elevatedShadow: false,
         });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.AndroidNavigateBack, {
-            centerX: 98.0, centerY: 88.0, widthPx: 88.0, heightPx: 36.0,
+            centerX: 92.0, centerY: 80.0, widthPx: 82.0, heightPx: 36.0,
             labelText: "Exit", hoveredFocus: config.hoveredCommand === HmiCommand.AndroidNavigateBack,
             accentTint: accent, textScalePx: 12.5,
         });
-        GaugeComponents.appendText(buf, typeface, "Apex GT Rush", 164.0, 88.0, 17.5, [0.97, 0.99, 1.0, 1.0], "left", 0.3);
-        GaugeComponents.appendText(
-            buf, typeface, `Score  ${config.arcadeScorePoints}      Best  ${config.arcadeHighScorePoints}`,
-            640.0, 88.0, 16.0, [1.00, 0.84, 0.34, 1.0], "center", 0.3);
+
+        const gameTabs = [
+            { mode: 0, cmd: HmiCommand.ArcadeSelectGameOutrun, title: "Wangan Outrun" },
+            { mode: 1, cmd: HmiCommand.ArcadeSelectGameDrift,  title: "Touge Drift" },
+            { mode: 2, cmd: HmiCommand.ArcadeSelectGameSlalom, title: "Slalom Park" },
+        ];
+        for (let i = 0; i < gameTabs.length; i++)
+        {
+            const gt = gameTabs[i];
+            GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, gt.cmd, {
+                centerX: 244.0 + i * 158.0, centerY: 80.0, widthPx: 148.0, heightPx: 36.0,
+                labelText: gt.title,
+                filledPrimary: config.arcadeSelectedGame === gt.mode,
+                hoveredFocus: config.hoveredCommand === gt.cmd,
+                accentTint: accent, textScalePx: 11.8,
+            });
+        }
+
+        const combo = Math.max(1, config.arcadeComboMultiplier ?? 1);
+        const scoreLine = `Score ${config.arcadeScorePoints}   |   ${combo}x Chain   |   Best ${config.arcadeHighScorePoints}`;
+        GaugeComponents.appendText(buf, typeface, scoreLine, 858.0, 80.0, 13.5, [0.98, 0.86, 0.42, 1.0], "center", 0.2);
 
         for (let sh = 0; sh < 3; sh++)
         {
             const intact = sh < config.arcadeShieldCount;
             GaugeComponents.appendRoundedPanel(buf, {
-                centerX: 1126.0 + sh * 34.0, centerY: 88.0, widthPx: 24.0, heightPx: 10.0, cornerRadiusPx: 5.0,
-                primaryColor: intact ? [0.28, 0.92, 0.68, 1.0] : [0.22, 0.26, 0.34, 0.7],
-                secondaryColor: intact ? [0.28, 0.92, 0.68, 1.0] : [0.22, 0.26, 0.34, 0.7],
+                centerX: 1142.0 + sh * 30.0, centerY: 80.0, widthPx: 22.0, heightPx: 11.0, cornerRadiusPx: 5.5,
+                primaryColor: intact ? accent : [0.22, 0.24, 0.28, 0.7],
+                secondaryColor: intact ? accent : [0.22, 0.24, 0.28, 0.7],
             });
         }
 
-        // Bottom On-Screen Touch Controls
+        // Mode-Specific Precision Telemetry Overlay + Callouts
+        if (config.arcadeSelectedGame === 0)
+        {
+            const arcadeSpeed = config.arcadeBoostRemainingSec > 0.0 ? 298.0 : 214.0;
+            GraphicalInterfaceWidgets.appendFeatherCrescentSpeedo(
+                buf, typeface, 128.0, 206.0, 72.0, arcadeSpeed, 320.0,
+                Math.max(0.0, Math.min(1.0, 0.35 + (config.arcadeBoostRemainingSec ?? 0.0) * 0.26)), accent);
+            if ((config.arcadeNearMissFlashSec ?? 0.0) > 0.0)
+                GaugeComponents.appendText(buf, typeface, "NEAR MISS SLIPSTREAM  +250!", 640.0, 140.0, 18.0, accent, "center", 0.3);
+        }
+        else if (config.arcadeSelectedGame === 1)
+        {
+            const slipDeg = Math.round(config.arcadeDriftSlipDeg ?? 28.0);
+            const zoneIdx = ((config.arcadeDriftTargetZone ?? 0) % 4) + 1;
+            GaugeComponents.appendText(
+                buf, typeface, `Slip Angle ${slipDeg} deg   |   Apex Zone ${zoneIdx} / 4`,
+                640.0, 134.0, 15.5, [0.96, 0.97, 1.0, 0.95], "center", 0.2);
+            if ((config.arcadeNearMissFlashSec ?? 0.0) > 0.0)
+                GaugeComponents.appendText(buf, typeface, "APEX CLIPPING ZONE  +350!", 640.0, 162.0, 18.0, accent, "center", 0.3);
+        }
+        else
+        {
+            GraphicalInterfaceWidgets.appendUltrasonicParkRadar(
+                buf, 122.0, 224.0, 76.0,
+                config.arcadeSlalomFrontProx01 ?? 0.25, config.arcadeSlalomRearProx01 ?? 0.18, true, accent);
+            const stageNames = [
+                "Stage 1: Laser Chicane  ->  Target Bay",
+                "Stage 2: Twin-Pylon Alley  ->  Target Bay",
+                "Stage 3: Hairpin Dock  ->  Target Bay",
+            ];
+            GaugeComponents.appendText(
+                buf, typeface, stageNames[(config.arcadeSlalomStageIndex ?? 0) % 3],
+                640.0, 134.0, 15.0, [0.95, 0.97, 1.0, 0.95], "center", 0.2);
+            if ((config.arcadeNearMissFlashSec ?? 0.0) > 0.0)
+                GaugeComponents.appendText(buf, typeface, "PERFECT BAY PARK  +1000!", 640.0, 162.0, 18.5, [0.34, 0.94, 0.68, 1.0], "center", 0.3);
+        }
+
+        // Bottom Tactile Game Controls
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ArcadeSteerLeft, {
-            centerX: 148.0, centerY: 604.0, widthPx: 156.0, heightPx: 48.0,
-            labelText: "<  Steer left", hoveredFocus: config.hoveredCommand === HmiCommand.ArcadeSteerLeft,
-            accentTint: accent, textScalePx: 14.0,
+            centerX: 144.0, centerY: 612.0, widthPx: 156.0, heightPx: 44.0,
+            labelText: config.arcadeSelectedGame === 1 ? "< Tighten line" : "< Steer left",
+            hoveredFocus: config.hoveredCommand === HmiCommand.ArcadeSteerLeft,
+            accentTint: accent, textScalePx: 13.5,
         });
+        if (config.arcadeSelectedGame === 2)
+        {
+            GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ArcadeToggleGearReverse, {
+                centerX: 842.0, centerY: 612.0, widthPx: 148.0, heightPx: 44.0,
+                labelText: config.arcadeSlalomReverseGear ? "Gear: Reverse" : "Gear: Drive",
+                selectedActive: config.arcadeSlalomReverseGear,
+                hoveredFocus: config.hoveredCommand === HmiCommand.ArcadeToggleGearReverse,
+                accentTint: accent, textScalePx: 13.0,
+            });
+        }
+        const actionLabel = config.arcadeSelectedGame === 1
+            ? (config.arcadeBoostRemainingSec > 0.0 ? "Angle Kick!" : "Drift Kick")
+            : (config.arcadeSelectedGame === 2
+                ? "Pulse Throttle"
+                : (config.arcadeBoostRemainingSec > 0.0 ? "Nitro active!" : "Twin Nitro"));
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ArcadeTriggerBoost, {
-            centerX: 1004.0, centerY: 604.0, widthPx: 144.0, heightPx: 48.0,
-            labelText: config.arcadeBoostRemainingSec > 0.0 ? "Nitro active!" : "Nitro boost",
-            filledPrimary: true, hoveredFocus: config.hoveredCommand === HmiCommand.ArcadeTriggerBoost,
-            accentTint: [0.36, 0.84, 1.00, 1.0], textScalePx: 13.5,
+            centerX: 1002.0, centerY: 612.0, widthPx: 148.0, heightPx: 44.0,
+            labelText: actionLabel, filledPrimary: true,
+            hoveredFocus: config.hoveredCommand === HmiCommand.ArcadeTriggerBoost,
+            accentTint: accent, textScalePx: 13.5,
         });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ArcadeSteerRight, {
-            centerX: 1164.0, centerY: 604.0, widthPx: 144.0, heightPx: 48.0,
-            labelText: "Steer right  >", hoveredFocus: config.hoveredCommand === HmiCommand.ArcadeSteerRight,
-            accentTint: accent, textScalePx: 14.0,
+            centerX: 1164.0, centerY: 612.0, widthPx: 152.0, heightPx: 44.0,
+            labelText: config.arcadeSelectedGame === 1 ? "Swing wide >" : "Steer right >",
+            hoveredFocus: config.hoveredCommand === HmiCommand.ArcadeSteerRight,
+            accentTint: accent, textScalePx: 13.5,
         });
 
         if (config.arcadeRoundOver)
         {
             GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-                centerX: 640.0, centerY: 348.0, widthPx: 480.0, heightPx: 232.0, cornerRadiusPx: 28.0,
-                primaryTint: [0.08, 0.10, 0.15, 0.97], secondaryTint: [0.06, 0.08, 0.12, 0.98],
+                centerX: 640.0, centerY: 356.0, widthPx: 440.0, heightPx: 228.0, cornerRadiusPx: 28.0,
+                primaryTint: [0.10, 0.105, 0.125, 0.98], secondaryTint: [0.06, 0.065, 0.080, 0.99],
             });
-            GaugeComponents.appendText(buf, typeface, "Round complete", 640.0, 286.0, 24.0, [0.98, 0.99, 1.0, 1.0], "center", 0.3);
-            GaugeComponents.appendText(
-                buf, typeface, `Final score: ${config.arcadeScorePoints}   |   High score: ${config.arcadeHighScorePoints}`,
-                640.0, 336.0, 14.5, [0.76, 0.84, 0.96, 0.95], "center", 0.2);
+            GaugeComponents.appendText(buf, typeface, "Session complete", 640.0, 294.0, 22.0, [0.98, 0.99, 1.0, 1.0], "center", 0.2);
+            GaugeComponents.appendText(buf, typeface, scoreLine, 640.0, 336.0, 14.0, [0.84, 0.86, 0.92, 0.95], "center", 0.2);
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ArcadePlayAgain, {
-                centerX: 640.0, centerY: 406.0, widthPx: 196.0, heightPx: 48.0,
+                centerX: 640.0, centerY: 408.0, widthPx: 196.0, heightPx: 46.0,
                 labelText: "Play again", filledPrimary: true,
                 hoveredFocus: config.hoveredCommand === HmiCommand.ArcadePlayAgain,
-                accentTint: [0.28, 0.88, 0.64, 1.0], textScalePx: 15.0,
+                accentTint: accent, textScalePx: 15.0,
             });
         }
     }
@@ -1651,158 +1898,184 @@ export class CenterConsoleHmiEncoder
 
     encodeRouteNavigationPage(buf, typeface, reading, config, accent)
     {
+        GraphicalInterfaceWidgets.appendApplicationTopBar(
+            buf, this.hitRegions, typeface, 28.0, 48.0, 1224.0,
+            "Navigation", "Minimalist obsidian route corridor & turn guidance",
+            config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
+
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 640.0, centerY: 350.0, widthPx: 1224.0, heightPx: 596.0, cornerRadiusPx: 28.0,
-            primaryTint: [0.065, 0.088, 0.130, 0.98], secondaryTint: [0.045, 0.062, 0.095, 1.0],
+            centerX: 420.0, centerY: 376.0, widthPx: 784.0, heightPx: 544.0, cornerRadiusPx: 28.0,
+            primaryTint: [0.078, 0.082, 0.094, 0.98], secondaryTint: [0.052, 0.055, 0.064, 1.0],
         });
 
-        buf.pushClipRegion(28.0, 52.0, 1252.0, 648.0);
-        const gridStep = 84.0 * (config.navigationZoom ?? 1.0);
-        for (let x = 80.0; x < 1240.0; x += gridStep)
-            GaugeComponents.appendOrientedBar(buf, x, 52.0, x + 28.0, 648.0, 1.6, [0.14, 0.19, 0.28, 0.65], 0.0);
-        for (let y = 90.0; y < 640.0; y += gridStep * 0.82)
-            GaugeComponents.appendOrientedBar(buf, 28.0, y, 1252.0, y - 18.0, 1.6, [0.14, 0.19, 0.28, 0.65], 0.0);
-
-        GaugeComponents.appendOrientedBar(buf, 140.0, 580.0, 1180.0, 160.0, 16.0, [0.16, 0.21, 0.30, 0.90], 0.0);
-        GaugeComponents.appendOrientedBar(buf, 480.0, 640.0, 820.0, 60.0, 14.0, [0.16, 0.21, 0.30, 0.90], 0.0);
+        buf.pushClipRegion(28.0, 104.0, 812.0, 648.0);
+        const zoom = Math.max(0.6, Math.min(2.2, config.navigationZoom ?? 1.0));
+        for (let g = -4; g <= 4; g++)
+        {
+            const off = g * 86.0 * zoom;
+            GaugeComponents.appendOrientedBar(buf, 420.0 + off, 104.0, 420.0 + off - 48.0, 648.0, 1.2, [0.16, 0.17, 0.20, 0.62], 0.0);
+            GaugeComponents.appendOrientedBar(buf, 28.0, 376.0 + off * 0.62, 812.0, 376.0 + off * 0.62 + 28.0, 1.2, [0.16, 0.17, 0.20, 0.62], 0.0);
+        }
         GaugeComponents.appendQuadraticBezier(
-            buf, 660.0, 610.0, 690.0, 360.0, 920.0, 148.0,
-            7.5, [0.26, 0.68, 1.00, 0.96], [0.38, 0.90, 0.78, 0.96]);
-        GaugeComponents.appendChevronSignal(buf, 672.0, 520.0, 14.0, 4.0, 10.0, -0.45 * kPi, 5.0, [0.98, 0.99, 1.0, 1.0]);
+            buf, 340.0, 608.0, 392.0, 340.0, 690.0, 178.0,
+            12.0, [accent[0], accent[1], accent[2], 0.20], [accent[0], accent[1], accent[2], 0.04]);
+        GaugeComponents.appendQuadraticBezier(
+            buf, 340.0, 608.0, 392.0, 340.0, 690.0, 178.0,
+            4.2, accent, [accent[0], accent[1], accent[2], 0.35]);
+        GaugeComponents.appendChevronSignal(buf, 362.0, 512.0, 12.0, 3.2, 8.5, -0.44 * kPi, 3.0, [0.98, 0.99, 1.0, 1.0]);
         buf.popClipRegion();
 
-        // Floating Turn-by-Turn Card (Top-Left)
-        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 254.0, centerY: 162.0, widthPx: 412.0, heightPx: 184.0, cornerRadiusPx: 26.0,
-            primaryTint: [0.08, 0.26, 0.20, 0.96], secondaryTint: [0.06, 0.18, 0.15, 0.98],
-        });
-        GaugeComponents.appendChevronSignal(buf, 94.0, 130.0, 16.0, 4.2, 10.0, -0.25 * kPi, 0.0, [0.46, 0.98, 0.74, 1.0]);
-        GaugeComponents.appendText(buf, typeface, "350 m", 136.0, 118.0, 26.0, [0.98, 1.0, 0.99, 1.0], "left", 0.3);
-        GaugeComponents.appendText(buf, typeface, "Keep right onto Alpine Pass E35", 136.0, 152.0, 15.0, [0.84, 0.96, 0.90, 0.96], "left", 0.2);
-
-        const etaMin = Math.max(8, Math.round((reading.estimatedRangeKm ?? 342) * 0.06));
-        GaugeComponents.appendText(
-            buf, typeface, `${etaMin} min  |  18.4 km  |  Arrival 10:42`,
-            72.0, 214.0, 13.5, [0.64, 0.92, 0.78, 0.95], "left", 0.2);
-
-        GraphicalInterfaceWidgets.appendSearchFieldCapsule(
-            buf, this.hitRegions, typeface, HmiCommand.OpenAppLauncherGrid,
-            1026.0, 96.0, 412.0, 46.0, "Search destination or charging", false);
-
-        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.AndroidNavigateBack, {
-            centerX: 106.0, centerY: 604.0, widthPx: 108.0, heightPx: 42.0,
-            labelText: "Back", hoveredFocus: config.hoveredCommand === HmiCommand.AndroidNavigateBack, accentTint: accent,
-        });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.NavigationZoomIn, {
-            centerX: 1144.0, centerY: 604.0, widthPx: 54.0, heightPx: 42.0,
+            centerX: 692.0, centerY: 604.0, widthPx: 52.0, heightPx: 38.0,
             labelText: "+", hoveredFocus: config.hoveredCommand === HmiCommand.NavigationZoomIn, accentTint: accent, textScalePx: 18.0,
         });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.NavigationZoomOut, {
-            centerX: 1208.0, centerY: 604.0, widthPx: 54.0, heightPx: 42.0,
+            centerX: 756.0, centerY: 604.0, widthPx: 52.0, heightPx: 38.0,
             labelText: "-", hoveredFocus: config.hoveredCommand === HmiCommand.NavigationZoomOut, accentTint: accent, textScalePx: 18.0,
         });
+
+        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
+            centerX: 1042.0, centerY: 376.0, widthPx: 420.0, heightPx: 544.0, cornerRadiusPx: 28.0,
+            primaryTint: [0.078, 0.080, 0.092, 0.98], secondaryTint: [0.050, 0.052, 0.060, 1.0],
+        });
+        GraphicalInterfaceWidgets.appendMinimalistTurnCorridor(
+            buf, typeface, 1042.0, 376.0, 368.0, 470.0,
+            "Alpine Pass E35", "1 min", "0h : 14min",
+            reading.elapsedSeconds ?? 0.0, accent);
     }
 
     encodeVehicleDynamicsPage(buf, typeface, reading, config, accent)
     {
-        GraphicalInterfaceWidgets.appendApplicationTopBar(
-            buf, this.hitRegions, typeface, 28.0, 48.0, 1224.0,
-            "Performance & dynamics", "Live chassis telemetry & drive profile",
-            config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
-
-        const drives = [
-            { prof: 0, cmd: HmiCommand.SelectDriveComfort, label: "Comfort" },
-            { prof: 1, cmd: HmiCommand.SelectDriveSport,   label: "Sport" },
-            { prof: 2, cmd: HmiCommand.SelectDriveTrack,   label: "Track" },
-            { prof: 3, cmd: HmiCommand.SelectDriveDrift,   label: "Drift" },
-        ];
-        for (let i = 0; i < 4; i++)
-        {
-            const d = drives[i];
-            GraphicalInterfaceWidgets.appendFilterChip(
-                buf, this.hitRegions, typeface, d.cmd,
-                114.0 + i * 144.0, 134.0, 132.0, 40.0, d.label,
-                config.driveProfile === d.prof, config.hoveredCommand === d.cmd, accent);
-        }
-
-        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 416.0, centerY: 368.0, widthPx: 776.0, heightPx: 384.0, cornerRadiusPx: 26.0,
-            primaryTint: [0.09, 0.11, 0.16, 0.98], secondaryTint: [0.07, 0.09, 0.13, 0.98],
+        // Luxury 5-Zone Matte-Obsidian & Ember Cockpit Studio Overview
+        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.AndroidNavigateBack, {
+            centerX: 78.0, centerY: 58.0, widthPx: 92.0, heightPx: 32.0,
+            labelText: "<  Home", hoveredFocus: config.hoveredCommand === HmiCommand.AndroidNavigateBack,
+            accentTint: accent, textScalePx: 12.0,
         });
+
+        // 1. TOP-LEFT: Feather Crescent Speedometer + Circular Reserve Sub-Ring
+        GraphicalInterfaceWidgets.appendFeatherCrescentSpeedo(
+            buf, typeface, 224.0, 206.0, 110.0,
+            reading.speedKph ?? 0.0, 260.0, reading.fuelLevel01 ?? 0.78, accent);
+
+        // 2. BOTTOM-LEFT: Ultrasonic Parktronic Top-Down Radar
+        GraphicalInterfaceWidgets.appendUltrasonicParkRadar(
+            buf, 224.0, 492.0, 122.0, 0.34, 0.72, true, accent);
+
+        // 3. TOP-CENTER: Sculpted Seat & 15-Segment Dashed Thermal Arc Medallion
+        GraphicalInterfaceWidgets.appendSeatClimateMedallion(
+            buf, this.hitRegions, typeface, 640.0, 212.0, 84.0,
+            config.driverCabinCelsius, config.driverSeatHeatLevel, config.blowerFanLevel,
+            HmiCommand.DriverTempDown, HmiCommand.DriverTempUp, HmiCommand.ToggleSeatHeatLeft,
+            config.hoveredCommand === HmiCommand.DriverTempDown,
+            config.hoveredCommand === HmiCommand.DriverTempUp,
+            accent);
+
+        // 4. BOTTOM-CENTER: Luxury Entertainment Medallion + Symmetric 56-Bar Soundwave
+        GaugeComponents.appendText(buf, typeface, "Entertainment", 640.0, 344.0, 15.0, [0.94, 0.95, 0.98, 0.96], "center", 0.15);
+        GaugeComponents.appendText(buf, typeface, "Lossless Bluetooth Studio", 640.0, 362.0, 10.0, [0.64, 0.67, 0.74, 0.88], "center", 0.15);
+
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 640.0, centerY: 436.0, widthPx: 112.0, heightPx: 112.0, cornerRadiusPx: 56.0,
+            borderThicknessPx: 1.2, primaryColor: [0.125, 0.130, 0.145, 0.96], secondaryColor: [0.22, 0.23, 0.26, 0.65],
+        });
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MediaPlayPause, 640.0, 436.0, 112.0, 112.0);
+
+        GaugeComponents.appendOrientedBar(buf, 636.0, 426.0, 636.0, 404.0, 1.5, [0.95, 0.96, 0.99, 0.95], 0.0);
+        GaugeComponents.appendOrientedBar(buf, 649.0, 423.0, 649.0, 401.0, 1.5, [0.95, 0.96, 0.99, 0.95], 0.0);
+        GaugeComponents.appendOrientedBar(buf, 636.0, 404.0, 649.0, 401.0, 2.0, [0.95, 0.96, 0.99, 0.95], 0.0);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 632.5, centerY: 427.0, widthPx: 8.5, heightPx: 6.5, cornerRadiusPx: 3.2,
+            primaryColor: [0.95, 0.96, 0.99, 0.95], secondaryColor: [0.95, 0.96, 0.99, 0.95],
+        });
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 645.5, centerY: 424.0, widthPx: 8.5, heightPx: 6.5, cornerRadiusPx: 3.2,
+            primaryColor: [0.95, 0.96, 0.99, 0.95], secondaryColor: [0.95, 0.96, 0.99, 0.95],
+        });
+        GaugeComponents.appendText(buf, typeface, "15 Songs ( 1h : 2min )", 640.0, 456.0, 9.8, [0.78, 0.80, 0.85, 0.90], "center", 0.1);
+
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MediaPrevTrack, 524.0, 468.0, 44.0, 36.0);
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MediaNextTrack, 756.0, 468.0, 44.0, 36.0);
+        GaugeComponents.appendText(buf, typeface, "|<", 524.0, 468.0, 13.0, [0.90, 0.92, 0.96, 0.92], "center");
+        GaugeComponents.appendText(buf, typeface, ">|", 756.0, 468.0, 13.0, [0.90, 0.92, 0.96, 0.92], "center");
+
+        const trk = kAudioPlaylist[config.mediaTrackIndex % kAudioPlaylist.length];
+        GaugeComponents.appendText(buf, typeface, `${trk.title} - ${trk.artist}`, 640.0, 514.0, 11.5, [0.90, 0.92, 0.96, 0.94], "center", 0.15);
+        GaugeComponents.appendOrientedBar(buf, 568.0, 530.0, 712.0, 530.0, 1.0, [0.24, 0.25, 0.28, 0.85], 0.0);
+        GaugeComponents.appendOrientedBar(buf, 568.0, 530.0, 568.0 + 144.0 * (config.mediaTrackProgress01 ?? 0.38), 530.0, 1.4, [0.96, 0.97, 1.0, 0.98], 0.0);
+
+        GraphicalInterfaceWidgets.appendSymmetricSoundwaveStrip(
+            buf, 640.0, 568.0, 388.0, 42.0,
+            reading.elapsedSeconds ?? 0.0, config.mediaPlaying && !config.mediaMuted, accent);
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.ToggleMediaShuffle, 536.0, 622.0, 76.0, 28.0);
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MediaPlayPause,     640.0, 622.0, 84.0, 28.0);
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.ToggleMediaRepeat,  744.0, 622.0, 76.0, 28.0);
         GaugeComponents.appendText(
-            buf, typeface,
-            `Power ${Math.round(reading.enginePowerKw ?? 0)} kW    Torque ${Math.round(reading.engineTorqueNm ?? 0)} Nm    Boost ${(reading.turboBoostBar ?? 0).toFixed(2)} bar`,
-            64.0, 212.0, 16.0, [0.95, 0.97, 1.0, 1.0], "left", 0.2);
+            buf, typeface, "Shuffle", 536.0, 622.0, 10.2,
+            config.mediaShuffleEnabled ? accent : [0.56, 0.58, 0.64, 0.85], "center", 0.15);
+        GaugeComponents.appendText(
+            buf, typeface, config.mediaMuted ? "Muted" : (config.mediaPlaying ? "Playing" : "Paused"),
+            640.0, 622.0, 10.5, [0.84, 0.86, 0.92, 0.92], "center", 0.15);
+        GaugeComponents.appendText(
+            buf, typeface, "Repeat", 744.0, 622.0, 10.2,
+            config.mediaRepeatEnabled ? accent : [0.56, 0.58, 0.64, 0.85], "center", 0.15);
 
-        for (let ch = 0; ch < 4; ch++)
-        {
-            const rowY = 278.0 + ch * 74.0;
-            GaugeComponents.appendOscilloscopeStrip(
-                buf, 416.0, rowY, 696.0, 54.0, (ch + 0.5) / 4.0, 1.8, 0.22,
-                accent, [accent[0], accent[1], accent[2], 0.22]);
-        }
-
-        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 1038.0, centerY: 368.0, widthPx: 428.0, heightPx: 384.0, cornerRadiusPx: 26.0,
-            primaryTint: [0.09, 0.11, 0.16, 0.98], secondaryTint: [0.07, 0.09, 0.13, 0.98],
-        });
-        GaugeComponents.appendCollimatedReticle(
-            buf, 1038.0, 344.0, 108.0, 1.8,
-            (reading.lateralG ?? 0.0) * 56.0, -(reading.longitudinalG ?? 0.0) * 56.0, 9.0,
-            [0.34, 0.44, 0.60, 0.75], accent);
-        GaugeComponents.appendText(buf, typeface, "Friction circle  (1.5 G)", 1038.0, 504.0, 14.0, [0.76, 0.84, 0.94, 0.94], "center", 0.2);
-
-        const chassisSw = [
-            { cmd: HmiCommand.ToggleStabilityEsc, label: "Stability ESC", val: config.stabilityControlEnabled, cx: 224.0 },
-            { cmd: HmiCommand.ToggleTractionTcs,  label: "Traction TCS",  val: config.tractionControlEnabled,  cx: 640.0 },
-            { cmd: HmiCommand.ToggleAeroWing,     label: "Active aero",   val: config.activeAeroEnabled,       cx: 1056.0 },
-        ];
-        for (const cs of chassisSw)
-        {
-            appendRowSettingContainer(buf, typeface, cs.cx, 608.0, 392.0, 62.0, cs.label, "");
-            GraphicalInterfaceWidgets.appendToggleSwitch(buf, this.hitRegions, cs.cmd, {
-                centerX: cs.cx + 148.0, centerY: 608.0,
-                engagedActive: cs.val, hoveredFocus: config.hoveredCommand === cs.cmd, activeTrackTint: accent,
-            });
-        }
+        // 5. RIGHT COLUMN: Minimalist Ember L-Turn Corridor + Pulsing Beacon + Total Time
+        GraphicalInterfaceWidgets.appendMinimalistTurnCorridor(
+            buf, typeface, 1048.0, 368.0, 340.0, 456.0,
+            "Beethovenstr. 4", "1 min", "0h : 50min",
+            reading.elapsedSeconds ?? 0.0, accent);
     }
 
     encodeCabinClimatePage(buf, typeface, reading, config, accent)
     {
         GraphicalInterfaceWidgets.appendApplicationTopBar(
             buf, this.hitRegions, typeface, 28.0, 48.0, 1224.0,
-            "Cabin climate", "Dual-zone HEPA laminar airflow & seat comfort",
+            "Cabin climate", "Dual-zone seat thermal arcs & 3D cabin airflow",
             config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
 
-        GaugeComponents.appendStudioMeshViewport(buf, 640.0, 284.0, 1224.0, 348.0, 28.0, false, 0.16);
+        GaugeComponents.appendStudioMeshViewport(buf, 640.0, 304.0, 600.0, 332.0, 26.0, false, 0.16);
 
         const tSec = reading.elapsedSeconds ?? 0.0;
-        for (let st = -2; st <= 2; st++)
+        for (let st = -1; st <= 1; st++)
         {
-            const baseY = 284.0 + st * 42.0;
-            const wave  = 18.0 * Math.sin(tSec * 2.4 + st * 0.8);
+            const baseY = 304.0 + st * 44.0;
+            const wave  = 14.0 * Math.sin(tSec * 2.4 + st * 0.9);
             GaugeComponents.appendQuadraticBezier(
-                buf, 320.0, baseY, 640.0, baseY + wave, 960.0, baseY - wave * 0.6,
-                3.0, [0.42, 0.82, 1.00, 0.60], [1.00, 0.64, 0.48, 0.45]);
+                buf, 420.0, baseY, 640.0, baseY + wave, 860.0, baseY - wave * 0.6,
+                2.4, [accent[0], accent[1], accent[2], 0.55], [0.95, 0.97, 1.0, 0.35]);
         }
 
-        GaugeComponents.appendText(buf, typeface, "Driver zone", 180.0, 196.0, 15.0, [0.70, 0.80, 0.94, 0.95], "center", 0.2);
-        GraphicalInterfaceWidgets.appendDegreeTemperatureText(buf, typeface, config.driverCabinCelsius, 180.0, 266.0, 56.0, [0.97, 0.99, 1.0, 1.0]);
+        GraphicalInterfaceWidgets.appendSeatClimateMedallion(
+            buf, this.hitRegions, typeface, 178.0, 316.0, 96.0,
+            config.driverCabinCelsius, config.driverSeatHeatLevel, config.blowerFanLevel,
+            HmiCommand.DriverTempDown, HmiCommand.DriverTempUp, HmiCommand.ToggleSeatHeatLeft,
+            config.hoveredCommand === HmiCommand.DriverTempDown,
+            config.hoveredCommand === HmiCommand.DriverTempUp,
+            accent);
+        GaugeComponents.appendText(buf, typeface, "Driver zone", 178.0, 444.0, 13.5, [0.72, 0.76, 0.84, 0.90], "center");
 
-        GaugeComponents.appendText(buf, typeface, "Passenger zone", 1100.0, 196.0, 15.0, [0.70, 0.80, 0.94, 0.95], "center", 0.2);
-        GraphicalInterfaceWidgets.appendDegreeTemperatureText(buf, typeface, config.passengerCabinCelsius, 1100.0, 266.0, 56.0, [0.97, 0.99, 1.0, 1.0]);
+        GraphicalInterfaceWidgets.appendSeatClimateMedallion(
+            buf, this.hitRegions, typeface, 1102.0, 316.0, 96.0,
+            config.passengerCabinCelsius, config.passengerSeatHeatLevel, config.blowerFanLevel,
+            HmiCommand.PassengerTempDown, HmiCommand.PassengerTempUp, HmiCommand.ToggleSeatHeatRight,
+            config.hoveredCommand === HmiCommand.PassengerTempDown,
+            config.hoveredCommand === HmiCommand.PassengerTempUp,
+            accent);
+        GaugeComponents.appendText(buf, typeface, "Passenger zone", 1102.0, 444.0, 13.5, [0.72, 0.76, 0.84, 0.90], "center");
 
+        appendRowSettingContainer(buf, typeface, 640.0, 566.0, 1224.0, 120.0, "HEPA cabin filtration & seat warmth", "Tap (-)/(+) on either seat dial or toggle heated bolsters");
         const controls = [
-            { cmd: HmiCommand.ToggleSeatHeatLeft,  cx: 234.0,  label: `Driver seat heat  (${config.driverSeatHeatLevel})`,    on: config.driverSeatHeatLevel > 0 },
-            { cmd: HmiCommand.FanSpeedStep,        cx: 640.0,  label: `Cabin blower speed  (${config.blowerFanLevel})`,       on: config.blowerFanLevel > 0 },
-            { cmd: HmiCommand.ToggleSeatHeatRight, cx: 1046.0, label: `Passenger seat heat  (${config.passengerSeatHeatLevel})`, on: config.passengerSeatHeatLevel > 0 },
+            { cmd: HmiCommand.ToggleSeatHeatLeft,  cx: 756.0,  w: 156.0, label: "Driver seat heat", on: config.driverSeatHeatLevel > 0, fill: false },
+            { cmd: HmiCommand.ToggleSeatHeatRight, cx: 932.0,  w: 156.0, label: "Pass seat heat",   on: config.passengerSeatHeatLevel > 0, fill: false },
+            { cmd: HmiCommand.FanSpeedStep,        cx: 1122.0, w: 176.0, label: `Blower (${config.blowerFanLevel})`, on: false, fill: true },
         ];
         for (const c of controls)
         {
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, c.cmd, {
-                centerX: c.cx, centerY: 548.0, widthPx: 376.0, heightPx: 68.0,
-                labelText: c.label, selectedActive: c.on,
-                hoveredFocus: config.hoveredCommand === c.cmd, accentTint: accent, textScalePx: 15.0,
+                centerX: c.cx, centerY: 566.0, widthPx: c.w, heightPx: 42.0,
+                labelText: c.label, selectedActive: c.on, filledPrimary: c.fill,
+                hoveredFocus: config.hoveredCommand === c.cmd, accentTint: accent, textScalePx: 13.0,
             });
         }
     }
@@ -1811,17 +2084,24 @@ export class CenterConsoleHmiEncoder
     {
         GraphicalInterfaceWidgets.appendApplicationTopBar(
             buf, this.hitRegions, typeface, 28.0, 48.0, 1224.0,
-            "Surround cameras", "HDR wide-angle park assist & trajectory guide",
+            "Cameras & Parktronic", "3D ControlVehicle optics & concentric ultrasonic radar",
             config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
 
-        GaugeComponents.appendAuxiliaryCameraRegion(buf, 640.0, 344.0, 1224.0, 456.0, 26.0, true);
-        const steerOff = (reading.steeringNormalized ?? 0.0) * 140.0;
+        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
+            centerX: 212.0, centerY: 376.0, widthPx: 368.0, heightPx: 544.0, cornerRadiusPx: 28.0,
+            primaryTint: [0.078, 0.080, 0.092, 0.98], secondaryTint: [0.050, 0.052, 0.060, 1.0],
+        });
+        GraphicalInterfaceWidgets.appendUltrasonicParkRadar(buf, 212.0, 356.0, 146.0, 0.36, 0.78, true, accent);
+        GaugeComponents.appendText(buf, typeface, "Ultrasonic clearance  |  0.6 m rear", 212.0, 598.0, 12.5, [0.84, 0.86, 0.92, 0.92], "center");
+
+        GaugeComponents.appendStudioMeshViewport(buf, 834.0, 344.0, 836.0, 456.0, 26.0, false, 0.20);
+        const steerOff = (reading.steeringNormalized ?? 0.0) * 110.0;
         GaugeComponents.appendQuadraticBezier(
-            buf, 420.0, 546.0, 470.0 + steerOff * 0.45, 410.0, 520.0 + steerOff, 290.0,
-            3.2, [0.28, 0.92, 0.64, 0.88], [0.98, 0.84, 0.26, 0.65]);
+            buf, 644.0, 546.0, 690.0 + steerOff * 0.45, 410.0, 736.0 + steerOff, 290.0,
+            3.0, accent, [0.98, 0.92, 0.82, 0.55]);
         GaugeComponents.appendQuadraticBezier(
-            buf, 860.0, 546.0, 810.0 + steerOff * 0.45, 410.0, 760.0 + steerOff, 290.0,
-            3.2, [0.28, 0.92, 0.64, 0.88], [0.98, 0.84, 0.26, 0.65]);
+            buf, 1024.0, 546.0, 978.0 + steerOff * 0.45, 410.0, 932.0 + steerOff, 290.0,
+            3.0, accent, [0.98, 0.92, 0.82, 0.55]);
 
         const views = [
             { src: 0, cmd: HmiCommand.CameraSourceFront,    label: "Front wide" },
@@ -1833,7 +2113,7 @@ export class CenterConsoleHmiEncoder
             const v = views[i];
             GraphicalInterfaceWidgets.appendFilterChip(
                 buf, this.hitRegions, typeface, v.cmd,
-                420.0 + i * 220.0, 612.0, 196.0, 42.0, v.label,
+                530.0 + i * 240.0, 614.0, 212.0, 42.0, v.label,
                 config.cameraSource === v.src, config.hoveredCommand === v.cmd, accent);
         }
     }
@@ -1842,51 +2122,77 @@ export class CenterConsoleHmiEncoder
     {
         GraphicalInterfaceWidgets.appendApplicationTopBar(
             buf, this.hitRegions, typeface, 28.0, 48.0, 1224.0,
-            "Bluetooth music & radio", "24-channel Dolby Atmos & FM digital tuner",
+            "Entertainment", "Lossless Bluetooth studio & digital FM tuner",
             config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
 
         const track = kAudioPlaylist[config.mediaTrackIndex % kAudioPlaylist.length];
 
-        // Left: Lossless Streaming Player
+        // Left: Matte-Obsidian Entertainment Medallion + 56-Bar Symmetric Soundwave
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
             centerX: 436.0, centerY: 374.0, widthPx: 816.0, heightPx: 540.0, cornerRadiusPx: 28.0,
-            primaryTint: [0.11, 0.10, 0.19, 0.98], secondaryTint: [0.08, 0.08, 0.14, 0.98],
-        });
-        GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, null, typeface, HmiCommand.None, {
-            centerX: 138.0, centerY: 214.0, dimensionPx: 112.0, motif: ApplicationIconMotif.HeadphoneAudio,
-        });
-        GaugeComponents.appendText(buf, typeface, track.title, 224.0, 186.0, 26.0, [0.98, 0.99, 1.0, 1.0], "left", 0.2);
-        GaugeComponents.appendText(buf, typeface, `${track.artist}  |  ${track.codec}`, 224.0, 224.0, 15.0, [0.74, 0.76, 0.92, 0.94], "left", 0.2);
-
-        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderMediaProgressScrub, 436.0, 304.0, 720.0, 32.0);
-        GraphicalInterfaceWidgets.appendContinuousSlider(buf, {
-            centerX: 436.0, centerY: 304.0, trackWidthPx: 720.0,
-            normalizedFraction01: config.mediaTrackProgress01, activeTrackTint: accent,
+            primaryTint: [0.082, 0.085, 0.098, 0.98], secondaryTint: [0.052, 0.054, 0.064, 1.0],
         });
 
-        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.MediaPlayPause, {
-            centerX: 364.0, centerY: 368.0, widthPx: 148.0, heightPx: 48.0,
-            labelText: config.mediaPlaying ? "Pause" : "Play", filledPrimary: true,
-            hoveredFocus: config.hoveredCommand === HmiCommand.MediaPlayPause, accentTint: accent, textScalePx: 15.0,
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 436.0, centerY: 244.0, widthPx: 172.0, heightPx: 172.0, cornerRadiusPx: 86.0,
+            borderThicknessPx: 1.5, primaryColor: [0.130, 0.135, 0.152, 0.98], secondaryColor: [0.25, 0.26, 0.30, 0.72],
+        });
+        GaugeComponents.appendOrientedBar(buf, 430.0, 228.0, 430.0, 194.0, 2.0, [0.96, 0.97, 1.0, 0.96], 0.0);
+        GaugeComponents.appendOrientedBar(buf, 450.0, 223.0, 450.0, 189.0, 2.0, [0.96, 0.97, 1.0, 0.96], 0.0);
+        GaugeComponents.appendOrientedBar(buf, 430.0, 194.0, 450.0, 189.0, 2.8, [0.96, 0.97, 1.0, 0.96], 0.0);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 425.0, centerY: 230.0, widthPx: 13.0, heightPx: 9.5, cornerRadiusPx: 4.7,
+            primaryColor: [0.96, 0.97, 1.0, 0.96], secondaryColor: [0.96, 0.97, 1.0, 0.96],
+        });
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 445.0, centerY: 225.0, widthPx: 13.0, heightPx: 9.5, cornerRadiusPx: 4.7,
+            primaryColor: [0.96, 0.97, 1.0, 0.96], secondaryColor: [0.96, 0.97, 1.0, 0.96],
+        });
+        GaugeComponents.appendText(buf, typeface, "15 Songs ( 1h : 2min )", 436.0, 278.0, 12.8, [0.80, 0.82, 0.88, 0.92], "center");
+
+        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.MediaPrevTrack, {
+            centerX: 256.0, centerY: 298.0, widthPx: 60.0, heightPx: 40.0,
+            labelText: "|<", hoveredFocus: config.hoveredCommand === HmiCommand.MediaPrevTrack, accentTint: accent,
         });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.MediaNextTrack, {
-            centerX: 528.0, centerY: 368.0, widthPx: 148.0, heightPx: 48.0,
-            labelText: "Next track", hoveredFocus: config.hoveredCommand === HmiCommand.MediaNextTrack,
-            accentTint: accent, textScalePx: 15.0,
+            centerX: 616.0, centerY: 298.0, widthPx: 60.0, heightPx: 40.0,
+            labelText: ">|", hoveredFocus: config.hoveredCommand === HmiCommand.MediaNextTrack, accentTint: accent,
         });
 
-        // Interactive 2D Soundstage Balance Pad
-        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SoundstagePadTouch, 436.0, 524.0, 720.0, 176.0);
-        GaugeComponents.appendCollimatedReticle(
-            buf, 436.0, 524.0, 72.0, 1.6,
-            (config.cabinBalanceX ?? 0.0) * 52.0, (config.cabinFadeY ?? -0.08) * 52.0, 8.5,
-            [0.36, 0.44, 0.62, 0.72], accent);
-        GaugeComponents.appendText(buf, typeface, "Cabin soundstage focus  (tap to position)", 436.0, 622.0, 12.5, [0.68, 0.76, 0.88, 0.9], "center", 0.2);
+        GaugeComponents.appendText(buf, typeface, `${track.title}  -  ${track.artist}`, 436.0, 372.0, 17.5, [0.96, 0.97, 0.99, 1.0], "center");
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderMediaProgressScrub, 436.0, 398.0, 280.0, 28.0);
+        GaugeComponents.appendOrientedBar(buf, 296.0, 398.0, 576.0, 398.0, 1.4, [0.24, 0.25, 0.29, 0.90], 0.0);
+        GaugeComponents.appendOrientedBar(buf, 296.0, 398.0, 296.0 + 280.0 * (config.mediaTrackProgress01 ?? 0.38), 398.0, 2.0, [0.97, 0.98, 1.0, 1.0], 0.0);
+
+        GraphicalInterfaceWidgets.appendSymmetricSoundwaveStrip(
+            buf, 436.0, 468.0, 680.0, 68.0,
+            reading.elapsedSeconds ?? 0.0, config.mediaPlaying && !config.mediaMuted, accent);
+
+        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ToggleMediaShuffle, {
+            centerX: 228.0, centerY: 576.0, widthPx: 112.0, heightPx: 42.0,
+            labelText: "Shuffle", selectedActive: config.mediaShuffleEnabled,
+            hoveredFocus: config.hoveredCommand === HmiCommand.ToggleMediaShuffle, accentTint: accent,
+        });
+        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.MediaPlayPause, {
+            centerX: 380.0, centerY: 576.0, widthPx: 148.0, heightPx: 42.0,
+            labelText: config.mediaPlaying ? "Pause" : "Play", filledPrimary: true,
+            hoveredFocus: config.hoveredCommand === HmiCommand.MediaPlayPause, accentTint: accent,
+        });
+        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ToggleMediaMute, {
+            centerX: 524.0, centerY: 576.0, widthPx: 104.0, heightPx: 42.0,
+            labelText: config.mediaMuted ? "Muted" : "Mute", selectedActive: config.mediaMuted,
+            hoveredFocus: config.hoveredCommand === HmiCommand.ToggleMediaMute, accentTint: accent,
+        });
+        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ToggleMediaRepeat, {
+            centerX: 654.0, centerY: 576.0, widthPx: 112.0, heightPx: 42.0,
+            labelText: "Repeat", selectedActive: config.mediaRepeatEnabled,
+            hoveredFocus: config.hoveredCommand === HmiCommand.ToggleMediaRepeat, accentTint: accent,
+        });
 
         // Right: FM Digital Radio Tuner
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
             centerX: 1058.0, centerY: 374.0, widthPx: 388.0, heightPx: 540.0, cornerRadiusPx: 28.0,
-            primaryTint: [0.10, 0.12, 0.17, 0.98], secondaryTint: [0.08, 0.09, 0.13, 0.98],
+            primaryTint: [0.082, 0.085, 0.098, 0.98], secondaryTint: [0.052, 0.054, 0.064, 1.0],
         });
         GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, null, typeface, HmiCommand.None, {
             centerX: 1058.0, centerY: 196.0, dimensionPx: 76.0, motif: ApplicationIconMotif.RadioDial,

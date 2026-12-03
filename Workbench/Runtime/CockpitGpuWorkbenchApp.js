@@ -833,6 +833,17 @@ class CockpitGpuWorkbench
             {
                 const hit = this.hmiEncoder.resolveTouch(surfHit.u, surfHit.v);
                 this.config.hoveredCommand = hit.command;
+                if ((e.buttons & 1) !== 0 && (
+                    hit.command === HmiCommand.SliderRideHeightScrub ||
+                    hit.command === HmiCommand.SliderDamperScrub ||
+                    hit.command === HmiCommand.SliderSeatReclineScrub ||
+                    hit.command === HmiCommand.SliderSeatSlideScrub ||
+                    hit.command === HmiCommand.SliderMediaProgressScrub ||
+                    hit.command === HmiCommand.SoundstagePadTouch))
+                {
+                    CenterConsoleHmiEncoder.applyTouchResult(hit, this.config);
+                    return;
+                }
             }
             else if (surfHit?.slot === "windshieldHud")
             {

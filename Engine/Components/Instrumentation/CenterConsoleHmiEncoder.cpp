@@ -236,7 +236,31 @@ void CenterConsoleHmiEncoder::AdvanceApplicationTimeline(
         }
     }
 
-    // Live 60-FPS Apex GT Rush arcade highway simulation
+    // Live Pneumatic Air Suspension Heave & Active Bounce Demonstration
+    {
+        const float TargetLiftM = (InOutConfiguration.RideHeightMillimeters / 45.0f) * 0.21f;
+        float GoalHeaveM = TargetLiftM;
+        if (InOutConfiguration.SuspensionBounceDemoActive)
+        {
+            InOutConfiguration.SuspensionBouncePhaseRad += Dt * 3.8f;
+            if (InOutConfiguration.SuspensionBouncePhaseRad > 62.831853f)
+            {
+                InOutConfiguration.SuspensionBouncePhaseRad -= 62.831853f;
+            }
+            const float Ph = InOutConfiguration.SuspensionBouncePhaseRad;
+            GoalHeaveM += 0.145f * std::sin(Ph) + 0.032f * std::sin(Ph * 2.0f);
+            InOutConfiguration.SuspensionPitchRad = 0.028f * std::cos(Ph);
+        }
+        else
+        {
+            const float Diff = GoalHeaveM - InOutConfiguration.SuspensionHeaveMeters;
+            InOutConfiguration.SuspensionPitchRad = std::clamp(Diff * 0.22f, -0.045f, 0.045f);
+        }
+        const float Blend = std::min(1.0f, Dt * 7.5f);
+        InOutConfiguration.SuspensionHeaveMeters += (GoalHeaveM - InOutConfiguration.SuspensionHeaveMeters) * Blend;
+    }
+
+    // Live 60-FPS 3-Game 3D ControlVehicle Motorsport Arcade Suite
     if (InOutConfiguration.ActivePage == HmiPageCategory::ArcadeRacerApp && !InOutConfiguration.ArcadeRoundOver)
     {
         if (InOutConfiguration.ArcadeBoostRemainingSec > 0.0f)
@@ -247,68 +271,196 @@ void CenterConsoleHmiEncoder::AdvanceApplicationTimeline(
         {
             InOutConfiguration.ArcadeHitCooldownSec = std::max(0.0f, InOutConfiguration.ArcadeHitCooldownSec - Dt);
         }
-
-        const float SpeedMul = (InOutConfiguration.ArcadeBoostRemainingSec > 0.0f) ? 1.75f : 1.0f;
-        InOutConfiguration.ArcadeRoadScroll01 = std::fmod(InOutConfiguration.ArcadeRoadScroll01 + Dt * 1.9f * SpeedMul, 1.0f);
-        InOutConfiguration.ArcadeScorePoints += static_cast<uint32_t>(std::max(1.0f, std::round(Dt * 85.0f * SpeedMul)));
-        InOutConfiguration.ArcadeBestPoints   = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
-
-        // Bonus orb
-        InOutConfiguration.ArcadeBonusOrbProgress01 += Dt * 0.50f * SpeedMul;
-        if (InOutConfiguration.ArcadeBonusOrbProgress01 >= 0.84f && InOutConfiguration.ArcadeBonusOrbProgress01 <= 0.96f)
+        if (InOutConfiguration.ArcadeNearMissFlashSec > 0.0f)
         {
-            if (static_cast<int8_t>(InOutConfiguration.ArcadeBonusOrbLane) == InOutConfiguration.ArcadePlayerLane)
+            InOutConfiguration.ArcadeNearMissFlashSec = std::max(0.0f, InOutConfiguration.ArcadeNearMissFlashSec - Dt);
+        }
+        if (InOutConfiguration.ArcadeComboTimerSec > 0.0f)
+        {
+            InOutConfiguration.ArcadeComboTimerSec = std::max(0.0f, InOutConfiguration.ArcadeComboTimerSec - Dt);
+            if (InOutConfiguration.ArcadeComboTimerSec <= 0.0f)
             {
-                InOutConfiguration.ArcadeScorePoints += 150u;
-                InOutConfiguration.ArcadeBestPoints   = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
-                InOutConfiguration.ArcadeBonusOrbProgress01 = 1.15f;
+                InOutConfiguration.ArcadeComboMultiplier = 1u;
             }
         }
-        if (InOutConfiguration.ArcadeBonusOrbProgress01 > 1.06f)
-        {
-            InOutConfiguration.ArcadeBonusOrbProgress01 = 0.0f;
-            InOutConfiguration.ArcadeSpawnSeed          = AdvanceLinearCongruentialSeed(InOutConfiguration.ArcadeSpawnSeed);
-            InOutConfiguration.ArcadeBonusOrbLane       = static_cast<uint8_t>((InOutConfiguration.ArcadeSpawnSeed >> 16u) % 3u);
-        }
 
-        // Traffic rivals
-        for (size_t Idx = 0u; Idx < 3u; ++Idx)
+        if (InOutConfiguration.ArcadeSelectedGame == ArcadeGameSelection::HighwayOutrun)
         {
-            const float LaneRate = (0.44f + 0.07f * static_cast<float>(Idx)) * SpeedMul;
-            InOutConfiguration.ArcadeTrafficProgress01[Idx] += Dt * LaneRate;
+            const float TargetY  = -(static_cast<float>(InOutConfiguration.ArcadePlayerLane) - 1.0f) * 3.35f;
+            InOutConfiguration.ArcadeLateralMeters += (TargetY - InOutConfiguration.ArcadeLateralMeters) * std::min(1.0f, Dt * 14.0f);
 
-            const float Prog = InOutConfiguration.ArcadeTrafficProgress01[Idx];
-            if (Prog >= 0.82f && Prog <= 0.95f && InOutConfiguration.ArcadeHitCooldownSec <= 0.0f)
+            const float SpeedMul = (InOutConfiguration.ArcadeBoostRemainingSec > 0.0f) ? 1.85f : 1.0f;
+            const uint32_t Combo = std::max<uint32_t>(1u, InOutConfiguration.ArcadeComboMultiplier);
+            InOutConfiguration.ArcadeRoadScroll01 = std::fmod(InOutConfiguration.ArcadeRoadScroll01 + Dt * 2.1f * SpeedMul, 1.0f);
+            InOutConfiguration.ArcadeScorePoints += static_cast<uint32_t>(std::max(1.0f, std::round(Dt * 90.0f * SpeedMul * static_cast<float>(Combo))));
+            InOutConfiguration.ArcadeBestPoints   = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
+
+            // Bonus Nitro Crystal
+            InOutConfiguration.ArcadeBonusOrbProgress01 += Dt * 0.52f * SpeedMul;
+            if (InOutConfiguration.ArcadeBonusOrbProgress01 >= 0.84f && InOutConfiguration.ArcadeBonusOrbProgress01 <= 0.96f)
             {
-                if (static_cast<int8_t>(InOutConfiguration.ArcadeTrafficLane[Idx]) == InOutConfiguration.ArcadePlayerLane)
+                if (static_cast<int8_t>(InOutConfiguration.ArcadeBonusOrbLane) == InOutConfiguration.ArcadePlayerLane)
                 {
-                    if (InOutConfiguration.ArcadeBoostRemainingSec > 0.0f)
-                    {
-                        InOutConfiguration.ArcadeScorePoints += 100u;
-                        InOutConfiguration.ArcadeTrafficProgress01[Idx] = 1.15f;
-                    }
-                    else
-                    {
-                        InOutConfiguration.ArcadeHitCooldownSec = 0.85f;
-                        if (InOutConfiguration.ArcadeShieldCount > 0u)
-                        {
-                            --InOutConfiguration.ArcadeShieldCount;
-                        }
-                        if (InOutConfiguration.ArcadeShieldCount == 0u)
-                        {
-                            InOutConfiguration.ArcadeRoundOver = true;
-                        }
-                    }
+                    InOutConfiguration.ArcadeScorePoints        += 200u * Combo;
+                    InOutConfiguration.ArcadeBoostRemainingSec   = std::min(3.0f, InOutConfiguration.ArcadeBoostRemainingSec + 1.4f);
+                    InOutConfiguration.ArcadeBestPoints          = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
+                    InOutConfiguration.ArcadeBonusOrbProgress01  = 1.15f;
                 }
             }
-
-            if (InOutConfiguration.ArcadeTrafficProgress01[Idx] > 1.08f)
+            if (InOutConfiguration.ArcadeBonusOrbProgress01 > 1.06f)
             {
-                InOutConfiguration.ArcadeTrafficProgress01[Idx] = 0.0f;
-                InOutConfiguration.ArcadeSpawnSeed              = AdvanceLinearCongruentialSeed(InOutConfiguration.ArcadeSpawnSeed);
-                InOutConfiguration.ArcadeTrafficLane[Idx]       = static_cast<uint8_t>((InOutConfiguration.ArcadeSpawnSeed >> 12u) % 3u);
-                InOutConfiguration.ArcadeScorePoints           += 25u;
-                InOutConfiguration.ArcadeBestPoints             = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
+                InOutConfiguration.ArcadeBonusOrbProgress01 = 0.0f;
+                InOutConfiguration.ArcadeSpawnSeed          = AdvanceLinearCongruentialSeed(InOutConfiguration.ArcadeSpawnSeed);
+                InOutConfiguration.ArcadeBonusOrbLane       = static_cast<uint8_t>((InOutConfiguration.ArcadeSpawnSeed >> 16u) % 3u);
+            }
+
+            // Traffic Rivals + Near-Miss Slipstream Detection
+            for (size_t Idx = 0u; Idx < 3u; ++Idx)
+            {
+                const float PrevProg = InOutConfiguration.ArcadeTrafficProgress01[Idx];
+                const float LaneRate = (0.46f + 0.07f * static_cast<float>(Idx)) * SpeedMul;
+                InOutConfiguration.ArcadeTrafficProgress01[Idx] += Dt * LaneRate;
+                const float Prog = InOutConfiguration.ArcadeTrafficProgress01[Idx];
+
+                if (Prog >= 0.82f && Prog <= 0.95f && InOutConfiguration.ArcadeHitCooldownSec <= 0.0f)
+                {
+                    const int LaneDiff = std::abs(static_cast<int>(InOutConfiguration.ArcadeTrafficLane[Idx]) - static_cast<int>(InOutConfiguration.ArcadePlayerLane));
+                    if (LaneDiff == 0)
+                    {
+                        if (InOutConfiguration.ArcadeBoostRemainingSec > 0.0f)
+                        {
+                            InOutConfiguration.ArcadeScorePoints += 180u * Combo;
+                            InOutConfiguration.ArcadeTrafficProgress01[Idx] = 1.15f;
+                        }
+                        else
+                        {
+                            InOutConfiguration.ArcadeHitCooldownSec  = 0.85f;
+                            InOutConfiguration.ArcadeComboMultiplier = 1u;
+                            if (InOutConfiguration.ArcadeShieldCount > 0u) --InOutConfiguration.ArcadeShieldCount;
+                            if (InOutConfiguration.ArcadeShieldCount == 0u) InOutConfiguration.ArcadeRoundOver = true;
+                        }
+                    }
+                    else if (LaneDiff == 1 && PrevProg < 0.88f && Prog >= 0.88f)
+                    {
+                        // Near-Miss Slipstream!
+                        InOutConfiguration.ArcadeComboMultiplier  = std::min<uint8_t>(8u, static_cast<uint8_t>(InOutConfiguration.ArcadeComboMultiplier + 1u));
+                        InOutConfiguration.ArcadeComboTimerSec    = 3.8f;
+                        InOutConfiguration.ArcadeNearMissFlashSec = 0.75f;
+                        InOutConfiguration.ArcadeScorePoints     += 250u * InOutConfiguration.ArcadeComboMultiplier;
+                        InOutConfiguration.ArcadeBestPoints       = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
+                    }
+                }
+
+                if (InOutConfiguration.ArcadeTrafficProgress01[Idx] > 1.08f)
+                {
+                    InOutConfiguration.ArcadeTrafficProgress01[Idx] = 0.0f;
+                    InOutConfiguration.ArcadeSpawnSeed              = AdvanceLinearCongruentialSeed(InOutConfiguration.ArcadeSpawnSeed);
+                    InOutConfiguration.ArcadeTrafficLane[Idx]       = static_cast<uint8_t>((InOutConfiguration.ArcadeSpawnSeed >> 12u) % 3u);
+                }
+            }
+        }
+        else if (InOutConfiguration.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena)
+        {
+            // Real 2D Slip-Angle Touge Drift Gymkhana around 4 Apex Clipping Zones!
+            InOutConfiguration.ArcadeRoadScroll01 = std::fmod(InOutConfiguration.ArcadeRoadScroll01 + Dt * 1.4f, 1.0f);
+            const float CurRadius = std::max(3.5f, std::hypot(InOutConfiguration.ArcadeDriftPosX, InOutConfiguration.ArcadeDriftPosY));
+            const float CurTheta  = std::atan2(InOutConfiguration.ArcadeDriftPosY, InOutConfiguration.ArcadeDriftPosX);
+            const float SteerCmd  = static_cast<float>(InOutConfiguration.ArcadePlayerLane - 1); // -1=Tighten Inward, 0=Hold Drift, +1=Swing Wide
+            const float TargetR   = std::clamp(10.6f + SteerCmd * 2.8f, 6.8f, 14.2f);
+            const float NextR     = CurRadius + (TargetR - CurRadius) * std::min(1.0f, Dt * 4.5f);
+            const float Omega     = (InOutConfiguration.ArcadeBoostRemainingSec > 0.0f) ? 1.48f : 1.08f;
+            const float NextTheta = CurTheta + Dt * Omega;
+
+            const float NextX = NextR * std::cos(NextTheta);
+            const float NextY = NextR * std::sin(NextTheta);
+            InOutConfiguration.ArcadeDriftVelX = (NextX - InOutConfiguration.ArcadeDriftPosX) / std::max(Dt, 1.0e-3f);
+            InOutConfiguration.ArcadeDriftVelY = (NextY - InOutConfiguration.ArcadeDriftPosY) / std::max(Dt, 1.0e-3f);
+            InOutConfiguration.ArcadeDriftPosX = NextX;
+            InOutConfiguration.ArcadeDriftPosY = NextY;
+
+            const float VelHeading = std::atan2(InOutConfiguration.ArcadeDriftVelY, InOutConfiguration.ArcadeDriftVelX);
+            const float SlipKick   = ((InOutConfiguration.ArcadeBoostRemainingSec > 0.0f) ? 0.72f : 0.48f) - SteerCmd * 0.16f;
+            InOutConfiguration.ArcadeDriftHeadingRad = VelHeading + SlipKick;
+            InOutConfiguration.ArcadeDriftSlipDeg    = std::fabs(SlipKick) * (180.0f / PiConst);
+
+            // Continuous drift angle score + Apex Clipping Zone hits (zones at 0, 90, 180, 270 deg)
+            const uint32_t Combo = std::max<uint32_t>(1u, InOutConfiguration.ArcadeComboMultiplier);
+            if (InOutConfiguration.ArcadeDriftSlipDeg > 14.0f)
+            {
+                InOutConfiguration.ArcadeScorePoints += static_cast<uint32_t>(std::max(1.0f, std::round(Dt * InOutConfiguration.ArcadeDriftSlipDeg * 3.4f * static_cast<float>(Combo))));
+            }
+            const float ZoneAng = static_cast<float>(InOutConfiguration.ArcadeDriftTargetZone % 4u) * (0.5f * PiConst);
+            const float ZoneX   = 10.6f * std::cos(ZoneAng);
+            const float ZoneY   = 10.6f * std::sin(ZoneAng);
+            if (std::hypot(NextX - ZoneX, NextY - ZoneY) < 3.4f)
+            {
+                InOutConfiguration.ArcadeDriftTargetZone  = static_cast<uint8_t>((InOutConfiguration.ArcadeDriftTargetZone + 1u) % 4u);
+                InOutConfiguration.ArcadeComboMultiplier  = std::min<uint8_t>(8u, static_cast<uint8_t>(InOutConfiguration.ArcadeComboMultiplier + 1u));
+                InOutConfiguration.ArcadeComboTimerSec    = 4.5f;
+                InOutConfiguration.ArcadeNearMissFlashSec = 0.80f;
+                InOutConfiguration.ArcadeScorePoints     += 350u * InOutConfiguration.ArcadeComboMultiplier;
+            }
+            InOutConfiguration.ArcadeBestPoints = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
+        }
+        else
+        {
+            // Game 2: Parktronic Slalom & Precision Bay Challenge (Ultrasonic Proximity Radar!)
+            const float GearSign   = InOutConfiguration.ArcadeSlalomReverseGear ? -1.0f : 1.0f;
+            const float TargetSpd  = GearSign * ((InOutConfiguration.ArcadeBoostRemainingSec > 0.0f) ? 8.2f : 5.4f);
+            InOutConfiguration.ArcadeSlalomSpeedMps += (TargetSpd - InOutConfiguration.ArcadeSlalomSpeedMps) * std::min(1.0f, Dt * 6.0f);
+
+            const float SteerNorm  = -static_cast<float>(InOutConfiguration.ArcadePlayerLane - 1); // Left=+1, Center=0, Right=-1
+            InOutConfiguration.ArcadeSlalomHeadingRad += SteerNorm * (InOutConfiguration.ArcadeSlalomSpeedMps * 0.14f) * Dt;
+            InOutConfiguration.ArcadeSlalomPosX       += std::cos(InOutConfiguration.ArcadeSlalomHeadingRad) * InOutConfiguration.ArcadeSlalomSpeedMps * Dt;
+            InOutConfiguration.ArcadeSlalomPosY       += std::sin(InOutConfiguration.ArcadeSlalomHeadingRad) * InOutConfiguration.ArcadeSlalomSpeedMps * Dt;
+            InOutConfiguration.ArcadeSlalomPosY        = std::clamp(InOutConfiguration.ArcadeSlalomPosY, -6.2f, 6.2f);
+            InOutConfiguration.ArcadeRoadScroll01      = std::fmod(InOutConfiguration.ArcadeRoadScroll01 + Dt * 0.9f, 1.0f);
+
+            // Evaluate live ultrasonic front & rear proximity to slalom pylons
+            const float StageShift = static_cast<float>(InOutConfiguration.ArcadeSlalomStageIndex % 3u) * 0.85f;
+            const std::array<std::pair<float, float>, 3u> Pylons {{
+                { -5.0f,  2.1f - StageShift },
+                {  1.2f, -2.2f + StageShift },
+                {  7.2f,  1.9f - StageShift * 0.5f },
+            }};
+            const float Ch = std::cos(InOutConfiguration.ArcadeSlalomHeadingRad);
+            const float Sh = std::sin(InOutConfiguration.ArcadeSlalomHeadingRad);
+            const float Fx = InOutConfiguration.ArcadeSlalomPosX + Ch * 2.8f;
+            const float Fy = InOutConfiguration.ArcadeSlalomPosY + Sh * 2.8f;
+            const float Rx = InOutConfiguration.ArcadeSlalomPosX - Ch * 2.8f;
+            const float Ry = InOutConfiguration.ArcadeSlalomPosY - Sh * 2.8f;
+
+            float MinFront = 12.0f;
+            float MinRear  = 12.0f;
+            for (const auto& Pyl : Pylons)
+            {
+                const float Df = std::hypot(Fx - Pyl.first, Fy - Pyl.second);
+                const float Dr = std::hypot(Rx - Pyl.first, Ry - Pyl.second);
+                MinFront = std::min(MinFront, Df);
+                MinRear  = std::min(MinRear,  Dr);
+                if (std::min(Df, Dr) < 1.35f && InOutConfiguration.ArcadeHitCooldownSec <= 0.0f)
+                {
+                    InOutConfiguration.ArcadeHitCooldownSec  = 0.95f;
+                    InOutConfiguration.ArcadeComboMultiplier = 1u;
+                    if (InOutConfiguration.ArcadeShieldCount > 0u) --InOutConfiguration.ArcadeShieldCount;
+                    if (InOutConfiguration.ArcadeShieldCount == 0u) InOutConfiguration.ArcadeRoundOver = true;
+                }
+            }
+            InOutConfiguration.ArcadeSlalomFrontProx01 = std::clamp(1.0f - (MinFront - 1.4f) / 6.5f, 0.08f, 1.0f);
+            InOutConfiguration.ArcadeSlalomRearProx01  = std::clamp(1.0f - (MinRear  - 1.4f) / 6.5f, 0.08f, 1.0f);
+
+            // Check Target Bay Arrival at (12.8, 0.0)
+            if (std::hypot(InOutConfiguration.ArcadeSlalomPosX - 12.8f, InOutConfiguration.ArcadeSlalomPosY) < 2.8f)
+            {
+                InOutConfiguration.ArcadeComboMultiplier  = std::min<uint8_t>(8u, static_cast<uint8_t>(InOutConfiguration.ArcadeComboMultiplier + 1u));
+                InOutConfiguration.ArcadeComboTimerSec    = 6.0f;
+                InOutConfiguration.ArcadeNearMissFlashSec = 1.0f;
+                InOutConfiguration.ArcadeScorePoints     += 1000u * InOutConfiguration.ArcadeComboMultiplier;
+                InOutConfiguration.ArcadeBestPoints       = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
+                InOutConfiguration.ArcadeSlalomStageIndex = static_cast<uint8_t>((InOutConfiguration.ArcadeSlalomStageIndex + 1u) % 3u);
+                InOutConfiguration.ArcadeSlalomPosX       = -13.0f;
+                InOutConfiguration.ArcadeSlalomPosY       = (InOutConfiguration.ArcadeSlalomStageIndex == 1u) ? 2.6f : -2.6f;
+                InOutConfiguration.ArcadeSlalomHeadingRad = 0.0f;
             }
         }
     }
@@ -335,7 +487,7 @@ void CenterConsoleHmiEncoder::EncodeSurface(
     const float HeightF = static_cast<float>(LastHeightPx_);
     const RgbaColor Accent = GraphicalInterfaceWidgets::QueryAmbientAccentTint(Configuration.CabinAmbientColorIndex);
 
-    // Base full-bleed Android Material Dark canvas or Home Aurora Wallpaper
+    // Base full-bleed Matte-Obsidian Vignette or Home Aurora Silk Wallpaper
     if (Configuration.ActivePage == HmiPageCategory::AppLauncherHome ||
         Configuration.ActivePage == HmiPageCategory::RecentAppsOverview)
     {
@@ -343,16 +495,7 @@ void CenterConsoleHmiEncoder::EncodeSurface(
     }
     else
     {
-        PanelBoxParameters AppWallpaper {};
-        AppWallpaper.CenterX        = 0.5f * WidthF;
-        AppWallpaper.CenterY        = 0.5f * HeightF;
-        AppWallpaper.WidthPx        = WidthF;
-        AppWallpaper.HeightPx       = HeightF;
-        AppWallpaper.CornerRadiusPx = 20.0f;
-        AppWallpaper.Gradient       = BoxGradientDirection::VerticalLinear;
-        AppWallpaper.PrimaryColor   = { 0.055f, 0.066f, 0.094f, 1.0f };
-        AppWallpaper.SecondaryColor = { 0.038f, 0.045f, 0.066f, 1.0f };
-        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, AppWallpaper);
+        GraphicalInterfaceWidgets::AppendObsidianVignetteCanvas(OutBuffer, 0.0f, 0.0f, WidthF, HeightF, Accent);
     }
 
     // Active full-bleed Android application body (y = 34..664)
@@ -903,25 +1046,28 @@ void CenterConsoleHmiEncoder::EncodeVehicleCustomizerPage(
         ModularGaugeComponents::AppendStudioMeshViewport(
             OutBuffer, RightCx, 198.0f, RightW, 304.0f, 24.0f, false, 0.14f);
 
-        static constexpr std::array<const char*, 3u> kHeightOverlay {{
-            "3D ControlVehicle  |  Track Stance  -20 mm",
-            "3D ControlVehicle  |  Normal Road   0 mm",
-            "3D ControlVehicle  |  Ramp Clearance  +30 mm"
-        }};
+        const int LiveMm = static_cast<int>(std::lround((Configuration.SuspensionHeaveMeters / 0.21f) * 45.0f));
+        char HeightOverlay[96] {};
+        if (Configuration.SuspensionBounceDemoActive)
+        {
+            std::snprintf(HeightOverlay, sizeof(HeightOverlay), "3D ControlVehicle  |  Active Pneumatic Heave  %+d mm", LiveMm);
+        }
+        else
+        {
+            std::snprintf(HeightOverlay, sizeof(HeightOverlay), "3D ControlVehicle  |  Air Suspension Height  %+d mm",
+                static_cast<int>(std::lround(Configuration.RideHeightMillimeters)));
+        }
         ModularGaugeComponents::AppendCharacterRun(
-            OutBuffer, Typeface, kHeightOverlay[static_cast<size_t>(Configuration.RideHeightPreset) % 3u],
-            332.0f, 74.0f, 13.0f, { 0.86f, 0.92f, 1.00f, 0.92f }, TextHorizontalAlign::Left, 0.2f);
-        char DamperCaption[48] {};
-        std::snprintf(DamperCaption, sizeof(DamperCaption), "Damper %d%%  |  Drag 360 deg",
-            static_cast<int>(std::lround(Configuration.SuspensionStiffness01 * 100.0f)));
+            OutBuffer, Typeface, HeightOverlay,
+            332.0f, 74.0f, 13.0f, { 0.92f, 0.94f, 0.98f, 0.95f }, TextHorizontalAlign::Left, 0.2f);
         ModularGaugeComponents::AppendCharacterRun(
-            OutBuffer, Typeface, DamperCaption,
+            OutBuffer, Typeface, "Drag up/down for height  |  Left/right to orbit",
             1228.0f, 74.0f, 12.0f, Accent, TextHorizontalAlign::Right, 0.2f);
 
-        // Ride Height Preset Row
+        // Ride Height Preset Row + Active Bounce Demo Toggle (y = 404)
         AppendRowSettingContainer(
             OutBuffer, Typeface, RightCx, 404.0f, RightW, 74.0f,
-            "Air spring ride height", "Twin-chamber pneumatic axle leveling");
+            "Air spring ride height", "Pneumatic springs & live heave");
 
         struct HeightOpt
         {
@@ -930,55 +1076,69 @@ void CenterConsoleHmiEncoder::EncodeVehicleCustomizerPage(
             const char*            Label;
         };
         static constexpr std::array<HeightOpt, 3u> kHeights {{
-            { SuspensionHeightPreset::TrackLowered, HmiTouchCommand::SelectRideHeightLow,    "Track  -20 mm" },
-            { SuspensionHeightPreset::NormalRoad,   HmiTouchCommand::SelectRideHeightNormal, "Normal   0 mm" },
-            { SuspensionHeightPreset::RampLift,     HmiTouchCommand::SelectRideHeightLift,   "Lift  +30 mm" },
+            { SuspensionHeightPreset::TrackLowered, HmiTouchCommand::SelectRideHeightLow,    "Track -25 mm" },
+            { SuspensionHeightPreset::NormalRoad,   HmiTouchCommand::SelectRideHeightNormal, "Normal  0 mm" },
+            { SuspensionHeightPreset::RampLift,     HmiTouchCommand::SelectRideHeightLift,   "Lift +45 mm" },
         }};
         for (size_t Idx = 0u; Idx < kHeights.size(); ++Idx)
         {
-            const bool Sel = (Configuration.RideHeightPreset == kHeights[Idx].Preset);
+            const bool Sel = !Configuration.SuspensionBounceDemoActive && (Configuration.RideHeightPreset == kHeights[Idx].Preset);
             CommandCapsuleDescriptor Btn {};
-            Btn.CenterX       = 806.0f + static_cast<float>(Idx) * 168.0f;
+            Btn.CenterX       = 692.0f + static_cast<float>(Idx) * 140.0f;
             Btn.CenterY       = 404.0f;
-            Btn.WidthPx       = 154.0f;
+            Btn.WidthPx       = 130.0f;
             Btn.HeightPx      = 40.0f;
             Btn.LabelText     = kHeights[Idx].Label;
             Btn.FilledPrimary = Sel;
             Btn.HoveredFocus  = (Configuration.HoveredCommand == kHeights[Idx].Cmd);
             Btn.AccentTint    = Accent;
-            Btn.TextScalePx   = 13.0f;
+            Btn.TextScalePx   = 11.8f;
             GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, kHeights[Idx].Cmd, Btn);
         }
 
-        // Damper Stiffness Continuous Slider + Step Buttons (y = 494)
+        CommandCapsuleDescriptor BounceBtn {};
+        BounceBtn.CenterX        = 1142.0f;
+        BounceBtn.CenterY        = 404.0f;
+        BounceBtn.WidthPx        = 152.0f;
+        BounceBtn.HeightPx       = 40.0f;
+        BounceBtn.LabelText      = Configuration.SuspensionBounceDemoActive ? "Heave active!" : "Bounce demo";
+        BounceBtn.FilledPrimary  = Configuration.SuspensionBounceDemoActive;
+        BounceBtn.SelectedActive = !Configuration.SuspensionBounceDemoActive;
+        BounceBtn.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ToggleSuspensionBounceDemo);
+        BounceBtn.AccentTint     = Accent;
+        BounceBtn.TextScalePx    = 12.0f;
+        GraphicalInterfaceWidgets::AppendCommandCapsule(
+            OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ToggleSuspensionBounceDemo, BounceBtn);
+
+        // Continuous Ride Height Trim Slider (-45 mm .. +65 mm) + Stepper Buttons (y = 494)
         AppendRowSettingContainer(
             OutBuffer, Typeface, 634.0f, 494.0f, 660.0f, 76.0f,
-            "Adaptive dampers", "Magnetorheological stiffness");
+            "Continuous height trim", "Scrub -45 mm to +65 mm lift");
 
-        CommandCapsuleDescriptor SoftBtn {};
-        SoftBtn.CenterX      = 662.0f;
-        SoftBtn.CenterY      = 494.0f;
-        SoftBtn.WidthPx      = 44.0f;
-        SoftBtn.HeightPx     = 36.0f;
-        SoftBtn.LabelText    = "-";
-        SoftBtn.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::SuspensionSoften);
-        SoftBtn.AccentTint   = Accent;
-        SoftBtn.TextScalePx  = 17.0f;
-        GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::SuspensionSoften, SoftBtn);
+        CommandCapsuleDescriptor DownHeightBtn {};
+        DownHeightBtn.CenterX      = 636.0f;
+        DownHeightBtn.CenterY      = 494.0f;
+        DownHeightBtn.WidthPx      = 44.0f;
+        DownHeightBtn.HeightPx     = 36.0f;
+        DownHeightBtn.LabelText    = "-";
+        DownHeightBtn.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::RideHeightDecrease);
+        DownHeightBtn.AccentTint   = Accent;
+        DownHeightBtn.TextScalePx  = 17.0f;
+        GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::RideHeightDecrease, DownHeightBtn);
 
-        ContinuousSliderDescriptor DamperSlider {};
-        DamperSlider.CenterX              = 792.0f;
-        DamperSlider.CenterY              = 494.0f;
-        DamperSlider.TrackWidthPx         = 176.0f;
-        DamperSlider.NormalizedFraction01 = Configuration.SuspensionStiffness01;
-        DamperSlider.ActiveTrackTint      = Accent;
-        GraphicalInterfaceWidgets::AppendContinuousSlider(OutBuffer, DamperSlider);
+        ContinuousSliderDescriptor HeightSlider {};
+        HeightSlider.CenterX              = 778.0f;
+        HeightSlider.CenterY              = 494.0f;
+        HeightSlider.TrackWidthPx         = 200.0f;
+        HeightSlider.NormalizedFraction01 = std::clamp((Configuration.RideHeightMillimeters + 45.0f) / 110.0f, 0.0f, 1.0f);
+        HeightSlider.ActiveTrackTint      = Accent;
+        GraphicalInterfaceWidgets::AppendContinuousSlider(OutBuffer, HeightSlider);
 
-        CommandCapsuleDescriptor FirmBtn = SoftBtn;
-        FirmBtn.CenterX      = 922.0f;
-        FirmBtn.LabelText    = "+";
-        FirmBtn.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::SuspensionStiffen);
-        GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::SuspensionStiffen, FirmBtn);
+        CommandCapsuleDescriptor UpHeightBtn = DownHeightBtn;
+        UpHeightBtn.CenterX      = 920.0f;
+        UpHeightBtn.LabelText    = "+";
+        UpHeightBtn.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::RideHeightIncrease);
+        GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::RideHeightIncrease, UpHeightBtn);
 
         // Active 48V Anti-Roll Switch (y = 494 right)
         AppendRowSettingContainer(
@@ -1492,7 +1652,7 @@ void CenterConsoleHmiEncoder::EncodeApplicationMarketPage(
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-//                           5. ANDROID GAME CENTER — APEX GT RUSH (PLAYABLE 60-FPS)
+//                  5. ANDROID GAME CENTER — 3-GAME 3D CONTROLVEHICLE MOTORSPORT SUITE
 //------------------------------------------------------------------------------------------------------------------------
 
 void CenterConsoleHmiEncoder::EncodeArcadeRacerPage(
@@ -1503,93 +1663,186 @@ void CenterConsoleHmiEncoder::EncodeArcadeRacerPage(
 {
     const RgbaColor Accent = GraphicalInterfaceWidgets::QueryAmbientAccentTint(Configuration.CabinAmbientColorIndex);
 
-    // Full-screen 3D ControlVehicle Highway Chase Viewport (x = 24..1256, y = 44..652)
+    // Full-screen 3D ControlVehicle Motorsport Viewport (x = 24..1256, y = 44..652)
     ModularGaugeComponents::AppendStudioMeshViewport(
         OutBuffer, 640.0f, 348.0f, 1232.0f, 608.0f, 22.0f, false, 0.08f);
 
-    // Direct touch zones on the 3 highway lanes so tapping any lane steers immediately!
+    // Direct touch zones on the 3 stage columns for instant steering / line selection
     if (!Configuration.ArcadeRoundOver)
     {
-        GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ArcadeSelectLane0, 360.0f, 396.0f, 250.0f, 340.0f);
-        GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ArcadeSelectLane1, 640.0f, 396.0f, 250.0f, 340.0f);
-        GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ArcadeSelectLane2, 920.0f, 396.0f, 250.0f, 340.0f);
+        GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ArcadeSelectLane0, 360.0f, 396.0f, 250.0f, 320.0f);
+        GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ArcadeSelectLane1, 640.0f, 396.0f, 250.0f, 320.0f);
+        GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ArcadeSelectLane2, 920.0f, 396.0f, 250.0f, 320.0f);
     }
 
-    // Floating Android Game Dashboard Pill Header (y = 56..102)
+    // Floating Matte-Obsidian Game Center Header Bar (y = 54..106)
     SurfaceContainerDescriptor HudOverlay {};
     HudOverlay.CenterX        = 640.0f;
     HudOverlay.CenterY        = 80.0f;
-    HudOverlay.WidthPx        = 1192.0f;
-    HudOverlay.HeightPx       = 52.0f;
-    HudOverlay.CornerRadiusPx = 26.0f;
-    HudOverlay.PrimaryTint    = { 0.07f, 0.09f, 0.14f, 0.88f };
-    HudOverlay.SecondaryTint  = { 0.05f, 0.07f, 0.11f, 0.92f };
+    HudOverlay.WidthPx        = 1196.0f;
+    HudOverlay.HeightPx       = 54.0f;
+    HudOverlay.CornerRadiusPx = 27.0f;
+    HudOverlay.PrimaryTint    = { 0.08f, 0.085f, 0.10f, 0.90f };
+    HudOverlay.SecondaryTint  = { 0.05f, 0.055f, 0.07f, 0.94f };
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, HudOverlay);
 
     CommandCapsuleDescriptor ExitBtn {};
-    ExitBtn.CenterX      = 98.0f;
+    ExitBtn.CenterX      = 92.0f;
     ExitBtn.CenterY      = 80.0f;
-    ExitBtn.WidthPx      = 92.0f;
+    ExitBtn.WidthPx      = 82.0f;
     ExitBtn.HeightPx     = 36.0f;
     ExitBtn.LabelText    = "Exit";
     ExitBtn.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack);
     ExitBtn.AccentTint   = Accent;
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::AndroidNavigateBack, ExitBtn);
 
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Apex GT Rush",
-        166.0f, 80.0f, 17.5f, { 0.97f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
+    // 3 Playable 3D Motorsport Game Mode Tabs!
+    struct GameTab
+    {
+        ArcadeGameSelection Mode;
+        HmiTouchCommand     Cmd;
+        const char*         Title;
+    };
+    static constexpr std::array<GameTab, 3u> kGameTabs {{
+        { ArcadeGameSelection::HighwayOutrun,    HmiTouchCommand::ArcadeSelectGameOutrun, "Wangan Outrun" },
+        { ArcadeGameSelection::TougeDriftArena,  HmiTouchCommand::ArcadeSelectGameDrift,  "Touge Drift" },
+        { ArcadeGameSelection::ParktronicSlalom, HmiTouchCommand::ArcadeSelectGameSlalom, "Slalom Park" },
+    }};
+    for (size_t Idx = 0u; Idx < kGameTabs.size(); ++Idx)
+    {
+        const bool Active = (Configuration.ArcadeSelectedGame == kGameTabs[Idx].Mode);
+        CommandCapsuleDescriptor Tab {};
+        Tab.CenterX        = 244.0f + static_cast<float>(Idx) * 158.0f;
+        Tab.CenterY        = 80.0f;
+        Tab.WidthPx        = 148.0f;
+        Tab.HeightPx       = 36.0f;
+        Tab.LabelText      = kGameTabs[Idx].Title;
+        Tab.FilledPrimary  = Active;
+        Tab.HoveredFocus   = (Configuration.HoveredCommand == kGameTabs[Idx].Cmd);
+        Tab.AccentTint     = Accent;
+        Tab.TextScalePx    = 11.8f;
+        GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, kGameTabs[Idx].Cmd, Tab);
+    }
 
-    char ScoreBuf[64] {};
-    std::snprintf(ScoreBuf, sizeof(ScoreBuf), "Score  %u     |     Best  %u",
-        Configuration.ArcadeScorePoints, Configuration.ArcadeBestPoints);
+    char ScoreBuf[80] {};
+    std::snprintf(ScoreBuf, sizeof(ScoreBuf), "Score %u   |   %ux Chain   |   Best %u",
+        Configuration.ArcadeScorePoints,
+        std::max<uint32_t>(1u, Configuration.ArcadeComboMultiplier),
+        Configuration.ArcadeBestPoints);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, ScoreBuf,
-        640.0f, 80.0f, 15.5f, { 0.98f, 0.86f, 0.38f, 1.0f }, TextHorizontalAlign::Center, 0.3f);
+        858.0f, 80.0f, 13.5f, { 0.98f, 0.86f, 0.42f, 1.0f }, TextHorizontalAlign::Center, 0.2f);
 
     // Shield pips on right of Game HUD
     for (uint8_t Sh = 0u; Sh < 3u; ++Sh)
     {
         const bool Intact = (Sh < Configuration.ArcadeShieldCount);
         PanelBoxParameters Pip {};
-        Pip.CenterX        = 1126.0f + static_cast<float>(Sh) * 34.0f;
+        Pip.CenterX        = 1142.0f + static_cast<float>(Sh) * 30.0f;
         Pip.CenterY        = 80.0f;
-        Pip.WidthPx        = 24.0f;
-        Pip.HeightPx       = 12.0f;
-        Pip.CornerRadiusPx = 6.0f;
-        Pip.PrimaryColor   = Intact ? RgbaColor{ 0.34f, 0.92f, 0.68f, 1.0f } : RgbaColor{ 0.22f, 0.26f, 0.34f, 0.7f };
+        Pip.WidthPx        = 22.0f;
+        Pip.HeightPx       = 11.0f;
+        Pip.CornerRadiusPx = 5.5f;
+        Pip.PrimaryColor   = Intact ? Accent : RgbaColor{ 0.22f, 0.24f, 0.28f, 0.7f };
         Pip.SecondaryColor = Pip.PrimaryColor;
         ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Pip);
     }
 
-    // Bottom Tactile Touch Controls
+    // Live Mode-Specific Precision Telemetry Overlay + Event Callouts
+    if (Configuration.ArcadeSelectedGame == ArcadeGameSelection::HighwayOutrun)
+    {
+        const float ArcadeSpeed = (Configuration.ArcadeBoostRemainingSec > 0.0f) ? 298.0f : 214.0f;
+        GraphicalInterfaceWidgets::AppendFeatherCrescentSpeedo(
+            OutBuffer, Typeface, 128.0f, 206.0f, 72.0f, ArcadeSpeed, 320.0f,
+            std::clamp(0.35f + Configuration.ArcadeBoostRemainingSec * 0.26f, 0.0f, 1.0f), Accent);
+        if (Configuration.ArcadeNearMissFlashSec > 0.0f)
+        {
+            ModularGaugeComponents::AppendCharacterRun(
+                OutBuffer, Typeface, "NEAR MISS SLIPSTREAM  +250!",
+                640.0f, 140.0f, 18.0f, Accent, TextHorizontalAlign::Center, 0.3f);
+        }
+    }
+    else if (Configuration.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena)
+    {
+        char DriftHud[64] {};
+        std::snprintf(DriftHud, sizeof(DriftHud), "Slip Angle %d deg   |   Apex Zone %u / 4",
+            static_cast<int>(std::lround(Configuration.ArcadeDriftSlipDeg)),
+            static_cast<unsigned>((Configuration.ArcadeDriftTargetZone % 4u) + 1u));
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, DriftHud,
+            640.0f, 134.0f, 15.5f, { 0.96f, 0.97f, 1.0f, 0.95f }, TextHorizontalAlign::Center, 0.2f);
+        if (Configuration.ArcadeNearMissFlashSec > 0.0f)
+        {
+            ModularGaugeComponents::AppendCharacterRun(
+                OutBuffer, Typeface, "APEX CLIPPING ZONE  +350!",
+                640.0f, 162.0f, 18.0f, Accent, TextHorizontalAlign::Center, 0.3f);
+        }
+    }
+    else
+    {
+        GraphicalInterfaceWidgets::AppendUltrasonicParkRadar(
+            OutBuffer, 122.0f, 224.0f, 76.0f,
+            Configuration.ArcadeSlalomFrontProx01, Configuration.ArcadeSlalomRearProx01, true, Accent);
+        char StageHud[64] {};
+        static constexpr std::array<const char*, 3u> kStageNames {{
+            "Stage 1: Laser Chicane  ->  Target Bay",
+            "Stage 2: Twin-Pylon Alley  ->  Target Bay",
+            "Stage 3: Hairpin Dock  ->  Target Bay"
+        }};
+        std::snprintf(StageHud, sizeof(StageHud), "%s", kStageNames[Configuration.ArcadeSlalomStageIndex % 3u]);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, StageHud,
+            640.0f, 134.0f, 15.0f, { 0.95f, 0.97f, 1.0f, 0.95f }, TextHorizontalAlign::Center, 0.2f);
+        if (Configuration.ArcadeNearMissFlashSec > 0.0f)
+        {
+            ModularGaugeComponents::AppendCharacterRun(
+                OutBuffer, Typeface, "PERFECT BAY PARK  +1000!",
+                640.0f, 162.0f, 18.5f, { 0.34f, 0.94f, 0.68f, 1.0f }, TextHorizontalAlign::Center, 0.3f);
+        }
+    }
+
+    // Bottom Tactile Game Controls
     CommandCapsuleDescriptor LeftPad {};
-    LeftPad.CenterX      = 148.0f;
+    LeftPad.CenterX      = 144.0f;
     LeftPad.CenterY      = 612.0f;
     LeftPad.WidthPx      = 156.0f;
-    LeftPad.HeightPx     = 46.0f;
-    LeftPad.LabelText    = "<  Steer left";
+    LeftPad.HeightPx     = 44.0f;
+    LeftPad.LabelText    = (Configuration.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena) ? "< Tighten line" : "< Steer left";
     LeftPad.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::ArcadeSteerLeft);
     LeftPad.AccentTint   = Accent;
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ArcadeSteerLeft, LeftPad);
 
-    CommandCapsuleDescriptor NitroPad = LeftPad;
-    NitroPad.CenterX       = 1004.0f;
-    NitroPad.WidthPx       = 144.0f;
-    NitroPad.LabelText     = (Configuration.ArcadeBoostRemainingSec > 0.0f) ? "Nitro active!" : "Nitro boost";
-    NitroPad.FilledPrimary = true;
-    NitroPad.HoveredFocus  = (Configuration.HoveredCommand == HmiTouchCommand::ArcadeTriggerBoost);
-    NitroPad.AccentTint    = { 0.36f, 0.86f, 1.00f, 1.0f };
-    GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ArcadeTriggerBoost, NitroPad);
+    if (Configuration.ArcadeSelectedGame == ArcadeGameSelection::ParktronicSlalom)
+    {
+        CommandCapsuleDescriptor GearPad = LeftPad;
+        GearPad.CenterX        = 842.0f;
+        GearPad.WidthPx        = 148.0f;
+        GearPad.LabelText      = Configuration.ArcadeSlalomReverseGear ? "Gear: Reverse" : "Gear: Drive";
+        GearPad.SelectedActive = Configuration.ArcadeSlalomReverseGear;
+        GearPad.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ArcadeToggleGearReverse);
+        GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ArcadeToggleGearReverse, GearPad);
+    }
+
+    CommandCapsuleDescriptor ActionPad = LeftPad;
+    ActionPad.CenterX       = 1002.0f;
+    ActionPad.WidthPx       = 148.0f;
+    ActionPad.LabelText     = (Configuration.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena)
+        ? ((Configuration.ArcadeBoostRemainingSec > 0.0f) ? "Angle Kick!" : "Drift Kick")
+        : ((Configuration.ArcadeSelectedGame == ArcadeGameSelection::ParktronicSlalom)
+            ? "Pulse Throttle"
+            : ((Configuration.ArcadeBoostRemainingSec > 0.0f) ? "Nitro active!" : "Twin Nitro"));
+    ActionPad.FilledPrimary = true;
+    ActionPad.HoveredFocus  = (Configuration.HoveredCommand == HmiTouchCommand::ArcadeTriggerBoost);
+    ActionPad.AccentTint    = Accent;
+    GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ArcadeTriggerBoost, ActionPad);
 
     CommandCapsuleDescriptor RightPad = LeftPad;
     RightPad.CenterX      = 1164.0f;
     RightPad.WidthPx      = 152.0f;
-    RightPad.LabelText    = "Steer right  >";
+    RightPad.LabelText    = (Configuration.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena) ? "Swing wide >" : "Steer right >";
     RightPad.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::ArcadeSteerRight);
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ArcadeSteerRight, RightPad);
 
-    // Material 3 Game Over Modal Sheet
     if (Configuration.ArcadeRoundOver)
     {
         SurfaceContainerDescriptor Modal {};
@@ -1598,16 +1851,16 @@ void CenterConsoleHmiEncoder::EncodeArcadeRacerPage(
         Modal.WidthPx        = 440.0f;
         Modal.HeightPx       = 228.0f;
         Modal.CornerRadiusPx = 28.0f;
-        Modal.PrimaryTint    = { 0.10f, 0.12f, 0.18f, 0.98f };
-        Modal.SecondaryTint  = { 0.07f, 0.09f, 0.14f, 0.99f };
+        Modal.PrimaryTint    = { 0.10f, 0.105f, 0.125f, 0.98f };
+        Modal.SecondaryTint  = { 0.06f, 0.065f, 0.080f, 0.99f };
         GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, Modal);
 
         ModularGaugeComponents::AppendCharacterRun(
-            OutBuffer, Typeface, "Run complete",
+            OutBuffer, Typeface, "Session complete",
             640.0f, 294.0f, 22.0f, { 0.98f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Center, 0.2f);
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, ScoreBuf,
-            640.0f, 336.0f, 15.0f, { 0.78f, 0.86f, 0.98f, 0.95f }, TextHorizontalAlign::Center, 0.2f);
+            640.0f, 336.0f, 14.0f, { 0.84f, 0.86f, 0.92f, 0.95f }, TextHorizontalAlign::Center, 0.2f);
 
         CommandCapsuleDescriptor PlayAgainBtn {};
         PlayAgainBtn.CenterX       = 640.0f;
@@ -1713,85 +1966,78 @@ void CenterConsoleHmiEncoder::EncodeRouteNavigationPage(
     const HmiInteractiveConfiguration& Configuration)
 {
     const RgbaColor Accent = GraphicalInterfaceWidgets::QueryAmbientAccentTint(Configuration.CabinAmbientColorIndex);
+    GraphicalInterfaceWidgets::AppendApplicationTopBar(
+        OutBuffer, HitRegions_, Typeface, 28.0f, 48.0f, 1224.0f,
+        "Navigation", "Minimalist obsidian route corridor & turn guidance",
+        Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack, Accent);
 
-    // Full-screen vector route sheet
+    // Left Matte-Obsidian Vector Map Canvas
     SurfaceContainerDescriptor RouteCanvas {};
-    RouteCanvas.CenterX        = 640.0f;
-    RouteCanvas.CenterY        = 350.0f;
-    RouteCanvas.WidthPx        = 1224.0f;
-    RouteCanvas.HeightPx       = 596.0f;
+    RouteCanvas.CenterX        = 420.0f;
+    RouteCanvas.CenterY        = 376.0f;
+    RouteCanvas.WidthPx        = 784.0f;
+    RouteCanvas.HeightPx       = 544.0f;
     RouteCanvas.CornerRadiusPx = 28.0f;
-    RouteCanvas.PrimaryTint    = { 0.065f, 0.088f, 0.130f, 0.98f };
-    RouteCanvas.SecondaryTint  = { 0.045f, 0.062f, 0.095f, 1.00f };
+    RouteCanvas.PrimaryTint    = { 0.078f, 0.082f, 0.094f, 0.98f };
+    RouteCanvas.SecondaryTint  = { 0.052f, 0.055f, 0.064f, 1.00f };
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, RouteCanvas);
 
-    const ScissorRegionPx RouteClip { 28.0f, 52.0f, 1252.0f, 648.0f };
+    const ScissorRegionPx RouteClip { 28.0f, 104.0f, 812.0f, 648.0f };
     OutBuffer.PushClipRegion(RouteClip);
 
     const float Zoom = std::clamp(Configuration.NavigationZoomLevel, 0.6f, 2.2f);
     for (int Grid = -4; Grid <= 4; ++Grid)
     {
-        const float Off = static_cast<float>(Grid) * 96.0f * Zoom;
+        const float Off = static_cast<float>(Grid) * 86.0f * Zoom;
         ModularGaugeComponents::AppendOrientedBar(
-            OutBuffer, 640.0f + Off, 52.0f, 640.0f + Off - 60.0f, 648.0f, 1.4f, { 0.14f, 0.20f, 0.30f, 0.65f }, 0.0f);
+            OutBuffer, 420.0f + Off, 104.0f, 420.0f + Off - 48.0f, 648.0f, 1.2f, { 0.16f, 0.17f, 0.20f, 0.62f }, 0.0f);
         ModularGaugeComponents::AppendOrientedBar(
-            OutBuffer, 28.0f, 350.0f + Off * 0.65f, 1252.0f, 350.0f + Off * 0.65f + 35.0f, 1.4f, { 0.14f, 0.20f, 0.30f, 0.65f }, 0.0f);
+            OutBuffer, 28.0f, 376.0f + Off * 0.62f, 812.0f, 376.0f + Off * 0.62f + 28.0f, 1.2f, { 0.16f, 0.17f, 0.20f, 0.62f }, 0.0f);
     }
 
-    // Glowing Google-Maps blue active Bezier route
+    // Glowing Ember Route Trajectory + Vehicle Beacon
     ModularGaugeComponents::AppendQuadraticBezier(
-        OutBuffer, 660.0f, 610.0f, 690.0f, 360.0f, 920.0f, 148.0f,
-        7.5f, { 0.26f, 0.68f, 1.00f, 0.96f }, { 0.38f, 0.90f, 0.78f, 0.96f });
+        OutBuffer, 340.0f, 608.0f, 392.0f, 340.0f, 690.0f, 178.0f,
+        12.0f, { Accent.Red, Accent.Green, Accent.Blue, 0.20f }, { Accent.Red, Accent.Green, Accent.Blue, 0.04f });
+    ModularGaugeComponents::AppendQuadraticBezier(
+        OutBuffer, 340.0f, 608.0f, 392.0f, 340.0f, 690.0f, 178.0f,
+        4.2f, Accent, { Accent.Red, Accent.Green, Accent.Blue, 0.35f });
     ModularGaugeComponents::AppendChevronSignal(
-        OutBuffer, 672.0f, 520.0f, 14.0f, 4.0f, 10.0f, -0.45f * PiConst, 5.0f, { 0.98f, 0.99f, 1.00f, 1.0f });
+        OutBuffer, 362.0f, 512.0f, 12.0f, 3.2f, 8.5f, -0.44f * PiConst, 3.0f, { 0.98f, 0.99f, 1.00f, 1.0f });
 
     OutBuffer.PopClipRegion();
 
-    // Floating Google-Maps Turn-by-Turn Card on Top-Left
-    SurfaceContainerDescriptor TurnSheet {};
-    TurnSheet.CenterX        = 238.0f;
-    TurnSheet.CenterY        = 156.0f;
-    TurnSheet.WidthPx        = 368.0f;
-    TurnSheet.HeightPx       = 168.0f;
-    TurnSheet.CornerRadiusPx = 26.0f;
-    TurnSheet.PrimaryTint    = { 0.08f, 0.32f, 0.24f, 0.96f };
-    TurnSheet.SecondaryTint  = { 0.06f, 0.22f, 0.18f, 0.98f };
-    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, TurnSheet);
-
-    char DistBuf[32] {};
-    std::snprintf(DistBuf, sizeof(DistBuf), "In %d m", static_cast<int>(std::lround(Reading.Navigation.DistanceToTurnMeters)));
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, DistBuf, 84.0f, 114.0f, 24.0f, { 0.98f, 1.00f, 0.99f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, Reading.Navigation.NextStreetLabel,
-        84.0f, 154.0f, 15.0f, { 0.84f, 0.96f, 0.90f, 0.96f }, TextHorizontalAlign::Left, 0.2f);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, Reading.Navigation.EtaLabel,
-        84.0f, 192.0f, 13.5f, { 0.56f, 0.92f, 0.74f, 0.95f }, TextHorizontalAlign::Left, 0.2f);
-
-    // Zoom + Back capsules
-    CommandCapsuleDescriptor BackCapsule {};
-    BackCapsule.CenterX      = 106.0f;
-    BackCapsule.CenterY      = 604.0f;
-    BackCapsule.WidthPx      = 108.0f;
-    BackCapsule.HeightPx     = 42.0f;
-    BackCapsule.LabelText    = "Back";
-    BackCapsule.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack);
-    BackCapsule.AccentTint   = Accent;
-    GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::AndroidNavigateBack, BackCapsule);
-
-    CommandCapsuleDescriptor ZoomIn = BackCapsule;
-    ZoomIn.CenterX      = 1144.0f;
-    ZoomIn.WidthPx      = 64.0f;
+    CommandCapsuleDescriptor ZoomIn {};
+    ZoomIn.CenterX      = 692.0f;
+    ZoomIn.CenterY      = 604.0f;
+    ZoomIn.WidthPx      = 52.0f;
+    ZoomIn.HeightPx     = 38.0f;
     ZoomIn.LabelText    = "+";
     ZoomIn.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::RouteZoomIn);
+    ZoomIn.AccentTint   = Accent;
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::RouteZoomIn, ZoomIn);
 
     CommandCapsuleDescriptor ZoomOut = ZoomIn;
-    ZoomOut.CenterX      = 1216.0f;
+    ZoomOut.CenterX      = 756.0f;
     ZoomOut.LabelText    = "-";
     ZoomOut.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::RouteZoomOut);
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::RouteZoomOut, ZoomOut);
+
+    // Right Matte-Obsidian Turn Corridor Card
+    SurfaceContainerDescriptor TurnPanel {};
+    TurnPanel.CenterX        = 1042.0f;
+    TurnPanel.CenterY        = 376.0f;
+    TurnPanel.WidthPx        = 420.0f;
+    TurnPanel.HeightPx       = 544.0f;
+    TurnPanel.CornerRadiusPx = 28.0f;
+    TurnPanel.PrimaryTint    = { 0.078f, 0.080f, 0.092f, 0.98f };
+    TurnPanel.SecondaryTint  = { 0.050f, 0.052f, 0.060f, 1.00f };
+    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, TurnPanel);
+
+    GraphicalInterfaceWidgets::AppendMinimalistTurnCorridor(
+        OutBuffer, Typeface, 1042.0f, 376.0f, 368.0f, 470.0f,
+        Reading.Navigation.NextStreetLabel, "1 min", "0h : 14min",
+        Reading.ElapsedSeconds, Accent);
 }
 
 void CenterConsoleHmiEncoder::EncodeVehicleDynamicsPage(
@@ -1801,85 +2047,110 @@ void CenterConsoleHmiEncoder::EncodeVehicleDynamicsPage(
     const HmiInteractiveConfiguration& Configuration)
 {
     const RgbaColor Accent = GraphicalInterfaceWidgets::QueryAmbientAccentTint(Configuration.CabinAmbientColorIndex);
-    GraphicalInterfaceWidgets::AppendApplicationTopBar(
-        OutBuffer, HitRegions_, Typeface, 28.0f, 48.0f, 1224.0f,
-        "Performance", "Live powertrain telemetry & chassis stability",
-        Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack, Accent);
 
-    // Left Card: Live Powertrain Output (Speed, RPM, Gear, Power, Torque)
-    SurfaceContainerDescriptor DynoBox {};
-    DynoBox.CenterX        = 416.0f;
-    DynoBox.CenterY        = 374.0f;
-    DynoBox.WidthPx        = 776.0f;
-    DynoBox.HeightPx       = 540.0f;
-    DynoBox.CornerRadiusPx = 28.0f;
-    DynoBox.PrimaryTint    = { 0.092f, 0.110f, 0.154f, 0.98f };
-    DynoBox.SecondaryTint  = { 0.074f, 0.090f, 0.128f, 0.98f };
-    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, DynoBox);
+    // Subtle floating Back pill + Drive Mode Strip so the 5-Zone Obsidian Studio Canvas breathes cleanly
+    CommandCapsuleDescriptor BackPill {};
+    BackPill.CenterX      = 78.0f;
+    BackPill.CenterY      = 58.0f;
+    BackPill.WidthPx      = 92.0f;
+    BackPill.HeightPx     = 32.0f;
+    BackPill.LabelText    = "<  Home";
+    BackPill.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack);
+    BackPill.AccentTint   = Accent;
+    BackPill.TextScalePx  = 12.0f;
+    GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::AndroidNavigateBack, BackPill);
 
-    char SpeedMetric[32] {};
-    std::snprintf(SpeedMetric, sizeof(SpeedMetric), "%d km/h", static_cast<int>(std::lround(Reading.SpeedKph)));
-    char RpmMetric[32] {};
-    std::snprintf(RpmMetric, sizeof(RpmMetric), "%d rpm", static_cast<int>(std::lround(Reading.EngineRpm)));
-    const char* GearTxt = (Reading.ActiveGear < 0) ? "Reverse (R)" : ((Reading.ActiveGear == 0) ? "Neutral (N)" : "Drive Gear");
+    // 1. TOP-LEFT: Feather Crescent Speedometer (0..260 km/h + Reserve Sub-Ring)
+    GraphicalInterfaceWidgets::AppendFeatherCrescentSpeedo(
+        OutBuffer, Typeface, 224.0f, 206.0f, 110.0f,
+        Reading.SpeedKph, 260.0f, Reading.FuelFraction01, Accent);
+
+    // 2. BOTTOM-LEFT: Ultrasonic Parktronic Top-Down Radar (4x5 Snow-White & Ember Fan Arcs)
+    GraphicalInterfaceWidgets::AppendUltrasonicParkRadar(
+        OutBuffer, 224.0f, 492.0f, 122.0f, 0.34f, 0.72f, true, Accent);
+
+    // 3. TOP-CENTER: Sculpted Seat & 15-Segment Dashed Thermal Arc Medallion
+    GraphicalInterfaceWidgets::AppendSeatClimateMedallion(
+        OutBuffer, &HitRegions_, Typeface, 640.0f, 212.0f, 84.0f,
+        Configuration.DriverTempCelsius, Configuration.LeftSeatHeatLevel, Configuration.CabinFanLevel,
+        HmiTouchCommand::DriverTempDown, HmiTouchCommand::DriverTempUp, HmiTouchCommand::ToggleSeatHeatLeft,
+        Configuration.HoveredCommand == HmiTouchCommand::DriverTempDown,
+        Configuration.HoveredCommand == HmiTouchCommand::DriverTempUp,
+        Accent);
+
+    // 4. BOTTOM-CENTER: Luxury Entertainment Medallion + Symmetric 56-Bar Soundwave
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Entertainment",
+        640.0f, 344.0f, 15.0f, { 0.94f, 0.95f, 0.98f, 0.96f }, TextHorizontalAlign::Center, 0.15f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Lossless Bluetooth Studio",
+        640.0f, 362.0f, 10.0f, { 0.64f, 0.67f, 0.74f, 0.88f }, TextHorizontalAlign::Center, 0.15f);
+
+    PanelBoxParameters Disc {};
+    Disc.CenterX           = 640.0f;
+    Disc.CenterY           = 436.0f;
+    Disc.WidthPx           = 112.0f;
+    Disc.HeightPx          = 112.0f;
+    Disc.CornerRadiusPx    = 56.0f;
+    Disc.BorderThicknessPx = 1.2f;
+    Disc.PrimaryColor      = { 0.125f, 0.130f, 0.145f, 0.96f };
+    Disc.SecondaryColor    = { 0.22f, 0.23f, 0.26f, 0.65f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Disc);
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ToggleMediaPlayback, 640.0f, 436.0f, 112.0f, 112.0f);
+
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 636.0f, 426.0f, 636.0f, 404.0f, 1.5f, { 0.95f, 0.96f, 0.99f, 0.95f }, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 649.0f, 423.0f, 649.0f, 401.0f, 1.5f, { 0.95f, 0.96f, 0.99f, 0.95f }, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 636.0f, 404.0f, 649.0f, 401.0f, 2.0f, { 0.95f, 0.96f, 0.99f, 0.95f }, 0.0f);
+    PanelBoxParameters NoteHead {};
+    NoteHead.CenterX = 632.5f; NoteHead.CenterY = 427.0f; NoteHead.WidthPx = 8.5f; NoteHead.HeightPx = 6.5f; NoteHead.CornerRadiusPx = 3.2f;
+    NoteHead.PrimaryColor = { 0.95f, 0.96f, 0.99f, 0.95f }; NoteHead.SecondaryColor = NoteHead.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, NoteHead);
+    NoteHead.CenterX = 645.5f; NoteHead.CenterY = 424.0f;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, NoteHead);
 
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, SpeedMetric, 72.0f, 168.0f, 38.0f, { 0.98f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Left);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, RpmMetric, 340.0f, 168.0f, 28.0f, Accent, TextHorizontalAlign::Left);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, GearTxt, 580.0f, 168.0f, 18.0f, { 0.76f, 0.84f, 0.96f, 0.95f }, TextHorizontalAlign::Left);
+        OutBuffer, Typeface, "15 Songs ( 1h : 2min )",
+        640.0f, 456.0f, 9.8f, { 0.78f, 0.80f, 0.85f, 0.90f }, TextHorizontalAlign::Center, 0.1f);
 
-    // 4-Channel Oscilloscope Strip
-    for (uint32_t Ch = 0u; Ch < 4u; ++Ch)
-    {
-        const float RowY = 278.0f + static_cast<float>(Ch) * 74.0f;
-        ModularGaugeComponents::AppendOscilloscopeStrip(
-            OutBuffer, 416.0f, RowY, 696.0f, 54.0f,
-            (static_cast<float>(Ch) + 0.5f) / 4.0f, 1.8f, 0.22f, 12.0f,
-            Accent, { Accent.Red, Accent.Green, Accent.Blue, 0.22f });
-    }
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::PreviousMediaTrack, 524.0f, 468.0f, 44.0f, 36.0f);
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::NextMediaTrack,     756.0f, 468.0f, 44.0f, 36.0f);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "|<", 524.0f, 468.0f, 13.0f, { 0.90f, 0.92f, 0.96f, 0.92f }, TextHorizontalAlign::Center);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, ">|", 756.0f, 468.0f, 13.0f, { 0.90f, 0.92f, 0.96f, 0.92f }, TextHorizontalAlign::Center);
 
-    // Drive Profile Filter Chips at bottom of Left Card
-    struct DriveChip
-    {
-        VehicleDriveProfile Prof;
-        HmiTouchCommand     Cmd;
-        const char*         Label;
-    };
-    static constexpr std::array<DriveChip, 4u> kModes {{
-        { VehicleDriveProfile::Comfort, HmiTouchCommand::SelectDriveComfort, "Comfort" },
-        { VehicleDriveProfile::Sport,   HmiTouchCommand::SelectDriveSport,   "Sport" },
-        { VehicleDriveProfile::Track,   HmiTouchCommand::SelectDriveTrack,   "Track" },
-        { VehicleDriveProfile::Drift,   HmiTouchCommand::SelectDriveDrift,   "Drift" },
+    static constexpr std::array<const char*, 3u> kStudioSongs {{
+        "Midnight City - M83",
+        "Solaris Horizon - Bicep",
+        "Nightcall - Kavinsky"
     }};
-    for (size_t Idx = 0u; Idx < kModes.size(); ++Idx)
-    {
-        GraphicalInterfaceWidgets::AppendFilterChip(
-            OutBuffer, &HitRegions_, Typeface, kModes[Idx].Cmd,
-            162.0f + static_cast<float>(Idx) * 168.0f, 594.0f, 148.0f, 40.0f,
-            kModes[Idx].Label,
-            Configuration.DriveProfile == kModes[Idx].Prof,
-            Configuration.HoveredCommand == kModes[Idx].Cmd,
-            Accent);
-    }
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, kStudioSongs[Configuration.MediaTrackIndex % 3u],
+        640.0f, 514.0f, 11.5f, { 0.90f, 0.92f, 0.96f, 0.94f }, TextHorizontalAlign::Center, 0.15f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 568.0f, 530.0f, 712.0f, 530.0f, 1.0f, { 0.24f, 0.25f, 0.28f, 0.85f }, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 568.0f, 530.0f, 628.0f, 530.0f, 1.4f, { 0.96f, 0.97f, 1.00f, 0.98f }, 0.0f);
 
-    // Right Column: Android Toggle Switch Rows for ESC, TCS & Active Aero
-    AppendRowSettingContainer(OutBuffer, Typeface, 1038.0f, 164.0f, 428.0f, 104.0f, "Electronic stability (ESC)", "Yaw damping intervention");
-    ToggleSwitchDescriptor EscSw { 1208.0f, 164.0f, Configuration.StabilityEscEnabled, Configuration.HoveredCommand == HmiTouchCommand::ToggleStabilityEsc, Accent };
-    GraphicalInterfaceWidgets::AppendToggleSwitch(OutBuffer, &HitRegions_, HmiTouchCommand::ToggleStabilityEsc, EscSw);
+    GraphicalInterfaceWidgets::AppendSymmetricSoundwaveStrip(
+        OutBuffer, 640.0f, 568.0f, 388.0f, 42.0f,
+        Reading.ElapsedSeconds, Configuration.MediaPlaying && !Configuration.MediaMuted, Accent);
 
-    AppendRowSettingContainer(OutBuffer, Typeface, 1038.0f, 288.0f, 428.0f, 104.0f, "Traction slip control (TCS)", "Rear axle torque modulation");
-    ToggleSwitchDescriptor TcsSw { 1208.0f, 288.0f, Configuration.TractionTcsEnabled, Configuration.HoveredCommand == HmiTouchCommand::ToggleTractionTcs, Accent };
-    GraphicalInterfaceWidgets::AppendToggleSwitch(OutBuffer, &HitRegions_, HmiTouchCommand::ToggleTractionTcs, TcsSw);
+    // Subtle Shuffle / Playing / Repeat row matching reference studio
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ToggleMediaShuffle, 536.0f, 622.0f, 76.0f, 28.0f);
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ToggleMediaPlayback, 640.0f, 622.0f, 84.0f, 28.0f);
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ToggleMediaRepeat,  744.0f, 622.0f, 76.0f, 28.0f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Shuffle", 536.0f, 622.0f, 10.2f,
+        Configuration.MediaShuffleEnabled ? Accent : RgbaColor{ 0.56f, 0.58f, 0.64f, 0.85f }, TextHorizontalAlign::Center, 0.15f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, Configuration.MediaMuted ? "Muted" : (Configuration.MediaPlaying ? "Playing" : "Paused"),
+        640.0f, 622.0f, 10.5f, { 0.84f, 0.86f, 0.92f, 0.92f }, TextHorizontalAlign::Center, 0.15f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Repeat", 744.0f, 622.0f, 10.2f,
+        Configuration.MediaRepeatEnabled ? Accent : RgbaColor{ 0.56f, 0.58f, 0.64f, 0.85f }, TextHorizontalAlign::Center, 0.15f);
 
-    AppendRowSettingContainer(OutBuffer, Typeface, 1038.0f, 412.0f, 428.0f, 104.0f, "Active rear aero wing", "Auto downforce & airbrake");
-    ToggleSwitchDescriptor AeroSw { 1208.0f, 412.0f, Configuration.ActiveAeroEnabled, Configuration.HoveredCommand == HmiTouchCommand::ToggleAeroWing, Accent };
-    GraphicalInterfaceWidgets::AppendToggleSwitch(OutBuffer, &HitRegions_, HmiTouchCommand::ToggleAeroWing, AeroSw);
-
-    AppendRowSettingContainer(OutBuffer, Typeface, 1038.0f, 536.0f, 428.0f, 104.0f, "Windshield optical HUD", "Collimated AR lane projection");
-    ToggleSwitchDescriptor HudSw { 1208.0f, 536.0f, Configuration.WindshieldHudEnabled, Configuration.HoveredCommand == HmiTouchCommand::ToggleWindshieldHud, Accent };
-    GraphicalInterfaceWidgets::AppendToggleSwitch(OutBuffer, &HitRegions_, HmiTouchCommand::ToggleWindshieldHud, HudSw);
+    // 5. RIGHT COLUMN: Minimalist Ember L-Turn Corridor + Pulsing Beacon + Total Time
+    GraphicalInterfaceWidgets::AppendMinimalistTurnCorridor(
+        OutBuffer, Typeface, 1048.0f, 368.0f, 340.0f, 456.0f,
+        "Beethovenstr. 4", "1 min", "0h : 50min",
+        Reading.ElapsedSeconds, Accent);
 }
 
 void CenterConsoleHmiEncoder::EncodeCabinClimatePage(
@@ -1891,47 +2162,56 @@ void CenterConsoleHmiEncoder::EncodeCabinClimatePage(
     const RgbaColor Accent = GraphicalInterfaceWidgets::QueryAmbientAccentTint(Configuration.CabinAmbientColorIndex);
     GraphicalInterfaceWidgets::AppendApplicationTopBar(
         OutBuffer, HitRegions_, Typeface, 28.0f, 48.0f, 1224.0f,
-        "Climate", "Dual-zone HEPA cabin airflow & seat comfort",
+        "Climate", "Dual-zone seat thermal arcs & 3D cabin airflow",
         Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack, Accent);
 
-    // 3D ControlVehicle X-Ray Cabin Airflow Stage
+    // Center 3D ControlVehicle X-Ray Cabin Airflow Stage
     ModularGaugeComponents::AppendStudioMeshViewport(
-        OutBuffer, 640.0f, 284.0f, 1224.0f, 348.0f, 28.0f, false, 0.16f);
+        OutBuffer, 640.0f, 304.0f, 600.0f, 332.0f, 26.0f, false, 0.16f);
 
-    // Animated laminar Bezier cabin breeze streams
-    for (int Stream = -2; Stream <= 2; ++Stream)
+    for (int Stream = -1; Stream <= 1; ++Stream)
     {
-        const float BaseY = 284.0f + static_cast<float>(Stream) * 42.0f;
-        const float Wave  = 18.0f * static_cast<float>(std::sin(Reading.ElapsedSeconds * 2.4 + Stream * 0.8));
+        const float BaseY = 304.0f + static_cast<float>(Stream) * 44.0f;
+        const float Wave  = 14.0f * static_cast<float>(std::sin(Reading.ElapsedSeconds * 2.4 + Stream * 0.9));
         ModularGaugeComponents::AppendQuadraticBezier(
-            OutBuffer, 320.0f, BaseY, 640.0f, BaseY + Wave, 960.0f, BaseY - Wave * 0.6f,
-            3.0f, { 0.42f, 0.82f, 1.00f, 0.60f }, { 1.00f, 0.64f, 0.48f, 0.45f });
+            OutBuffer, 420.0f, BaseY, 640.0f, BaseY + Wave, 860.0f, BaseY - Wave * 0.6f,
+            2.4f, { Accent.Red, Accent.Green, Accent.Blue, 0.55f }, { 0.95f, 0.97f, 1.00f, 0.35f });
     }
 
-    GraphicalInterfaceWidgets::AppendDegreeTemperatureText(
-        OutBuffer, Typeface, Configuration.DriverTempCelsius, 176.0f, 284.0f, 44.0f, { 0.96f, 0.98f, 1.00f, 1.0f });
+    // Left Driver & Right Passenger Sculpted Seat Climate Medallions
+    GraphicalInterfaceWidgets::AppendSeatClimateMedallion(
+        OutBuffer, &HitRegions_, Typeface, 178.0f, 316.0f, 96.0f,
+        Configuration.DriverTempCelsius, Configuration.LeftSeatHeatLevel, Configuration.CabinFanLevel,
+        HmiTouchCommand::DriverTempDown, HmiTouchCommand::DriverTempUp, HmiTouchCommand::ToggleSeatHeatLeft,
+        Configuration.HoveredCommand == HmiTouchCommand::DriverTempDown,
+        Configuration.HoveredCommand == HmiTouchCommand::DriverTempUp,
+        Accent);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Driver zone", 184.0f, 336.0f, 14.0f, { 0.68f, 0.78f, 0.92f, 0.92f }, TextHorizontalAlign::Center);
+        OutBuffer, Typeface, "Driver zone", 178.0f, 444.0f, 13.5f, { 0.72f, 0.76f, 0.84f, 0.90f }, TextHorizontalAlign::Center);
 
-    GraphicalInterfaceWidgets::AppendDegreeTemperatureText(
-        OutBuffer, Typeface, Configuration.PassengerTempCelsius, 1088.0f, 284.0f, 44.0f, { 0.96f, 0.98f, 1.00f, 1.0f });
+    GraphicalInterfaceWidgets::AppendSeatClimateMedallion(
+        OutBuffer, &HitRegions_, Typeface, 1102.0f, 316.0f, 96.0f,
+        Configuration.PassengerTempCelsius, Configuration.RightSeatHeatLevel, Configuration.CabinFanLevel,
+        HmiTouchCommand::PassengerTempDown, HmiTouchCommand::PassengerTempUp, HmiTouchCommand::ToggleSeatHeatRight,
+        Configuration.HoveredCommand == HmiTouchCommand::PassengerTempDown,
+        Configuration.HoveredCommand == HmiTouchCommand::PassengerTempUp,
+        Accent);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Passenger zone", 1096.0f, 336.0f, 14.0f, { 0.68f, 0.78f, 0.92f, 0.92f }, TextHorizontalAlign::Center);
+        OutBuffer, Typeface, "Passenger zone", 1102.0f, 444.0f, 13.5f, { 0.72f, 0.76f, 0.84f, 0.90f }, TextHorizontalAlign::Center);
 
-    // Bottom Climate Controls Row
     AppendRowSettingContainer(
-        OutBuffer, Typeface, 640.0f, 556.0f, 1224.0f, 144.0f,
-        "Seat warmth & blower intensity", "Tap temperature pills in the bottom bar or adjust fan & seat heaters");
+        OutBuffer, Typeface, 640.0f, 566.0f, 1224.0f, 120.0f,
+        "HEPA cabin filtration & seat warmth", "Tap (-)/(+) on either seat dial or toggle heated bolsters");
 
     CommandCapsuleDescriptor HeatL {};
     HeatL.CenterX        = 756.0f;
-    HeatL.CenterY        = 556.0f;
+    HeatL.CenterY        = 566.0f;
     HeatL.WidthPx        = 156.0f;
-    HeatL.HeightPx       = 44.0f;
+    HeatL.HeightPx       = 42.0f;
     HeatL.LabelText      = "Driver seat heat";
     HeatL.SelectedActive = (Configuration.LeftSeatHeatLevel > 0u);
     HeatL.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ToggleSeatHeatLeft);
-    HeatL.AccentTint     = { 1.00f, 0.52f, 0.36f, 1.0f };
+    HeatL.AccentTint     = Accent;
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ToggleSeatHeatLeft, HeatL);
 
     CommandCapsuleDescriptor HeatR = HeatL;
@@ -1960,24 +2240,42 @@ void CenterConsoleHmiEncoder::EncodeCameraTelemetryPage(
     const RgbaColor Accent = GraphicalInterfaceWidgets::QueryAmbientAccentTint(Configuration.CabinAmbientColorIndex);
     GraphicalInterfaceWidgets::AppendApplicationTopBar(
         OutBuffer, HitRegions_, Typeface, 28.0f, 48.0f, 1224.0f,
-        "Cameras", "Zero-readback surround optics & trajectory guidelines",
+        "Cameras & Parktronic", "3D ControlVehicle optics & concentric ultrasonic radar",
         Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack, Accent);
 
-    ModularGaugeComponents::AppendAuxiliaryCameraRegion(
-        OutBuffer, 640.0f, 344.0f, 1224.0f, 456.0f, 26.0f, 0.25f);
+    // Left Matte-Obsidian Ultrasonic Parktronic Radar Card
+    SurfaceContainerDescriptor RadarCard {};
+    RadarCard.CenterX        = 212.0f;
+    RadarCard.CenterY        = 376.0f;
+    RadarCard.WidthPx        = 368.0f;
+    RadarCard.HeightPx       = 544.0f;
+    RadarCard.CornerRadiusPx = 28.0f;
+    RadarCard.PrimaryTint    = { 0.078f, 0.080f, 0.092f, 0.98f };
+    RadarCard.SecondaryTint  = { 0.050f, 0.052f, 0.060f, 1.00f };
+    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, RadarCard);
 
-    const float SteerOffset = Reading.SteeringNormalized * 140.0f;
-    ModularGaugeComponents::AppendQuadraticBezier(
-        OutBuffer, 420.0f, 546.0f, 470.0f + SteerOffset * 0.45f, 410.0f, 520.0f + SteerOffset, 290.0f,
-        3.2f, { 0.28f, 0.92f, 0.64f, 0.88f }, { 0.98f, 0.84f, 0.26f, 0.65f });
-    ModularGaugeComponents::AppendQuadraticBezier(
-        OutBuffer, 860.0f, 546.0f, 810.0f + SteerOffset * 0.45f, 410.0f, 760.0f + SteerOffset, 290.0f,
-        3.2f, { 0.28f, 0.92f, 0.64f, 0.88f }, { 0.98f, 0.84f, 0.26f, 0.65f });
+    GraphicalInterfaceWidgets::AppendUltrasonicParkRadar(
+        OutBuffer, 212.0f, 356.0f, 146.0f, 0.36f, 0.78f, true, Accent);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Ultrasonic clearance  |  0.6 m rear",
+        212.0f, 598.0f, 12.5f, { 0.84f, 0.86f, 0.92f, 0.92f }, TextHorizontalAlign::Center);
 
-    static constexpr std::array<const char*, 3u> kCamNames {{ "Rear reversing wide", "Front carbon splitter", "Quarter wheel curb" }};
+    // Right 3D Surround Optics Viewport
+    ModularGaugeComponents::AppendStudioMeshViewport(
+        OutBuffer, 834.0f, 344.0f, 836.0f, 456.0f, 26.0f, false, 0.20f);
+
+    const float SteerOffset = Reading.SteeringNormalized * 110.0f;
+    ModularGaugeComponents::AppendQuadraticBezier(
+        OutBuffer, 644.0f, 546.0f, 690.0f + SteerOffset * 0.45f, 410.0f, 736.0f + SteerOffset, 290.0f,
+        3.0f, Accent, { 0.98f, 0.92f, 0.82f, 0.55f });
+    ModularGaugeComponents::AppendQuadraticBezier(
+        OutBuffer, 1024.0f, 546.0f, 978.0f + SteerOffset * 0.45f, 410.0f, 932.0f + SteerOffset, 290.0f,
+        3.0f, Accent, { 0.98f, 0.92f, 0.82f, 0.55f });
+
+    static constexpr std::array<const char*, 3u> kCamNames {{ "Rear reversing wide", "Front carbon splitter", "360 overhead drone" }};
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, kCamNames[static_cast<size_t>(Configuration.CameraSource) % 3u],
-        64.0f, 616.0f, 16.0f, { 0.92f, 0.96f, 1.00f, 0.96f }, TextHorizontalAlign::Left);
+        432.0f, 616.0f, 15.5f, { 0.92f, 0.95f, 0.99f, 0.96f }, TextHorizontalAlign::Left);
 
     CommandCapsuleDescriptor SwitchCam {};
     SwitchCam.CenterX       = 1140.0f;
@@ -2000,7 +2298,7 @@ void CenterConsoleHmiEncoder::EncodeMediaAcousticsPage(
     const RgbaColor Accent = GraphicalInterfaceWidgets::QueryAmbientAccentTint(Configuration.CabinAmbientColorIndex);
     GraphicalInterfaceWidgets::AppendApplicationTopBar(
         OutBuffer, HitRegions_, Typeface, 28.0f, 48.0f, 1224.0f,
-        "Media & Radio", "Bluetooth lossless player & FM digital tuner",
+        "Entertainment", "Lossless Bluetooth studio & digital FM tuner",
         Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack, Accent);
 
     SurfaceContainerDescriptor PlayerSheet {};
@@ -2009,60 +2307,103 @@ void CenterConsoleHmiEncoder::EncodeMediaAcousticsPage(
     PlayerSheet.WidthPx        = 816.0f;
     PlayerSheet.HeightPx       = 540.0f;
     PlayerSheet.CornerRadiusPx = 28.0f;
-    PlayerSheet.PrimaryTint    = { 0.12f, 0.10f, 0.22f, 0.98f };
-    PlayerSheet.SecondaryTint  = { 0.07f, 0.07f, 0.14f, 0.98f };
+    PlayerSheet.PrimaryTint    = { 0.082f, 0.085f, 0.098f, 0.98f };
+    PlayerSheet.SecondaryTint  = { 0.052f, 0.054f, 0.064f, 1.00f };
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, PlayerSheet);
 
-    // Vinyl disc + spectrum bars
-    RadialArcParameters Vinyl {};
-    Vinyl.CenterX          = 200.0f;
-    Vinyl.CenterY          = 280.0f;
-    Vinyl.InnerRadiusPx    = 34.0f;
-    Vinyl.OuterRadiusPx    = 108.0f;
-    Vinyl.StartAngleRad    = 0.0f;
-    Vinyl.SweepAngleRad    = 2.0f * PiConst;
-    Vinyl.RoundCapsEnabled = false;
-    Vinyl.StartColor       = { 0.16f, 0.18f, 0.26f, 1.0f };
-    Vinyl.EndColor         = { 0.08f, 0.10f, 0.16f, 1.0f };
-    ModularGaugeComponents::AppendRadialArc(OutBuffer, Vinyl);
+    // Circular Matte-Obsidian Album Medallion + Musical Eighth-Note + "15 Songs ( 1h : 2min )"
+    PanelBoxParameters Medallion {};
+    Medallion.CenterX           = 436.0f;
+    Medallion.CenterY           = 244.0f;
+    Medallion.WidthPx           = 172.0f;
+    Medallion.HeightPx          = 172.0f;
+    Medallion.CornerRadiusPx    = 86.0f;
+    Medallion.BorderThicknessPx = 1.5f;
+    Medallion.PrimaryColor      = { 0.130f, 0.135f, 0.152f, 0.98f };
+    Medallion.SecondaryColor    = { 0.25f, 0.26f, 0.30f, 0.72f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Medallion);
 
-    static constexpr std::array<const char*, 3u> kTracks  {{ "Midnight City", "Solaris Horizon", "Nightcall" }};
-    static constexpr std::array<const char*, 3u> kArtists {{ "M83  |  Hurry Up, We're Dreaming", "Bicep  |  Isles", "Kavinsky  |  OutRun" }};
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 430.0f, 228.0f, 430.0f, 194.0f, 2.0f, { 0.96f, 0.97f, 1.0f, 0.96f }, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 450.0f, 223.0f, 450.0f, 189.0f, 2.0f, { 0.96f, 0.97f, 1.0f, 0.96f }, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 430.0f, 194.0f, 450.0f, 189.0f, 2.8f, { 0.96f, 0.97f, 1.0f, 0.96f }, 0.0f);
+    PanelBoxParameters NoteDot {};
+    NoteDot.CenterX = 425.0f; NoteDot.CenterY = 230.0f; NoteDot.WidthPx = 13.0f; NoteDot.HeightPx = 9.5f; NoteDot.CornerRadiusPx = 4.7f;
+    NoteDot.PrimaryColor = { 0.96f, 0.97f, 1.0f, 0.96f }; NoteDot.SecondaryColor = NoteDot.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, NoteDot);
+    NoteDot.CenterX = 445.0f; NoteDot.CenterY = 225.0f;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, NoteDot);
+
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "15 Songs ( 1h : 2min )",
+        436.0f, 278.0f, 12.8f, { 0.80f, 0.82f, 0.88f, 0.92f }, TextHorizontalAlign::Center);
+
+    CommandCapsuleDescriptor PrevTrk {};
+    PrevTrk.CenterX      = 256.0f;
+    PrevTrk.CenterY      = 298.0f;
+    PrevTrk.WidthPx      = 60.0f;
+    PrevTrk.HeightPx     = 40.0f;
+    PrevTrk.LabelText    = "|<";
+    PrevTrk.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::PreviousMediaTrack);
+    PrevTrk.AccentTint   = Accent;
+    GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::PreviousMediaTrack, PrevTrk);
+
+    CommandCapsuleDescriptor NextTrk = PrevTrk;
+    NextTrk.CenterX      = 616.0f;
+    NextTrk.LabelText    = ">|";
+    NextTrk.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::NextMediaTrack);
+    GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::NextMediaTrack, NextTrk);
+
+    static constexpr std::array<const char*, 3u> kTracks {{
+        "Midnight City  -  M83",
+        "Solaris Horizon  -  Bicep",
+        "Nightcall  -  Kavinsky"
+    }};
     const size_t Trk = Configuration.MediaTrackIndex % 3u;
-
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, kTracks[Trk], 344.0f, 238.0f, 28.0f, { 0.98f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Left);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, kArtists[Trk], 344.0f, 278.0f, 15.0f, { 0.76f, 0.74f, 0.92f, 0.94f }, TextHorizontalAlign::Left);
+        OutBuffer, Typeface, kTracks[Trk], 436.0f, 372.0f, 17.5f, { 0.96f, 0.97f, 0.99f, 1.0f }, TextHorizontalAlign::Center);
 
-    for (int Band = 0; Band < 20; ++Band)
-    {
-        const float Bx = 352.0f + static_cast<float>(Band) * 22.0f;
-        const float Anim = Configuration.MediaPlaying
-            ? std::abs(static_cast<float>(std::sin(Reading.ElapsedSeconds * 5.0 + Band * 0.55)))
-            : 0.18f;
-        const float Bh = 10.0f + 44.0f * Anim;
-        ModularGaugeComponents::AppendOrientedBar(
-            OutBuffer, Bx, 412.0f, Bx, 412.0f - Bh, 4.0f, { 0.78f, 0.62f, 1.00f, 0.92f }, 2.0f);
-    }
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 296.0f, 398.0f, 576.0f, 398.0f, 1.4f, { 0.24f, 0.25f, 0.29f, 0.90f }, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 296.0f, 398.0f, 412.0f, 398.0f, 2.0f, { 0.97f, 0.98f, 1.00f, 1.0f }, 0.0f);
 
-    CommandCapsuleDescriptor PlayBtn {};
-    PlayBtn.CenterX       = 424.0f;
-    PlayBtn.CenterY       = 548.0f;
-    PlayBtn.WidthPx       = 156.0f;
-    PlayBtn.HeightPx      = 46.0f;
+    // 56-Bar Symmetric Soundwave Strip
+    GraphicalInterfaceWidgets::AppendSymmetricSoundwaveStrip(
+        OutBuffer, 436.0f, 468.0f, 680.0f, 68.0f,
+        Reading.ElapsedSeconds, Configuration.MediaPlaying && !Configuration.MediaMuted, Accent);
+
+    CommandCapsuleDescriptor ShufBtn {};
+    ShufBtn.CenterX        = 228.0f;
+    ShufBtn.CenterY        = 576.0f;
+    ShufBtn.WidthPx        = 112.0f;
+    ShufBtn.HeightPx       = 42.0f;
+    ShufBtn.LabelText      = "Shuffle";
+    ShufBtn.SelectedActive = Configuration.MediaShuffleEnabled;
+    ShufBtn.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ToggleMediaShuffle);
+    ShufBtn.AccentTint     = Accent;
+    GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ToggleMediaShuffle, ShufBtn);
+
+    CommandCapsuleDescriptor PlayBtn = ShufBtn;
+    PlayBtn.CenterX       = 380.0f;
+    PlayBtn.WidthPx       = 148.0f;
     PlayBtn.LabelText     = Configuration.MediaPlaying ? "Pause" : "Play";
     PlayBtn.FilledPrimary = true;
     PlayBtn.HoveredFocus  = (Configuration.HoveredCommand == HmiTouchCommand::ToggleMediaPlayback);
-    PlayBtn.AccentTint    = { 0.78f, 0.62f, 1.00f, 1.0f };
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ToggleMediaPlayback, PlayBtn);
 
-    CommandCapsuleDescriptor NextBtn = PlayBtn;
-    NextBtn.CenterX       = 604.0f;
-    NextBtn.LabelText     = "Next track";
-    NextBtn.FilledPrimary = false;
-    NextBtn.HoveredFocus  = (Configuration.HoveredCommand == HmiTouchCommand::NextMediaTrack);
-    GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::NextMediaTrack, NextBtn);
+    CommandCapsuleDescriptor MuteBtn = ShufBtn;
+    MuteBtn.CenterX        = 524.0f;
+    MuteBtn.WidthPx        = 104.0f;
+    MuteBtn.LabelText      = Configuration.MediaMuted ? "Muted" : "Mute";
+    MuteBtn.SelectedActive = Configuration.MediaMuted;
+    MuteBtn.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ToggleMediaMute);
+    GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ToggleMediaMute, MuteBtn);
+
+    CommandCapsuleDescriptor RepBtn = ShufBtn;
+    RepBtn.CenterX        = 654.0f;
+    RepBtn.WidthPx        = 112.0f;
+    RepBtn.LabelText      = "Repeat";
+    RepBtn.SelectedActive = Configuration.MediaRepeatEnabled;
+    RepBtn.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ToggleMediaRepeat);
+    GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ToggleMediaRepeat, RepBtn);
 
     // Right Column: FM Digital Radio Tuner Container
     SurfaceContainerDescriptor RadioTunerSheet {};
@@ -2400,8 +2741,20 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
         case HmiTouchCommand::ToggleMediaPlayback:
             InOutConfiguration.MediaPlaying = !InOutConfiguration.MediaPlaying;
             break;
+        case HmiTouchCommand::PreviousMediaTrack:
+            InOutConfiguration.MediaTrackIndex = (InOutConfiguration.MediaTrackIndex + 2u) % 3u;
+            break;
         case HmiTouchCommand::NextMediaTrack:
             InOutConfiguration.MediaTrackIndex = (InOutConfiguration.MediaTrackIndex + 1u) % 3u;
+            break;
+        case HmiTouchCommand::ToggleMediaShuffle:
+            InOutConfiguration.MediaShuffleEnabled = !InOutConfiguration.MediaShuffleEnabled;
+            break;
+        case HmiTouchCommand::ToggleMediaMute:
+            InOutConfiguration.MediaMuted = !InOutConfiguration.MediaMuted;
+            break;
+        case HmiTouchCommand::ToggleMediaRepeat:
+            InOutConfiguration.MediaRepeatEnabled = !InOutConfiguration.MediaRepeatEnabled;
             break;
 
         // Car Settings sections & controls
@@ -2447,13 +2800,36 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             break;
 
         case HmiTouchCommand::SelectRideHeightLow:
-            InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::TrackLowered;
+            InOutConfiguration.RideHeightPreset            = SuspensionHeightPreset::TrackLowered;
+            InOutConfiguration.RideHeightMillimeters       = -25.0f;
+            InOutConfiguration.SuspensionBounceDemoActive  = false;
             break;
         case HmiTouchCommand::SelectRideHeightNormal:
-            InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::NormalRoad;
+            InOutConfiguration.RideHeightPreset            = SuspensionHeightPreset::NormalRoad;
+            InOutConfiguration.RideHeightMillimeters       = 0.0f;
+            InOutConfiguration.SuspensionBounceDemoActive  = false;
             break;
         case HmiTouchCommand::SelectRideHeightLift:
-            InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::RampLift;
+            InOutConfiguration.RideHeightPreset            = SuspensionHeightPreset::RampLift;
+            InOutConfiguration.RideHeightMillimeters       = 45.0f;
+            InOutConfiguration.SuspensionBounceDemoActive  = false;
+            break;
+        case HmiTouchCommand::RideHeightDecrease:
+            InOutConfiguration.SuspensionBounceDemoActive = false;
+            InOutConfiguration.RideHeightMillimeters      = std::max(-45.0f, InOutConfiguration.RideHeightMillimeters - 10.0f);
+            if (InOutConfiguration.RideHeightMillimeters <= -15.0f)      InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::TrackLowered;
+            else if (InOutConfiguration.RideHeightMillimeters >= 15.0f)  InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::RampLift;
+            else                                                         InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::NormalRoad;
+            break;
+        case HmiTouchCommand::RideHeightIncrease:
+            InOutConfiguration.SuspensionBounceDemoActive = false;
+            InOutConfiguration.RideHeightMillimeters      = std::min(65.0f, InOutConfiguration.RideHeightMillimeters + 10.0f);
+            if (InOutConfiguration.RideHeightMillimeters <= -15.0f)      InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::TrackLowered;
+            else if (InOutConfiguration.RideHeightMillimeters >= 15.0f)  InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::RampLift;
+            else                                                         InOutConfiguration.RideHeightPreset = SuspensionHeightPreset::NormalRoad;
+            break;
+        case HmiTouchCommand::ToggleSuspensionBounceDemo:
+            InOutConfiguration.SuspensionBounceDemoActive = !InOutConfiguration.SuspensionBounceDemoActive;
             break;
         case HmiTouchCommand::SuspensionSoften:
             InOutConfiguration.SuspensionStiffness01 = std::max(0.10f, InOutConfiguration.SuspensionStiffness01 - 0.12f);
@@ -2561,7 +2937,31 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             break;
         }
 
-        // Game Center
+        // Game Center (3-Game 3D ControlVehicle Motorsport Suite)
+        case HmiTouchCommand::ArcadeSelectGameOutrun:
+        case HmiTouchCommand::ArcadeSelectGameDrift:
+        case HmiTouchCommand::ArcadeSelectGameSlalom:
+        {
+            if (Command == HmiTouchCommand::ArcadeSelectGameOutrun)      InOutConfiguration.ArcadeSelectedGame = ArcadeGameSelection::HighwayOutrun;
+            else if (Command == HmiTouchCommand::ArcadeSelectGameDrift)  InOutConfiguration.ArcadeSelectedGame = ArcadeGameSelection::TougeDriftArena;
+            else                                                         InOutConfiguration.ArcadeSelectedGame = ArcadeGameSelection::ParktronicSlalom;
+            InOutConfiguration.ArcadeRoundOver          = false;
+            InOutConfiguration.ArcadeShieldCount        = 3u;
+            InOutConfiguration.ArcadePlayerLane         = 1;
+            InOutConfiguration.ArcadeComboMultiplier    = 1u;
+            InOutConfiguration.ArcadeComboTimerSec      = 0.0f;
+            InOutConfiguration.ArcadeNearMissFlashSec   = 0.0f;
+            InOutConfiguration.ArcadeBoostRemainingSec  = 0.0f;
+            InOutConfiguration.ArcadeHitCooldownSec     = 0.0f;
+            InOutConfiguration.ArcadeSlalomPosX         = -13.0f;
+            InOutConfiguration.ArcadeSlalomPosY         = -2.4f;
+            InOutConfiguration.ArcadeSlalomHeadingRad   = 0.0f;
+            InOutConfiguration.ArcadeSlalomReverseGear  = false;
+            break;
+        }
+        case HmiTouchCommand::ArcadeToggleGearReverse:
+            InOutConfiguration.ArcadeSlalomReverseGear = !InOutConfiguration.ArcadeSlalomReverseGear;
+            break;
         case HmiTouchCommand::ArcadeSteerLeft:
             if (!InOutConfiguration.ArcadeRoundOver)
             {
@@ -2594,12 +2994,19 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             InOutConfiguration.ArcadeScorePoints        = 0u;
             InOutConfiguration.ArcadeShieldCount        = 3u;
             InOutConfiguration.ArcadePlayerLane         = 1;
+            InOutConfiguration.ArcadeComboMultiplier    = 1u;
+            InOutConfiguration.ArcadeComboTimerSec      = 0.0f;
+            InOutConfiguration.ArcadeNearMissFlashSec   = 0.0f;
             InOutConfiguration.ArcadeTrafficProgress01  = { 0.08f, 0.44f, 0.76f };
             InOutConfiguration.ArcadeTrafficLane        = { 0u, 2u, 0u };
             InOutConfiguration.ArcadeBonusOrbProgress01 = 0.28f;
             InOutConfiguration.ArcadeBonusOrbLane       = 1u;
             InOutConfiguration.ArcadeBoostRemainingSec  = 0.0f;
             InOutConfiguration.ArcadeHitCooldownSec     = 0.0f;
+            InOutConfiguration.ArcadeSlalomPosX         = -13.0f;
+            InOutConfiguration.ArcadeSlalomPosY         = -2.4f;
+            InOutConfiguration.ArcadeSlalomHeadingRad   = 0.0f;
+            InOutConfiguration.ArcadeSlalomReverseGear  = false;
             break;
 
         // Themes & Files

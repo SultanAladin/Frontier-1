@@ -86,6 +86,18 @@ class TabletHmiStandaloneApp
         {
             this.config.launcherAllAppsOpen = true;
         }
+        if (params.has("sub"))
+        {
+            this.config.customizerSection = Number(params.get("sub")) || 0;
+        }
+        if (params.has("game"))
+        {
+            this.config.arcadeSelectedGame = Math.max(0, Math.min(2, Number(params.get("game")) || 0));
+        }
+        if (params.get("bounce") === "1")
+        {
+            this.config.suspensionBounceDemoActive = true;
+        }
     }
 
     async initialize()
@@ -230,8 +242,18 @@ class TabletHmiStandaloneApp
             {
                 const du = u - this.orbitDrag.startU;
                 const dv = v - this.orbitDrag.startV;
-                this.config.vehicleStudioYawRad   = this.orbitDrag.baseYaw - du * 4.2;
-                this.config.vehicleStudioPitchRad = Math.max(-0.22, Math.min(0.45, this.orbitDrag.basePitch + dv * 2.2));
+                this.config.vehicleStudioYawRad = this.orbitDrag.baseYaw - du * 4.2;
+                if (this.config.activePage === HmiPageId.VehicleCustomizerApp && this.config.customizerSection === 1)
+                {
+                    // Vertical drag directly lifts & lowers the 3D ControlVehicle chassis (-45 mm .. +65 mm)!
+                    this.config.suspensionBounceDemoActive = false;
+                    this.config.rideHeightMillimeters = Math.max(-45.0, Math.min(65.0, this.orbitDrag.baseHeightMm - dv * 240.0));
+                    this.config.rideHeightPreset = this.config.rideHeightMillimeters <= -15.0 ? 0 : (this.config.rideHeightMillimeters >= 15.0 ? 2 : 1);
+                }
+                else
+                {
+                    this.config.vehicleStudioPitchRad = Math.max(-0.22, Math.min(0.45, this.orbitDrag.basePitch + dv * 2.2));
+                }
                 return;
             }
             this.orbitDrag = null;
@@ -240,6 +262,7 @@ class TabletHmiStandaloneApp
             this.config.hoveredCommand = hit.command;
             this.canvas.classList.toggle("interactive-touch", hit.command !== HmiCommand.None || isInsideStudioStage(u, v));
             if ((e.buttons & 1) !== 0 && (
+                hit.command === HmiCommand.SliderRideHeightScrub ||
                 hit.command === HmiCommand.SliderDamperScrub ||
                 hit.command === HmiCommand.SliderSeatReclineScrub ||
                 hit.command === HmiCommand.SliderSeatSlideScrub ||
@@ -261,10 +284,11 @@ class TabletHmiStandaloneApp
             else if (isInsideStudioStage(u, v))
             {
                 this.orbitDrag = {
-                    startU:    u,
-                    startV:    v,
-                    baseYaw:   this.config.vehicleStudioYawRad ?? 0.0,
-                    basePitch: this.config.vehicleStudioPitchRad ?? 0.0,
+                    startU:       u,
+                    startV:       v,
+                    baseYaw:      this.config.vehicleStudioYawRad ?? 0.0,
+                    basePitch:    this.config.vehicleStudioPitchRad ?? 0.0,
+                    baseHeightMm: this.config.rideHeightMillimeters ?? 0.0,
                 };
                 this.canvas.setPointerCapture?.(e.pointerId);
             }
@@ -298,11 +322,27 @@ class TabletHmiStandaloneApp
             }
             if (this.config.activePage === HmiPageId.ArcadeRacerApp)
             {
-                if (e.code === "KeyA" || e.code === "ArrowLeft")
-                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSteerLeft, this.config);
+                if (e.code === "Digit1")
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSelectGameOutrun, this.config);
+                else if (e.code === "Digit2")
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSelectGameDrift, this.config);
+                else if (e.code === "Digit3")
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSelectGameSlalom, this.config);
+                else if (e.code === "KeyA" || e.code === "ArrowLeft")
+                {
+                    this.config.arcadeSteerAnalog = -0.55;
+                    if (!e.repeat) CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSteerLeft, this.config);
+                }
                 else if (e.code === "KeyD" || e.code === "ArrowRight")
-                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSteerRight, this.config);
-                else if (e.code === "Space")
+                {
+                    this.config.arcadeSteerAnalog = 0.55;
+                    if (!e.repeat) CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSteerRight, this.config);
+                }
+                else if (e.code === "KeyR" || e.code === "ArrowDown" || e.code === "KeyS")
+                {
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeToggleGearReverse, this.config);
+                }
+                else if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW")
                 {
                     e.preventDefault();
                     CenterConsoleHmiEncoder.applyTouchResult(
@@ -310,6 +350,11 @@ class TabletHmiStandaloneApp
                         this.config);
                 }
             }
+        });
+
+        window.addEventListener("keyup", e => {
+            if (e.code === "KeyA" || e.code === "ArrowLeft" || e.code === "KeyD" || e.code === "ArrowRight")
+                this.config.arcadeSteerAnalog = 0.0;
         });
 
         const selEl   = document.getElementById("TabletFontSelect");

@@ -312,6 +312,76 @@ public:
         float                      HeightPx,
         uint8_t                    StoryIndex,
         RgbaColor                  AccentTint);
+
+    // Matte-Obsidian & Ember Precision Widgets (inspired by luxury minimalist studio instrumentation)
+    static void AppendObsidianVignetteCanvas(
+        InstrumentPrimitiveBuffer& OutBuffer,
+        float                      OriginX,
+        float                      OriginY,
+        float                      WidthPx,
+        float                      HeightPx,
+        RgbaColor                  AccentTint);
+
+    static void AppendFeatherCrescentSpeedo(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          CenterX,
+        float                          CenterY,
+        float                          RadiusPx,
+        float                          SpeedKph,
+        float                          MaxSpeedKph,
+        float                          ReserveFraction01,
+        RgbaColor                      AccentTint);
+
+    static void AppendSeatClimateMedallion(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        std::vector<TouchHitRegion>*   OutHitRegions,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          CenterX,
+        float                          CenterY,
+        float                          RadiusPx,
+        float                          TempCelsius,
+        uint32_t                       SeatHeatLevel,
+        uint32_t                       FanLevel,
+        HmiTouchCommand                TempDownCmd,
+        HmiTouchCommand                TempUpCmd,
+        HmiTouchCommand                SeatHeatCmd,
+        bool                           DownHovered,
+        bool                           UpHovered,
+        RgbaColor                      AccentTint);
+
+    static void AppendUltrasonicParkRadar(
+        InstrumentPrimitiveBuffer& OutBuffer,
+        float                      CenterX,
+        float                      CenterY,
+        float                      RadiusPx,
+        float                      FrontProximity01,
+        float                      RearProximity01,
+        bool                       DrawVehicleSilhouette,
+        RgbaColor                  AccentTint);
+
+    static void AppendSymmetricSoundwaveStrip(
+        InstrumentPrimitiveBuffer& OutBuffer,
+        float                      CenterX,
+        float                      CenterY,
+        float                      WidthPx,
+        float                      MaxBarHeightPx,
+        double                     ElapsedSeconds,
+        bool                       PlayingActive,
+        RgbaColor                  AccentTint);
+
+    static void AppendMinimalistTurnCorridor(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          CenterX,
+        float                          CenterY,
+        float                          WidthPx,
+        float                          HeightPx,
+        std::string_view               StreetLabel,
+        std::string_view               TurnTimeLabel,
+        std::string_view               TotalTimeLabel,
+        double                         ElapsedSeconds,
+        RgbaColor                      AccentTint);
 };
 
 } // namespace Frontier::Components::Instrumentation

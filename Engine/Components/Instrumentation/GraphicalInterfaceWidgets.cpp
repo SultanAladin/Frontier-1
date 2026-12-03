@@ -135,8 +135,8 @@ void AppendCheckmarkSymbol(
 RgbaColor GraphicalInterfaceWidgets::QueryAmbientAccentTint(uint8_t SwatchIndex) noexcept
 {
     static constexpr std::array<RgbaColor, 5u> kAmbientSwatches {{
-        { 0.42f, 0.76f, 1.00f, 1.0f }, // 0: Ice Cyan (Material Sky)
-        { 1.00f, 0.46f, 0.38f, 1.0f }, // 1: Sunset Coral
+        { 0.95f, 0.35f, 0.16f, 1.0f }, // 0: Obsidian Ember (Warm Vermilion Studio Accent)
+        { 0.40f, 0.80f, 1.00f, 1.0f }, // 1: Ice Cyan (Material Sky)
         { 0.98f, 0.80f, 0.40f, 1.0f }, // 2: Champagne Gold
         { 0.30f, 0.90f, 0.68f, 1.0f }, // 3: Emerald Mint
         { 0.74f, 0.52f, 1.00f, 1.0f }, // 4: Ultraviolet
@@ -180,41 +180,43 @@ void GraphicalInterfaceWidgets::AppendAuroraSilkWallpaper(
     BaseCanvas.HeightPx       = HeightPx;
     BaseCanvas.CornerRadiusPx = 20.0f;
     BaseCanvas.Gradient       = BoxGradientDirection::VerticalLinear;
-    BaseCanvas.PrimaryColor   = { 0.052f, 0.070f, 0.125f, 1.0f };
-    BaseCanvas.SecondaryColor = { 0.030f, 0.038f, 0.068f, 1.0f };
+    BaseCanvas.PrimaryColor   = { 0.088f, 0.092f, 0.106f, 1.0f };
+    BaseCanvas.SecondaryColor = { 0.044f, 0.046f, 0.056f, 1.0f };
     ModularGaugeComponents::AppendRoundedPanel(OutBuffer, BaseCanvas);
 
-    // Layered Material You ambient aurora glows
-    PanelBoxParameters LeftAuroraGlow {};
-    LeftAuroraGlow.CenterX        = OriginX + WidthPx * 0.24f;
-    LeftAuroraGlow.CenterY        = OriginY + HeightPx * 0.28f;
-    LeftAuroraGlow.WidthPx        = WidthPx * 0.72f;
-    LeftAuroraGlow.HeightPx       = HeightPx * 0.78f;
-    LeftAuroraGlow.CornerRadiusPx = HeightPx * 0.38f;
-    LeftAuroraGlow.Gradient       = BoxGradientDirection::RadialCenter;
-    LeftAuroraGlow.PrimaryColor   = { 0.11f, 0.28f, 0.62f, 0.42f };
-    LeftAuroraGlow.SecondaryColor = { 0.03f, 0.05f, 0.12f, 0.0f };
-    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, LeftAuroraGlow);
+    // Matte-obsidian radial studio spotlight + subtle warm accent atmosphere
+    PanelBoxParameters StudioCoreGlow {};
+    StudioCoreGlow.CenterX        = OriginX + WidthPx * 0.48f;
+    StudioCoreGlow.CenterY        = OriginY + HeightPx * 0.44f;
+    StudioCoreGlow.WidthPx        = WidthPx * 0.88f;
+    StudioCoreGlow.HeightPx       = HeightPx * 0.88f;
+    StudioCoreGlow.CornerRadiusPx = HeightPx * 0.44f;
+    StudioCoreGlow.Gradient       = BoxGradientDirection::RadialCenter;
+    StudioCoreGlow.PrimaryColor   = { 0.145f, 0.152f, 0.172f, 0.52f };
+    StudioCoreGlow.SecondaryColor = { 0.035f, 0.037f, 0.045f, 0.0f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, StudioCoreGlow);
 
-    PanelBoxParameters RightAuroraGlow = LeftAuroraGlow;
-    RightAuroraGlow.CenterX      = OriginX + WidthPx * 0.78f;
-    RightAuroraGlow.CenterY      = OriginY + HeightPx * 0.66f;
-    RightAuroraGlow.PrimaryColor = { AccentTint.Red * 0.34f, AccentTint.Green * 0.26f, AccentTint.Blue * 0.46f, 0.36f };
+    PanelBoxParameters RightAuroraGlow = StudioCoreGlow;
+    RightAuroraGlow.CenterX      = OriginX + WidthPx * 0.72f;
+    RightAuroraGlow.CenterY      = OriginY + HeightPx * 0.62f;
+    RightAuroraGlow.WidthPx      = WidthPx * 0.66f;
+    RightAuroraGlow.HeightPx     = HeightPx * 0.70f;
+    RightAuroraGlow.PrimaryColor = { AccentTint.Red * 0.30f, AccentTint.Green * 0.18f, AccentTint.Blue * 0.20f, 0.32f };
     ModularGaugeComponents::AppendRoundedPanel(OutBuffer, RightAuroraGlow);
 
-    // Flowing diagonal silk ribbons
+    // Hairline architectural silk curves
     ModularGaugeComponents::AppendQuadraticBezier(
         OutBuffer,
         OriginX + 20.0f, OriginY + HeightPx * 0.74f,
         OriginX + WidthPx * 0.44f, OriginY + HeightPx * 0.22f,
         OriginX + WidthPx - 20.0f, OriginY + HeightPx * 0.48f,
-        24.0f, { 0.14f, 0.44f, 0.86f, 0.15f }, { 0.10f, 0.62f, 0.88f, 0.08f });
+        18.0f, { 0.24f, 0.26f, 0.32f, 0.14f }, { AccentTint.Red, AccentTint.Green, AccentTint.Blue, 0.09f });
     ModularGaugeComponents::AppendQuadraticBezier(
         OutBuffer,
         OriginX + 60.0f, OriginY + HeightPx * 0.88f,
         OriginX + WidthPx * 0.56f, OriginY + HeightPx * 0.46f,
         OriginX + WidthPx - 30.0f, OriginY + HeightPx * 0.20f,
-        16.0f, { AccentTint.Red, AccentTint.Green, AccentTint.Blue, 0.13f }, { AccentTint.Red, AccentTint.Green, AccentTint.Blue, 0.05f });
+        10.0f, { AccentTint.Red, AccentTint.Green, AccentTint.Blue, 0.14f }, { AccentTint.Red, AccentTint.Green, AccentTint.Blue, 0.04f });
 }
 
 void GraphicalInterfaceWidgets::AppendSurfaceContainer(
@@ -1905,6 +1907,550 @@ void GraphicalInterfaceWidgets::AppendEditorialCoverIllustration(
         }
     }
     OutBuffer.PopClipRegion();
+}
+
+void GraphicalInterfaceWidgets::AppendObsidianVignetteCanvas(
+    InstrumentPrimitiveBuffer& OutBuffer,
+    float                      OriginX,
+    float                      OriginY,
+    float                      WidthPx,
+    float                      HeightPx,
+    RgbaColor                  AccentTint)
+{
+    PanelBoxParameters Base {};
+    Base.CenterX        = OriginX + 0.5f * WidthPx;
+    Base.CenterY        = OriginY + 0.5f * HeightPx;
+    Base.WidthPx        = WidthPx;
+    Base.HeightPx       = HeightPx;
+    Base.CornerRadiusPx = 20.0f;
+    Base.Gradient       = BoxGradientDirection::VerticalLinear;
+    Base.PrimaryColor   = { 0.094f, 0.098f, 0.110f, 1.0f };
+    Base.SecondaryColor = { 0.052f, 0.054f, 0.062f, 1.0f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Base);
+
+    PanelBoxParameters CenterLift {};
+    CenterLift.CenterX        = OriginX + 0.5f * WidthPx;
+    CenterLift.CenterY        = OriginY + 0.48f * HeightPx;
+    CenterLift.WidthPx        = WidthPx * 0.86f;
+    CenterLift.HeightPx       = HeightPx * 0.86f;
+    CenterLift.CornerRadiusPx = HeightPx * 0.43f;
+    CenterLift.Gradient       = BoxGradientDirection::RadialCenter;
+    CenterLift.PrimaryColor   = { 0.148f, 0.152f, 0.168f, 0.54f };
+    CenterLift.SecondaryColor = { 0.040f, 0.042f, 0.048f, 0.0f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, CenterLift);
+
+    PanelBoxParameters WarmWash = CenterLift;
+    WarmWash.WidthPx      = WidthPx * 0.58f;
+    WarmWash.HeightPx     = HeightPx * 0.58f;
+    WarmWash.PrimaryColor = { AccentTint.Red * 0.22f, AccentTint.Green * 0.12f, AccentTint.Blue * 0.10f, 0.22f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, WarmWash);
+}
+
+void GraphicalInterfaceWidgets::AppendFeatherCrescentSpeedo(
+    InstrumentPrimitiveBuffer&     OutBuffer,
+    const ProceduralTypefaceSheet& Typeface,
+    float                          CenterX,
+    float                          CenterY,
+    float                          RadiusPx,
+    float                          SpeedKph,
+    float                          MaxSpeedKph,
+    float                          ReserveFraction01,
+    RgbaColor                      AccentTint)
+{
+    const float StartDeg = 90.0f;
+    const float SweepDeg = 270.0f; // 6 o'clock clockwise around left/top to 3 o'clock (0..260 scale)
+    const float Speed01  = std::clamp(SpeedKph / std::max(MaxSpeedKph, 1.0f), 0.0f, 1.0f);
+
+    // Outer Major & Minor Precision Tick Crown (0..260 in steps of 10, major every 20)
+    for (int Step = 0; Step <= 26; ++Step)
+    {
+        const float Frac   = static_cast<float>(Step) / 26.0f;
+        const float AngRad = (StartDeg + Frac * SweepDeg) * DegToRad;
+        const bool  Major  = (Step % 2 == 0);
+        const float OuterR = RadiusPx;
+        const float InnerR = RadiusPx - (Major ? 6.5f : 3.8f);
+        const float Ca     = std::cos(AngRad);
+        const float Sa     = std::sin(AngRad);
+        const bool  Lit    = (Frac <= Speed01 + 0.002f) && (SpeedKph > 0.4f);
+
+        ModularGaugeComponents::AppendOrientedBar(
+            OutBuffer,
+            CenterX + Ca * InnerR, CenterY + Sa * InnerR,
+            CenterX + Ca * OuterR, CenterY + Sa * OuterR,
+            Major ? 1.5f : 1.0f,
+            Lit ? AccentTint : RgbaColor{ 0.76f, 0.78f, 0.82f, Major ? 0.85f : 0.42f },
+            0.0f);
+
+        if (Major)
+        {
+            const int  Val = Step * 10;
+            const bool Big = (Val == 0 || Val == 60 || Val == 100 || Val == 140 || Val == 180 || Val == 220 || Val == 260);
+            if (RadiusPx >= 74.0f || Big)
+            {
+                char Num[8] {};
+                std::snprintf(Num, sizeof(Num), "%d", Val);
+                const float LblR = RadiusPx - (RadiusPx >= 74.0f ? 17.5f : 14.5f);
+                ModularGaugeComponents::AppendCharacterRun(
+                    OutBuffer, Typeface, Num,
+                    CenterX + Ca * LblR, CenterY + Sa * LblR,
+                    Big ? (RadiusPx >= 74.0f ? 10.5f : 9.0f) : 8.0f,
+                    { 0.86f, 0.88f, 0.92f, Big ? 0.90f : 0.62f },
+                    TextHorizontalAlign::Center, 0.1f);
+            }
+        }
+    }
+
+    // Soft-feathered signature ember inner crescent on the left flank + dynamic sweep
+    const float CrescentStart = 128.0f * DegToRad;
+    const float CrescentSweep = std::max(88.0f, Speed01 * 235.0f) * DegToRad;
+    for (int Layer = 0; Layer < 4; ++Layer)
+    {
+        const float Fl = static_cast<float>(Layer);
+        RadialArcParameters Feather {};
+        Feather.CenterX          = CenterX;
+        Feather.CenterY          = CenterY;
+        Feather.InnerRadiusPx    = RadiusPx * 0.50f - Fl * 4.5f;
+        Feather.OuterRadiusPx    = RadiusPx * 0.62f + Fl * 1.5f;
+        Feather.StartAngleRad    = CrescentStart;
+        Feather.SweepAngleRad    = CrescentSweep;
+        Feather.RoundCapsEnabled = true;
+        Feather.HaloRadiusPx     = (Layer == 0) ? 8.0f : 0.0f;
+        const float Alpha        = (Layer == 0) ? 0.82f : (0.28f / (Fl + 0.5f));
+        Feather.StartColor       = { AccentTint.Red * 0.45f, AccentTint.Green * 0.24f, AccentTint.Blue * 0.18f, Alpha * 0.35f };
+        Feather.EndColor         = { AccentTint.Red, AccentTint.Green, AccentTint.Blue, Alpha };
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, Feather);
+    }
+
+    // Center fractional-style Speed / Divider / Unit ("0" / "───" / "km/h")
+    char SpeedStr[12] {};
+    std::snprintf(SpeedStr, sizeof(SpeedStr), "%d", static_cast<int>(std::lround(std::max(0.0f, SpeedKph))));
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, SpeedStr,
+        CenterX, CenterY - 12.0f, 27.0f, { 0.96f, 0.97f, 0.99f, 1.0f }, TextHorizontalAlign::Center, 0.15f);
+
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, CenterX - 22.0f, CenterY + 6.0f, CenterX + 22.0f, CenterY + 6.0f,
+        1.4f, { 0.88f, 0.90f, 0.94f, 0.85f }, 0.0f);
+
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "km/h",
+        CenterX, CenterY + 21.0f, 12.5f, { 0.78f, 0.80f, 0.86f, 0.90f }, TextHorizontalAlign::Center, 0.15f);
+
+    // Inset Lower-Right Circular Percentage Sub-Ring ("78%")
+    const float SubCx = CenterX + RadiusPx * 0.56f;
+    const float SubCy = CenterY + RadiusPx * 0.46f;
+    const float SubR  = RadiusPx * 0.24f;
+    AppendFilledDisc(OutBuffer, SubCx, SubCy, SubR + 2.0f, { 0.08f, 0.085f, 0.098f, 0.96f });
+
+    RadialArcParameters SubTrack {};
+    SubTrack.CenterX       = SubCx;
+    SubTrack.CenterY       = SubCy;
+    SubTrack.InnerRadiusPx = SubR - 2.4f;
+    SubTrack.OuterRadiusPx = SubR;
+    SubTrack.StartAngleRad = 0.0f;
+    SubTrack.SweepAngleRad = 2.0f * PiConst;
+    SubTrack.StartColor    = { 0.20f, 0.22f, 0.26f, 0.85f };
+    SubTrack.EndColor      = SubTrack.StartColor;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, SubTrack);
+
+    RadialArcParameters SubFill = SubTrack;
+    SubFill.StartAngleRad    = 135.0f * DegToRad;
+    SubFill.SweepAngleRad    = std::clamp(ReserveFraction01, 0.02f, 1.0f) * 2.0f * PiConst;
+    SubFill.RoundCapsEnabled = true;
+    SubFill.StartColor       = AccentTint;
+    SubFill.EndColor         = AccentTint;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, SubFill);
+
+    char PctStr[12] {};
+    std::snprintf(PctStr, sizeof(PctStr), "%d%%", static_cast<int>(std::lround(std::clamp(ReserveFraction01, 0.0f, 1.0f) * 100.0f)));
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, PctStr,
+        SubCx, SubCy, 11.5f, { 0.94f, 0.96f, 0.98f, 0.96f }, TextHorizontalAlign::Center, 0.15f);
+}
+
+void GraphicalInterfaceWidgets::AppendSeatClimateMedallion(
+    InstrumentPrimitiveBuffer&     OutBuffer,
+    std::vector<TouchHitRegion>*   OutHitRegions,
+    const ProceduralTypefaceSheet& Typeface,
+    float                          CenterX,
+    float                          CenterY,
+    float                          RadiusPx,
+    float                          TempCelsius,
+    uint32_t                       SeatHeatLevel,
+    uint32_t                       FanLevel,
+    HmiTouchCommand                TempDownCmd,
+    HmiTouchCommand                TempUpCmd,
+    HmiTouchCommand                SeatHeatCmd,
+    bool                           DownHovered,
+    bool                           UpHovered,
+    RgbaColor                      AccentTint)
+{
+    // Top Fan-Blade Rosette + "20.5°" Temperature Readout
+    const float HeaderY = CenterY - RadiusPx - 22.0f;
+    const float FanCx   = CenterX - 45.0f;
+    AppendFilledDisc(OutBuffer, FanCx, HeaderY, 2.5f, { 0.96f, 0.97f, 1.00f, 1.0f });
+    for (int B = 0; B < 4; ++B)
+    {
+        const float Ang = static_cast<float>(B) * 0.5f * PiConst + 0.35f;
+        AppendFilledDisc(OutBuffer, FanCx + std::cos(Ang) * 5.8f, HeaderY + std::sin(Ang) * 5.8f, 3.4f, { 0.92f, 0.94f, 0.98f, 0.92f });
+    }
+    AppendDegreeTemperatureText(OutBuffer, Typeface, TempCelsius, CenterX + 14.0f, HeaderY, 22.0f, { 0.95f, 0.96f, 0.98f, 0.98f });
+
+    // Subtle dark obsidian inner well + outer muted track arc
+    AppendFilledDisc(OutBuffer, CenterX, CenterY, RadiusPx * 0.82f, { 0.075f, 0.078f, 0.090f, 0.72f });
+
+    RadialArcParameters MutedArc {};
+    MutedArc.CenterX          = CenterX;
+    MutedArc.CenterY          = CenterY;
+    MutedArc.InnerRadiusPx    = RadiusPx - 2.6f;
+    MutedArc.OuterRadiusPx    = RadiusPx;
+    MutedArc.StartAngleRad    = -15.0f * DegToRad;
+    MutedArc.SweepAngleRad    = 210.0f * DegToRad;
+    MutedArc.RoundCapsEnabled = true;
+    MutedArc.StartColor       = { 0.22f, 0.23f, 0.26f, 0.85f };
+    MutedArc.EndColor         = MutedArc.StartColor;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, MutedArc);
+
+    // 15-Segment Dashed Ember Thermal U-Arc wrapping the bottom (195 deg counterclockwise from 195 deg -> -15 deg)
+    const float TempNorm = std::clamp((TempCelsius - 16.0f) / 14.0f, 0.12f, 1.0f);
+    const int   LitSegs  = std::clamp(static_cast<int>(std::lround(TempNorm * 15.0f)), 2, 15);
+    for (int Seg = 0; Seg < 15; ++Seg)
+    {
+        const float SegDeg = 188.0f - static_cast<float>(Seg) * 13.4f;
+        const bool  Active = (Seg < LitSegs);
+        RadialArcParameters Dash {};
+        Dash.CenterX          = CenterX;
+        Dash.CenterY          = CenterY;
+        Dash.InnerRadiusPx    = RadiusPx - 3.2f;
+        Dash.OuterRadiusPx    = RadiusPx + 0.6f;
+        Dash.StartAngleRad    = (SegDeg - 8.2f) * DegToRad;
+        Dash.SweepAngleRad    = 8.2f * DegToRad;
+        Dash.RoundCapsEnabled = true;
+        Dash.StartColor       = Active ? AccentTint : RgbaColor{ 0.24f, 0.25f, 0.28f, 0.75f };
+        Dash.EndColor         = Dash.StartColor;
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, Dash);
+    }
+
+    // Circular (-) and (+) Stepper Buttons at 10 o'clock & 2 o'clock
+    const float BtnAngL = 218.0f * DegToRad;
+    const float BtnAngR = 322.0f * DegToRad;
+    const float BtnLx   = CenterX + std::cos(BtnAngL) * RadiusPx;
+    const float BtnLy   = CenterY + std::sin(BtnAngL) * RadiusPx;
+    const float BtnRx   = CenterX + std::cos(BtnAngR) * RadiusPx;
+    const float BtnRy   = CenterY + std::sin(BtnAngR) * RadiusPx;
+
+    RegisterInteractiveZone(OutHitRegions, TempDownCmd, BtnLx, BtnLy, 38.0f, 38.0f);
+    RegisterInteractiveZone(OutHitRegions, TempUpCmd,   BtnRx, BtnRy, 38.0f, 38.0f);
+
+    AppendFilledDisc(OutBuffer, BtnLx, BtnLy, 12.5f, DownHovered ? AccentTint : RgbaColor{ 0.24f, 0.25f, 0.29f, 0.95f });
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "-", BtnLx, BtnLy, 15.0f, { 0.96f, 0.98f, 1.0f, 1.0f }, TextHorizontalAlign::Center);
+
+    RadialArcParameters PlusRing {};
+    PlusRing.CenterX       = BtnRx;
+    PlusRing.CenterY       = BtnRy;
+    PlusRing.InnerRadiusPx = 11.2f;
+    PlusRing.OuterRadiusPx = 12.8f;
+    PlusRing.StartAngleRad = 0.0f;
+    PlusRing.SweepAngleRad = 2.0f * PiConst;
+    PlusRing.StartColor    = UpHovered ? AccentTint : RgbaColor{ 0.86f, 0.88f, 0.92f, 0.92f };
+    PlusRing.EndColor      = PlusRing.StartColor;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, PlusRing);
+    AppendFilledDisc(OutBuffer, BtnRx, BtnRy, 11.0f, { 0.09f, 0.095f, 0.11f, 0.95f });
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "+", BtnRx, BtnRy, 14.0f, { 0.96f, 0.98f, 1.0f, 1.0f }, TextHorizontalAlign::Center);
+
+    // Sculpted Side-Profile Contoured Luxury Seat Glyph (clickable for seat heat!)
+    RegisterInteractiveZone(OutHitRegions, SeatHeatCmd, CenterX, CenterY - 4.0f, RadiusPx * 1.1f, RadiusPx * 1.1f);
+    const float S = RadiusPx / 76.0f;
+    const RgbaColor SeatStroke { 0.92f, 0.94f, 0.97f, 0.96f };
+    const RgbaColor SeatFill   = (SeatHeatLevel > 0u)
+        ? RgbaColor{ AccentTint.Red * 0.55f + 0.22f, AccentTint.Green * 0.45f + 0.20f, AccentTint.Blue * 0.35f + 0.20f, 0.88f }
+        : RgbaColor{ 0.50f, 0.52f, 0.56f, 0.82f };
+
+    // Backrest bolster + bottom cushion
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, CenterX + 2.0f * S, CenterY + 10.0f * S, CenterX + 20.0f * S, CenterY - 28.0f * S,
+        6.8f * S, SeatStroke, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, CenterX + 2.0f * S, CenterY + 10.0f * S, CenterX + 20.0f * S, CenterY - 28.0f * S,
+        5.0f * S, SeatFill, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, CenterX - 24.0f * S, CenterY + 10.0f * S, CenterX + 4.0f * S, CenterY + 12.0f * S,
+        6.8f * S, SeatStroke, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, CenterX - 24.0f * S, CenterY + 10.0f * S, CenterX + 4.0f * S, CenterY + 12.0f * S,
+        5.0f * S, SeatFill, 0.0f);
+
+    // 3 Stage Indicator Dots ("o . .") below the seat + subtle fan badge
+    for (uint32_t Dot = 0u; Dot < 3u; ++Dot)
+    {
+        const float Dx     = CenterX - 13.0f * S + static_cast<float>(Dot) * 13.0f * S;
+        const float Dy     = CenterY + 32.0f * S;
+        const bool  Active = (Dot < SeatHeatLevel) || (SeatHeatLevel == 0u && Dot == 0u);
+        if (Dot == 0u || Dot < SeatHeatLevel)
+        {
+            RadialArcParameters Ring {};
+            Ring.CenterX       = Dx;
+            Ring.CenterY       = Dy;
+            Ring.InnerRadiusPx = 3.2f;
+            Ring.OuterRadiusPx = 4.8f;
+            Ring.StartAngleRad = 0.0f;
+            Ring.SweepAngleRad = 2.0f * PiConst;
+            Ring.StartColor    = (SeatHeatLevel > 0u) ? AccentTint : RgbaColor{ 0.78f, 0.80f, 0.84f, 0.85f };
+            Ring.EndColor      = Ring.StartColor;
+            ModularGaugeComponents::AppendRadialArc(OutBuffer, Ring);
+        }
+        else
+        {
+            AppendFilledDisc(OutBuffer, Dx, Dy, 3.2f, Active ? AccentTint : RgbaColor{ 0.34f, 0.36f, 0.40f, 0.85f });
+        }
+    }
+    (void)FanLevel;
+}
+
+void GraphicalInterfaceWidgets::AppendUltrasonicParkRadar(
+    InstrumentPrimitiveBuffer& OutBuffer,
+    float                      CenterX,
+    float                      CenterY,
+    float                      RadiusPx,
+    float                      FrontProximity01,
+    float                      RearProximity01,
+    bool                       DrawVehicleSilhouette,
+    RgbaColor                  AccentTint)
+{
+    const float S = RadiusPx / 120.0f;
+
+    if (DrawVehicleSilhouette)
+    {
+        // Crisp minimalist top-down GT silhouette matching reference Parktronic contour
+        ModularGaugeComponents::AppendChassisThermalZone(
+            OutBuffer, CenterX, CenterY, 58.0f * S, 134.0f * S,
+            { 0.11f, 0.115f, 0.130f, 0.96f }, { 0.86f, 0.88f, 0.92f, 0.92f });
+
+        PanelBoxParameters CabinGlass {};
+        CabinGlass.CenterX           = CenterX;
+        CabinGlass.CenterY           = CenterY + 6.0f * S;
+        CabinGlass.WidthPx           = 38.0f * S;
+        CabinGlass.HeightPx          = 72.0f * S;
+        CabinGlass.CornerRadiusPx    = 14.0f * S;
+        CabinGlass.BorderThicknessPx = 1.2f;
+        CabinGlass.PrimaryColor      = { 0.08f, 0.085f, 0.098f, 0.95f };
+        CabinGlass.SecondaryColor    = { 0.56f, 0.58f, 0.64f, 0.75f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, CabinGlass);
+    }
+
+    // 4 Concentric Tiers x 5 Angular Sectors at Front (-90 deg = UP) and Rear (+90 deg = DOWN)
+    auto DrawBumperFan = [&](float OriginY, float CenterDeg, float Prox01, bool WarmInner)
+    {
+        for (int Tier = 0; Tier < 4; ++Tier)
+        {
+            const float InnerR = (26.0f + static_cast<float>(Tier) * 11.0f) * S;
+            const float OuterR = InnerR + 6.8f * S;
+            for (int Sec = -2; Sec <= 2; ++Sec)
+            {
+                const float SecCenterDeg = CenterDeg + static_cast<float>(Sec) * 16.5f;
+                const float SpanDeg      = 12.8f;
+                const bool  CenterCol    = (Sec == 0);
+                const float DistNorm     = static_cast<float>(Tier) / 3.0f; // 0 = closest, 1 = outer
+
+                RgbaColor ArcCol { 0.34f, 0.36f, 0.40f, 0.52f };
+                if (WarmInner)
+                {
+                    // Rear / close obstacle: glowing ember-orange inner sectors tapering outward
+                    const float Intensity = std::clamp(1.15f - DistNorm * (1.15f - Prox01 * 0.55f) - std::abs(Sec) * 0.14f, 0.18f, 1.0f);
+                    ArcCol = {
+                        AccentTint.Red * Intensity + 0.14f * (1.0f - Intensity),
+                        AccentTint.Green * Intensity + 0.14f * (1.0f - Intensity),
+                        AccentTint.Blue * Intensity + 0.16f * (1.0f - Intensity),
+                        0.38f + 0.58f * Intensity
+                    };
+                }
+                else
+                {
+                    // Front radar: crisp bright snow-white center column, soft silver-slate flanks (or amber if very close)
+                    const bool HotClose = (Prox01 > 0.65f && Tier < 2);
+                    if (HotClose)
+                    {
+                        ArcCol = AccentTint;
+                    }
+                    else if (CenterCol)
+                    {
+                        ArcCol = { 0.94f, 0.96f, 0.99f, 0.92f - 0.10f * static_cast<float>(Tier) };
+                    }
+                    else
+                    {
+                        const float Fade = (std::abs(Sec) == 1) ? 0.52f : 0.32f;
+                        ArcCol = { 0.68f, 0.70f, 0.75f, Fade };
+                    }
+                }
+
+                RadialArcParameters FanSeg {};
+                FanSeg.CenterX          = CenterX;
+                FanSeg.CenterY          = OriginY;
+                FanSeg.InnerRadiusPx    = InnerR;
+                FanSeg.OuterRadiusPx    = OuterR;
+                FanSeg.StartAngleRad    = (SecCenterDeg - 0.5f * SpanDeg) * DegToRad;
+                FanSeg.SweepAngleRad    = SpanDeg * DegToRad;
+                FanSeg.RoundCapsEnabled = false;
+                FanSeg.StartColor       = ArcCol;
+                FanSeg.EndColor         = ArcCol;
+                ModularGaugeComponents::AppendRadialArc(OutBuffer, FanSeg);
+            }
+        }
+    };
+
+    DrawBumperFan(CenterY - 46.0f * S, -90.0f, FrontProximity01, false);
+    DrawBumperFan(CenterY + 46.0f * S,  90.0f, RearProximity01,  true);
+}
+
+void GraphicalInterfaceWidgets::AppendSymmetricSoundwaveStrip(
+    InstrumentPrimitiveBuffer& OutBuffer,
+    float                      CenterX,
+    float                      CenterY,
+    float                      WidthPx,
+    float                      MaxBarHeightPx,
+    double                     ElapsedSeconds,
+    bool                       PlayingActive,
+    RgbaColor                  AccentTint)
+{
+    constexpr int kBarCount = 56;
+    const float Pitch = WidthPx / static_cast<float>(kBarCount);
+    const float StartX = CenterX - 0.5f * WidthPx + 0.5f * Pitch;
+    const float Phase = PlayingActive ? static_cast<float>(ElapsedSeconds * 4.2) : 1.15f;
+
+    for (int Idx = 0; Idx < kBarCount; ++Idx)
+    {
+        const float U = (static_cast<float>(Idx) / static_cast<float>(kBarCount - 1)) * 2.0f - 1.0f; // [-1..+1]
+        // Multi-packet musical envelope matching the symmetric wave packets in the studio reference
+        const float EdgeFade = 1.0f - std::pow(std::abs(U), 3.2f);
+        const float PacketA  = std::exp(-std::pow((U + 0.62f) / 0.22f, 2.0f)) * 0.72f;
+        const float PacketB  = std::exp(-std::pow((U + 0.04f) / 0.24f, 2.0f)) * 1.00f;
+        const float PacketC  = std::exp(-std::pow((U - 0.54f) / 0.20f, 2.0f)) * 0.68f;
+        const float Carrier  = 0.58f + 0.42f * std::abs(std::sin(static_cast<float>(Idx) * 0.62f - Phase));
+        const float Amp      = std::clamp((0.08f + PacketA + PacketB + PacketC) * Carrier * EdgeFade, 0.05f, 1.0f);
+        const float HalfH    = std::max(2.0f, Amp * MaxBarHeightPx * 0.5f);
+        const float Bx       = StartX + static_cast<float>(Idx) * Pitch;
+
+        const float EmberMix = std::clamp(Amp * 1.15f, 0.18f, 1.0f);
+        const RgbaColor BarCol {
+            0.26f + (AccentTint.Red   - 0.26f) * EmberMix,
+            0.27f + (AccentTint.Green - 0.27f) * EmberMix,
+            0.30f + (AccentTint.Blue  - 0.30f) * EmberMix,
+            0.40f + 0.58f * EmberMix
+        };
+        ModularGaugeComponents::AppendOrientedBar(
+            OutBuffer, Bx, CenterY - HalfH, Bx, CenterY + HalfH, 1.35f, BarCol, 0.0f);
+    }
+}
+
+void GraphicalInterfaceWidgets::AppendMinimalistTurnCorridor(
+    InstrumentPrimitiveBuffer&     OutBuffer,
+    const ProceduralTypefaceSheet& Typeface,
+    float                          CenterX,
+    float                          CenterY,
+    float                          WidthPx,
+    float                          HeightPx,
+    std::string_view               StreetLabel,
+    std::string_view               TurnTimeLabel,
+    std::string_view               TotalTimeLabel,
+    double                         ElapsedSeconds,
+    RgbaColor                      AccentTint)
+{
+    const float StemX     = CenterX - WidthPx * 0.20f;
+    const float CornerY   = CenterY - HeightPx * 0.14f;
+    const float BeaconY   = CenterY + HeightPx * 0.26f;
+    const float ArmRightX = CenterX + WidthPx * 0.36f;
+
+    // Top Stage Badge "(1)" + Right-Turn Preview Glyph ("↱ 1 min")
+    const float TopY   = CenterY - HeightPx * 0.36f;
+    const float BadgeX = StemX + 10.0f;
+    RadialArcParameters StageCircle {};
+    StageCircle.CenterX       = BadgeX;
+    StageCircle.CenterY       = TopY;
+    StageCircle.InnerRadiusPx = 15.5f;
+    StageCircle.OuterRadiusPx = 17.5f;
+    StageCircle.StartAngleRad = 0.0f;
+    StageCircle.SweepAngleRad = 2.0f * PiConst;
+    StageCircle.StartColor    = { 0.94f, 0.96f, 0.99f, 0.95f };
+    StageCircle.EndColor      = StageCircle.StartColor;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, StageCircle);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "1", BadgeX, TopY, 13.5f, { 0.96f, 0.98f, 1.0f, 1.0f }, TextHorizontalAlign::Center);
+
+    // Mini intersection T-bar + ember right-turn arrow
+    const float PreviewX = CenterX + WidthPx * 0.16f;
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, PreviewX - 36.0f, TopY - 12.0f, PreviewX + 36.0f, TopY - 12.0f, 2.2f, { 0.36f, 0.38f, 0.42f, 0.85f }, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, PreviewX + 4.0f, TopY + 18.0f, PreviewX + 4.0f, TopY - 12.0f, 2.2f, AccentTint, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, PreviewX + 4.0f, TopY - 12.0f, PreviewX + 36.0f, TopY - 12.0f, 2.2f, AccentTint, 0.0f);
+    ModularGaugeComponents::AppendChevronSignal(
+        OutBuffer, PreviewX + 34.0f, TopY - 12.0f, 7.0f, 2.0f, 4.5f, 0.0f, 0.0f, AccentTint);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, TurnTimeLabel, PreviewX + 20.0f, TopY + 12.0f, 13.0f, { 0.96f, 0.98f, 1.0f, 0.98f }, TextHorizontalAlign::Left);
+
+    // Glowing Ember L-Shaped Corridor (vertical stem + fading horizontal turn arm)
+    for (int Glow = 2; Glow >= 0; --Glow)
+    {
+        const float HalfW = (Glow == 0) ? 3.2f : (Glow == 1 ? 7.5f : 13.0f);
+        const float Alpha = (Glow == 0) ? 0.92f : (Glow == 1 ? 0.24f : 0.09f);
+        const RgbaColor Col { AccentTint.Red, AccentTint.Green, AccentTint.Blue, Alpha };
+        ModularGaugeComponents::AppendOrientedBar(
+            OutBuffer, StemX, BeaconY - 18.0f, StemX, CornerY, HalfW, Col, 0.0f);
+        ModularGaugeComponents::AppendQuadraticBezier(
+            OutBuffer, StemX, CornerY, 0.5f * (StemX + ArmRightX), CornerY, ArmRightX, CornerY,
+            HalfW, Col, { AccentTint.Red, AccentTint.Green, AccentTint.Blue, 0.0f });
+    }
+
+    // Street Address Callout tucked cleanly inside the L-corner
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, StreetLabel,
+        StemX + 24.0f, CornerY + 22.0f, 14.5f, { 0.92f, 0.94f, 0.97f, 0.95f }, TextHorizontalAlign::Left);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Street address",
+        StemX + 24.0f, CornerY + 40.0f, 10.5f, { 0.58f, 0.62f, 0.68f, 0.85f }, TextHorizontalAlign::Left);
+
+    // Pulsing Ember Vehicle Beacon + Forward Chevron
+    const float Pulse = 0.5f + 0.5f * static_cast<float>(std::sin(ElapsedSeconds * 3.4));
+    RadialArcParameters OuterPulse {};
+    OuterPulse.CenterX       = StemX;
+    OuterPulse.CenterY       = BeaconY;
+    OuterPulse.InnerRadiusPx = 14.5f + Pulse * 2.0f;
+    OuterPulse.OuterRadiusPx = 16.2f + Pulse * 2.0f;
+    OuterPulse.StartAngleRad = -35.0f * DegToRad;
+    OuterPulse.SweepAngleRad = 70.0f * DegToRad;
+    OuterPulse.StartColor    = AccentTint;
+    OuterPulse.EndColor      = AccentTint;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, OuterPulse);
+
+    OuterPulse.StartAngleRad = 145.0f * DegToRad;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, OuterPulse);
+
+    AppendFilledDisc(OutBuffer, StemX, BeaconY, 8.2f, AccentTint);
+    ModularGaugeComponents::AppendChevronSignal(
+        OutBuffer, StemX, BeaconY - 22.0f, 6.5f, 1.6f, 4.0f, -0.5f * PiConst, 0.0f, AccentTint);
+
+    // Bottom Stopwatch Icon + Total Time ("0h : 14min")
+    const float BotY = CenterY + HeightPx * 0.42f;
+    RadialArcParameters Watch {};
+    Watch.CenterX       = StemX;
+    Watch.CenterY       = BotY;
+    Watch.InnerRadiusPx = 12.5f;
+    Watch.OuterRadiusPx = 14.2f;
+    Watch.StartAngleRad = 0.0f;
+    Watch.SweepAngleRad = 2.0f * PiConst;
+    Watch.StartColor    = { 0.84f, 0.86f, 0.90f, 0.90f };
+    Watch.EndColor      = Watch.StartColor;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, Watch);
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, StemX, BotY, StemX + 6.5f, BotY - 6.5f, 1.3f, { 0.90f, 0.92f, 0.96f, 0.95f }, 0.0f);
+
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, TotalTimeLabel,
+        StemX + 26.0f, BotY - 5.0f, 18.0f, { 0.94f, 0.96f, 0.98f, 0.96f }, TextHorizontalAlign::Left);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Total time",
+        StemX + 26.0f, BotY + 15.0f, 11.0f, { 0.72f, 0.75f, 0.80f, 0.88f }, TextHorizontalAlign::Left);
 }
 
 } // namespace Frontier::Components::Instrumentation

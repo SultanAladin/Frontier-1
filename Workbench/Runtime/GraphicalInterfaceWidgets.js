@@ -93,8 +93,8 @@ export const GraphicalInterfaceWidgets = {
     queryAmbientAccentTint(swatchIndex = 0)
     {
         const swatches = [
-            [0.42, 0.76, 1.00, 1.0], // 0: Ice Cyan
-            [1.00, 0.46, 0.38, 1.0], // 1: Sunset Coral
+            [0.95, 0.35, 0.16, 1.0], // 0: Obsidian Ember (Warm Vermilion Studio Accent)
+            [0.40, 0.80, 1.00, 1.0], // 1: Ice Cyan
             [0.98, 0.80, 0.40, 1.0], // 2: Champagne Gold
             [0.30, 0.90, 0.68, 1.0], // 3: Emerald Mint
             [0.74, 0.52, 1.00, 1.0], // 4: Ultraviolet
@@ -114,25 +114,25 @@ export const GraphicalInterfaceWidgets = {
         });
     },
 
-    appendAuroraSilkWallpaper(buf, originX, originY, widthPx, heightPx, accentTint = [0.42, 0.76, 1.0, 1.0])
+    appendAuroraSilkWallpaper(buf, originX, originY, widthPx, heightPx, accentTint = [0.95, 0.35, 0.16, 1.0])
     {
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: originX + 0.5 * widthPx, centerY: originY + 0.5 * heightPx,
             widthPx, heightPx, cornerRadiusPx: 20.0, gradientMode: 1.0,
-            primaryColor: [0.052, 0.070, 0.125, 1.0], secondaryColor: [0.030, 0.038, 0.068, 1.0],
+            primaryColor: [0.088, 0.092, 0.106, 1.0], secondaryColor: [0.044, 0.046, 0.056, 1.0],
         });
 
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: originX + widthPx * 0.24, centerY: originY + heightPx * 0.28,
-            widthPx: widthPx * 0.72, heightPx: heightPx * 0.78, cornerRadiusPx: heightPx * 0.38, gradientMode: 3.0,
-            primaryColor: [0.11, 0.28, 0.62, 0.42], secondaryColor: [0.03, 0.05, 0.12, 0.0],
+            centerX: originX + widthPx * 0.48, centerY: originY + heightPx * 0.44,
+            widthPx: widthPx * 0.88, heightPx: heightPx * 0.88, cornerRadiusPx: heightPx * 0.44, gradientMode: 3.0,
+            primaryColor: [0.145, 0.152, 0.172, 0.52], secondaryColor: [0.035, 0.037, 0.045, 0.0],
         });
 
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: originX + widthPx * 0.78, centerY: originY + heightPx * 0.66,
-            widthPx: widthPx * 0.72, heightPx: heightPx * 0.78, cornerRadiusPx: heightPx * 0.38, gradientMode: 3.0,
-            primaryColor: [accentTint[0] * 0.34, accentTint[1] * 0.26, accentTint[2] * 0.46, 0.36],
-            secondaryColor: [0.03, 0.05, 0.12, 0.0],
+            centerX: originX + widthPx * 0.72, centerY: originY + heightPx * 0.62,
+            widthPx: widthPx * 0.66, heightPx: heightPx * 0.70, cornerRadiusPx: heightPx * 0.38, gradientMode: 3.0,
+            primaryColor: [accentTint[0] * 0.30, accentTint[1] * 0.18, accentTint[2] * 0.20, 0.32],
+            secondaryColor: [0.035, 0.037, 0.045, 0.0],
         });
 
         GaugeComponents.appendQuadraticBezier(
@@ -140,13 +140,13 @@ export const GraphicalInterfaceWidgets = {
             originX + 20.0, originY + heightPx * 0.74,
             originX + widthPx * 0.44, originY + heightPx * 0.22,
             originX + widthPx - 20.0, originY + heightPx * 0.48,
-            24.0, [0.14, 0.44, 0.86, 0.15], [0.10, 0.62, 0.88, 0.08]);
+            18.0, [0.24, 0.26, 0.32, 0.14], [accentTint[0], accentTint[1], accentTint[2], 0.09]);
         GaugeComponents.appendQuadraticBezier(
             buf,
             originX + 60.0, originY + heightPx * 0.88,
             originX + widthPx * 0.56, originY + heightPx * 0.46,
             originX + widthPx - 30.0, originY + heightPx * 0.20,
-            16.0, [accentTint[0], accentTint[1], accentTint[2], 0.13], [accentTint[0], accentTint[1], accentTint[2], 0.05]);
+            10.0, [accentTint[0], accentTint[1], accentTint[2], 0.14], [accentTint[0], accentTint[1], accentTint[2], 0.04]);
     },
 
     appendSurfaceContainer(buf, desc)
@@ -1072,5 +1072,322 @@ export const GraphicalInterfaceWidgets = {
                 Math.max(1.4, 3.0 * sm), [0.30, 0.94, 0.72, 0.90], [0.36, 0.76, 1.00, 0.75]);
         }
         buf.popClipRegion();
+    },
+
+    appendObsidianVignetteCanvas(buf, originX, originY, widthPx, heightPx, accentTint = [0.95, 0.35, 0.16, 1.0])
+    {
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: originX + 0.5 * widthPx, centerY: originY + 0.5 * heightPx,
+            widthPx, heightPx, cornerRadiusPx: 20.0, gradientMode: 1.0,
+            primaryColor: [0.094, 0.098, 0.110, 1.0], secondaryColor: [0.052, 0.054, 0.062, 1.0],
+        });
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: originX + 0.5 * widthPx, centerY: originY + 0.48 * heightPx,
+            widthPx: widthPx * 0.86, heightPx: heightPx * 0.86, cornerRadiusPx: heightPx * 0.43, gradientMode: 3.0,
+            primaryColor: [0.148, 0.152, 0.168, 0.54], secondaryColor: [0.040, 0.042, 0.048, 0.0],
+        });
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: originX + 0.5 * widthPx, centerY: originY + 0.48 * heightPx,
+            widthPx: widthPx * 0.58, heightPx: heightPx * 0.58, cornerRadiusPx: heightPx * 0.43, gradientMode: 3.0,
+            primaryColor: [accentTint[0] * 0.22, accentTint[1] * 0.12, accentTint[2] * 0.10, 0.22],
+            secondaryColor: [0.040, 0.042, 0.048, 0.0],
+        });
+    },
+
+    appendFeatherCrescentSpeedo(buf, typeface, cx, cy, radiusPx, speedKph, maxSpeedKph, reserveFraction01, accentTint)
+    {
+        const startDeg = 90.0;
+        const sweepDeg = 270.0;
+        const speed01  = Math.max(0.0, Math.min(1.0, speedKph / Math.max(maxSpeedKph, 1.0)));
+
+        for (let step = 0; step <= 26; step++)
+        {
+            const frac   = step / 26.0;
+            const angRad = (startDeg + frac * sweepDeg) * kDegToRad;
+            const major  = (step % 2 === 0);
+            const outerR = radiusPx;
+            const innerR = radiusPx - (major ? 6.5 : 3.8);
+            const ca     = Math.cos(angRad);
+            const sa     = Math.sin(angRad);
+            const lit    = (frac <= speed01 + 0.002) && (speedKph > 0.4);
+
+            GaugeComponents.appendOrientedBar(
+                buf, cx + ca * innerR, cy + sa * innerR, cx + ca * outerR, cy + sa * outerR,
+                major ? 1.5 : 1.0, lit ? accentTint : [0.76, 0.78, 0.82, major ? 0.85 : 0.42], 0.0);
+
+            if (major)
+            {
+                const val  = step * 10;
+                const big  = (val === 0 || val === 60 || val === 100 || val === 140 || val === 180 || val === 220 || val === 260);
+                if (radiusPx >= 74.0 || big)
+                {
+                    const lblR = radiusPx - (radiusPx >= 74.0 ? 17.5 : 14.5);
+                    GaugeComponents.appendText(
+                        buf, typeface, `${val}`, cx + ca * lblR, cy + sa * lblR,
+                        big ? (radiusPx >= 74.0 ? 10.5 : 9.0) : 8.0, [0.86, 0.88, 0.92, big ? 0.90 : 0.62], "center", 0.1);
+                }
+            }
+        }
+
+        const crescentStart = 128.0 * kDegToRad;
+        const crescentSweep = Math.max(88.0, speed01 * 235.0) * kDegToRad;
+        for (let layer = 0; layer < 4; layer++)
+        {
+            const alpha = (layer === 0) ? 0.82 : (0.28 / (layer + 0.5));
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: cx, centerY: cy,
+                innerRadiusPx: radiusPx * 0.50 - layer * 4.5,
+                outerRadiusPx: radiusPx * 0.62 + layer * 1.5,
+                startAngleRad: crescentStart, sweepAngleRad: crescentSweep,
+                roundCaps: true, haloRadiusPx: (layer === 0) ? 8.0 : 0.0,
+                startColor: [accentTint[0] * 0.45, accentTint[1] * 0.24, accentTint[2] * 0.18, alpha * 0.35],
+                endColor:   [accentTint[0], accentTint[1], accentTint[2], alpha],
+            });
+        }
+
+        GaugeComponents.appendText(buf, typeface, `${Math.round(Math.max(0.0, speedKph))}`, cx, cy - 12.0, 27.0, [0.96, 0.97, 0.99, 1.0], "center", 0.15);
+        GaugeComponents.appendOrientedBar(buf, cx - 22.0, cy + 6.0, cx + 22.0, cy + 6.0, 1.4, [0.88, 0.90, 0.94, 0.85], 0.0);
+        GaugeComponents.appendText(buf, typeface, "km/h", cx, cy + 21.0, 12.5, [0.78, 0.80, 0.86, 0.90], "center", 0.15);
+
+        const subCx = cx + radiusPx * 0.56;
+        const subCy = cy + radiusPx * 0.46;
+        const subR  = radiusPx * 0.24;
+        appendFilledDisc(buf, subCx, subCy, subR + 2.0, [0.08, 0.085, 0.098, 0.96]);
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: subCx, centerY: subCy, innerRadiusPx: subR - 2.4, outerRadiusPx: subR,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false,
+            startColor: [0.20, 0.22, 0.26, 0.85], endColor: [0.20, 0.22, 0.26, 0.85],
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: subCx, centerY: subCy, innerRadiusPx: subR - 2.4, outerRadiusPx: subR,
+            startAngleRad: 135.0 * kDegToRad, sweepAngleRad: Math.max(0.02, Math.min(1.0, reserveFraction01)) * 2.0 * kPi,
+            roundCaps: true, startColor: accentTint, endColor: accentTint,
+        });
+        GaugeComponents.appendText(buf, typeface, `${Math.round(Math.max(0, Math.min(1, reserveFraction01)) * 100)}%`, subCx, subCy, 11.5, [0.94, 0.96, 0.98, 0.96], "center", 0.15);
+    },
+
+    appendSeatClimateMedallion(
+        buf, hitRegions, typeface, cx, cy, radiusPx,
+        tempCelsius, seatHeatLevel, fanLevel,
+        tempDownCmd, tempUpCmd, seatHeatCmd, downHovered, upHovered, accentTint)
+    {
+        const headerY = cy - radiusPx - 22.0;
+        const fanCx   = cx - 45.0;
+        appendFilledDisc(buf, fanCx, headerY, 2.5, [0.96, 0.97, 1.0, 1.0]);
+        for (let b = 0; b < 4; b++)
+        {
+            const ang = b * 0.5 * kPi + 0.35;
+            appendFilledDisc(buf, fanCx + Math.cos(ang) * 5.8, headerY + Math.sin(ang) * 5.8, 3.4, [0.92, 0.94, 0.98, 0.92]);
+        }
+        this.appendDegreeTemperatureText(buf, typeface, tempCelsius, cx + 14.0, headerY, 22.0, [0.95, 0.96, 0.98, 0.98]);
+
+        appendFilledDisc(buf, cx, cy, radiusPx * 0.82, [0.075, 0.078, 0.090, 0.72]);
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: radiusPx - 2.6, outerRadiusPx: radiusPx,
+            startAngleRad: -15.0 * kDegToRad, sweepAngleRad: 210.0 * kDegToRad, roundCaps: true,
+            startColor: [0.22, 0.23, 0.26, 0.85], endColor: [0.22, 0.23, 0.26, 0.85],
+        });
+
+        const tempNorm = Math.max(0.12, Math.min(1.0, (tempCelsius - 16.0) / 14.0));
+        const litSegs  = Math.max(2, Math.min(15, Math.round(tempNorm * 15.0)));
+        for (let seg = 0; seg < 15; seg++)
+        {
+            const segDeg = 188.0 - seg * 13.4;
+            const col    = (seg < litSegs) ? accentTint : [0.24, 0.25, 0.28, 0.75];
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: cx, centerY: cy, innerRadiusPx: radiusPx - 3.2, outerRadiusPx: radiusPx + 0.6,
+                startAngleRad: (segDeg - 8.2) * kDegToRad, sweepAngleRad: 8.2 * kDegToRad,
+                roundCaps: true, startColor: col, endColor: col,
+            });
+        }
+
+        const btnAngL = 218.0 * kDegToRad;
+        const btnAngR = 322.0 * kDegToRad;
+        const btnLx = cx + Math.cos(btnAngL) * radiusPx, btnLy = cy + Math.sin(btnAngL) * radiusPx;
+        const btnRx = cx + Math.cos(btnAngR) * radiusPx, btnRy = cy + Math.sin(btnAngR) * radiusPx;
+        this.registerInteractiveZone(hitRegions, tempDownCmd, btnLx, btnLy, 38.0, 38.0);
+        this.registerInteractiveZone(hitRegions, tempUpCmd,   btnRx, btnRy, 38.0, 38.0);
+
+        appendFilledDisc(buf, btnLx, btnLy, 12.5, downHovered ? accentTint : [0.24, 0.25, 0.29, 0.95]);
+        GaugeComponents.appendText(buf, typeface, "-", btnLx, btnLy, 15.0, [0.96, 0.98, 1.0, 1.0], "center");
+
+        const plusCol = upHovered ? accentTint : [0.86, 0.88, 0.92, 0.92];
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: btnRx, centerY: btnRy, innerRadiusPx: 11.2, outerRadiusPx: 12.8,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false, startColor: plusCol, endColor: plusCol,
+        });
+        appendFilledDisc(buf, btnRx, btnRy, 11.0, [0.09, 0.095, 0.11, 0.95]);
+        GaugeComponents.appendText(buf, typeface, "+", btnRx, btnRy, 14.0, [0.96, 0.98, 1.0, 1.0], "center");
+
+        this.registerInteractiveZone(hitRegions, seatHeatCmd, cx, cy - 4.0, radiusPx * 1.1, radiusPx * 1.1);
+        const s = radiusPx / 76.0;
+        const seatStroke = [0.92, 0.94, 0.97, 0.96];
+        const seatFill   = (seatHeatLevel > 0)
+            ? [accentTint[0] * 0.55 + 0.22, accentTint[1] * 0.45 + 0.20, accentTint[2] * 0.35 + 0.20, 0.88]
+            : [0.50, 0.52, 0.56, 0.82];
+        GaugeComponents.appendOrientedBar(buf, cx + 2.0 * s, cy + 10.0 * s, cx + 20.0 * s, cy - 28.0 * s, 6.8 * s, seatStroke, 0.0);
+        GaugeComponents.appendOrientedBar(buf, cx + 2.0 * s, cy + 10.0 * s, cx + 20.0 * s, cy - 28.0 * s, 5.0 * s, seatFill,   0.0);
+        GaugeComponents.appendOrientedBar(buf, cx - 24.0 * s, cy + 10.0 * s, cx + 4.0 * s, cy + 12.0 * s, 6.8 * s, seatStroke, 0.0);
+        GaugeComponents.appendOrientedBar(buf, cx - 24.0 * s, cy + 10.0 * s, cx + 4.0 * s, cy + 12.0 * s, 5.0 * s, seatFill,   0.0);
+
+        for (let dot = 0; dot < 3; dot++)
+        {
+            const dx = cx - 13.0 * s + dot * 13.0 * s;
+            const dy = cy + 32.0 * s;
+            if (dot === 0 || dot < seatHeatLevel)
+            {
+                const rc = (seatHeatLevel > 0) ? accentTint : [0.78, 0.80, 0.84, 0.85];
+                GaugeComponents.appendCircularArc(buf, {
+                    centerX: dx, centerY: dy, innerRadiusPx: 3.2, outerRadiusPx: 4.8,
+                    startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false, startColor: rc, endColor: rc,
+                });
+            }
+            else
+            {
+                appendFilledDisc(buf, dx, dy, 3.2, [0.34, 0.36, 0.40, 0.85]);
+            }
+        }
+    },
+
+    appendUltrasonicParkRadar(buf, cx, cy, radiusPx, frontProximity01, rearProximity01, drawVehicleSilhouette, accentTint)
+    {
+        const s = radiusPx / 120.0;
+        if (drawVehicleSilhouette)
+        {
+            GaugeComponents.appendChassisSilhouette(buf, cx, cy, 58.0 * s, 134.0 * s, [0.11, 0.115, 0.130, 0.96], [0.86, 0.88, 0.92, 0.92]);
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: cx, centerY: cy + 6.0 * s, widthPx: 38.0 * s, heightPx: 72.0 * s, cornerRadiusPx: 14.0 * s,
+                borderThicknessPx: 1.2, primaryColor: [0.08, 0.085, 0.098, 0.95], secondaryColor: [0.56, 0.58, 0.64, 0.75],
+            });
+        }
+
+        const drawFan = (originY, centerDeg, prox01, warmInner) => {
+            for (let tier = 0; tier < 4; tier++)
+            {
+                const innerR = (26.0 + tier * 11.0) * s;
+                const outerR = innerR + 6.8 * s;
+                const distNorm = tier / 3.0;
+                for (let sec = -2; sec <= 2; sec++)
+                {
+                    const secCenterDeg = centerDeg + sec * 16.5;
+                    const spanDeg      = 12.8;
+                    let arcCol = [0.34, 0.36, 0.40, 0.52];
+                    if (warmInner)
+                    {
+                        const intensity = Math.max(0.18, Math.min(1.0, 1.15 - distNorm * (1.15 - prox01 * 0.55) - Math.abs(sec) * 0.14));
+                        arcCol = [
+                            accentTint[0] * intensity + 0.14 * (1.0 - intensity),
+                            accentTint[1] * intensity + 0.14 * (1.0 - intensity),
+                            accentTint[2] * intensity + 0.16 * (1.0 - intensity),
+                            0.38 + 0.58 * intensity,
+                        ];
+                    }
+                    else
+                    {
+                        if (prox01 > 0.65 && tier < 2)      arcCol = accentTint;
+                        else if (sec === 0)                 arcCol = [0.94, 0.96, 0.99, 0.92 - 0.10 * tier];
+                        else                                arcCol = [0.68, 0.70, 0.75, Math.abs(sec) === 1 ? 0.52 : 0.32];
+                    }
+                    GaugeComponents.appendCircularArc(buf, {
+                        centerX: cx, centerY: originY, innerRadiusPx: innerR, outerRadiusPx: outerR,
+                        startAngleRad: (secCenterDeg - 0.5 * spanDeg) * kDegToRad,
+                        sweepAngleRad: spanDeg * kDegToRad,
+                        roundCaps: false, startColor: arcCol, endColor: arcCol,
+                    });
+                }
+            }
+        };
+
+        drawFan(cy - 46.0 * s, -90.0, frontProximity01, false);
+        drawFan(cy + 46.0 * s,  90.0, rearProximity01,  true);
+    },
+
+    appendSymmetricSoundwaveStrip(buf, cx, cy, widthPx, maxBarHeightPx, elapsedSeconds, playingActive, accentTint)
+    {
+        const barCount = 56;
+        const pitch    = widthPx / barCount;
+        const startX   = cx - 0.5 * widthPx + 0.5 * pitch;
+        const phase    = playingActive ? (elapsedSeconds * 4.2) : 1.15;
+
+        for (let i = 0; i < barCount; i++)
+        {
+            const u        = (i / (barCount - 1)) * 2.0 - 1.0;
+            const edgeFade = 1.0 - Math.pow(Math.abs(u), 3.2);
+            const packetA  = Math.exp(-Math.pow((u + 0.62) / 0.22, 2.0)) * 0.72;
+            const packetB  = Math.exp(-Math.pow((u + 0.04) / 0.24, 2.0)) * 1.00;
+            const packetC  = Math.exp(-Math.pow((u - 0.54) / 0.20, 2.0)) * 0.68;
+            const carrier  = 0.58 + 0.42 * Math.abs(Math.sin(i * 0.62 - phase));
+            const amp      = Math.max(0.05, Math.min(1.0, (0.08 + packetA + packetB + packetC) * carrier * edgeFade));
+            const halfH    = Math.max(2.0, amp * maxBarHeightPx * 0.5);
+            const bx       = startX + i * pitch;
+            const emberMix = Math.max(0.18, Math.min(1.0, amp * 1.15));
+            const barCol   = [
+                0.26 + (accentTint[0] - 0.26) * emberMix,
+                0.27 + (accentTint[1] - 0.27) * emberMix,
+                0.30 + (accentTint[2] - 0.30) * emberMix,
+                0.40 + 0.58 * emberMix,
+            ];
+            GaugeComponents.appendOrientedBar(buf, bx, cy - halfH, bx, cy + halfH, 1.35, barCol, 0.0);
+        }
+    },
+
+    appendMinimalistTurnCorridor(buf, typeface, cx, cy, widthPx, heightPx, streetLabel, turnTimeLabel, totalTimeLabel, elapsedSeconds, accentTint)
+    {
+        const stemX     = cx - widthPx * 0.20;
+        const cornerY   = cy - heightPx * 0.14;
+        const beaconY   = cy + heightPx * 0.26;
+        const armRightX = cx + widthPx * 0.36;
+        const topY      = cy - heightPx * 0.36;
+        const badgeX    = stemX + 10.0;
+
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: badgeX, centerY: topY, innerRadiusPx: 15.5, outerRadiusPx: 17.5,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false,
+            startColor: [0.94, 0.96, 0.99, 0.95], endColor: [0.94, 0.96, 0.99, 0.95],
+        });
+        GaugeComponents.appendText(buf, typeface, "1", badgeX, topY, 13.5, [0.96, 0.98, 1.0, 1.0], "center");
+
+        const previewX = cx + widthPx * 0.16;
+        GaugeComponents.appendOrientedBar(buf, previewX - 36.0, topY - 12.0, previewX + 36.0, topY - 12.0, 2.2, [0.36, 0.38, 0.42, 0.85], 0.0);
+        GaugeComponents.appendOrientedBar(buf, previewX + 4.0, topY + 18.0, previewX + 4.0, topY - 12.0, 2.2, accentTint, 0.0);
+        GaugeComponents.appendOrientedBar(buf, previewX + 4.0, topY - 12.0, previewX + 36.0, topY - 12.0, 2.2, accentTint, 0.0);
+        GaugeComponents.appendChevronSignal(buf, previewX + 34.0, topY - 12.0, 7.0, 2.0, 4.5, 0.0, 0.0, accentTint);
+        GaugeComponents.appendText(buf, typeface, turnTimeLabel, previewX + 20.0, topY + 12.0, 13.0, [0.96, 0.98, 1.0, 0.98], "left");
+
+        for (let glow = 2; glow >= 0; glow--)
+        {
+            const halfW = (glow === 0) ? 3.2 : (glow === 1 ? 7.5 : 13.0);
+            const alpha = (glow === 0) ? 0.92 : (glow === 1 ? 0.24 : 0.09);
+            const col   = [accentTint[0], accentTint[1], accentTint[2], alpha];
+            GaugeComponents.appendOrientedBar(buf, stemX, beaconY - 18.0, stemX, cornerY, halfW, col, 0.0);
+            GaugeComponents.appendQuadraticBezier(
+                buf, stemX, cornerY, 0.5 * (stemX + armRightX), cornerY, armRightX, cornerY,
+                halfW, col, [accentTint[0], accentTint[1], accentTint[2], 0.0]);
+        }
+
+        GaugeComponents.appendText(buf, typeface, streetLabel, stemX + 24.0, cornerY + 22.0, 14.5, [0.92, 0.94, 0.97, 0.95], "left");
+        GaugeComponents.appendText(buf, typeface, "Street address", stemX + 24.0, cornerY + 40.0, 10.5, [0.58, 0.62, 0.68, 0.85], "left");
+
+        const pulse = 0.5 + 0.5 * Math.sin((elapsedSeconds ?? 0.0) * 3.4);
+        for (const startDeg of [-35.0, 145.0])
+        {
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: stemX, centerY: beaconY, innerRadiusPx: 14.5 + pulse * 2.0, outerRadiusPx: 16.2 + pulse * 2.0,
+                startAngleRad: startDeg * kDegToRad, sweepAngleRad: 70.0 * kDegToRad, roundCaps: false,
+                startColor: accentTint, endColor: accentTint,
+            });
+        }
+        appendFilledDisc(buf, stemX, beaconY, 8.2, accentTint);
+        GaugeComponents.appendChevronSignal(buf, stemX, beaconY - 22.0, 6.5, 1.6, 4.0, -0.5 * kPi, 0.0, accentTint);
+
+        const botY = cy + heightPx * 0.42;
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: stemX, centerY: botY, innerRadiusPx: 12.5, outerRadiusPx: 14.2,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false,
+            startColor: [0.84, 0.86, 0.90, 0.90], endColor: [0.84, 0.86, 0.90, 0.90],
+        });
+        GaugeComponents.appendOrientedBar(buf, stemX, botY, stemX + 6.5, botY - 6.5, 1.3, [0.90, 0.92, 0.96, 0.95], 0.0);
+        GaugeComponents.appendText(buf, typeface, totalTimeLabel, stemX + 26.0, botY - 5.0, 18.0, [0.94, 0.96, 0.98, 0.96], "left");
+        GaugeComponents.appendText(buf, typeface, totalTimeLabel ? "Total time" : "", stemX + 26.0, botY + 15.0, 11.0, [0.72, 0.75, 0.80, 0.88], "left");
     },
 };

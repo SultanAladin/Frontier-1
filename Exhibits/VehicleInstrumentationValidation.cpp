@@ -912,6 +912,8 @@ struct VehicleStudioAssets
     DecodedFacetMesh SeatCushion {};
     DecodedFacetMesh SeatBackrest {};
     DecodedFacetMesh CabinTub {};
+    DecodedFacetMesh UnitBoxMetal {};
+    DecodedFacetMesh UnitBoxEmber {};
 
     bool LoadFromDisk()
     {
@@ -933,6 +935,9 @@ struct VehicleStudioAssets
         AppendRoundedBoxTriangles(CabinTub.Triangles, -0.15f, 0.0f, 0.45f, 1.32f, 0.90f, 0.035f, 0.0f, 22u);
         AppendRoundedBoxTriangles(CabinTub.Triangles, -0.05f, 0.0f, 0.59f, 0.84f, 0.12f, 0.115f, 0.0f, 22u);
         AppendRoundedBoxTriangles(CabinTub.Triangles,  0.76f, 0.0f, 0.92f, 0.22f, 0.86f, 0.15f, -0.16f, 22u);
+
+        AppendRoundedBoxTriangles(UnitBoxMetal.Triangles, 0.0f, 0.0f, 0.0f, 0.08f, 0.08f, 0.14f, 0.0f, 10u);
+        AppendRoundedBoxTriangles(UnitBoxEmber.Triangles, 0.0f, 0.0f, 0.0f, 0.10f, 0.10f, 0.14f, 0.0f, 23u);
         return true;
     }
 };
@@ -952,19 +957,21 @@ void RenderControlVehicleStudioRgba8(
     std::vector<float> DepthSs(TotalSs, 1.0e9f);
 
     static constexpr float AmbientPalette[6][3] = {
-        { 0.24f, 0.84f, 1.00f },
-        { 0.18f, 0.54f, 1.00f },
-        { 0.18f, 0.90f, 0.62f },
-        { 1.00f, 0.68f, 0.20f },
-        { 0.98f, 0.34f, 0.46f },
+        { 0.95f, 0.35f, 0.16f }, // 0: Obsidian Ember
+        { 0.40f, 0.80f, 1.00f }, // 1: Ice Cyan
+        { 0.98f, 0.80f, 0.40f }, // 2: Champagne Gold
+        { 0.30f, 0.90f, 0.68f }, // 3: Emerald Mint
+        { 0.74f, 0.52f, 1.00f }, // 4: Ultraviolet
         { 0.68f, 0.46f, 1.00f },
     };
     const uint32_t AmbIdx = std::min<uint32_t>(Config.CabinAmbientColorIndex, 5u);
     const Vec3f AmbientCol { AmbientPalette[AmbIdx][0], AmbientPalette[AmbIdx][1], AmbientPalette[AmbIdx][2] };
 
-    float RideHeightM = 0.0f;
-    if (Config.RideHeightPreset == SuspensionHeightPreset::TrackLowered) RideHeightM = -0.042f;
-    else if (Config.RideHeightPreset == SuspensionHeightPreset::RampLift) RideHeightM = +0.058f;
+    float RideHeightM = Config.SuspensionHeaveMeters;
+    if (std::fabs(RideHeightM) < 1.0e-4f && std::fabs(Config.RideHeightMillimeters) > 0.5f)
+    {
+        RideHeightM = (Config.RideHeightMillimeters / 45.0f) * 0.21f;
+    }
 
     float HeadPower = 0.72f;
     if (Config.HeadlampMode == ExteriorHeadlampMode::Off)             HeadPower = 0.0f;
@@ -1006,11 +1013,11 @@ void RenderControlVehicleStudioRgba8(
         else if (Config.CustomizerSection == VehicleCustomizerSection::AdaptiveAirSuspension)
         {
             FloorMode = 3;
-            Yaw       = 1.46f + Config.VehicleStudioYawRad;
-            Pitch     = std::clamp(0.10f + Config.VehicleStudioPitchRad, 0.04f, 0.65f);
-            Dist      = 8.45f;
-            Target    = { 0.02f, 0.0f, 0.72f };
-            FovDeg    = 20.0f;
+            Yaw       = 1.38f + Config.VehicleStudioYawRad;
+            Pitch     = std::clamp(0.09f + Config.VehicleStudioPitchRad, 0.03f, 0.58f);
+            Dist      = 7.95f;
+            Target    = { 0.04f, 0.0f, 0.78f };
+            FovDeg    = 21.0f;
         }
         else
         {
@@ -1029,24 +1036,47 @@ void RenderControlVehicleStudioRgba8(
         XrayCabin  = true;
         Yaw        = 1.32f + Config.VehicleStudioYawRad;
         Pitch      = 0.42f;
-        Dist       = 7.10f;
+        Dist       = 7.40f;
         Target     = { -0.02f, 0.0f, 0.88f };
-        FovDeg     = 21.5f;
-        ViewAspect = 1224.0f / 348.0f;
+        FovDeg     = 22.5f;
+        ViewAspect = 600.0f / 332.0f;
+    }
+    else if (Config.ActivePage == HmiPageCategory::CameraTelemetry)
+    {
+        FloorMode  = 4;
+        Yaw        = 3.14159265f - 0.42f;
+        Pitch      = 0.24f;
+        Dist       = 8.20f;
+        Target     = { -0.40f, 0.0f, 0.72f };
+        FovDeg     = 28.0f;
+        ViewAspect = 836.0f / 456.0f;
     }
     else if (Config.ActivePage == HmiPageCategory::ArcadeRacerApp)
     {
-        FloorMode  = 5;
-        FovDeg     = 38.0f;
+        if (Config.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena)       FloorMode = 7;
+        else if (Config.ArcadeSelectedGame == ArcadeGameSelection::ParktronicSlalom) FloorMode = 8;
+        else                                                                         FloorMode = 5;
+        FovDeg     = (FloorMode == 5) ? 38.0f : 34.0f;
         ViewAspect = 1232.0f / 608.0f;
     }
 
     Vec3f Eye {};
     if (FloorMode == 5)
     {
-        const float PlayerY = -(static_cast<float>(Config.ArcadePlayerLane) - 1.0f) * 3.35f;
-        Eye    = { -8.90f, PlayerY * 0.68f, 3.35f };
-        Target = {  9.50f, PlayerY * 0.25f, 0.72f };
+        const float PlayerY = Config.ArcadeLateralMeters;
+        Eye    = { -9.40f, PlayerY * 0.55f, 3.35f };
+        Target = { 10.50f, PlayerY * 0.28f, 0.75f };
+    }
+    else if (FloorMode == 7)
+    {
+        const float VelAng = std::atan2(Config.ArcadeDriftVelY, Config.ArcadeDriftVelX);
+        Eye    = { Config.ArcadeDriftPosX - std::cos(VelAng - 0.32f) * 11.8f, Config.ArcadeDriftPosY - std::sin(VelAng - 0.32f) * 11.8f, 5.40f };
+        Target = { Config.ArcadeDriftPosX + std::cos(VelAng) * 3.2f,          Config.ArcadeDriftPosY + std::sin(VelAng) * 3.2f,          0.75f };
+    }
+    else if (FloorMode == 8)
+    {
+        Eye    = { Config.ArcadeSlalomPosX - 10.6f, Config.ArcadeSlalomPosY * 0.55f - 4.2f, 6.80f };
+        Target = { Config.ArcadeSlalomPosX +  4.8f, Config.ArcadeSlalomPosY * 0.35f,        0.65f };
     }
     else
     {
@@ -1164,6 +1194,49 @@ void RenderControlVehicleStudioRgba8(
                         BgG = Fg * (1.0f - Fog) + BgG * Fog;
                         BgB = Fb * (1.0f - Fog) + BgB * Fog;
                         BgA = 1.0f;
+                    }
+                    else if (FloorMode == 7 && R < 28.0f)
+                    {
+                        DepthSs[Idx] = HitT;
+                        float Fr = 0.038f, Fg = 0.040f, Fb = 0.048f;
+                        if (R > 6.0f && R < 15.2f)
+                        {
+                            Fr = 0.062f; Fg = 0.065f; Fb = 0.076f;
+                            const float Groove = std::exp(-std::pow((R - 9.85f) * 3.0f, 2.0f)) * 0.35f
+                                               + std::exp(-std::pow((R - 11.25f) * 3.0f, 2.0f)) * 0.35f;
+                            Fr *= (1.0f - Groove); Fg *= (1.0f - Groove); Fb *= (1.0f - Groove);
+                            const float Kerb = std::max(std::clamp(1.0f - std::fabs(R - 6.2f) / 0.24f, 0.0f, 1.0f),
+                                                        std::clamp(1.0f - std::fabs(R - 14.8f) / 0.24f, 0.0f, 1.0f));
+                            Fr += AmbientCol.X * Kerb * 0.85f; Fg += AmbientCol.Y * Kerb * 0.85f; Fb += AmbientCol.Z * Kerb * 0.85f;
+                        }
+                        for (int Z = 0; Z < 4; ++Z)
+                        {
+                            const float Za = static_cast<float>(Z) * 1.5707963f;
+                            const float Zd = std::hypot(Wx - std::cos(Za) * 10.6f, Wy - std::sin(Za) * 10.6f);
+                            const float Ring = std::clamp(1.0f - std::fabs(Zd - 2.35f) / 0.16f, 0.0f, 1.0f);
+                            const bool Act = (static_cast<int>(Config.ArcadeDriftTargetZone % 4u) == Z);
+                            const float Fill = Act ? (std::clamp(1.0f - Zd / 2.35f, 0.0f, 1.0f) * 0.36f) : 0.0f;
+                            Fr += (Act ? AmbientCol.X : 0.42f) * (Ring + Fill);
+                            Fg += (Act ? AmbientCol.Y : 0.45f) * (Ring + Fill);
+                            Fb += (Act ? AmbientCol.Z : 0.52f) * (Ring + Fill);
+                        }
+                        BgR = std::min(1.0f, Fr); BgG = std::min(1.0f, Fg); BgB = std::min(1.0f, Fb); BgA = 1.0f;
+                    }
+                    else if (FloorMode == 8 && std::fabs(Wy) < 12.0f && Wx > -22.0f && Wx < 24.0f)
+                    {
+                        DepthSs[Idx] = HitT;
+                        float Fr = 0.056f, Fg = 0.060f, Fb = 0.070f;
+                        const float Gx = std::fabs(Wx * 0.5f - std::round(Wx * 0.5f));
+                        const float Gy = std::fabs(Wy * 0.5f - std::round(Wy * 0.5f));
+                        const float Grid = std::max(std::clamp(1.0f - Gx / 0.02f, 0.0f, 1.0f), std::clamp(1.0f - Gy / 0.02f, 0.0f, 1.0f)) * 0.14f;
+                        Fr += Grid; Fg += Grid; Fb += Grid * 1.2f;
+                        const float Wall = std::clamp(1.0f - std::fabs(std::fabs(Wy) - 6.5f) / 0.16f, 0.0f, 1.0f);
+                        Fr += AmbientCol.X * Wall * 0.8f; Fg += AmbientCol.Y * Wall * 0.8f; Fb += AmbientCol.Z * Wall * 0.8f;
+                        const float BayBox = std::max(std::fabs(Wx - 12.8f) - 3.3f, std::fabs(Wy) - 1.75f);
+                        const float BayEdge = std::clamp(1.0f - std::fabs(BayBox) / 0.16f, 0.0f, 1.0f);
+                        const float BayFill = (BayBox < 0.0f) ? 0.24f : 0.0f;
+                        Fr += 0.24f * (BayEdge + BayFill); Fg += 0.94f * (BayEdge + BayFill); Fb += 0.64f * (BayEdge + BayFill);
+                        BgR = std::min(1.0f, Fr); BgG = std::min(1.0f, Fg); BgB = std::min(1.0f, Fb); BgA = 1.0f;
                     }
                     else if (FloorMode != 5 && R < 16.0f)
                     {
@@ -1414,6 +1487,12 @@ void RenderControlVehicleStudioRgba8(
                         const float Wash = std::clamp(1.0f - std::fabs(WorldP.Z - 0.54f) * 2.6f, 0.0f, 1.0f);
                         Emiss  = Scale3(AmbientCol, 0.24f * Wash);
                     }
+                    else if (Fam == 23u) // Glowing Pneumatic Air-Spring Sleeve & Pylon Beacon
+                    {
+                        Albedo = AmbientCol;
+                        Rough  = 0.12f; Metal = 0.25f; Coat = 1.0f;
+                        Emiss  = Scale3(AmbientCol, 1.15f);
+                    }
 
                     const float NdL1  = std::max(Dot3(N, KeyDir), 0.0f);
                     const float NdL2  = std::max(Dot3(N, FillDir), 0.0f);
@@ -1454,9 +1533,9 @@ void RenderControlVehicleStudioRgba8(
         }
     };
 
-    auto DrawCompleteVehicle = [&](Vec3f Pos, float CarYaw, float RideZ, float WheelSpin, Vec3f PaintCol, bool UseOverride, bool Cutaway)
+    auto DrawCompleteVehicle = [&](Vec3f Pos, float CarYaw, float RideZ, float WheelSpin, Vec3f PaintCol, bool UseOverride, bool Cutaway, float BodyPitch = 0.0f, bool ShowStruts = false)
     {
-        RasterizeMeshInstance(Assets.Body, { Pos.X, Pos.Y, Pos.Z + RideZ }, CarYaw, 0.0f, 1.0f, 0.0f, PaintCol, UseOverride, Cutaway);
+        RasterizeMeshInstance(Assets.Body, { Pos.X, Pos.Y, Pos.Z + RideZ }, CarYaw, 0.0f, 1.0f, BodyPitch, PaintCol, UseOverride, Cutaway);
 
         static constexpr struct { float X; float Y; float Z; float MirrorY; } Hubs[4] = {
             {  1.7274f,  1.0475f, 0.50855f,  1.0f },
@@ -1474,6 +1553,23 @@ void RenderControlVehicleStudioRgba8(
             };
             RasterizeMeshInstance(Assets.Tyre, HubWorld, CarYaw, WheelSpin, H.MirrorY, 0.0f, PaintCol, false, false);
             RasterizeMeshInstance(Assets.Rim,  HubWorld, CarYaw, WheelSpin, H.MirrorY, 0.0f, PaintCol, false, false);
+
+            if (ShowStruts)
+            {
+                const float StrutY = H.Y - H.MirrorY * 0.18f;
+                const Vec3f StrutBase {
+                    Pos.X + (H.X * Cy - StrutY * Sy),
+                    Pos.Y + (H.X * Sy + StrutY * Cy),
+                    Pos.Z + H.Z + 0.14f
+                };
+                const Vec3f StrutTop {
+                    StrutBase.X,
+                    StrutBase.Y,
+                    std::max(Pos.Z + H.Z + 0.22f, Pos.Z + 0.82f + RideZ)
+                };
+                RasterizeMeshInstance(Assets.UnitBoxMetal, StrutBase, CarYaw, 0.0f, 1.0f, 0.0f, PaintCol, false, false);
+                RasterizeMeshInstance(Assets.UnitBoxEmber, StrutTop,  CarYaw, 0.0f, 1.0f, 0.0f, PaintCol, false, false);
+            }
         }
 
         if (Cutaway)
@@ -1498,14 +1594,14 @@ void RenderControlVehicleStudioRgba8(
 
     if (FloorMode == 5)
     {
-        const float PlayerY   = -(static_cast<float>(Config.ArcadePlayerLane) - 1.0f) * 3.35f;
+        const float PlayerY   = Config.ArcadeLateralMeters;
         const float SpinAngle = Config.ArcadeRoadScroll01 * 6.2831853f;
-        DrawCompleteVehicle({ 0.0f, PlayerY, 0.0f }, 0.0f, -0.02f, SpinAngle, { 0.14f, 0.58f, 0.98f }, true, false);
+        DrawCompleteVehicle({ 0.0f, PlayerY, 0.0f }, 0.0f, -0.04f, SpinAngle, { 0.82f, 0.84f, 0.88f }, true, false);
 
         static constexpr Vec3f RivalPaints[3] = {
-            { 0.92f, 0.20f, 0.24f },
-            { 0.96f, 0.64f, 0.14f },
-            { 0.56f, 0.30f, 0.95f },
+            { 0.92f, 0.24f, 0.18f },
+            { 0.24f, 0.62f, 0.94f },
+            { 0.92f, 0.72f, 0.22f },
         };
         for (std::size_t R = 0u; R < 3u; ++R)
         {
@@ -1516,9 +1612,43 @@ void RenderControlVehicleStudioRgba8(
             DrawCompleteVehicle({ RivalX, RivalY, 0.0f }, 0.0f, 0.0f, SpinAngle * 0.8f, RivalPaints[R], true, false);
         }
     }
+    else if (FloorMode == 7)
+    {
+        const float SpinAngle = Config.ArcadeRoadScroll01 * 6.2831853f;
+        DrawCompleteVehicle(
+            { Config.ArcadeDriftPosX, Config.ArcadeDriftPosY, 0.0f },
+            Config.ArcadeDriftHeadingRad, -0.05f, SpinAngle,
+            { 0.95f, 0.35f, 0.16f }, true, false, -0.015f, false);
+    }
+    else if (FloorMode == 8)
+    {
+        const float StageShift = static_cast<float>(Config.ArcadeSlalomStageIndex % 3u) * 0.85f;
+        const std::array<std::pair<float, float>, 3u> Pylons {{
+            { -5.0f,  2.1f - StageShift },
+            {  1.2f, -2.2f + StageShift },
+            {  7.2f,  1.9f - StageShift * 0.5f },
+        }};
+        for (const auto& Pyl : Pylons)
+        {
+            for (int Stack = 0; Stack < 4; ++Stack)
+            {
+                RasterizeMeshInstance(
+                    (Stack == 3) ? Assets.UnitBoxEmber : Assets.UnitBoxMetal,
+                    { Pyl.first, Pyl.second, 0.20f + static_cast<float>(Stack) * 0.30f },
+                    0.0f, 0.0f, 1.0f, 0.0f, {}, false, false);
+            }
+        }
+        const float SpinAngle = Config.ArcadeRoadScroll01 * 6.2831853f;
+        DrawCompleteVehicle(
+            { Config.ArcadeSlalomPosX, Config.ArcadeSlalomPosY, 0.0f },
+            Config.ArcadeSlalomHeadingRad, 0.0f, SpinAngle,
+            { 0.78f, 0.82f, 0.88f }, true, false);
+    }
     else
     {
-        DrawCompleteVehicle({ 0.0f, 0.0f, 0.0f }, 0.0f, RideHeightM, 0.0f, {}, false, XrayCabin);
+        DrawCompleteVehicle(
+            { 0.0f, 0.0f, 0.0f }, 0.0f, RideHeightM, 0.0f,
+            {}, false, XrayCabin, Config.SuspensionPitchRad, (FloorMode == 3));
     }
 
     // 3. 2x2 SSAA Box Downsample into OutRgba8 (OpenGL bottom-up row order)
@@ -3108,9 +3238,39 @@ int main()
             return 1;
         }
 
-        // Car Settings Tab 2: Air suspension (3D ControlVehicle side profile + Aero Low -18 mm)
+        // Car Settings Tab 2: Air suspension — verify BOTH Slammed (-45 mm) & Lifted (+55 mm) + Active Bounce Heave!
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectCustomizerSuspension, AppCfg);
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectRideHeightLow, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::RideHeightDecrease, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::RideHeightDecrease, AppCfg);
+        for (int Step = 0; Step < 28; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.05f, AppCfg);
+        }
+        const float SlammedHeaveM = AppCfg.SuspensionHeaveMeters;
+        AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
+        if (!WriteUncompressedRgbaPng("/tmp/suspension_slammed.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Now Lift to +55 mm and verify huge positive heave delta (> 0.35 m total 3D vertical chassis travel!)
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectRideHeightLift, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::RideHeightIncrease, AppCfg);
+        for (int Step = 0; Step < 28; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.05f, AppCfg);
+        }
+        const float LiftedHeaveM = AppCfg.SuspensionHeaveMeters;
+        if ((LiftedHeaveM - SlammedHeaveM) < 0.36f)
+        {
+            std::cerr << "[FAIL] Air suspension 3D vertical travel too small (" << (LiftedHeaveM - SlammedHeaveM) << " m)!\n";
+            return 1;
+        }
         AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
         RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
         RasterizePrimitiveStreamReference(
@@ -3120,6 +3280,23 @@ int main()
         {
             return 1;
         }
+
+        // Verify Active Bounce Demo pumps chassis vertically!
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ToggleSuspensionBounceDemo, AppCfg);
+        float MinBounce = +10.0f, MaxBounce = -10.0f;
+        for (int Step = 0; Step < 40; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.05f, AppCfg);
+            MinBounce = std::min(MinBounce, AppCfg.SuspensionHeaveMeters);
+            MaxBounce = std::max(MaxBounce, AppCfg.SuspensionHeaveMeters);
+        }
+        if ((MaxBounce - MinBounce) < 0.16f)
+        {
+            std::cerr << "[FAIL] ToggleSuspensionBounceDemo did not oscillate chassis vertically!\n";
+            return 1;
+        }
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ToggleSuspensionBounceDemo, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectRideHeightNormal, AppCfg);
 
         // Car Settings Tab 3: Seats & cabin (3D ControlVehicle X-ray cutaway + articulating 3D Lounge seats + Lumbar Wave)
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectCustomizerSeating, AppCfg);
@@ -3172,8 +3349,10 @@ int main()
             return 1;
         }
 
-        // Playable Game Center App (Apex GT Rush): 4-lane 3D ControlVehicle highway racer!
+        // Playable 3-Game 3D ControlVehicle Motorsport Suite Verification!
+        // Game 1/3: Wangan Outrun GT (3D Highway Night Weaver + Twin Nitro)
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::LaunchArcadeGameApp, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeSelectGameOutrun, AppCfg);
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeTriggerBoost, AppCfg);
         for (int Step = 0; Step < 28; ++Step)
         {
@@ -3188,6 +3367,68 @@ int main()
         {
             return 1;
         }
+
+        // Game 2/3: Touge Drift Arena (Real 2D Slip-Angle Powerslide + 4 Apex Clipping Zones)
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeSelectGameDrift, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeTriggerBoost, AppCfg);
+        for (int Step = 0; Step < 32; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.05f, AppCfg);
+            AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        }
+        if (AppCfg.ArcadeDriftSlipDeg < 15.0f || AppCfg.ArcadeScorePoints == 0u)
+        {
+            std::cerr << "[FAIL] TougeDriftArena did not produce valid slip angle & drift score!\n";
+            return 1;
+        }
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
+        if (!WriteUncompressedRgbaPng("/tmp/arcade_drift.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Game 3/3: Parktronic Slalom & Precision Bay (Ultrasonic Radar + 3D Pylons)
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeSelectGameSlalom, AppCfg);
+        for (int Step = 0; Step < 26; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.05f, AppCfg);
+            AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        }
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
+        if (!WriteUncompressedRgbaPng("/tmp/arcade_slalom.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Also capture upgraded Climate (dual SeatClimateMedallions + 3D ControlVehicle) & Entertainment (56-bar Soundwave)
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectPageClimate, AppCfg);
+        AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
+        if (!WriteUncompressedRgbaPng("/tmp/hmi_climate.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectPageMedia, AppCfg);
+        AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng("/tmp/hmi_media.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::LaunchArcadeGameApp, AppCfg);
 
         AppCfg.ArcadeRoundOver   = true;
         AppCfg.ArcadeShieldCount = 0u;

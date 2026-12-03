@@ -165,7 +165,7 @@ in float vFamily;
 
 uniform vec3  uCameraPos;
 uniform int   uPassKind;         // 0 = solid/translucent mesh, 1 = studio/highway floor
-uniform int   uFloorMode;        // 1 = Home transparent, 2 = Lighting studio, 3 = Suspension studio, 4 = Surround road, 5 = Arcade highway, 6 = Cutaway studio
+uniform int   uFloorMode;        // 1 = Home transparent, 2 = Lighting, 3 = Suspension, 4 = Surround, 5 = Outrun, 6 = Cutaway, 7 = Drift Arena, 8 = Slalom Bay
 uniform int   uHeadlampMode;     // 0 = Off, 1 = Low, 2 = Matrix, 3 = Laser
 uniform int   uAmberDrl;         // 0 / 1
 uniform int   uWelcomeCarpet;    // 0 / 1
@@ -174,6 +174,8 @@ uniform vec3  uPaintOverride;    // rgb > 0 overrides family-6 body paint
 uniform float uMeshAlpha;        // 1.0 solid, < 1.0 X-ray shell
 uniform float uRoadScroll;
 uniform float uPlayerY;
+uniform vec2  uPlayerPos;
+uniform int   uTargetZone;
 uniform float uBoostGlow;
 
 out vec4 oFragColor;
@@ -299,45 +301,116 @@ void main()
 
         if (uFloorMode == 5)
         {
-            // 3D Apex GT Rush endless highway asphalt + kerbs + lane dashes + nitro floor glow
+            // Game 0: Wangan Outrun GT — Matte-Obsidian Midnight Expressway + Ember Guardrails
             float roadHalfW = 5.15;
             float absY = abs(p.y);
-            vec3 col = vec3(0.036, 0.042, 0.068);
+            vec3 col = vec3(0.030, 0.032, 0.040);
             if (absY < roadHalfW)
             {
-                col = vec3(0.062, 0.070, 0.102);
+                col = vec3(0.056, 0.058, 0.070);
                 for (int d = -1; d <= 1; d += 2)
                 {
                     float divY = float(d) * 1.68;
                     float dash = step(0.45, fract(p.x * 0.12 + uRoadScroll)) * (1.0 - smoothstep(0.05, 0.11, abs(p.y - divY)));
-                    col = mix(col, vec3(0.86, 0.92, 1.00), dash * 0.78);
+                    col = mix(col, vec3(0.92, 0.94, 0.98), dash * 0.82);
                 }
-                float kerb = smoothstep(roadHalfW - 0.36, roadHalfW - 0.26, absY);
+                float kerb = smoothstep(roadHalfW - 0.36, roadHalfW - 0.24, absY);
                 float stripe = step(0.5, fract(p.x * 0.55 + uRoadScroll * 2.0));
-                vec3 kerbCol = mix(vec3(0.28, 0.86, 1.00), vec3(0.98, 0.34, 0.54), stripe);
+                vec3 kerbCol = mix(uAccentRgb, vec3(0.94, 0.96, 0.99), stripe);
                 col = mix(col, kerbCol, kerb * 0.92);
             }
             else
             {
                 vec2 grid = abs(fract(p * 0.25 + vec2(uRoadScroll, 0.0)) - 0.5);
-                float gLine = 1.0 - smoothstep(0.0, 0.025, min(grid.x, grid.y));
-                col += vec3(0.10, 0.04, 0.18) * gLine;
+                float gLine = 1.0 - smoothstep(0.0, 0.022, min(grid.x, grid.y));
+                col += uAccentRgb * gLine * 0.16;
             }
             float playerShadow = boxContactShadow(p - vec2(0.0, uPlayerY), vec2(2.85, 1.05), 0.65);
-            col *= (1.0 - playerShadow * 0.72);
+            col *= (1.0 - playerShadow * 0.76);
             if (uBoostGlow > 0.01)
             {
                 float boostPool = exp(-length((p - vec2(-3.35, uPlayerY)) * vec2(0.55, 1.25)) * 0.85) * uBoostGlow;
-                col += vec3(0.28, 0.88, 1.00) * boostPool * 0.95;
+                col += uAccentRgb * boostPool * 1.15;
             }
-            float fog = exp(-length(p - uCameraPos.xy) * 0.018);
-            vec3 duskHorizon = vec3(0.16, 0.09, 0.24);
+            float fog = exp(-length(p - uCameraPos.xy) * 0.017);
+            vec3 duskHorizon = vec3(0.075, 0.058, 0.068);
             oFragColor = vec4(mix(duskHorizon, col, fog), 1.0);
             return;
         }
 
-        // Studio cyclorama floor (Modes 2, 3, 4, 6)
-        vec3 baseFloor = mix(vec3(0.042, 0.050, 0.074), vec3(0.082, 0.098, 0.138), exp(-radial * 0.36));
+        if (uFloorMode == 7)
+        {
+            // Game 1: Touge Drift Arena — Circular Obsidian Skidpad + Rubber Grooves + 4 Glowing Apex Clipping Zones
+            float r = length(p);
+            vec3 col = vec3(0.036, 0.038, 0.045);
+            if (r > 6.0 && r < 15.2)
+            {
+                col = vec3(0.062, 0.065, 0.076);
+                // Heated twin-tyre drift rubber grooves around nominal 10.6 m drift line
+                float groove1 = exp(-pow((r - 9.85) * 3.2, 2.0)) * 0.38;
+                float groove2 = exp(-pow((r - 11.25) * 3.2, 2.0)) * 0.38;
+                col *= (1.0 - (groove1 + groove2));
+
+                // Inner & outer ember-white kerbs
+                float innerKerb = 1.0 - smoothstep(0.0, 0.26, abs(r - 6.2));
+                float outerKerb = 1.0 - smoothstep(0.0, 0.26, abs(r - 14.8));
+                float seg = step(0.5, fract(atan(p.y, p.x) * 9.5493));
+                vec3 kCol = mix(uAccentRgb, vec3(0.94, 0.96, 0.99), seg);
+                col = mix(col, kCol, clamp(innerKerb + outerKerb, 0.0, 1.0) * 0.88);
+            }
+            // 4 Apex Clipping Zones at 0, 90, 180, 270 deg on radius 10.6 m
+            for (int z = 0; z < 4; z++)
+            {
+                float ang = float(z) * 1.5707963;
+                vec2 zc   = vec2(cos(ang), sin(ang)) * 10.6;
+                float zd  = length(p - zc);
+                float ring = 1.0 - smoothstep(0.04, 0.18, abs(zd - 2.35));
+                float fill = (1.0 - smoothstep(0.0, 2.35, zd)) * 0.28;
+                vec3 zCol  = (z == uTargetZone) ? uAccentRgb * 1.35 : vec3(0.42, 0.46, 0.54);
+                col += zCol * (ring * 0.95 + ((z == uTargetZone) ? fill * 1.2 : fill * 0.25));
+            }
+            // Heated tyre glow right under the drifting player car
+            float carGlow = exp(-length(p - uPlayerPos) * 0.55) * 0.42;
+            col += uAccentRgb * carGlow;
+            float fog = exp(-length(p - uCameraPos.xy) * 0.018);
+            oFragColor = vec4(mix(vec3(0.055, 0.050, 0.058), col, fog), 1.0);
+            return;
+        }
+
+        if (uFloorMode == 8)
+        {
+            // Game 2: Parktronic Slalom & Precision Bay — Metric Laser Deck + Ultrasonic Floor Rings + Target Bay
+            vec3 col = vec3(0.042, 0.045, 0.054);
+            if (abs(p.y) < 6.8 && p.x > -16.5 && p.x < 16.5)
+            {
+                col = vec3(0.064, 0.068, 0.080);
+                vec2 g = abs(fract(p * 0.5) - 0.5);
+                float gMask = 1.0 - smoothstep(0.0, 0.022, min(g.x, g.y));
+                col += vec3(0.18, 0.20, 0.25) * gMask * 0.35;
+                float laneWall = 1.0 - smoothstep(0.0, 0.16, abs(abs(p.y) - 6.5));
+                col = mix(col, uAccentRgb, laneWall * 0.78);
+            }
+            // Target Parking Bay at (12.8, 0.0)
+            vec2 bayRel = abs(p - vec2(12.8, 0.0));
+            float bayBox = max(bayRel.x - 3.3, bayRel.y - 1.75);
+            float bayBorder = 1.0 - smoothstep(0.0, 0.14, abs(bayBox));
+            float bayFill   = (1.0 - smoothstep(-0.2, 0.0, bayBox)) * (0.24 + 0.12 * sin(uRoadScroll * 6.28318));
+            col += vec3(0.26, 0.94, 0.66) * (bayBorder * 0.95 + bayFill);
+
+            // Live Ultrasonic Concentric Rings around the player ControlVehicle
+            float pd = length(p - uPlayerPos);
+            if (pd > 2.2 && pd < 6.6)
+            {
+                float wave = 1.0 - smoothstep(0.0, 0.09, abs(fract(pd * 0.9 - uRoadScroll) - 0.5));
+                col += uAccentRgb * wave * (1.0 - (pd - 2.2) / 4.4) * 0.45;
+            }
+            float fog = exp(-length(p - uCameraPos.xy) * 0.018);
+            oFragColor = vec4(mix(vec3(0.045, 0.048, 0.058), col, fog), 1.0);
+            return;
+        }
+
+        // Studio cyclorama floor (Modes 2, 3, 4, 6) — Matte-Obsidian Vignette Studio
+        vec3 baseFloor = mix(vec3(0.044, 0.046, 0.055), vec3(0.092, 0.096, 0.112), exp(-radial * 0.36));
 
         if (uFloorMode == 3)
         {
@@ -372,7 +445,7 @@ void main()
         baseFloor += uAccentRgb * ring;
 
         float distFade = exp(-radial * 0.14);
-        vec3 cycBg = vec3(0.038, 0.046, 0.068);
+        vec3 cycBg = vec3(0.042, 0.044, 0.052);
         oFragColor = vec4(mix(cycBg, baseFloor, distFade), 1.0);
         return;
     }
@@ -649,12 +722,21 @@ function buildSculptedSeatMeshes()
     pushStudioTri(floorVerts, [-S, -S, 0], [S, -S, 0], [S, S, 0], up, up, up, fc, 0.0);
     pushStudioTri(floorVerts, [-S, -S, 0], [S,  S, 0], [-S, S, 0], up, up, up, fc, 0.0);
 
+    // 3D Pneumatic Air Strut & Slalom Pylon Unit Box (centered at 0,0,0, half-extents 0.5 -> scaled via uModel!)
+    const unitColumn = [];
+    appendStudioBox(unitColumn, 0.0, 0.0, 0.0, 0.5, 0.5, 0.5, [0.88, 0.90, 0.95, 0.18], 6.0);
+
+    const emissiveBar = [];
+    appendStudioBox(emissiveBar, 0.0, 0.0, 0.0, 0.5, 0.5, 0.5, [0.96, 0.36, 0.16, -1.0], 0.0);
+
     return {
         seatCushion:  new Float32Array(cushion),
         seatBackrest: new Float32Array(backrest),
         cabinDeck:    new Float32Array(cabinDeck),
         bonusOrb:     new Float32Array(orbVerts),
         floorQuad:    new Float32Array(floorVerts),
+        unitColumn:   new Float32Array(unitColumn),
+        emissiveBar:  new Float32Array(emissiveBar),
     };
 }
 
@@ -850,6 +932,8 @@ export class VehicleStudioShowcase
             cabinDeck:    uploadStudioMesh(gl, props.cabinDeck),
             bonusOrb:     uploadStudioMesh(gl, props.bonusOrb),
             floorQuad:    uploadStudioMesh(gl, props.floorQuad),
+            unitColumn:   uploadStudioMesh(gl, props.unitColumn),
+            emissiveBar:  uploadStudioMesh(gl, props.emissiveBar),
         };
 
         this.ready = true;
@@ -867,29 +951,85 @@ export class VehicleStudioShowcase
         );
     }
 
-    drawVehicleInstance(uModelLoc, uPaintLoc, uAlphaLoc, pos, yawRad, rollRad, bodyLiftZ, wheelSpin, paintOverride, xrayShell)
+    drawVehicleInstance(
+        uModelLoc, uPaintLoc, uAlphaLoc,
+        pos, yawRad, rollRad, bodyLiftZ, wheelSpin, paintOverride, xrayShell,
+        pitchRad = 0.0, frontSteerRad = 0.0, showSuspensionStruts = false)
     {
         const gl = this.gl;
-        let chassisBase = mat4Multiply(mat4Translate(pos[0], pos[1], pos[2]), mat4RotateZ(yawRad));
-        if (Math.abs(rollRad) > 1e-4)
-        {
-            chassisBase = mat4Multiply(chassisBase, mat4RotateX(rollRad));
-        }
+        const wheelGroundBase = mat4Multiply(mat4Translate(pos[0], pos[1], pos[2]), mat4RotateZ(yawRad));
 
-        // 4 Sculpted 3D Wheels (ControlVehicleRim + ControlVehicleTyre) planted on road datum
+        // 4 Sculpted 3D Wheels (ControlVehicleRim + ControlVehicleTyre) stay planted on road Z = 0!
         gl.uniform3fv(uPaintLoc, [-1, -1, -1]);
         gl.uniform1f(uAlphaLoc, 1.0);
         for (const axle of StudioAxleMounts)
         {
-            let wm = mat4Multiply(chassisBase, mat4Translate(axle.mount[0], axle.mount[1], axle.mount[2]));
-            wm     = mat4Multiply(wm, mat4RotateY(wheelSpin));
+            let wm = mat4Multiply(wheelGroundBase, mat4Translate(axle.mount[0], axle.mount[1], axle.mount[2]));
+            if (axle.front && Math.abs(frontSteerRad) > 1e-4)
+                wm = mat4Multiply(wm, mat4RotateZ(frontSteerRad));
+            wm = mat4Multiply(wm, mat4RotateY(wheelSpin));
             gl.uniformMatrix4fv(uModelLoc, false, wm);
             const wMesh = axle.mirror ? this.meshes.wheelRight : this.meshes.wheelLeft;
             gl.bindVertexArray(wMesh.vao);
             gl.drawArrays(gl.TRIANGLES, 0, wMesh.vertexCount);
         }
 
-        const bodyMat = mat4Multiply(chassisBase, mat4Translate(0.0, 0.0, bodyLiftZ));
+        // Optional 3D Telescoping Pneumatic Air-Spring Struts + Live Sill Clearance Laser Datum
+        if (showSuspensionStruts)
+        {
+            for (const axle of StudioAxleMounts)
+            {
+                const signY  = axle.mirror ? -1.0 : 1.0;
+                const hubZ   = axle.mount[2];
+                const topZ   = Math.max(hubZ + 0.16, 0.94 + bodyLiftZ + (axle.front ? -pitchRad : pitchRad) * 1.7);
+                const spanZ  = Math.max(0.12, topZ - hubZ);
+                const midZ   = 0.5 * (hubZ + topZ);
+                const strutY = axle.mount[1] - signY * 0.18;
+
+                // Lower titanium damper housing
+                let lowM = mat4Multiply(wheelGroundBase, mat4Translate(axle.mount[0], strutY, hubZ + spanZ * 0.25));
+                lowM     = mat4Multiply(lowM, mat4Scale(0.11, 0.11, spanZ * 0.52));
+                gl.uniform3fv(uPaintLoc, [0.72, 0.76, 0.84]);
+                gl.uniformMatrix4fv(uModelLoc, false, lowM);
+                gl.bindVertexArray(this.meshes.unitColumn.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
+
+                // Glowing pneumatic air spring sleeve (compresses/extends dynamically with bodyLiftZ!)
+                let airM = mat4Multiply(wheelGroundBase, mat4Translate(axle.mount[0], strutY, midZ + spanZ * 0.16));
+                airM     = mat4Multiply(airM, mat4Scale(0.16, 0.16, spanZ * 0.44));
+                gl.uniformMatrix4fv(uModelLoc, false, airM);
+                gl.bindVertexArray(this.meshes.emissiveBar.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.emissiveBar.vertexCount);
+            }
+
+            // Live glowing sill-height laser bar vs fixed ground reference bar on camera-facing flank
+            for (const sideY of [1.30, -1.30])
+            {
+                // Fixed 0-mm baseline datum bar on floor (Z = 0.02 m)
+                let refM = mat4Multiply(wheelGroundBase, mat4Translate(0.03, sideY, 0.02));
+                refM     = mat4Multiply(refM, mat4Scale(2.35, 0.03, 0.02));
+                gl.uniform3fv(uPaintLoc, [0.55, 0.60, 0.68]);
+                gl.uniformMatrix4fv(uModelLoc, false, refM);
+                gl.bindVertexArray(this.meshes.unitColumn.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
+
+                // Moving rocker-sill clearance laser bar (rises & drops with bodyLiftZ!)
+                const sillZ = Math.max(0.08, 0.31 + bodyLiftZ);
+                let sillM = mat4Multiply(wheelGroundBase, mat4Translate(0.03, sideY, sillZ));
+                sillM     = mat4Multiply(sillM, mat4Scale(2.35, 0.035, 0.025));
+                gl.uniformMatrix4fv(uModelLoc, false, sillM);
+                gl.bindVertexArray(this.meshes.emissiveBar.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.emissiveBar.vertexCount);
+            }
+        }
+
+        // Sprung Chassis Transform (heaves vertically by bodyLiftZ, pitches by pitchRad, rolls by rollRad!)
+        let bodyMat = mat4Multiply(wheelGroundBase, mat4Translate(0.0, 0.0, bodyLiftZ));
+        if (Math.abs(pitchRad) > 1e-4)
+            bodyMat = mat4Multiply(bodyMat, mat4RotateY(pitchRad));
+        if (Math.abs(rollRad) > 1e-4)
+            bodyMat = mat4Multiply(bodyMat, mat4RotateX(rollRad));
+
         gl.uniformMatrix4fv(uModelLoc, false, bodyMat);
         gl.uniform3fv(uPaintLoc, paintOverride || [-1, -1, -1]);
 
@@ -984,11 +1124,11 @@ export class VehicleStudioShowcase
         const speedMps = (reading.speedKph ?? 0.0) / 3.6;
         this.wheelSpinRad = (this.wheelSpinRad + dt * speedMps / 0.5085) % (Math.PI * 2.0);
 
-        // Spring-smoothed ride height (-20 mm Track / 0 mm Normal / +30 mm Lift)
-        const preset = config.rideHeightPreset ?? 1;
-        const targetLiftZ = (preset === 0) ? -0.078 : ((preset === 2) ? 0.112 : 0.0);
-        const blend = Math.min(1.0, dt * 9.5);
-        this.bodyRideZ += (targetLiftZ - this.bodyRideZ) * blend;
+        // Continuous Pneumatic Air Suspension Heave & Pitch (-45 mm .. +65 mm + Active Bounce Demo!)
+        const heaveM    = config.suspensionHeaveMeters ?? (((config.rideHeightMillimeters ?? 0.0) / 45.0) * 0.21);
+        const bodyPitch = config.suspensionPitchRad ?? 0.0;
+        const blend     = Math.min(1.0, dt * 14.0);
+        this.bodyRideZ += (heaveM - this.bodyRideZ) * blend;
 
         // Resolve camera preset & studio floor mode
         let floorMode  = 2;
@@ -1027,12 +1167,12 @@ export class VehicleStudioShowcase
             }
             else if (sec === 1)
             {
-                floorMode  = 3; // Air Suspension side profile
-                goalYaw    = 1.46 + userYaw;
-                goalPitch  = Math.max(0.04, Math.min(0.65, 0.10 + userPitch));
-                goalDist   = 8.45;
-                goalTarget = [0.02, 0.0, 0.72];
-                fovDeg     = 20.0;
+                floorMode  = 3; // Air Suspension low side-quarter profile showing wheel-arch travel & 3D air struts!
+                goalYaw    = 1.38 + userYaw;
+                goalPitch  = Math.max(0.03, Math.min(0.58, 0.09 + userPitch));
+                goalDist   = 7.95;
+                goalTarget = [0.04, 0.0, 0.78];
+                fovDeg     = 21.0;
             }
             else
             {
@@ -1051,15 +1191,15 @@ export class VehicleStudioShowcase
             xrayCabin      = true;
             goalYaw        = 1.32 + userYaw;
             goalPitch      = 0.42;
-            goalDist       = 7.10;
+            goalDist       = 7.40;
             goalTarget     = [-0.02, 0.0, 0.88];
-            fovDeg         = 21.5;
-            viewportAspect = 1224.0 / 348.0;
+            fovDeg         = 22.5;
+            viewportAspect = 600.0 / 332.0;
         }
         else if (page === HmiPageId.CameraTelemetry)
         {
             floorMode      = 4;
-            viewportAspect = 1224.0 / 456.0;
+            viewportAspect = 836.0 / 456.0;
             const src = config.cameraSource ?? 1;
             if (src === 0)      { goalYaw = 0.42;            goalPitch = 0.24; goalDist = 8.2; goalTarget = [0.6, 0.0, 0.72]; }
             else if (src === 2) { goalYaw = Math.PI * 0.5;   goalPitch = 1.36; goalDist = 8.8; goalTarget = [0.0, 0.0, 0.60]; }
@@ -1068,9 +1208,10 @@ export class VehicleStudioShowcase
         }
         else if (page === HmiPageId.ArcadeRacerApp)
         {
-            floorMode      = 5;
-            fovDeg         = 38.0;
-            viewportAspect = 1224.0 / 596.0;
+            const gameMode = config.arcadeSelectedGame ?? 0;
+            floorMode      = (gameMode === 1) ? 7 : ((gameMode === 2) ? 8 : 5);
+            fovDeg         = (gameMode === 0) ? 38.0 : 34.0;
+            viewportAspect = 1232.0 / 608.0;
         }
 
         if (!this.seededCamera)
@@ -1104,77 +1245,92 @@ export class VehicleStudioShowcase
         {
             gl.clearColor(0.0, 0.0, 0.0, 0.0);
         }
-        else if (floorMode === 5)
+        else if (floorMode === 5 || floorMode === 7 || floorMode === 8)
         {
-            gl.clearColor(0.14, 0.08, 0.22, 1.0);
+            gl.clearColor(0.065, 0.052, 0.062, 1.0);
         }
         else
         {
-            gl.clearColor(0.038, 0.046, 0.068, 1.0);
+            gl.clearColor(0.042, 0.044, 0.052, 1.0);
         }
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
         gl.useProgram(this.prog);
-        const uViewProjLoc = gl.getUniformLocation(this.prog, "uViewProj");
-        const uModelLoc    = gl.getUniformLocation(this.prog, "uModel");
-        const uCamPosLoc   = gl.getUniformLocation(this.prog, "uCameraPos");
-        const uPassLoc     = gl.getUniformLocation(this.prog, "uPassKind");
-        const uFloorLoc    = gl.getUniformLocation(this.prog, "uFloorMode");
-        const uHeadLoc     = gl.getUniformLocation(this.prog, "uHeadlampMode");
-        const uAmberLoc    = gl.getUniformLocation(this.prog, "uAmberDrl");
-        const uCarpetLoc   = gl.getUniformLocation(this.prog, "uWelcomeCarpet");
-        const uAccentLoc   = gl.getUniformLocation(this.prog, "uAccentRgb");
-        const uPaintLoc    = gl.getUniformLocation(this.prog, "uPaintOverride");
-        const uAlphaLoc    = gl.getUniformLocation(this.prog, "uMeshAlpha");
-        const uScrollLoc   = gl.getUniformLocation(this.prog, "uRoadScroll");
-        const uPlayerYLoc  = gl.getUniformLocation(this.prog, "uPlayerY");
-        const uBoostLoc    = gl.getUniformLocation(this.prog, "uBoostGlow");
+        const uViewProjLoc   = gl.getUniformLocation(this.prog, "uViewProj");
+        const uModelLoc      = gl.getUniformLocation(this.prog, "uModel");
+        const uCamPosLoc     = gl.getUniformLocation(this.prog, "uCameraPos");
+        const uPassLoc       = gl.getUniformLocation(this.prog, "uPassKind");
+        const uFloorLoc      = gl.getUniformLocation(this.prog, "uFloorMode");
+        const uHeadLoc       = gl.getUniformLocation(this.prog, "uHeadlampMode");
+        const uAmberLoc      = gl.getUniformLocation(this.prog, "uAmberDrl");
+        const uCarpetLoc     = gl.getUniformLocation(this.prog, "uWelcomeCarpet");
+        const uAccentLoc     = gl.getUniformLocation(this.prog, "uAccentRgb");
+        const uPaintLoc      = gl.getUniformLocation(this.prog, "uPaintOverride");
+        const uAlphaLoc      = gl.getUniformLocation(this.prog, "uMeshAlpha");
+        const uScrollLoc     = gl.getUniformLocation(this.prog, "uRoadScroll");
+        const uPlayerYLoc    = gl.getUniformLocation(this.prog, "uPlayerY");
+        const uPlayerPosLoc  = gl.getUniformLocation(this.prog, "uPlayerPos");
+        const uTargetZoneLoc = gl.getUniformLocation(this.prog, "uTargetZone");
+        const uBoostLoc      = gl.getUniformLocation(this.prog, "uBoostGlow");
 
         gl.uniform1i(uFloorLoc, floorMode);
         gl.uniform1i(uHeadLoc, config.headlampMode ?? 2);
         gl.uniform1i(uAmberLoc, config.daytimeSignatureAmber ? 1 : 0);
         gl.uniform1i(uCarpetLoc, config.welcomeLightCarpetActive ? 1 : 0);
         gl.uniform3fv(uAccentLoc, accentRgb);
+        gl.uniform2f(uPlayerPosLoc, 0.0, 0.0);
+        gl.uniform1i(uTargetZoneLoc, config.arcadeDriftTargetZone ?? 0);
 
         if (floorMode === 5)
         {
-            // --- 3D APEX GT RUSH HIGHWAY CHASE SCENE ---
-            const targetLaneY = -( (config.arcadePlayerLane ?? 1) - 1.0 ) * 3.35;
+            // --- GAME 0: WANGAN OUTRUN GT (3D HIGHWAY NIGHT WEAVER + TWIN NITRO PLUMES) ---
+            const targetLaneY = config.arcadeLateralMeters ?? (-( (config.arcadePlayerLane ?? 1) - 1.0 ) * 3.35);
             const prevY       = this.arcadeSmoothY;
-            this.arcadeSmoothY += (targetLaneY - this.arcadeSmoothY) * Math.min(1.0, dt * 12.0);
+            this.arcadeSmoothY += (targetLaneY - this.arcadeSmoothY) * Math.min(1.0, dt * 14.0);
             const latVel      = (this.arcadeSmoothY - prevY) / Math.max(dt, 1e-3);
+            const boostActive = (config.arcadeBoostRemainingSec ?? 0.0) > 0.0;
 
-            const eye    = [-10.4, this.arcadeSmoothY * 0.48, 3.55];
-            const target = [ 12.0, this.arcadeSmoothY * 0.25, 0.75];
+            const eye    = [-10.2, this.arcadeSmoothY * 0.52, 3.35];
+            const target = [ 12.5, this.arcadeSmoothY * 0.28, 0.78];
             const vp     = mat4Multiply(mat4Perspective(fovDeg * Math.PI / 180.0, viewportAspect, 0.25, 180.0), mat4LookAt(eye, target, [0, 0, 1]));
 
             gl.uniformMatrix4fv(uViewProjLoc, false, vp);
             gl.uniform3fv(uCamPosLoc, eye);
             gl.uniform1f(uScrollLoc, config.arcadeRoadScrollPhase ?? 0.0);
             gl.uniform1f(uPlayerYLoc, this.arcadeSmoothY);
-            gl.uniform1f(uBoostLoc, (config.arcadeBoostRemainingSec ?? 0.0) > 0.0 ? 1.0 : 0.0);
+            gl.uniform1f(uBoostLoc, boostActive ? 1.0 : 0.0);
 
-            // 1. 3D Highway Floor
             gl.disable(gl.BLEND);
             gl.uniform1i(uPassLoc, 1);
             gl.uniformMatrix4fv(uModelLoc, false, mat4Identity());
             gl.bindVertexArray(this.meshes.floorQuad.vao);
             gl.drawArrays(gl.TRIANGLES, 0, this.meshes.floorQuad.vertexCount);
 
-            // 2. 3D ControlVehicle Player + 3 Rival ControlVehicle Traffic Coupes
             gl.uniform1i(uPassLoc, 0);
-            const arcadeSpin = ((reading.elapsedSeconds ?? 0.0) * 18.0) % (Math.PI * 2.0);
-            const playerYaw  = Math.max(-0.22, Math.min(0.22, latVel * 0.025));
-            const playerRoll = Math.max(-0.14, Math.min(0.14, -latVel * 0.016));
+            const arcadeSpin = ((reading.elapsedSeconds ?? 0.0) * (boostActive ? 28.0 : 18.0)) % (Math.PI * 2.0);
+            const playerYaw  = Math.max(-0.24, Math.min(0.24, latVel * 0.028));
+            const playerRoll = Math.max(-0.15, Math.min(0.15, -latVel * 0.018));
             this.drawVehicleInstance(
                 uModelLoc, uPaintLoc, uAlphaLoc,
-                [0.0, this.arcadeSmoothY, 0.0], playerYaw, playerRoll, 0.0, arcadeSpin,
-                [0.18, 0.58, 0.98], false);
+                [0.0, this.arcadeSmoothY, 0.0], playerYaw, playerRoll, -0.04, arcadeSpin,
+                [0.82, 0.84, 0.88], false, boostActive ? -0.022 : 0.0, playerYaw * 0.85, false);
+
+            // 3D Twin Nitro Exhaust Flame Plumes when boosting!
+            if (boostActive)
+            {
+                for (const exY of [-0.52, 0.52])
+                {
+                    let flameM = mat4Multiply(mat4Translate(-3.35, this.arcadeSmoothY + exY, 0.58), mat4Scale(1.15, 0.14, 0.12));
+                    gl.uniformMatrix4fv(uModelLoc, false, flameM);
+                    gl.bindVertexArray(this.meshes.emissiveBar.vao);
+                    gl.drawArrays(gl.TRIANGLES, 0, this.meshes.emissiveBar.vertexCount);
+                }
+            }
 
             const rivalColors = [
-                [0.92, 0.20, 0.28],
-                [0.95, 0.62, 0.14],
-                [0.64, 0.28, 0.94],
+                [0.92, 0.24, 0.18],
+                [0.24, 0.62, 0.94],
+                [0.92, 0.72, 0.22],
             ];
             const obsLanes = config.arcadeObstacleLane || [0, 2, 1];
             const obsProgs = config.arcadeObstacleProgress || [0.12, 0.46, 0.78];
@@ -1190,19 +1346,142 @@ export class VehicleStudioShowcase
                     rivalColors[i], false);
             }
 
-            // 3. Spinning 3D Golden Nitro Bonus Crystal
             const orbProg = config.arcadeEnergyOrbProgress ?? 0.5;
             if (orbProg >= 0.0 && orbProg <= 1.04)
             {
                 const ox = 54.0 * (0.90 - orbProg);
                 const oy = -((config.arcadeEnergyOrbLane ?? 1) - 1.0) * 3.35;
-                let orbM = mat4Multiply(mat4Translate(ox, oy, 1.05), mat4RotateZ((reading.elapsedSeconds ?? 0.0) * 3.2));
+                const orbM = mat4Multiply(mat4Translate(ox, oy, 1.05), mat4RotateZ((reading.elapsedSeconds ?? 0.0) * 3.2));
                 gl.uniformMatrix4fv(uModelLoc, false, orbM);
                 gl.uniform3fv(uPaintLoc, [-1, -1, -1]);
                 gl.uniform1f(uAlphaLoc, 1.0);
                 gl.bindVertexArray(this.meshes.bonusOrb.vao);
                 gl.drawArrays(gl.TRIANGLES, 0, this.meshes.bonusOrb.vertexCount);
             }
+        }
+        else if (floorMode === 7)
+        {
+            // --- GAME 1: TOUGE DRIFT ARENA (REAL SLIP-ANGLE POWERSLIDE + 4 APEX CLIPPING ZONES) ---
+            const px      = config.arcadeDriftPosX ?? 0.0;
+            const py      = config.arcadeDriftPosY ?? -10.6;
+            const heading = config.arcadeDriftHeadingRad ?? 0.48;
+            const velAng  = Math.atan2(config.arcadeDriftVelY ?? 0.0, config.arcadeDriftVelX ?? 1.0);
+
+            const eye = [
+                px - Math.cos(velAng - 0.32) * 11.8,
+                py - Math.sin(velAng - 0.32) * 11.8,
+                5.4,
+            ];
+            const target = [px + Math.cos(velAng) * 3.2, py + Math.sin(velAng) * 3.2, 0.75];
+            const vp = mat4Multiply(mat4Perspective(fovDeg * Math.PI / 180.0, viewportAspect, 0.25, 160.0), mat4LookAt(eye, target, [0, 0, 1]));
+
+            gl.uniformMatrix4fv(uViewProjLoc, false, vp);
+            gl.uniform3fv(uCamPosLoc, eye);
+            gl.uniform1f(uScrollLoc, config.arcadeRoadScrollPhase ?? 0.0);
+            gl.uniform2f(uPlayerPosLoc, px, py);
+
+            gl.disable(gl.BLEND);
+            gl.uniform1i(uPassLoc, 1);
+            gl.uniformMatrix4fv(uModelLoc, false, mat4Identity());
+            gl.bindVertexArray(this.meshes.floorQuad.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.meshes.floorQuad.vertexCount);
+
+            gl.uniform1i(uPassLoc, 0);
+            // Center illuminated Gymkhana Apex Tower + 4 Clipping Zone Pylons
+            let centerTower = mat4Multiply(mat4Translate(0.0, 0.0, 1.4), mat4Scale(1.1, 1.1, 2.8));
+            gl.uniform3fv(uPaintLoc, [0.18, 0.20, 0.24]);
+            gl.uniform1f(uAlphaLoc, 1.0);
+            gl.uniformMatrix4fv(uModelLoc, false, centerTower);
+            gl.bindVertexArray(this.meshes.unitColumn.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
+
+            let topBeacon = mat4Multiply(mat4Translate(0.0, 0.0, 2.95), mat4Scale(1.25, 1.25, 0.24));
+            gl.uniformMatrix4fv(uModelLoc, false, topBeacon);
+            gl.bindVertexArray(this.meshes.emissiveBar.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.meshes.emissiveBar.vertexCount);
+
+            for (let z = 0; z < 4; z++)
+            {
+                const ang = z * 0.5 * Math.PI;
+                const zx  = Math.cos(ang) * 6.35;
+                const zy  = Math.sin(ang) * 6.35;
+                const activeZ = ((config.arcadeDriftTargetZone ?? 0) % 4) === z;
+                let pm = mat4Multiply(mat4Translate(zx, zy, activeZ ? 0.85 : 0.55), mat4Scale(0.28, 0.28, activeZ ? 1.7 : 1.1));
+                gl.uniformMatrix4fv(uModelLoc, false, pm);
+                gl.bindVertexArray(activeZ ? this.meshes.emissiveBar.vao : this.meshes.unitColumn.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, activeZ ? this.meshes.emissiveBar.vertexCount : this.meshes.unitColumn.vertexCount);
+            }
+
+            // Drifting 3D ControlVehicle with counter-steered front wheels (-0.52 rad) & body roll!
+            const spin = ((reading.elapsedSeconds ?? 0.0) * 26.0) % (Math.PI * 2.0);
+            this.drawVehicleInstance(
+                uModelLoc, uPaintLoc, uAlphaLoc,
+                [px, py, 0.0], heading, 0.075, -0.05, spin,
+                [0.95, 0.35, 0.16], false, -0.015, -0.52, false);
+        }
+        else if (floorMode === 8)
+        {
+            // --- GAME 2: PARKTRONIC SLALOM & TARGET BAY (3D OBSTACLE PYLONS + PRECISION MANEUVERING) ---
+            const px      = config.arcadeSlalomPosX ?? -13.0;
+            const py      = config.arcadeSlalomPosY ?? -2.4;
+            const heading = config.arcadeSlalomHeadingRad ?? 0.0;
+            const steer   = -((config.arcadePlayerLane ?? 1) - 1) * 0.42;
+
+            const eye    = [px - 10.6, py * 0.55 - 4.2, 6.8];
+            const target = [px + 4.8,  py * 0.35,       0.65];
+            const vp     = mat4Multiply(mat4Perspective(fovDeg * Math.PI / 180.0, viewportAspect, 0.25, 160.0), mat4LookAt(eye, target, [0, 0, 1]));
+
+            gl.uniformMatrix4fv(uViewProjLoc, false, vp);
+            gl.uniform3fv(uCamPosLoc, eye);
+            gl.uniform1f(uScrollLoc, config.arcadeRoadScrollPhase ?? 0.0);
+            gl.uniform2f(uPlayerPosLoc, px, py);
+
+            gl.disable(gl.BLEND);
+            gl.uniform1i(uPassLoc, 1);
+            gl.uniformMatrix4fv(uModelLoc, false, mat4Identity());
+            gl.bindVertexArray(this.meshes.floorQuad.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.meshes.floorQuad.vertexCount);
+
+            gl.uniform1i(uPassLoc, 0);
+            gl.uniform1f(uAlphaLoc, 1.0);
+            const stageShift = ((config.arcadeSlalomStageIndex ?? 0) % 3) * 0.85;
+            const pylons = [
+                [-5.0,  2.1 - stageShift],
+                [ 1.2, -2.2 + stageShift],
+                [ 7.2,  1.9 - stageShift * 0.5],
+            ];
+            for (const [ox, oy] of pylons)
+            {
+                let baseM = mat4Multiply(mat4Translate(ox, oy, 0.65), mat4Scale(0.42, 0.42, 1.30));
+                gl.uniform3fv(uPaintLoc, [0.22, 0.24, 0.28]);
+                gl.uniformMatrix4fv(uModelLoc, false, baseM);
+                gl.bindVertexArray(this.meshes.unitColumn.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
+
+                let capM = mat4Multiply(mat4Translate(ox, oy, 1.42), mat4Scale(0.46, 0.46, 0.28));
+                gl.uniformMatrix4fv(uModelLoc, false, capM);
+                gl.bindVertexArray(this.meshes.emissiveBar.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.emissiveBar.vertexCount);
+            }
+
+            // Target Parking Bay Corner Bollards at (12.8 +- 3.2, +- 1.75)
+            for (const bx of [9.6, 16.0])
+            {
+                for (const by of [-1.75, 1.75])
+                {
+                    let bm = mat4Multiply(mat4Translate(bx, by, 0.45), mat4Scale(0.22, 0.22, 0.90));
+                    gl.uniform3fv(uPaintLoc, [0.26, 0.92, 0.64]);
+                    gl.uniformMatrix4fv(uModelLoc, false, bm);
+                    gl.bindVertexArray(this.meshes.unitColumn.vao);
+                    gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
+                }
+            }
+
+            const slalomSpin = ((reading.elapsedSeconds ?? 0.0) * (config.arcadeSlalomReverseGear ? -8.0 : 8.0)) % (Math.PI * 2.0);
+            this.drawVehicleInstance(
+                uModelLoc, uPaintLoc, uAlphaLoc,
+                [px, py, 0.0], heading, 0.0, 0.0, slalomSpin,
+                [0.78, 0.82, 0.88], false, 0.0, steer, false);
         }
         else
         {
@@ -1244,16 +1523,17 @@ export class VehicleStudioShowcase
                 gl.drawArrays(gl.TRIANGLES, 0, this.meshes.floorQuad.vertexCount);
             }
 
-            // 2. 3D ControlVehicle + Optional Articulating 3D Cabin Seats
+            // 2. 3D ControlVehicle + Optional Articulating 3D Cabin Seats & Pneumatic Air Struts
             gl.uniform1i(uPassLoc, 0);
             if (xrayCabin)
             {
                 this.drawArticulatedCabinInterior(uModelLoc, uPaintLoc, uAlphaLoc, this.bodyRideZ, config);
             }
+            const showStruts = (floorMode === 3);
             this.drawVehicleInstance(
                 uModelLoc, uPaintLoc, uAlphaLoc,
                 [0.0, 0.0, 0.0], 0.0, 0.0, this.bodyRideZ, this.wheelSpinRad,
-                null, xrayCabin);
+                null, xrayCabin, bodyPitch, 0.0, showStruts);
         }
 
         // Resolve 4x MSAA renderbuffer -> outputTex

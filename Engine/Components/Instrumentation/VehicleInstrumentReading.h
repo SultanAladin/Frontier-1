@@ -78,6 +78,14 @@ enum class CabinSeatingPreset : uint8_t
     Count           = 4u,
 };
 
+enum class ArcadeGameSelection : uint8_t
+{
+    HighwayOutrun    = 0u, // Wangan 3D night highway traffic weaver + near-miss slipstream + twin nitro
+    TougeDriftArena  = 1u, // Real slip-angle 3D ControlVehicle drift gymkhana & glowing clipping zones
+    ParktronicSlalom = 2u, // Ultrasonic radar 3D precision slalom & target-bay parking challenge
+    Count            = 3u,
+};
+
 enum class VehicleDriveProfile : uint8_t
 {
     Comfort = 0u,
@@ -227,6 +235,17 @@ enum class HmiTouchCommand : uint8_t
     ArcadeSelectLane2          = 103u,
     OpenAndroidHomeScreen      = 104u,
     OpenAllAppsDrawer          = 105u,
+    RideHeightDecrease         = 106u,
+    RideHeightIncrease         = 107u,
+    ToggleSuspensionBounceDemo = 108u,
+    ArcadeSelectGameOutrun     = 109u,
+    ArcadeSelectGameDrift      = 110u,
+    ArcadeSelectGameSlalom     = 111u,
+    ArcadeToggleGearReverse    = 112u,
+    PreviousMediaTrack         = 113u,
+    ToggleMediaShuffle         = 114u,
+    ToggleMediaMute            = 115u,
+    ToggleMediaRepeat          = 116u,
 };
 
 enum class HudTouchCommand : uint8_t
@@ -322,13 +341,21 @@ struct HmiInteractiveConfiguration
     ExteriorHeadlampMode       HeadlampMode             = ExteriorHeadlampMode::MatrixAuto;
     bool                       DaytimeSignatureAmber    = false;
     bool                       WelcomeLightCarpetActive = true;
-    uint8_t                    CabinAmbientColorIndex   = 0u;    // [0..4] Cyan / Coral / Gold / Mint / Violet
+    uint8_t                    CabinAmbientColorIndex   = 0u;    // [0..4] Obsidian Ember / Ice Cyan / Solar Gold / Mint / Violet
     SuspensionHeightPreset     RideHeightPreset         = SuspensionHeightPreset::NormalRoad;
+    float                      RideHeightMillimeters    = 0.0f;  // [-45..+65 mm] Continuous air-spring target height
+    bool                       SuspensionBounceDemoActive = false;// Live pneumatic heave/pitch demonstration cycle
+    float                      SuspensionHeaveMeters    = 0.0f;  // [m] Live smoothed + oscillating vertical chassis offset
+    float                      SuspensionPitchRad       = 0.0f;  // [rad] Live pneumatic nose-lift / dive pitch angle
+    float                      SuspensionBouncePhaseRad = 0.0f;  // [rad] Phase accumulator for active heave demonstration
     bool                       AntiRollFirmActive       = true;
     CabinSeatingPreset         SeatingPreset            = CabinSeatingPreset::DriverSport;
     float                      SeatReclineDegrees       = 20.0f; // [14..46 deg]
     float                      SeatSlideNormalized      = 0.50f; // [0..1]
     uint8_t                    SeatMassageMode          = 1u;    // [0=Off, 1=Wave, 2=Pulse]
+    bool                       MediaShuffleEnabled      = false;
+    bool                       MediaMuted               = false;
+    bool                       MediaRepeatEnabled       = true;
 
     uint8_t                    FeedArticleIndex         = 0u;    // [0..3]
     bool                       FeedReaderExpanded       = false;
@@ -340,11 +367,16 @@ struct HmiInteractiveConfiguration
     int8_t                     MarketDownloadingSlot    = -1;    // -1 = idle, [0..5] = active download
     float                      MarketDownloadProgress01 = 0.0f;  // [0..1]
 
+    ArcadeGameSelection        ArcadeSelectedGame       = ArcadeGameSelection::HighwayOutrun;
     int8_t                     ArcadePlayerLane         = 1;     // [0=Left, 1=Center, 2=Right]
+    float                      ArcadeLateralMeters      = 0.0f;  // [-4.8..+4.8 m] Continuous smooth lateral steering
     bool                       ArcadeRoundOver          = false;
     uint32_t                   ArcadeScorePoints        = 0u;
     uint32_t                   ArcadeBestPoints         = 1280u;
     uint8_t                    ArcadeShieldCount        = 3u;
+    uint8_t                    ArcadeComboMultiplier    = 1u;    // [1..8x] Near-miss / drift / precision chain multiplier
+    float                      ArcadeComboTimerSec      = 0.0f;
+    float                      ArcadeNearMissFlashSec   = 0.0f;
     std::array<float, 3u>      ArcadeTrafficProgress01  { 0.10f, 0.46f, 0.78f };
     std::array<uint8_t, 3u>    ArcadeTrafficLane        { 0u, 2u, 0u };
     float                      ArcadeBonusOrbProgress01 = 0.30f;
@@ -353,6 +385,27 @@ struct HmiInteractiveConfiguration
     float                      ArcadeBoostRemainingSec  = 0.0f;
     float                      ArcadeHitCooldownSec     = 0.0f;
     uint32_t                   ArcadeSpawnSeed          = 0x5A17C3u;
+
+    // Game 1: Touge Drift Gymkhana 3D physics state
+    float                      ArcadeDriftPosX          = 0.0f;
+    float                      ArcadeDriftPosY          = -8.2f;
+    float                      ArcadeDriftVelX          = 9.5f;
+    float                      ArcadeDriftVelY          = 0.0f;
+    float                      ArcadeDriftHeadingRad    = 0.18f;
+    float                      ArcadeDriftSlipDeg       = 0.0f;
+    int8_t                     ArcadeDriftSteerInput    = 0;     // [-1=Left, 0=Straight, +1=Right]
+    uint8_t                    ArcadeDriftTargetZone    = 0u;    // [0..3] Active glowing apex clipping zone
+
+    // Game 2: Parktronic Slalom & Precision Bay 3D physics state
+    float                      ArcadeSlalomPosX         = -10.5f;
+    float                      ArcadeSlalomPosY         = -2.8f;
+    float                      ArcadeSlalomSpeedMps     = 4.2f;
+    float                      ArcadeSlalomHeadingRad   = 0.22f;
+    int8_t                     ArcadeSlalomSteerInput   = 0;
+    bool                       ArcadeSlalomReverseGear  = false;
+    uint8_t                    ArcadeSlalomStageIndex   = 0u;    // [0..2] Chicane / Alley / Hairpin Dock
+    float                      ArcadeSlalomFrontProx01  = 0.25f; // [0=Far, 1=Close] Ultrasonic front radar
+    float                      ArcadeSlalomRearProx01   = 0.15f; // [0=Far, 1=Close] Ultrasonic rear radar
 
     float                      RadioFrequencyMhz        = 98.4f;
     uint8_t                    StorageSelectedSlot      = 0u;    // [0..4]
