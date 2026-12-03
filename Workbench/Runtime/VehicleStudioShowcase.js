@@ -138,6 +138,7 @@ layout(location = 3) in float aFamily;
 
 uniform mat4 uViewProj;
 uniform mat4 uModel;
+uniform int  uPassKind;
 
 out vec3  vWorldPos;
 out vec3  vWorldNormal;
@@ -146,6 +147,16 @@ out float vFamily;
 
 void main()
 {
+    if (uPassKind == 2)
+    {
+        vec2 ndc        = sign(aPosition.xy);
+        vWorldPos       = vec3(ndc, 0.0);
+        vWorldNormal    = vec3(0.0, 0.0, 1.0);
+        vColorRoughness = aColorRoughness;
+        vFamily         = aFamily;
+        gl_Position     = vec4(ndc, 0.9999, 1.0);
+        return;
+    }
     vec4 wp         = uModel * vec4(aPosition, 1.0);
     vWorldPos       = wp.xyz;
     vWorldNormal    = normalize(mat3(uModel) * aNormal);
@@ -277,8 +288,67 @@ vec4 evaluateHeadlampGroundPool(vec2 p)
 
 void main()
 {
+    if (uPassKind == 2)
+    {
+        float ndcX = vWorldPos.x;
+        float ndcY = vWorldPos.y;
+        float skyT = clamp(ndcY * 0.5 + 0.5, 0.0, 1.0);
+        float asp  = 1232.0 / 608.0;
+        if (uFloorMode == 11)
+        {
+            // Lush Rayman-style Golden-Hour Sunset -> Deep Emerald-Teal Twilight Sky + Sun Disc + Valley Mist!
+            float horizon = pow(1.0 - skyT, 1.75);
+            vec3 bg = vec3(
+                0.055 + 0.10 * (1.0 - skyT) + 0.82 * horizon,
+                0.220 + 0.26 * (1.0 - skyT) + 0.42 * horizon,
+                0.340 + 0.14 * (1.0 - skyT) - 0.08 * horizon
+            );
+            float sunD    = length(vec2((ndcX - 0.56) * asp, ndcY - 0.44));
+            float sunCore = clamp(1.0 - (sunD - 0.12) / 0.06, 0.0, 1.0);
+            float sunHalo = exp(-sunD * 2.4) * 0.48;
+            bg += vec3(0.98 * (sunCore * 0.85 + sunHalo), 0.86 * (sunCore * 0.80 + sunHalo * 0.82), 0.48 * (sunCore * 0.60 + sunHalo * 0.45));
+            float mistWave = sin(ndcX * 4.5 + uRoadScroll * 0.08) * 0.06 - 0.58;
+            if (ndcY < mistWave)
+            {
+                float mt = clamp((mistWave - ndcY) * 2.2, 0.0, 1.0);
+                bg = mix(bg, vec3(0.08, 0.34, 0.42), mt);
+            }
+            oFragColor = vec4(min(bg, vec3(1.0)), 1.0);
+            return;
+        }
+        else if (uFloorMode == 12)
+        {
+            // Deep Cyber-Violet Warp Tunnel Abyss with blazing center portal glow
+            float rad  = length(vec2(ndcX * asp, ndcY));
+            float core = exp(-rad * 2.8);
+            oFragColor = vec4(0.030 + 0.24 * core, 0.024 + 0.55 * core, 0.085 + 0.78 * core, 1.0);
+            return;
+        }
+        oFragColor = vec4(0.024 + 0.032 * skyT, 0.034 + 0.048 * skyT, 0.052 + 0.074 * skyT, 1.0);
+        return;
+    }
+
     if (uPassKind == 1)
     {
+        if (uFloorMode == 13)
+        {
+            // Game 5: Orbit Prism Breaker 3D Isometric Neon Arena Floor
+            vec2 p = vWorldPos.xy;
+            if (abs(p.x) > 7.2 || abs(p.y) > 7.2) discard;
+            vec3 col = vec3(0.038, 0.046, 0.072);
+            vec2 g = abs(p - round(p));
+            float grid = max(clamp(1.0 - g.x / 0.035, 0.0, 1.0), clamp(1.0 - g.y / 0.035, 0.0, 1.0)) * 0.22;
+            col += vec3(0.16, 0.62, 0.95) * grid;
+            float border = max(
+                clamp(1.0 - abs(abs(p.x) - 6.6) / 0.18, 0.0, 1.0),
+                clamp(1.0 - abs(p.y - 6.6) / 0.18, 0.0, 1.0));
+            col += vec3(0.24, 0.88, 0.98) * border;
+            float orbD = length(p - uPlayerPos);
+            float orbG = exp(-orbD * 0.95) * 0.45;
+            col += vec3(0.96, 0.42, 0.98) * orbG;
+            oFragColor = vec4(min(col, vec3(1.0)), 1.0);
+            return;
+        }
         vec2 p = vWorldPos.xy;
         float radial = length(p * vec2(0.58, 0.88));
         float edgeFade = 1.0 - smoothstep(4.2, 6.8, radial);
@@ -1677,8 +1747,13 @@ export class VehicleStudioShowcase
         else if (page === HmiPageId.ArcadeRacerApp)
         {
             const gameMode = config.arcadeSelectedGame ?? 0;
-            floorMode      = (gameMode === 1) ? 7 : ((gameMode === 2) ? 8 : 5);
-            fovDeg         = (gameMode === 0) ? 38.0 : 34.0;
+            if (gameMode === 1)      floorMode = 7;
+            else if (gameMode === 2) floorMode = 8;
+            else if (gameMode === 3) floorMode = 11;
+            else if (gameMode === 4) floorMode = 12;
+            else if (gameMode === 5) floorMode = 13;
+            else                     floorMode = 5;
+            fovDeg         = (gameMode === 0) ? 38.0 : ((gameMode === 4) ? 54.0 : 34.0);
             viewportAspect = 1232.0 / 608.0;
         }
 
@@ -1967,6 +2042,284 @@ export class VehicleStudioShowcase
                 uModelLoc, uPaintLoc, uAlphaLoc,
                 [px, py, 0.0], heading, 0.0, 0.0, slalomSpin,
                 [0.78, 0.82, 0.88], false, 0.0, steer, false);
+        }
+        else if (floorMode === 11)
+        {
+            //================================================================================================================
+            // GAME 3: LUMINA SPRINTS 2.5D ("3D IN 2D") — RAYMAN-INSPIRED PLATFORMER STARRING PIPA IN SUNGLASS CANOPY!
+            //================================================================================================================
+            const scrollX  = config.arcadeLuminaScrollX ?? 2.2;
+            const playerZ  = config.arcadeLuminaPlayerZ ?? 1.40;
+            const phase    = config.arcadeLuminaAnimPhase ?? 0.0;
+            const grounded = Boolean(config.arcadeLuminaGrounded ?? true);
+            const gliding  = Boolean(config.arcadeLuminaGliding ?? false);
+            const dashSec  = config.arcadeLuminaDashSec ?? 0.0;
+            const chimeM   = config.arcadeLuminaChimeMask ?? 0;
+            const beetleM  = config.arcadeLuminaBeetleMask ?? 0;
+            const period   = 48.0;
+            const baseCyc  = Math.floor(scrollX / period);
+
+            const camZ   = 2.65 + Math.max(0.0, Math.min(2.2, playerZ * 0.32));
+            const eye    = [scrollX + 3.2, -15.6, camZ + 1.35];
+            const target = [scrollX + 4.0,   0.0, camZ];
+            const vp     = mat4Multiply(mat4Perspective(fovDeg * Math.PI / 180.0, viewportAspect, 0.25, 160.0), mat4LookAt(eye, target, [0, 0, 1]));
+
+            gl.uniformMatrix4fv(uViewProjLoc, false, vp);
+            gl.uniform3fv(uCamPosLoc, eye);
+            gl.uniform1f(uScrollLoc, scrollX);
+
+            // 1. Fullscreen Golden-Hour Sunset Sky + Sun Disc + Valley Mist backdrop pass
+            gl.disable(gl.BLEND);
+            gl.depthMask(false);
+            gl.uniform1i(uPassLoc, 2);
+            gl.uniformMatrix4fv(uModelLoc, false, mat4Identity());
+            gl.bindVertexArray(this.meshes.floorQuad.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.meshes.floorQuad.vertexCount);
+            gl.depthMask(true);
+
+            // 2. 3D-in-2D Scene Geometry Pass
+            gl.uniform1i(uPassLoc, 0);
+            gl.uniform1f(uAlphaLoc, 1.0);
+            const drawBox = (pos, yaw, pitch, rollX, col, scl, useCyl = false) => {
+                let m = mat4Translate(pos[0], pos[1], pos[2]);
+                if (yaw   !== 0.0) m = mat4Multiply(m, mat4RotateZ(yaw));
+                if (pitch !== 0.0) m = mat4Multiply(m, mat4RotateY(pitch));
+                if (rollX !== 0.0) m = mat4Multiply(m, mat4RotateX(rollX));
+                m = mat4Multiply(m, mat4Scale(scl[0], scl[1], scl[2]));
+                gl.uniformMatrix4fv(uModelLoc, false, m);
+                gl.uniform3fv(uPaintLoc, col);
+                const mesh = useCyl ? this.meshes.unitCylinder : this.meshes.unitColumn;
+                gl.bindVertexArray(mesh.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, mesh.vertexCount);
+            };
+
+            // Background 3D Parallax Carved Limestone & Crystal Aqueduct Arches + Floating Sky Islands
+            const archBase = Math.floor(scrollX / 12.0) * 12.0;
+            for (let ai = -1; ai <= 6; ai++)
+            {
+                const archX = archBase + ai * 12.0;
+                drawBox([archX - 3.6, 10.5, 1.5], 0, 0, 0, [0.42, 0.48, 0.56], [1.4, 1.4, 8.8]);
+                drawBox([archX + 3.6, 10.5, 1.5], 0, 0, 0, [0.42, 0.48, 0.56], [1.4, 1.4, 8.8]);
+                drawBox([archX,       10.5, 6.1], 0, 0, 0, [0.64, 0.62, 0.54], [9.2, 1.8, 1.1]);
+                drawBox([archX,       10.6, 1.8], 0, 0, 0, [0.16, 0.86, 0.88], [2.2, 0.35, 8.2]);
+                const islZ = 6.8 + Math.sin(ai * 1.9) * 1.4;
+                drawBox([archX + 6.0, 14.5, islZ],        0, 0, 0, [0.36, 0.42, 0.50], [4.2, 2.2, 1.2]);
+                drawBox([archX + 6.0, 14.5, islZ + 0.68], 0, 0, 0, [0.18, 0.78, 0.54], [4.5, 2.4, 0.38]);
+            }
+
+            const kPlats = [
+                [0.0, 10.6, 1.4], [12.2, 20.2, 2.4], [21.8, 28.8, 3.6], [30.4, 39.2, 2.0], [40.8, 47.4, 1.5],
+            ];
+            const kMushrooms = [[18.6, 2.4], [37.8, 2.0]];
+            const kChimes = [
+                [4.0, 2.6], [6.0, 3.1], [8.0, 2.6], [11.4, 4.2], [14.8, 3.6], [16.8, 4.0],
+                [20.8, 5.4], [25.0, 4.9], [29.6, 4.5], [33.8, 3.2], [39.8, 4.8], [44.2, 2.8],
+            ];
+            const kBeetles = [[7.6, 1.4], [15.8, 2.4], [34.6, 2.0]];
+
+            for (let cyc = baseCyc - 1; cyc <= baseCyc + 1; cyc++)
+            {
+                const offX = cyc * period;
+                for (const [x0, x1, pz] of kPlats)
+                {
+                    const midX = offX + 0.5 * (x0 + x1);
+                    const lenX = x1 - x0;
+                    if (midX + lenX * 0.5 < scrollX - 10.0 || midX - lenX * 0.5 > scrollX + 20.0) continue;
+                    drawBox([midX, 0.0, pz - 0.68], 0, 0, 0, [0.62, 0.50, 0.36], [lenX, 2.6, 1.05]);
+                    drawBox([midX, 0.0, pz - 0.14], 0, 0, 0, [0.14, 0.82, 0.46], [lenX + 0.24, 2.85, 0.32]);
+                    drawBox([midX, 0.0, pz - 1.95], 0, 0, 0, [0.38, 0.34, 0.32], [lenX * 0.46, 1.5, 1.75]);
+                }
+                for (const [mxOff, mz] of kMushrooms)
+                {
+                    const mx = offX + mxOff;
+                    if (mx < scrollX - 8.0 || mx > scrollX + 20.0) continue;
+                    drawBox([mx, 0.0,   mz + 0.28], 0,   0, 0, [0.94, 0.88, 0.74], [0.45, 0.45, 0.56], true);
+                    drawBox([mx, 0.0,   mz + 0.64], 0,   0, 0, [0.96, 0.22, 0.28], [1.38, 1.38, 0.30], true);
+                    drawBox([mx, -0.35, mz + 0.82], 0.4, 0, 0, [1.00, 0.96, 0.84], [0.30, 0.25, 0.10]);
+                }
+                for (let ci = 0; ci < kChimes.length; ci++)
+                {
+                    if (cyc === baseCyc && (chimeM & (1 << ci)) !== 0) continue;
+                    const cx = offX + kChimes[ci][0];
+                    if (cx < scrollX - 8.0 || cx > scrollX + 20.0) continue;
+                    const bobZ = kChimes[ci][1] + Math.sin(phase * 1.4 + ci * 0.8) * 0.24;
+                    const spin = phase * 1.2 + ci * 0.7;
+                    drawBox([cx, 0.0, bobZ], spin,         0.785, 0, [1.00, 0.86, 0.20], [0.56, 0.56, 0.56]);
+                    drawBox([cx, 0.0, bobZ], -spin * 1.5,  0.0,   0, [0.36, 0.98, 0.82], [0.30, 0.30, 0.82]);
+                }
+                for (let bi = 0; bi < kBeetles.length; bi++)
+                {
+                    if (cyc === baseCyc && (beetleM & (1 << bi)) !== 0) continue;
+                    const bx = offX + kBeetles[bi][0] + Math.sin(phase * 0.45 + bi * 2.1) * 1.4;
+                    if (bx < scrollX - 8.0 || bx > scrollX + 20.0) continue;
+                    const bz = kBeetles[bi][1] + 0.44;
+                    drawBox([bx,        0.0,   bz],        0.0, 0, 0, [0.24, 0.10, 0.34], [1.10, 0.86, 0.72]);
+                    drawBox([bx,        0.0,   bz + 0.42], 0.3, 0, 0, [0.98, 0.58, 0.14], [0.52, 0.32, 0.28]);
+                    drawBox([bx - 0.52, -0.24, bz + 0.08], 0.0, 0, 0, [1.00, 0.20, 0.28], [0.18, 0.18, 0.18]);
+                }
+            }
+
+            // 3. ORIGINAL CHARACTER: "PIPA" THE FLOATING CERAMIC-JADE & GOLD LANTERN-SPRITE!
+            const px   = scrollX;
+            const pz   = playerZ;
+            const runS = Math.sin(phase * 2.4);
+            const runC = Math.cos(phase * 2.4);
+            const bob  = grounded ? Math.abs(runS) * 0.14 : 0.0;
+            const tilt = (dashSec > 0.0) ? 0.45 : (gliding ? -0.18 : 0.14);
+
+            drawBox([px,        0.0,   pz + 0.72 + bob], 0,     tilt,  0, [0.12, 0.80, 0.70], [0.68, 0.62, 0.82], true);
+            drawBox([px + 0.22, -0.26, pz + 0.74 + bob], 0.785, 0.785, 0, [1.00, 0.88, 0.24], [0.32, 0.16, 0.32]);
+
+            const headZ = pz + 1.56 + bob * 1.15;
+            drawBox([px + 0.08,  0.0,  headZ],        0, tilt * 0.5, 0, [0.98, 0.95, 0.88], [0.68, 0.66, 0.60], true);
+            drawBox([px + 0.36, -0.18, headZ + 0.06], 0, 0,          0, [0.06, 0.16, 0.24], [0.14, 0.16, 0.22]);
+            drawBox([px + 0.41, -0.18, headZ + 0.10], 0, 0,          0, [0.34, 0.98, 0.90], [0.08, 0.10, 0.10]);
+            drawBox([px + 0.05,  0.0,  headZ + 0.42], 0, 0,          0, [1.00, 0.82, 0.22], [0.72, 0.72, 0.10], true);
+
+            const rotorYaw = gliding ? (phase * 8.0) : 0.25;
+            for (const side of [-1, 1])
+            {
+                const lx = px + Math.cos(rotorYaw) * (side * 0.62);
+                const ly = Math.sin(rotorYaw) * (side * 0.62);
+                drawBox([lx, ly, headZ + 0.54], rotorYaw, gliding ? 0.05 : (side * 0.35), 0, [0.16, 0.92, 0.58], [0.92, 0.34, 0.10]);
+            }
+            for (let si = 1; si <= 3; si++)
+            {
+                const sx = px - 0.34 - si * 0.36;
+                const sz = pz + 1.08 + bob + Math.sin(phase * 3.2 - si * 0.9) * 0.16;
+                drawBox([sx, 0.08, sz], 0, 0.15 * Math.cos(phase * 3.0), 0, [0.98, 0.38 + si * 0.08, 0.24], [0.38, 0.16, 0.20]);
+            }
+            const handReach = (dashSec > 0.0) ? 1.15 : (0.38 + runC * 0.32);
+            drawBox([px + handReach,       -0.52, pz + 0.78 + bob],  0.3, 0, 0, [1.00, 0.84, 0.24], [0.34, 0.30, 0.30]);
+            drawBox([px - handReach * 0.6,  0.52, pz + 0.72 + bob], -0.3, 0, 0, [1.00, 0.84, 0.24], [0.32, 0.28, 0.28]);
+            if (dashSec > 0.0)
+            {
+                drawBox([px + 1.38, -0.15, pz + 0.84],  phase * 5.0, 0.785, 0, [1.00, 0.88, 0.24], [0.58, 0.58, 0.58]);
+                drawBox([px + 1.38, -0.15, pz + 0.84], -phase * 6.5, 0.0,   0, [0.32, 0.98, 0.88], [0.38, 0.38, 0.76]);
+            }
+            drawBox([px + runS * 0.44, -0.26, pz + 0.18 + Math.max(0.0,  runC) * 0.24], 0,  runS * 0.35, 0, [0.98, 0.46, 0.20], [0.46, 0.28, 0.24]);
+            drawBox([px - runS * 0.44,  0.26, pz + 0.18 + Math.max(0.0, -runC) * 0.24], 0, -runS * 0.35, 0, [0.98, 0.46, 0.20], [0.46, 0.28, 0.24]);
+        }
+        else if (floorMode === 12)
+        {
+            //================================================================================================================
+            // GAME 4: HYPER WARP TUBE — 3D OCTAGONAL NEON WARP-TUNNEL RUNNER (+X forward)
+            //================================================================================================================
+            const eye    = [-5.2, 0.0, 0.0];
+            const target = [26.0, 0.0, 0.0];
+            const vp     = mat4Multiply(mat4Perspective(fovDeg * Math.PI / 180.0, viewportAspect, 0.25, 160.0), mat4LookAt(eye, target, [0, 0, 1]));
+
+            gl.uniformMatrix4fv(uViewProjLoc, false, vp);
+            gl.uniform3fv(uCamPosLoc, eye);
+
+            gl.disable(gl.BLEND);
+            gl.depthMask(false);
+            gl.uniform1i(uPassLoc, 2);
+            gl.uniformMatrix4fv(uModelLoc, false, mat4Identity());
+            gl.bindVertexArray(this.meshes.floorQuad.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.meshes.floorQuad.vertexCount);
+            gl.depthMask(true);
+
+            gl.uniform1i(uPassLoc, 0);
+            gl.uniform1f(uAlphaLoc, 1.0);
+            const drawTubeBox = (pos, rollX, col, scl) => {
+                let m = mat4Translate(pos[0], pos[1], pos[2]);
+                if (rollX !== 0.0) m = mat4Multiply(m, mat4RotateX(rollX));
+                m = mat4Multiply(m, mat4Scale(scl[0], scl[1], scl[2]));
+                gl.uniformMatrix4fv(uModelLoc, false, m);
+                gl.uniform3fv(uPaintLoc, col);
+                gl.bindVertexArray(this.meshes.unitColumn.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
+            };
+
+            const tubeR    = 4.6;
+            const depthOff = (config.arcadeWarpDepth ?? 0.0) % 4.0;
+            for (let si = 0; si < 8; si++)
+            {
+                const a = si * 0.78539816;
+                drawTubeBox([24.0, Math.cos(a) * tubeR, Math.sin(a) * tubeR], 0.0,
+                    (si % 2 === 0) ? [0.16, 0.86, 0.98] : [0.88, 0.24, 0.92], [56.0, 0.16, 0.16]);
+            }
+            for (let di = 0; di < 10; di++)
+            {
+                const rx = 4.0 + di * 4.0 - depthOff;
+                for (let si = 0; si < 8; si++)
+                {
+                    const a = (si + 0.5) * 0.78539816;
+                    drawTubeBox([rx, Math.cos(a) * tubeR, Math.sin(a) * tubeR], a, [0.20, 0.58, 0.88], [0.14, 0.22, 3.6]);
+                }
+            }
+            const ringZ = config.arcadeWarpRingZ ?? [14.0, 26.0, 38.0, 50.0];
+            const gapS  = config.arcadeWarpGapSector ?? [0, 3, 6, 1];
+            for (let ri = 0; ri < 4; ri++)
+            {
+                const rz = ringZ[ri];
+                if (rz < 0.0 || rz > 48.0) continue;
+                const gap  = gapS[ri] % 8;
+                const gap2 = (gap + 1) % 8;
+                for (let si = 0; si < 8; si++)
+                {
+                    const isGap = (si === gap || si === gap2);
+                    const a = (si + 0.5) * 0.78539816;
+                    const rMid = isGap ? (tubeR - 0.15) : (tubeR - 1.15);
+                    drawTubeBox([rz, Math.cos(a) * rMid, Math.sin(a) * rMid], a,
+                        isGap ? [0.14, 0.94, 0.62] : [0.98, 0.18, 0.30],
+                        isGap ? [0.24, 0.22, 3.2] : [0.42, 1.95, 3.3]);
+                }
+            }
+            const pa = config.arcadeWarpAngleRad ?? 0.0;
+            const pr = tubeR - 1.05;
+            const shipCol = (config.arcadeWarpPhaseSec ?? 0.0) > 0.0 ? [1.0, 0.88, 0.28] : [0.22, 0.94, 0.98];
+            drawTubeBox([1.4, Math.cos(pa) * pr, Math.sin(pa) * pr], pa, shipCol, [1.95, 0.55, 1.35]);
+            drawTubeBox([0.4, Math.cos(pa) * pr, Math.sin(pa) * pr], pa, [0.98, 0.34, 0.88], [0.55, 0.38, 0.65]);
+        }
+        else if (floorMode === 13)
+        {
+            //================================================================================================================
+            // GAME 5: ORBIT PRISM BREAKER — 3D ISOMETRIC CRYSTAL BRICK BREAKER
+            //================================================================================================================
+            const eye    = [0.0, -16.8, 13.8];
+            const target = [0.0,  -0.4,  0.2];
+            const vp     = mat4Multiply(mat4Perspective(fovDeg * Math.PI / 180.0, viewportAspect, 0.25, 160.0), mat4LookAt(eye, target, [0, 0, 1]));
+
+            gl.uniformMatrix4fv(uViewProjLoc, false, vp);
+            gl.uniform3fv(uCamPosLoc, eye);
+            gl.uniform2f(uPlayerPosLoc, config.arcadePrismBallX ?? 0.0, config.arcadePrismBallY ?? -3.4);
+
+            gl.disable(gl.BLEND);
+            gl.uniform1i(uPassLoc, 1);
+            gl.uniformMatrix4fv(uModelLoc, false, mat4Identity());
+            gl.bindVertexArray(this.meshes.floorQuad.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.meshes.floorQuad.vertexCount);
+
+            gl.uniform1i(uPassLoc, 0);
+            gl.uniform1f(uAlphaLoc, 1.0);
+            const drawPrismBox = (pos, yaw, pitch, col, scl) => {
+                let m = mat4Translate(pos[0], pos[1], pos[2]);
+                if (yaw   !== 0.0) m = mat4Multiply(m, mat4RotateZ(yaw));
+                if (pitch !== 0.0) m = mat4Multiply(m, mat4RotateY(pitch));
+                m = mat4Multiply(m, mat4Scale(scl[0], scl[1], scl[2]));
+                gl.uniformMatrix4fv(uModelLoc, false, m);
+                gl.uniform3fv(uPaintLoc, col);
+                gl.bindVertexArray(this.meshes.unitColumn.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
+            };
+
+            const rowCols = [
+                [0.16, 0.92, 0.64], [0.18, 0.82, 0.98], [0.98, 0.68, 0.18], [0.96, 0.26, 0.72],
+            ];
+            const mask = config.arcadePrismBrickMask ?? 0x00FFFFFF;
+            for (let rw = 0; rw < 4; rw++)
+            {
+                for (let cl = 0; cl < 6; cl++)
+                {
+                    if ((mask & (1 << (rw * 6 + cl))) === 0) continue;
+                    drawPrismBox([-5.0 + cl * 2.0, 1.4 + rw * 1.25, 0.46], 0, 0, rowCols[rw], [1.78, 0.92, 0.68]);
+                }
+            }
+            drawPrismBox([config.arcadePrismPaddleX ?? 0.0, -5.2, 0.42], 0, 0, [0.24, 0.90, 0.98], [3.85, 0.65, 0.52]);
+            drawPrismBox([config.arcadePrismBallX ?? 0.0, config.arcadePrismBallY ?? -3.4, 0.55],
+                (reading.elapsedSeconds ?? 0.0) * 4.0, 0.785, [1.00, 0.88, 0.32], [0.66, 0.66, 0.66]);
         }
         else
         {

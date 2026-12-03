@@ -772,6 +772,74 @@ int main()
             return 1;
         }
 
+        // Game 4/6: Lumina Sprints 2.5D ("3D in 2D" Rayman-inspired platformer starring Pipa in Sunglass Canopy)
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeSelectGameLumina, AppCfg);
+        for (int Step = 0; Step < 14; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.03f, AppCfg);
+        }
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeTriggerBoost, AppCfg); // Jump!
+        for (int Step = 0; Step < 6; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.03f, AppCfg);
+        }
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeSecondaryAction, AppCfg); // Dash-Smack!
+        for (int Step = 0; Step < 3; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.03f, AppCfg);
+            AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        }
+        if (AppCfg.ArcadeLuminaScrollX <= 3.0f || AppCfg.ArcadeScorePoints == 0u)
+        {
+            std::cerr << "[FAIL] LuminaSprints25D did not advance Pipa along the 2.5D course!\n";
+            return 1;
+        }
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
+        if (!WriteUncompressedRgbaPng("/tmp/arcade_lumina.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Game 5/6: Hyper Warp Tube (3D Octagonal Neon Warp Tunnel)
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeSelectGameWarp, AppCfg);
+        for (int Step = 0; Step < 22; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.03f, AppCfg);
+            AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        }
+        if (AppCfg.ArcadeWarpDepth <= 5.0f)
+        {
+            std::cerr << "[FAIL] HyperWarpTube did not advance tunnel depth!\n";
+            return 1;
+        }
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
+        if (!WriteUncompressedRgbaPng("/tmp/arcade_warp.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Game 6/6: Orbit Prism Breaker (3D Isometric Crystal Brick Breaker)
+        CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::ArcadeSelectGamePrism, AppCfg);
+        for (int Step = 0; Step < 24; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.03f, AppCfg);
+            AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        }
+        RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut, StudioRgba, StudioW, StudioH);
+        if (!WriteUncompressedRgbaPng("/tmp/arcade_prism.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
         // Capture upgraded Climate 4-Zone Cabin Thermal Heatmap + Top-Down 3D X-Ray Ghost Cutaway
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectPageClimate, AppCfg);
         AppCfg.DriverTempCelsius    = 18.0f;

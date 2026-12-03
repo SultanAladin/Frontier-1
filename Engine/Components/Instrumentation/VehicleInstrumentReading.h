@@ -82,10 +82,13 @@ enum class CabinSeatingPreset : uint8_t
 
 enum class ArcadeGameSelection : uint8_t
 {
-    HighwayOutrun    = 0u, // Wangan 3D night highway traffic weaver + near-miss slipstream + twin nitro
-    TougeDriftArena  = 1u, // Real slip-angle 3D ControlVehicle drift gymkhana & glowing clipping zones
-    ParktronicSlalom = 2u, // Ultrasonic radar 3D precision slalom & target-bay parking challenge
-    Count            = 3u,
+    HighwayOutrun     = 0u, // Wangan 3D night highway traffic weaver + near-miss slipstream + twin nitro
+    TougeDriftArena   = 1u, // Real slip-angle 3D ControlVehicle drift gymkhana & glowing clipping zones
+    ParktronicSlalom  = 2u, // Ultrasonic radar 3D precision slalom & target-bay parking challenge
+    LuminaSprints25D  = 3u, // Rayman-inspired 2.5D (3D-in-2D) platformer starring Pipa in Sunglass Canopy
+    HyperWarpTube     = 4u, // 3D octagonal neon warp-tunnel reflex interceptor runner
+    OrbitPrismBreaker = 5u, // 3D isometric neon crystal brick & plasma-core breaker
+    Count             = 6u,
 };
 
 enum class VehicleDriveProfile : uint8_t
@@ -275,6 +278,10 @@ enum class HmiTouchCommand : uint8_t
     MessengerScrollThreadsDown    = 141u,
     MessengerChatScrollbarScrub   = 142u,
     MessengerThreadScrollbarScrub = 143u,
+    ArcadeSelectGameLumina        = 144u,
+    ArcadeSelectGameWarp          = 145u,
+    ArcadeSelectGamePrism         = 146u,
+    ArcadeSecondaryAction         = 147u,
 };
 
 enum class HudTouchCommand : uint8_t
@@ -435,6 +442,35 @@ struct HmiInteractiveConfiguration
     uint8_t                    ArcadeSlalomStageIndex   = 0u;    // [0..2] Chicane / Alley / Hairpin Dock
     float                      ArcadeSlalomFrontProx01  = 0.25f; // [0=Far, 1=Close] Ultrasonic front radar
     float                      ArcadeSlalomRearProx01   = 0.15f; // [0=Far, 1=Close] Ultrasonic rear radar
+
+    // Game 3: Lumina Sprints 2.5D (Rayman-style 3D-in-2D platformer starring Pipa the Lantern-Sprite)
+    float                      ArcadeLuminaScrollX      = 0.0f;
+    float                      ArcadeLuminaPlayerZ      = 1.85f;
+    float                      ArcadeLuminaVelZ         = 0.0f;
+    float                      ArcadeLuminaSpeedX       = 6.4f;
+    bool                       ArcadeLuminaGrounded     = true;
+    bool                       ArcadeLuminaGliding      = false;
+    float                      ArcadeLuminaDashSec      = 0.0f;
+    float                      ArcadeLuminaAnimPhase    = 0.0f;
+    uint16_t                   ArcadeLuminaChimeMask    = 0u;
+    uint8_t                    ArcadeLuminaBeetleMask   = 0u;
+    uint32_t                   ArcadeLuminaChimesTotal  = 0u;
+
+    // Game 4: Hyper Warp Tube (3D Octagonal Neon Tunnel Runner)
+    float                      ArcadeWarpAngleRad       = 0.0f;
+    float                      ArcadeWarpVelRad         = 0.0f;
+    float                      ArcadeWarpDepth          = 0.0f;
+    float                      ArcadeWarpPhaseSec       = 0.0f;
+    std::array<float, 4u>      ArcadeWarpRingZ          { 14.0f, 26.0f, 38.0f, 50.0f };
+    std::array<uint8_t, 4u>    ArcadeWarpGapSector      { 0u, 3u, 6u, 2u };
+
+    // Game 5: Orbit Prism Breaker (3D Isometric Crystal Brick Breaker)
+    float                      ArcadePrismPaddleX       = 0.0f;
+    float                      ArcadePrismBallX         = 0.0f;
+    float                      ArcadePrismBallY         = -3.2f;
+    float                      ArcadePrismBallVx        = 4.6f;
+    float                      ArcadePrismBallVy        = 6.8f;
+    uint32_t                   ArcadePrismBrickMask     = 0x00FFFFFFu; // 24 crystal prism blocks (4 rows x 6 cols)
 
     float                      RadioFrequencyMhz        = 98.4f;
     uint8_t                    StorageSelectedSlot      = 0u;    // [0..4]

@@ -408,7 +408,7 @@ void CenterConsoleHmiEncoder::AdvanceApplicationTimeline(
             }
             InOutConfiguration.ArcadeBestPoints = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
         }
-        else
+        else if (InOutConfiguration.ArcadeSelectedGame == ArcadeGameSelection::ParktronicSlalom)
         {
             // Game 2: Parktronic Slalom & Precision Bay Challenge (Ultrasonic Proximity Radar!)
             const float GearSign   = InOutConfiguration.ArcadeSlalomReverseGear ? -1.0f : 1.0f;
@@ -468,6 +468,257 @@ void CenterConsoleHmiEncoder::AdvanceApplicationTimeline(
                 InOutConfiguration.ArcadeSlalomPosY       = (InOutConfiguration.ArcadeSlalomStageIndex == 1u) ? 2.6f : -2.6f;
                 InOutConfiguration.ArcadeSlalomHeadingRad = 0.0f;
             }
+        }
+        else if (InOutConfiguration.ArcadeSelectedGame == ArcadeGameSelection::LuminaSprints25D)
+        {
+            // Game 3: LUMINA SPRINTS 2.5D — Rayman-Origins-style 3D-in-2D platformer starring Pipa the Lantern-Sprite!
+            if (InOutConfiguration.ArcadeLuminaDashSec > 0.0f)
+                InOutConfiguration.ArcadeLuminaDashSec = std::max(0.0f, InOutConfiguration.ArcadeLuminaDashSec - Dt);
+
+            const float LaneSpeedBias = (InOutConfiguration.ArcadePlayerLane == 0) ? 4.4f
+                : ((InOutConfiguration.ArcadePlayerLane == 2) ? 9.2f : 6.8f);
+            const float DashBoost = (InOutConfiguration.ArcadeLuminaDashSec > 0.0f) ? 6.5f : 0.0f;
+            const float TargetSpd = LaneSpeedBias + DashBoost;
+            InOutConfiguration.ArcadeLuminaSpeedX += (TargetSpd - InOutConfiguration.ArcadeLuminaSpeedX) * std::min(1.0f, Dt * 7.5f);
+
+            const float PrevScroll = InOutConfiguration.ArcadeLuminaScrollX;
+            InOutConfiguration.ArcadeLuminaScrollX += InOutConfiguration.ArcadeLuminaSpeedX * Dt;
+            InOutConfiguration.ArcadeLuminaAnimPhase += Dt * (InOutConfiguration.ArcadeLuminaSpeedX * 1.45f);
+            InOutConfiguration.ArcadeScorePoints += static_cast<uint32_t>(Dt * InOutConfiguration.ArcadeLuminaSpeedX * 4.0f);
+
+            const float Period = 48.0f;
+            const int PrevCycle = static_cast<int>(std::floor(PrevScroll / Period));
+            const int CurCycle  = static_cast<int>(std::floor(InOutConfiguration.ArcadeLuminaScrollX / Period));
+            if (CurCycle != PrevCycle)
+            {
+                InOutConfiguration.ArcadeLuminaChimeMask  = 0u;
+                InOutConfiguration.ArcadeLuminaBeetleMask = 0u;
+            }
+            const float LocalX = std::fmod(InOutConfiguration.ArcadeLuminaScrollX, Period);
+
+            // 5 Beveled Mossy-Jade Floating Platforms in Sunglass Canopy (x0, x1, topZ)
+            struct LumPlatform { float X0, X1, Z; };
+            static constexpr std::array<LumPlatform, 5u> kPlats {{
+                {  0.0f, 10.6f, 1.4f },
+                { 12.2f, 20.2f, 2.4f },
+                { 21.8f, 28.8f, 3.6f },
+                { 30.4f, 39.2f, 2.0f },
+                { 40.8f, 47.4f, 1.5f },
+            }};
+
+            // Gravity (gentle helicopter leaf-rotor glide when Gliding & descending!)
+            const float Gravity = (InOutConfiguration.ArcadeLuminaGliding && InOutConfiguration.ArcadeLuminaVelZ < 0.0f) ? -5.8f : -28.0f;
+            const float PrevZ   = InOutConfiguration.ArcadeLuminaPlayerZ;
+            InOutConfiguration.ArcadeLuminaVelZ    += Gravity * Dt;
+            if (InOutConfiguration.ArcadeLuminaGliding && InOutConfiguration.ArcadeLuminaVelZ < -2.6f)
+                InOutConfiguration.ArcadeLuminaVelZ = -2.6f;
+            InOutConfiguration.ArcadeLuminaPlayerZ += InOutConfiguration.ArcadeLuminaVelZ * Dt;
+            InOutConfiguration.ArcadeLuminaGrounded = false;
+
+            for (const auto& P : kPlats)
+            {
+                if (LocalX >= P.X0 - 0.35f && LocalX <= P.X1 + 0.35f)
+                {
+                    if (PrevZ >= P.Z - 0.15f && InOutConfiguration.ArcadeLuminaPlayerZ <= P.Z + 0.05f && InOutConfiguration.ArcadeLuminaVelZ <= 0.0f)
+                    {
+                        InOutConfiguration.ArcadeLuminaPlayerZ  = P.Z;
+                        InOutConfiguration.ArcadeLuminaVelZ     = 0.0f;
+                        InOutConfiguration.ArcadeLuminaGrounded = true;
+                        InOutConfiguration.ArcadeLuminaGliding  = false;
+                    }
+                }
+            }
+
+            // 2 Bouncy Crimson Mushroom-Drum Trampolines
+            static constexpr std::array<std::pair<float, float>, 2u> kMushrooms {{ { 18.6f, 2.4f }, { 37.8f, 2.0f } }};
+            for (const auto& M : kMushrooms)
+            {
+                if (std::fabs(LocalX - M.first) < 1.05f && std::fabs(InOutConfiguration.ArcadeLuminaPlayerZ - M.second) < 0.85f && InOutConfiguration.ArcadeLuminaVelZ <= 1.0f)
+                {
+                    InOutConfiguration.ArcadeLuminaVelZ         = 14.6f;
+                    InOutConfiguration.ArcadeLuminaGrounded     = false;
+                    InOutConfiguration.ArcadeLuminaGliding      = false;
+                    InOutConfiguration.ArcadeNearMissFlashSec   = 0.65f;
+                    InOutConfiguration.ArcadeScorePoints       += 150u * InOutConfiguration.ArcadeComboMultiplier;
+                }
+            }
+
+            // 12 Floating Golden Sun-Chimes (Rayman-style Lum jump arcs!)
+            static constexpr std::array<std::pair<float, float>, 12u> kChimes {{
+                {  4.0f, 2.6f }, {  6.0f, 3.1f }, {  8.0f, 2.6f },
+                { 11.4f, 4.2f }, { 14.8f, 3.6f }, { 16.8f, 4.0f },
+                { 20.8f, 5.4f }, { 25.0f, 4.9f }, { 29.6f, 4.5f },
+                { 33.8f, 3.2f }, { 39.8f, 4.8f }, { 44.2f, 2.8f },
+            }};
+            const float CollectR = (InOutConfiguration.ArcadeLuminaDashSec > 0.0f) ? 2.4f : 1.45f;
+            for (uint16_t Ci = 0u; Ci < 12u; ++Ci)
+            {
+                const uint16_t Bit = static_cast<uint16_t>(1u << Ci);
+                if ((InOutConfiguration.ArcadeLuminaChimeMask & Bit) != 0u) continue;
+                if (std::hypot(LocalX - kChimes[Ci].first, (InOutConfiguration.ArcadeLuminaPlayerZ + 0.75f) - kChimes[Ci].second) < CollectR)
+                {
+                    InOutConfiguration.ArcadeLuminaChimeMask  |= Bit;
+                    InOutConfiguration.ArcadeLuminaChimesTotal += 1u;
+                    InOutConfiguration.ArcadeComboMultiplier   = std::min<uint8_t>(8u, static_cast<uint8_t>(InOutConfiguration.ArcadeComboMultiplier + 1u));
+                    InOutConfiguration.ArcadeComboTimerSec     = 4.2f;
+                    InOutConfiguration.ArcadeScorePoints      += 100u * InOutConfiguration.ArcadeComboMultiplier;
+                }
+            }
+
+            // 3 Patrolling Obsidian Bramble-Beetles (Stomp or Dash-Smack to defeat!)
+            static constexpr std::array<std::pair<float, float>, 3u> kBeetles {{ { 7.6f, 1.4f }, { 15.8f, 2.4f }, { 34.6f, 2.0f } }};
+            for (uint8_t Bi = 0u; Bi < 3u; ++Bi)
+            {
+                const uint8_t Bit = static_cast<uint8_t>(1u << Bi);
+                if ((InOutConfiguration.ArcadeLuminaBeetleMask & Bit) != 0u) continue;
+                const float Bx = kBeetles[Bi].first + std::sin(InOutConfiguration.ArcadeLuminaAnimPhase * 0.45f + Bi * 2.1f) * 1.4f;
+                const float Bz = kBeetles[Bi].second + 0.45f;
+                if (std::hypot(LocalX - Bx, (InOutConfiguration.ArcadeLuminaPlayerZ + 0.65f) - Bz) < 1.25f)
+                {
+                    if (InOutConfiguration.ArcadeLuminaDashSec > 0.0f || InOutConfiguration.ArcadeLuminaVelZ < -1.5f)
+                    {
+                        InOutConfiguration.ArcadeLuminaBeetleMask  |= Bit;
+                        InOutConfiguration.ArcadeLuminaVelZ         = std::max(InOutConfiguration.ArcadeLuminaVelZ, 10.5f);
+                        InOutConfiguration.ArcadeNearMissFlashSec   = 0.80f;
+                        InOutConfiguration.ArcadeComboMultiplier    = std::min<uint8_t>(8u, static_cast<uint8_t>(InOutConfiguration.ArcadeComboMultiplier + 1u));
+                        InOutConfiguration.ArcadeComboTimerSec      = 4.8f;
+                        InOutConfiguration.ArcadeScorePoints       += 300u * InOutConfiguration.ArcadeComboMultiplier;
+                    }
+                    else if (InOutConfiguration.ArcadeHitCooldownSec <= 0.0f)
+                    {
+                        InOutConfiguration.ArcadeHitCooldownSec  = 1.15f;
+                        InOutConfiguration.ArcadeComboMultiplier = 1u;
+                        if (InOutConfiguration.ArcadeShieldCount > 0u) --InOutConfiguration.ArcadeShieldCount;
+                        if (InOutConfiguration.ArcadeShieldCount == 0u) InOutConfiguration.ArcadeRoundOver = true;
+                    }
+                }
+            }
+
+            // Chasm recovery bubble bounce (classic Rayman friendly bounce-back if falling below -2.5m)
+            if (InOutConfiguration.ArcadeLuminaPlayerZ < -2.6f)
+            {
+                InOutConfiguration.ArcadeLuminaPlayerZ = 4.6f;
+                InOutConfiguration.ArcadeLuminaVelZ    = 2.0f;
+                InOutConfiguration.ArcadeLuminaGliding = true;
+                if (InOutConfiguration.ArcadeHitCooldownSec <= 0.0f)
+                {
+                    InOutConfiguration.ArcadeHitCooldownSec  = 1.2f;
+                    InOutConfiguration.ArcadeComboMultiplier = 1u;
+                    if (InOutConfiguration.ArcadeShieldCount > 0u) --InOutConfiguration.ArcadeShieldCount;
+                    if (InOutConfiguration.ArcadeShieldCount == 0u) InOutConfiguration.ArcadeRoundOver = true;
+                }
+            }
+            InOutConfiguration.ArcadeBestPoints = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
+        }
+        else if (InOutConfiguration.ArcadeSelectedGame == ArcadeGameSelection::HyperWarpTube)
+        {
+            // Game 4: HYPER WARP TUBE — 3D Octagonal Neon Tunnel Reflex Runner!
+            if (InOutConfiguration.ArcadeWarpPhaseSec > 0.0f)
+                InOutConfiguration.ArcadeWarpPhaseSec = std::max(0.0f, InOutConfiguration.ArcadeWarpPhaseSec - Dt);
+
+            const float TargetVel = static_cast<float>(InOutConfiguration.ArcadePlayerLane - 1) * 2.8f;
+            InOutConfiguration.ArcadeWarpVelRad   += (TargetVel - InOutConfiguration.ArcadeWarpVelRad) * std::min(1.0f, Dt * 9.0f);
+            InOutConfiguration.ArcadeWarpAngleRad += InOutConfiguration.ArcadeWarpVelRad * Dt;
+            const float WarpSpd = (InOutConfiguration.ArcadeWarpPhaseSec > 0.0f) ? 38.0f : 23.0f;
+            InOutConfiguration.ArcadeWarpDepth    += WarpSpd * Dt;
+            InOutConfiguration.ArcadeScorePoints  += static_cast<uint32_t>(Dt * WarpSpd * 3.5f * InOutConfiguration.ArcadeComboMultiplier);
+
+            const float Pi2 = 6.2831853f;
+            float NormAng = std::fmod(InOutConfiguration.ArcadeWarpAngleRad, Pi2);
+            if (NormAng < 0.0f) NormAng += Pi2;
+            const uint8_t PlayerSector = static_cast<uint8_t>(std::floor((NormAng / Pi2) * 8.0f)) % 8u;
+
+            for (size_t Ri = 0u; Ri < 4u; ++Ri)
+            {
+                InOutConfiguration.ArcadeWarpRingZ[Ri] -= WarpSpd * Dt;
+                if (InOutConfiguration.ArcadeWarpRingZ[Ri] < 0.5f)
+                {
+                    const uint8_t Gap = InOutConfiguration.ArcadeWarpGapSector[Ri] % 8u;
+                    const uint8_t Gap2 = static_cast<uint8_t>((Gap + 1u) % 8u);
+                    const bool Safe = (PlayerSector == Gap || PlayerSector == Gap2 || InOutConfiguration.ArcadeWarpPhaseSec > 0.0f);
+                    if (Safe)
+                    {
+                        InOutConfiguration.ArcadeComboMultiplier  = std::min<uint8_t>(8u, static_cast<uint8_t>(InOutConfiguration.ArcadeComboMultiplier + 1u));
+                        InOutConfiguration.ArcadeComboTimerSec    = 4.0f;
+                        InOutConfiguration.ArcadeNearMissFlashSec = 0.55f;
+                        InOutConfiguration.ArcadeScorePoints     += 200u * InOutConfiguration.ArcadeComboMultiplier;
+                    }
+                    else if (InOutConfiguration.ArcadeHitCooldownSec <= 0.0f)
+                    {
+                        InOutConfiguration.ArcadeHitCooldownSec  = 0.90f;
+                        InOutConfiguration.ArcadeComboMultiplier = 1u;
+                        if (InOutConfiguration.ArcadeShieldCount > 0u) --InOutConfiguration.ArcadeShieldCount;
+                        if (InOutConfiguration.ArcadeShieldCount == 0u) InOutConfiguration.ArcadeRoundOver = true;
+                    }
+                    InOutConfiguration.ArcadeWarpRingZ[Ri]      += 48.0f;
+                    InOutConfiguration.ArcadeSpawnSeed           = InOutConfiguration.ArcadeSpawnSeed * 1664525u + 1013904223u;
+                    InOutConfiguration.ArcadeWarpGapSector[Ri]   = static_cast<uint8_t>((InOutConfiguration.ArcadeSpawnSeed >> 16u) % 8u);
+                }
+            }
+            InOutConfiguration.ArcadeBestPoints = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
+        }
+        else
+        {
+            // Game 5: ORBIT PRISM BREAKER — 3D Isometric Neon Crystal Brick Breaker!
+            const float TargetPadX = static_cast<float>(InOutConfiguration.ArcadePlayerLane - 1) * 3.8f;
+            InOutConfiguration.ArcadePrismPaddleX += (TargetPadX - InOutConfiguration.ArcadePrismPaddleX) * std::min(1.0f, Dt * 11.0f);
+            InOutConfiguration.ArcadePrismPaddleX  = std::clamp(InOutConfiguration.ArcadePrismPaddleX, -5.2f, 5.2f);
+
+            const float SpdMul = (InOutConfiguration.ArcadeBoostRemainingSec > 0.0f) ? 1.35f : 1.0f;
+            InOutConfiguration.ArcadePrismBallX += InOutConfiguration.ArcadePrismBallVx * SpdMul * Dt;
+            InOutConfiguration.ArcadePrismBallY += InOutConfiguration.ArcadePrismBallVy * SpdMul * Dt;
+
+            if (InOutConfiguration.ArcadePrismBallX < -6.2f) { InOutConfiguration.ArcadePrismBallX = -6.2f; InOutConfiguration.ArcadePrismBallVx =  std::fabs(InOutConfiguration.ArcadePrismBallVx); }
+            if (InOutConfiguration.ArcadePrismBallX >  6.2f) { InOutConfiguration.ArcadePrismBallX =  6.2f; InOutConfiguration.ArcadePrismBallVx = -std::fabs(InOutConfiguration.ArcadePrismBallVx); }
+            if (InOutConfiguration.ArcadePrismBallY >  6.4f) { InOutConfiguration.ArcadePrismBallY =  6.4f; InOutConfiguration.ArcadePrismBallVy = -std::fabs(InOutConfiguration.ArcadePrismBallVy); }
+
+            // Paddle bounce at Y = -5.2
+            if (InOutConfiguration.ArcadePrismBallY < -4.9f && InOutConfiguration.ArcadePrismBallY > -5.7f && InOutConfiguration.ArcadePrismBallVy < 0.0f)
+            {
+                const float Offset = InOutConfiguration.ArcadePrismBallX - InOutConfiguration.ArcadePrismPaddleX;
+                if (std::fabs(Offset) < 2.25f)
+                {
+                    InOutConfiguration.ArcadePrismBallY  = -4.9f;
+                    InOutConfiguration.ArcadePrismBallVy =  std::fabs(InOutConfiguration.ArcadePrismBallVy);
+                    InOutConfiguration.ArcadePrismBallVx =  std::clamp(Offset * 3.1f, -7.2f, 7.2f);
+                }
+            }
+
+            // 24 Destructible 3D Crystal Prism Blocks (4 rows x 6 cols)
+            for (uint32_t Rw = 0u; Rw < 4u; ++Rw)
+            {
+                for (uint32_t Cl = 0u; Cl < 6u; ++Cl)
+                {
+                    const uint32_t Bit = 1u << (Rw * 6u + Cl);
+                    if ((InOutConfiguration.ArcadePrismBrickMask & Bit) == 0u) continue;
+                    const float Bx = -5.0f + static_cast<float>(Cl) * 2.0f;
+                    const float By =  1.4f + static_cast<float>(Rw) * 1.25f;
+                    if (std::fabs(InOutConfiguration.ArcadePrismBallX - Bx) < 1.05f && std::fabs(InOutConfiguration.ArcadePrismBallY - By) < 0.68f)
+                    {
+                        InOutConfiguration.ArcadePrismBrickMask   &= ~Bit;
+                        InOutConfiguration.ArcadePrismBallVy       = -InOutConfiguration.ArcadePrismBallVy;
+                        InOutConfiguration.ArcadeComboMultiplier   = std::min<uint8_t>(8u, static_cast<uint8_t>(InOutConfiguration.ArcadeComboMultiplier + 1u));
+                        InOutConfiguration.ArcadeComboTimerSec     = 4.5f;
+                        InOutConfiguration.ArcadeNearMissFlashSec  = 0.45f;
+                        InOutConfiguration.ArcadeScorePoints      += 150u * InOutConfiguration.ArcadeComboMultiplier;
+                    }
+                }
+            }
+            if (InOutConfiguration.ArcadePrismBrickMask == 0u)
+            {
+                InOutConfiguration.ArcadePrismBrickMask = 0x00FFFFFFu;
+                InOutConfiguration.ArcadeScorePoints   += 1000u;
+            }
+            if (InOutConfiguration.ArcadePrismBallY < -6.6f)
+            {
+                InOutConfiguration.ArcadePrismBallX  = InOutConfiguration.ArcadePrismPaddleX;
+                InOutConfiguration.ArcadePrismBallY  = -3.8f;
+                InOutConfiguration.ArcadePrismBallVy = 6.8f;
+                InOutConfiguration.ArcadeComboMultiplier = 1u;
+                if (InOutConfiguration.ArcadeShieldCount > 0u) --InOutConfiguration.ArcadeShieldCount;
+                if (InOutConfiguration.ArcadeShieldCount == 0u) InOutConfiguration.ArcadeRoundOver = true;
+            }
+            InOutConfiguration.ArcadeBestPoints = std::max(InOutConfiguration.ArcadeBestPoints, InOutConfiguration.ArcadeScorePoints);
         }
     }
 }
@@ -1512,49 +1763,56 @@ void CenterConsoleHmiEncoder::EncodeArcadeRacerPage(
     CommandCapsuleDescriptor ExitBtn {};
     ExitBtn.CenterX      = 92.0f;
     ExitBtn.CenterY      = 80.0f;
-    ExitBtn.WidthPx      = 82.0f;
-    ExitBtn.HeightPx     = 36.0f;
+    ExitBtn.CenterX      = 84.0f;
+    ExitBtn.WidthPx      = 66.0f;
+    ExitBtn.HeightPx     = 34.0f;
     ExitBtn.LabelText    = "Exit";
     ExitBtn.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack);
     ExitBtn.AccentTint   = Accent;
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::AndroidNavigateBack, ExitBtn);
 
-    // 3 Playable 3D Motorsport Game Mode Tabs!
+    // 6 Playable Flagship Games in Game Center (including Lumina 2.5D Rayman-style 3D-in-2D platformer!)
     struct GameTab
     {
         ArcadeGameSelection Mode;
         HmiTouchCommand     Cmd;
         const char*         Title;
+        float               WidthPx;
     };
-    static constexpr std::array<GameTab, 3u> kGameTabs {{
-        { ArcadeGameSelection::HighwayOutrun,    HmiTouchCommand::ArcadeSelectGameOutrun, "Wangan Outrun" },
-        { ArcadeGameSelection::TougeDriftArena,  HmiTouchCommand::ArcadeSelectGameDrift,  "Touge Drift" },
-        { ArcadeGameSelection::ParktronicSlalom, HmiTouchCommand::ArcadeSelectGameSlalom, "Slalom Park" },
+    static constexpr std::array<GameTab, 6u> kGameTabs {{
+        { ArcadeGameSelection::HighwayOutrun,     HmiTouchCommand::ArcadeSelectGameOutrun, "Outrun",      88.0f },
+        { ArcadeGameSelection::TougeDriftArena,   HmiTouchCommand::ArcadeSelectGameDrift,  "Drift",       80.0f },
+        { ArcadeGameSelection::ParktronicSlalom,  HmiTouchCommand::ArcadeSelectGameSlalom, "Slalom",      86.0f },
+        { ArcadeGameSelection::LuminaSprints25D,  HmiTouchCommand::ArcadeSelectGameLumina, "Lumina 2.5D", 116.0f },
+        { ArcadeGameSelection::HyperWarpTube,     HmiTouchCommand::ArcadeSelectGameWarp,   "Warp Tube",   104.0f },
+        { ArcadeGameSelection::OrbitPrismBreaker, HmiTouchCommand::ArcadeSelectGamePrism,  "Prism Break", 112.0f },
     }};
+    float TabCursorX = 128.0f;
     for (size_t Idx = 0u; Idx < kGameTabs.size(); ++Idx)
     {
         const bool Active = (Configuration.ArcadeSelectedGame == kGameTabs[Idx].Mode);
         CommandCapsuleDescriptor Tab {};
-        Tab.CenterX        = 244.0f + static_cast<float>(Idx) * 158.0f;
+        Tab.CenterX        = TabCursorX + 0.5f * kGameTabs[Idx].WidthPx;
         Tab.CenterY        = 80.0f;
-        Tab.WidthPx        = 148.0f;
-        Tab.HeightPx       = 36.0f;
+        Tab.WidthPx        = kGameTabs[Idx].WidthPx;
+        Tab.HeightPx       = 34.0f;
         Tab.LabelText      = kGameTabs[Idx].Title;
         Tab.FilledPrimary  = Active;
         Tab.HoveredFocus   = (Configuration.HoveredCommand == kGameTabs[Idx].Cmd);
-        Tab.AccentTint     = Accent;
-        Tab.TextScalePx    = 11.8f;
+        Tab.AccentTint     = (Idx == 3u) ? RgbaColor{ 0.18f, 0.88f, 0.64f, 1.0f } : Accent;
+        Tab.TextScalePx    = 10.6f;
         GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, kGameTabs[Idx].Cmd, Tab);
+        TabCursorX += kGameTabs[Idx].WidthPx + 8.0f;
     }
 
     char ScoreBuf[80] {};
-    std::snprintf(ScoreBuf, sizeof(ScoreBuf), "Score %u   |   %ux Chain   |   Best %u",
+    std::snprintf(ScoreBuf, sizeof(ScoreBuf), "Score %u  |  %ux  |  Best %u",
         Configuration.ArcadeScorePoints,
         std::max<uint32_t>(1u, Configuration.ArcadeComboMultiplier),
         Configuration.ArcadeBestPoints);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, ScoreBuf,
-        858.0f, 80.0f, 13.5f, { 0.98f, 0.86f, 0.42f, 1.0f }, TextHorizontalAlign::Center, 0.2f);
+        960.0f, 80.0f, 11.8f, { 0.98f, 0.86f, 0.42f, 1.0f }, TextHorizontalAlign::Center, 0.15f);
 
     // Shield pips on right of Game HUD
     for (uint8_t Sh = 0u; Sh < 3u; ++Sh)
@@ -1601,7 +1859,7 @@ void CenterConsoleHmiEncoder::EncodeArcadeRacerPage(
                 640.0f, 162.0f, 18.0f, Accent, TextHorizontalAlign::Center, 0.3f);
         }
     }
-    else
+    else if (Configuration.ArcadeSelectedGame == ArcadeGameSelection::ParktronicSlalom)
     {
         GraphicalInterfaceWidgets::AppendUltrasonicParkRadar(
             OutBuffer, 122.0f, 224.0f, 76.0f,
@@ -1623,14 +1881,59 @@ void CenterConsoleHmiEncoder::EncodeArcadeRacerPage(
                 640.0f, 162.0f, 18.5f, { 0.34f, 0.94f, 0.68f, 1.0f }, TextHorizontalAlign::Center, 0.3f);
         }
     }
+    else if (Configuration.ArcadeSelectedGame == ArcadeGameSelection::LuminaSprints25D)
+    {
+        char LuminaHud[96] {};
+        std::snprintf(LuminaHud, sizeof(LuminaHud),
+            "SUNGLASS CANOPY 2.5D   |   Pipa Lantern-Sprite   |   Sun-Chimes: %u   |   %s",
+            Configuration.ArcadeLuminaChimesTotal,
+            Configuration.ArcadeLuminaGliding ? "LEAF-ROTOR GLIDE" : (Configuration.ArcadeLuminaDashSec > 0.0f ? "DASH SMACK!" : "SPRINT"));
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, LuminaHud,
+            640.0f, 132.0f, 13.8f, { 0.98f, 0.94f, 0.72f, 0.96f }, TextHorizontalAlign::Center, 0.14f);
+        if (Configuration.ArcadeNearMissFlashSec > 0.0f)
+        {
+            ModularGaugeComponents::AppendCharacterRun(
+                OutBuffer, Typeface, "SUN-CHIME BURST  +300!",
+                640.0f, 160.0f, 17.5f, { 0.24f, 0.96f, 0.68f, 1.0f }, TextHorizontalAlign::Center, 0.25f);
+        }
+    }
+    else if (Configuration.ArcadeSelectedGame == ArcadeGameSelection::HyperWarpTube)
+    {
+        char WarpHud[96] {};
+        std::snprintf(WarpHud, sizeof(WarpHud),
+            "OCTAGONAL WARP TUBE   |   Depth %d m   |   %s",
+            static_cast<int>(Configuration.ArcadeWarpDepth),
+            (Configuration.ArcadeWarpPhaseSec > 0.0f) ? "PHASE-SHIFT ACTIVE!" : "Align with Cyan Gap Sector");
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, WarpHud,
+            640.0f, 132.0f, 14.2f, { 0.42f, 0.92f, 1.0f, 0.96f }, TextHorizontalAlign::Center, 0.18f);
+    }
+    else
+    {
+        uint32_t LeftBricks = 0u;
+        for (uint32_t Bi = 0u; Bi < 24u; ++Bi) if ((Configuration.ArcadePrismBrickMask & (1u << Bi)) != 0u) ++LeftBricks;
+        char PrismHud[80] {};
+        std::snprintf(PrismHud, sizeof(PrismHud), "ORBIT PRISM BREAKER 3D   |   Crystal Cores Left: %u / 24", LeftBricks);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, PrismHud,
+            640.0f, 132.0f, 14.2f, { 0.96f, 0.72f, 0.98f, 0.96f }, TextHorizontalAlign::Center, 0.16f);
+    }
 
     // Bottom Tactile Game Controls
+    const bool IsLumina = (Configuration.ArcadeSelectedGame == ArcadeGameSelection::LuminaSprints25D);
+    const bool IsWarp   = (Configuration.ArcadeSelectedGame == ArcadeGameSelection::HyperWarpTube);
+    const bool IsPrism  = (Configuration.ArcadeSelectedGame == ArcadeGameSelection::OrbitPrismBreaker);
+
     CommandCapsuleDescriptor LeftPad {};
     LeftPad.CenterX      = 144.0f;
     LeftPad.CenterY      = 612.0f;
     LeftPad.WidthPx      = 156.0f;
     LeftPad.HeightPx     = 44.0f;
-    LeftPad.LabelText    = (Configuration.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena) ? "< Tighten line" : "< Steer left";
+    LeftPad.LabelText    = IsLumina ? "< Brake Pace"
+        : (IsWarp ? "< Roll Left"
+            : (IsPrism ? "< Slide Left"
+                : ((Configuration.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena) ? "< Tighten line" : "< Steer left")));
     LeftPad.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::ArcadeSteerLeft);
     LeftPad.AccentTint   = Accent;
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ArcadeSteerLeft, LeftPad);
@@ -1645,24 +1948,44 @@ void CenterConsoleHmiEncoder::EncodeArcadeRacerPage(
         GearPad.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ArcadeToggleGearReverse);
         GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ArcadeToggleGearReverse, GearPad);
     }
+    else if (IsLumina)
+    {
+        CommandCapsuleDescriptor DashPad = LeftPad;
+        DashPad.CenterX        = 836.0f;
+        DashPad.WidthPx        = 152.0f;
+        DashPad.LabelText      = (Configuration.ArcadeLuminaDashSec > 0.0f) ? "SMACKING!" : "Dash Smack";
+        DashPad.SelectedActive = (Configuration.ArcadeLuminaDashSec > 0.0f);
+        DashPad.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ArcadeSecondaryAction);
+        DashPad.AccentTint     = { 0.98f, 0.72f, 0.18f, 1.0f };
+        GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ArcadeSecondaryAction, DashPad);
+    }
 
     CommandCapsuleDescriptor ActionPad = LeftPad;
     ActionPad.CenterX       = 1002.0f;
-    ActionPad.WidthPx       = 148.0f;
-    ActionPad.LabelText     = (Configuration.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena)
-        ? ((Configuration.ArcadeBoostRemainingSec > 0.0f) ? "Angle Kick!" : "Drift Kick")
-        : ((Configuration.ArcadeSelectedGame == ArcadeGameSelection::ParktronicSlalom)
-            ? "Pulse Throttle"
-            : ((Configuration.ArcadeBoostRemainingSec > 0.0f) ? "Nitro active!" : "Twin Nitro"));
+    ActionPad.WidthPx       = 152.0f;
+    ActionPad.LabelText     = IsLumina
+        ? (Configuration.ArcadeLuminaGrounded ? "Jump Up" : (Configuration.ArcadeLuminaGliding ? "Gliding!" : "Leaf Glide"))
+        : (IsWarp
+            ? ((Configuration.ArcadeWarpPhaseSec > 0.0f) ? "Phase Active!" : "Phase Shift")
+            : (IsPrism
+                ? "Hyper Orb"
+                : ((Configuration.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena)
+                    ? ((Configuration.ArcadeBoostRemainingSec > 0.0f) ? "Angle Kick!" : "Drift Kick")
+                    : ((Configuration.ArcadeSelectedGame == ArcadeGameSelection::ParktronicSlalom)
+                        ? "Pulse Throttle"
+                        : ((Configuration.ArcadeBoostRemainingSec > 0.0f) ? "Nitro active!" : "Twin Nitro")))));
     ActionPad.FilledPrimary = true;
     ActionPad.HoveredFocus  = (Configuration.HoveredCommand == HmiTouchCommand::ArcadeTriggerBoost);
-    ActionPad.AccentTint    = Accent;
+    ActionPad.AccentTint    = IsLumina ? RgbaColor{ 0.18f, 0.88f, 0.64f, 1.0f } : Accent;
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ArcadeTriggerBoost, ActionPad);
 
     CommandCapsuleDescriptor RightPad = LeftPad;
     RightPad.CenterX      = 1164.0f;
     RightPad.WidthPx      = 152.0f;
-    RightPad.LabelText    = (Configuration.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena) ? "Swing wide >" : "Steer right >";
+    RightPad.LabelText    = IsLumina ? "Sprint Fast >"
+        : (IsWarp ? "Roll Right >"
+            : (IsPrism ? "Slide Right >"
+                : ((Configuration.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena) ? "Swing wide >" : "Steer right >")));
     RightPad.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::ArcadeSteerRight);
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ArcadeSteerRight, RightPad);
 
@@ -3646,14 +3969,20 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             break;
         }
 
-        // Game Center (3-Game 3D ControlVehicle Motorsport Suite)
+        // Game Center (6-Game 3D & 2.5D Flagship Arcade Suite)
         case HmiTouchCommand::ArcadeSelectGameOutrun:
         case HmiTouchCommand::ArcadeSelectGameDrift:
         case HmiTouchCommand::ArcadeSelectGameSlalom:
+        case HmiTouchCommand::ArcadeSelectGameLumina:
+        case HmiTouchCommand::ArcadeSelectGameWarp:
+        case HmiTouchCommand::ArcadeSelectGamePrism:
         {
             if (Command == HmiTouchCommand::ArcadeSelectGameOutrun)      InOutConfiguration.ArcadeSelectedGame = ArcadeGameSelection::HighwayOutrun;
             else if (Command == HmiTouchCommand::ArcadeSelectGameDrift)  InOutConfiguration.ArcadeSelectedGame = ArcadeGameSelection::TougeDriftArena;
-            else                                                         InOutConfiguration.ArcadeSelectedGame = ArcadeGameSelection::ParktronicSlalom;
+            else if (Command == HmiTouchCommand::ArcadeSelectGameSlalom) InOutConfiguration.ArcadeSelectedGame = ArcadeGameSelection::ParktronicSlalom;
+            else if (Command == HmiTouchCommand::ArcadeSelectGameLumina) InOutConfiguration.ArcadeSelectedGame = ArcadeGameSelection::LuminaSprints25D;
+            else if (Command == HmiTouchCommand::ArcadeSelectGameWarp)   InOutConfiguration.ArcadeSelectedGame = ArcadeGameSelection::HyperWarpTube;
+            else                                                         InOutConfiguration.ArcadeSelectedGame = ArcadeGameSelection::OrbitPrismBreaker;
             InOutConfiguration.ArcadeRoundOver          = false;
             InOutConfiguration.ArcadeShieldCount        = 3u;
             InOutConfiguration.ArcadePlayerLane         = 1;
@@ -3666,8 +3995,45 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             InOutConfiguration.ArcadeSlalomPosY         = -2.4f;
             InOutConfiguration.ArcadeSlalomHeadingRad   = 0.0f;
             InOutConfiguration.ArcadeSlalomReverseGear  = false;
+            InOutConfiguration.ArcadeLuminaScrollX      = 2.2f;
+            InOutConfiguration.ArcadeLuminaPlayerZ      = 1.4f;
+            InOutConfiguration.ArcadeLuminaVelZ         = 0.0f;
+            InOutConfiguration.ArcadeLuminaGrounded     = true;
+            InOutConfiguration.ArcadeLuminaGliding      = false;
+            InOutConfiguration.ArcadeLuminaDashSec      = 0.0f;
+            InOutConfiguration.ArcadeLuminaChimeMask    = 0u;
+            InOutConfiguration.ArcadeLuminaBeetleMask   = 0u;
+            InOutConfiguration.ArcadeWarpAngleRad       = 0.0f;
+            InOutConfiguration.ArcadeWarpVelRad         = 0.0f;
+            InOutConfiguration.ArcadeWarpDepth          = 0.0f;
+            InOutConfiguration.ArcadeWarpPhaseSec       = 0.0f;
+            InOutConfiguration.ArcadeWarpRingZ          = { 14.0f, 26.0f, 38.0f, 50.0f };
+            InOutConfiguration.ArcadePrismPaddleX       = 0.0f;
+            InOutConfiguration.ArcadePrismBallX         = 0.0f;
+            InOutConfiguration.ArcadePrismBallY         = -3.2f;
+            InOutConfiguration.ArcadePrismBallVx        = 4.6f;
+            InOutConfiguration.ArcadePrismBallVy        = 6.8f;
+            InOutConfiguration.ArcadePrismBrickMask     = 0x00FFFFFFu;
             break;
         }
+        case HmiTouchCommand::ArcadeSecondaryAction:
+            if (!InOutConfiguration.ArcadeRoundOver)
+            {
+                if (InOutConfiguration.ArcadeSelectedGame == ArcadeGameSelection::LuminaSprints25D)
+                {
+                    InOutConfiguration.ArcadeLuminaDashSec = 0.42f;
+                    InOutConfiguration.ArcadeLuminaVelZ    = std::max(InOutConfiguration.ArcadeLuminaVelZ, 2.2f);
+                }
+                else if (InOutConfiguration.ArcadeSelectedGame == ArcadeGameSelection::HyperWarpTube)
+                {
+                    InOutConfiguration.ArcadeWarpPhaseSec = 1.6f;
+                }
+                else
+                {
+                    InOutConfiguration.ArcadeBoostRemainingSec = 2.0f;
+                }
+            }
+            break;
         case HmiTouchCommand::ArcadeToggleGearReverse:
             InOutConfiguration.ArcadeSlalomReverseGear = !InOutConfiguration.ArcadeSlalomReverseGear;
             break;
@@ -3688,14 +4054,50 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
         case HmiTouchCommand::ArcadeSelectLane2:
             if (!InOutConfiguration.ArcadeRoundOver)
             {
-                InOutConfiguration.ArcadePlayerLane = static_cast<int8_t>(
-                    static_cast<uint8_t>(Command) - static_cast<uint8_t>(HmiTouchCommand::ArcadeSelectLane0));
+                if (InOutConfiguration.ArcadeSelectedGame == ArcadeGameSelection::LuminaSprints25D)
+                {
+                    if (InOutConfiguration.ArcadeLuminaGrounded)
+                    {
+                        InOutConfiguration.ArcadeLuminaVelZ     = 11.8f;
+                        InOutConfiguration.ArcadeLuminaGrounded = false;
+                        InOutConfiguration.ArcadeLuminaGliding  = false;
+                    }
+                    else
+                    {
+                        InOutConfiguration.ArcadeLuminaGliding = !InOutConfiguration.ArcadeLuminaGliding;
+                    }
+                }
+                else
+                {
+                    InOutConfiguration.ArcadePlayerLane = static_cast<int8_t>(
+                        static_cast<uint8_t>(Command) - static_cast<uint8_t>(HmiTouchCommand::ArcadeSelectLane0));
+                }
             }
             break;
         case HmiTouchCommand::ArcadeTriggerBoost:
-            if (!InOutConfiguration.ArcadeRoundOver && InOutConfiguration.ArcadeBoostRemainingSec <= 0.05f)
+            if (!InOutConfiguration.ArcadeRoundOver)
             {
-                InOutConfiguration.ArcadeBoostRemainingSec = 2.4f;
+                if (InOutConfiguration.ArcadeSelectedGame == ArcadeGameSelection::LuminaSprints25D)
+                {
+                    if (InOutConfiguration.ArcadeLuminaGrounded)
+                    {
+                        InOutConfiguration.ArcadeLuminaVelZ     = 11.8f;
+                        InOutConfiguration.ArcadeLuminaGrounded = false;
+                        InOutConfiguration.ArcadeLuminaGliding  = false;
+                    }
+                    else
+                    {
+                        InOutConfiguration.ArcadeLuminaGliding = !InOutConfiguration.ArcadeLuminaGliding;
+                    }
+                }
+                else if (InOutConfiguration.ArcadeSelectedGame == ArcadeGameSelection::HyperWarpTube)
+                {
+                    InOutConfiguration.ArcadeWarpPhaseSec = 1.6f;
+                }
+                else if (InOutConfiguration.ArcadeBoostRemainingSec <= 0.05f)
+                {
+                    InOutConfiguration.ArcadeBoostRemainingSec = 2.4f;
+                }
             }
             break;
         case HmiTouchCommand::ArcadePlayAgain:
@@ -3716,6 +4118,30 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             InOutConfiguration.ArcadeSlalomPosY         = -2.4f;
             InOutConfiguration.ArcadeSlalomHeadingRad   = 0.0f;
             InOutConfiguration.ArcadeSlalomReverseGear  = false;
+            // Game 3: Lumina Sprints 2.5D reset
+            InOutConfiguration.ArcadeLuminaScrollX      = 2.2f;
+            InOutConfiguration.ArcadeLuminaPlayerZ      = 1.40f;
+            InOutConfiguration.ArcadeLuminaVelZ         = 0.0f;
+            InOutConfiguration.ArcadeLuminaSpeedX       = 6.4f;
+            InOutConfiguration.ArcadeLuminaGrounded     = true;
+            InOutConfiguration.ArcadeLuminaGliding      = false;
+            InOutConfiguration.ArcadeLuminaDashSec      = 0.0f;
+            InOutConfiguration.ArcadeLuminaChimeMask    = 0u;
+            InOutConfiguration.ArcadeLuminaBeetleMask   = 0u;
+            InOutConfiguration.ArcadeLuminaChimesTotal  = 0u;
+            // Game 4: Hyper Warp Tube reset
+            InOutConfiguration.ArcadeWarpAngleRad       = 0.0f;
+            InOutConfiguration.ArcadeWarpDepth          = 0.0f;
+            InOutConfiguration.ArcadeWarpPhaseSec       = 0.0f;
+            InOutConfiguration.ArcadeWarpRingZ          = { 14.0f, 26.0f, 38.0f, 50.0f };
+            InOutConfiguration.ArcadeWarpGapSector      = { 0u, 3u, 6u, 1u };
+            // Game 5: Orbit Prism Breaker reset
+            InOutConfiguration.ArcadePrismPaddleX       = 0.0f;
+            InOutConfiguration.ArcadePrismBallX         = 0.0f;
+            InOutConfiguration.ArcadePrismBallY         = -3.4f;
+            InOutConfiguration.ArcadePrismBallVx        = 4.6f;
+            InOutConfiguration.ArcadePrismBallVy        = 6.2f;
+            InOutConfiguration.ArcadePrismBrickMask     = 0x00FFFFFFu;
             break;
 
         // Themes & Files

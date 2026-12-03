@@ -1073,10 +1073,13 @@ void RenderControlVehicleStudioRgba8(
     }
     else if (Config.ActivePage == HmiPageCategory::ArcadeRacerApp)
     {
-        if (Config.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena)       FloorMode = 7;
-        else if (Config.ArcadeSelectedGame == ArcadeGameSelection::ParktronicSlalom) FloorMode = 8;
-        else                                                                         FloorMode = 5;
-        FovDeg     = (FloorMode == 5) ? 38.0f : 34.0f;
+        if (Config.ArcadeSelectedGame == ArcadeGameSelection::TougeDriftArena)        FloorMode = 7;
+        else if (Config.ArcadeSelectedGame == ArcadeGameSelection::ParktronicSlalom)  FloorMode = 8;
+        else if (Config.ArcadeSelectedGame == ArcadeGameSelection::LuminaSprints25D)  FloorMode = 11;
+        else if (Config.ArcadeSelectedGame == ArcadeGameSelection::HyperWarpTube)     FloorMode = 12;
+        else if (Config.ArcadeSelectedGame == ArcadeGameSelection::OrbitPrismBreaker) FloorMode = 13;
+        else                                                                          FloorMode = 5;
+        FovDeg     = (FloorMode == 5) ? 38.0f : ((FloorMode == 12) ? 54.0f : 34.0f);
         ViewAspect = 1232.0f / 608.0f;
     }
 
@@ -1097,6 +1100,26 @@ void RenderControlVehicleStudioRgba8(
     {
         Eye    = { Config.ArcadeSlalomPosX - 10.6f, Config.ArcadeSlalomPosY * 0.55f - 4.2f, 6.80f };
         Target = { Config.ArcadeSlalomPosX +  4.8f, Config.ArcadeSlalomPosY * 0.35f,        0.65f };
+    }
+    else if (FloorMode == 11)
+    {
+        // 2.5D ("3D in 2D") Side-Scrolling Perspective Camera for LUMINA SPRINTS!
+        const float ScrollX = Config.ArcadeLuminaScrollX;
+        const float CamZ    = 2.65f + std::clamp(Config.ArcadeLuminaPlayerZ * 0.32f, 0.0f, 2.2f);
+        Eye    = { ScrollX + 3.2f, -15.6f, CamZ + 1.35f };
+        Target = { ScrollX + 4.0f,   0.0f, CamZ };
+    }
+    else if (FloorMode == 12)
+    {
+        // First-Person Chase Perspective down the 3D Octagonal Warp Tunnel (+X forward)
+        Eye    = { -5.2f, 0.0f, 0.0f };
+        Target = { 26.0f, 0.0f, 0.0f };
+    }
+    else if (FloorMode == 13)
+    {
+        // Angled 3D Isometric Arena Camera for ORBIT PRISM BREAKER
+        Eye    = { 0.0f, -16.8f, 13.8f };
+        Target = { 0.0f,  -0.4f,  0.2f };
     }
     else
     {
@@ -1135,6 +1158,39 @@ void RenderControlVehicleStudioRgba8(
                     BgG = 0.042f + 0.095f * (1.0f - SkyT);
                     BgB = 0.095f + 0.165f * (1.0f - SkyT);
                 }
+                else if (FloorMode == 11)
+                {
+                    // Lush Rayman-style Golden-Hour Sunset -> Deep Emerald-Teal Twilight Sky + Sun Disc + Valley Mist!
+                    const float Horizon = std::pow(1.0f - SkyT, 1.75f);
+                    BgR = 0.055f + 0.10f * (1.0f - SkyT) + 0.82f * Horizon;
+                    BgG = 0.220f + 0.26f * (1.0f - SkyT) + 0.42f * Horizon;
+                    BgB = 0.340f + 0.14f * (1.0f - SkyT) - 0.08f * Horizon;
+                    // Glowing Golden Sun Disc at upper-right
+                    const float SunD    = std::hypot((NdcX - 0.56f) * ViewAspect, NdcY - 0.44f);
+                    const float SunCore = std::clamp(1.0f - (SunD - 0.12f) / 0.06f, 0.0f, 1.0f);
+                    const float SunHalo = std::exp(-SunD * 2.4f) * 0.48f;
+                    BgR = std::min(1.0f, BgR + 0.98f * (SunCore * 0.85f + SunHalo));
+                    BgG = std::min(1.0f, BgG + 0.86f * (SunCore * 0.80f + SunHalo * 0.82f));
+                    BgB = std::min(1.0f, BgB + 0.48f * (SunCore * 0.60f + SunHalo * 0.45f));
+                    // Stylized layered parallax mist valley at bottom
+                    const float MistWave = std::sin(NdcX * 4.5f + Config.ArcadeLuminaScrollX * 0.08f) * 0.06f - 0.58f;
+                    if (NdcY < MistWave)
+                    {
+                        const float Mt = std::clamp((MistWave - NdcY) * 2.2f, 0.0f, 1.0f);
+                        BgR = BgR * (1.0f - Mt) + 0.08f * Mt;
+                        BgG = BgG * (1.0f - Mt) + 0.34f * Mt;
+                        BgB = BgB * (1.0f - Mt) + 0.42f * Mt;
+                    }
+                }
+                else if (FloorMode == 12)
+                {
+                    // Deep Cyber-Violet Warp Tunnel Abyss with blazing center portal glow
+                    const float Rad  = std::hypot(NdcX * ViewAspect, NdcY);
+                    const float Core = std::exp(-Rad * 2.8f);
+                    BgR = 0.030f + 0.24f * Core;
+                    BgG = 0.024f + 0.55f * Core;
+                    BgB = 0.085f + 0.78f * Core;
+                }
                 else
                 {
                     BgR = 0.024f + 0.032f * SkyT;
@@ -1144,8 +1200,8 @@ void RenderControlVehicleStudioRgba8(
                 BgA = 1.0f;
             }
 
-            // Intersect Z = 0 studio floor / highway asphalt
-            if (RayDir.Z < -1.0e-4f && Eye.Z > 0.0f)
+            // Intersect Z = 0 studio floor / highway asphalt (skipped on Lumina 2.5D sky-chasm & Warp Tube!)
+            if (RayDir.Z < -1.0e-4f && Eye.Z > 0.0f && FloorMode != 11 && FloorMode != 12)
             {
                 const float HitT = -Eye.Z / RayDir.Z;
                 if (HitT > 0.1f && HitT < 90.0f)
@@ -1258,7 +1314,26 @@ void RenderControlVehicleStudioRgba8(
                         Fr += 0.24f * (BayEdge + BayFill); Fg += 0.94f * (BayEdge + BayFill); Fb += 0.64f * (BayEdge + BayFill);
                         BgR = std::min(1.0f, Fr); BgG = std::min(1.0f, Fg); BgB = std::min(1.0f, Fb); BgA = 1.0f;
                     }
-                    else if (FloorMode != 5 && R < 16.0f)
+                    else if (FloorMode == 13 && std::fabs(Wx) < 7.2f && std::fabs(Wy) < 7.2f)
+                    {
+                        // Game 5: Orbit Prism Breaker 3D Isometric Neon Arena Floor
+                        DepthSs[Idx] = HitT;
+                        float Fr = 0.038f, Fg = 0.046f, Fb = 0.072f;
+                        const float Gx = std::fabs(Wx - std::round(Wx));
+                        const float Gy = std::fabs(Wy - std::round(Wy));
+                        const float Grid = std::max(std::clamp(1.0f - Gx / 0.035f, 0.0f, 1.0f), std::clamp(1.0f - Gy / 0.035f, 0.0f, 1.0f)) * 0.22f;
+                        Fr += 0.16f * Grid; Fg += 0.62f * Grid; Fb += 0.95f * Grid;
+                        const float Border = std::max(
+                            std::clamp(1.0f - std::fabs(std::fabs(Wx) - 6.6f) / 0.18f, 0.0f, 1.0f),
+                            std::clamp(1.0f - std::fabs(Wy - 6.6f) / 0.18f, 0.0f, 1.0f));
+                        Fr += 0.24f * Border; Fg += 0.88f * Border; Fb += 0.98f * Border;
+                        // Subtle plasma orb floor reflection glow
+                        const float OrbD = std::hypot(Wx - Config.ArcadePrismBallX, Wy - Config.ArcadePrismBallY);
+                        const float OrbG = std::exp(-OrbD * 0.95f) * 0.45f;
+                        Fr += 0.96f * OrbG; Fg += 0.42f * OrbG; Fb += 0.98f * OrbG;
+                        BgR = std::min(1.0f, Fr); BgG = std::min(1.0f, Fg); BgB = std::min(1.0f, Fb); BgA = 1.0f;
+                    }
+                    else if (FloorMode != 5 && FloorMode != 13 && R < 16.0f)
                     {
                         DepthSs[Idx] = HitT;
                         const float Falloff = std::clamp(1.0f - (R - 3.5f) / 11.5f, 0.0f, 1.0f);
@@ -2035,6 +2110,231 @@ void RenderControlVehicleStudioRgba8(
             { Config.ArcadeSlalomPosX, Config.ArcadeSlalomPosY, 0.0f },
             Config.ArcadeSlalomHeadingRad, 0.0f, SpinAngle,
             { 0.78f, 0.82f, 0.88f }, true, false);
+    }
+    else if (FloorMode == 11)
+    {
+        //================================================================================================================
+        // GAME 3: LUMINA SPRINTS 2.5D ("3D IN 2D") — RAYMAN-INSPIRED PLATFORMER STARRING PIPA IN SUNGLASS CANOPY!
+        //================================================================================================================
+        const float ScrollX = Config.ArcadeLuminaScrollX;
+        const float Period  = 48.0f;
+        const int   BaseCyc = static_cast<int>(std::floor(ScrollX / Period));
+        const float Phase   = Config.ArcadeLuminaAnimPhase;
+
+        // 1. Background 3D Parallax Carved Limestone & Crystal Aqueduct Arches + Floating Sky Islands (Y = +8..+15)
+        for (int Ai = -1; Ai <= 6; ++Ai)
+        {
+            const float ArchX = std::floor(ScrollX / 12.0f) * 12.0f + static_cast<float>(Ai) * 12.0f;
+            // Twin aqueduct columns + crown lintel + luminous turquoise waterfall ribbon
+            RasterizeMeshInstance(Assets.UnitCube, { ArchX - 3.6f, 10.5f, 1.5f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.42f, 0.48f, 0.56f }, true, false, { 1.4f, 1.4f, 8.8f });
+            RasterizeMeshInstance(Assets.UnitCube, { ArchX + 3.6f, 10.5f, 1.5f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.42f, 0.48f, 0.56f }, true, false, { 1.4f, 1.4f, 8.8f });
+            RasterizeMeshInstance(Assets.UnitCube, { ArchX,        10.5f, 6.1f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.64f, 0.62f, 0.54f }, true, false, { 9.2f, 1.8f, 1.1f });
+            RasterizeMeshInstance(Assets.UnitCube, { ArchX,        10.6f, 1.8f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.16f, 0.86f, 0.88f }, true, false, { 2.2f, 0.35f, 8.2f });
+            // Floating distant mossy sky-island
+            const float IslZ = 6.8f + std::sin(static_cast<float>(Ai) * 1.9f) * 1.4f;
+            RasterizeMeshInstance(Assets.UnitCube, { ArchX + 6.0f, 14.5f, IslZ },        0.0f, 0.0f, 1.0f, 0.0f, { 0.36f, 0.42f, 0.50f }, true, false, { 4.2f, 2.2f, 1.2f });
+            RasterizeMeshInstance(Assets.UnitCube, { ArchX + 6.0f, 14.5f, IslZ + 0.68f },0.0f, 0.0f, 1.0f, 0.0f, { 0.18f, 0.78f, 0.54f }, true, false, { 4.5f, 2.4f, 0.38f });
+        }
+
+        // 2. Interactive 3D-in-2D Playable Layer (Y = 0) across current & adjacent 48m course cycles
+        struct LumPlatform { float X0, X1, Z; };
+        static constexpr std::array<LumPlatform, 5u> kPlats {{
+            {  0.0f, 10.6f, 1.4f },
+            { 12.2f, 20.2f, 2.4f },
+            { 21.8f, 28.8f, 3.6f },
+            { 30.4f, 39.2f, 2.0f },
+            { 40.8f, 47.4f, 1.5f },
+        }};
+        static constexpr std::array<std::pair<float, float>, 2u>  kMushrooms {{ { 18.6f, 2.4f }, { 37.8f, 2.0f } }};
+        static constexpr std::array<std::pair<float, float>, 12u> kChimes {{
+            {  4.0f, 2.6f }, {  6.0f, 3.1f }, {  8.0f, 2.6f },
+            { 11.4f, 4.2f }, { 14.8f, 3.6f }, { 16.8f, 4.0f },
+            { 20.8f, 5.4f }, { 25.0f, 4.9f }, { 29.6f, 4.5f },
+            { 33.8f, 3.2f }, { 39.8f, 4.8f }, { 44.2f, 2.8f },
+        }};
+        static constexpr std::array<std::pair<float, float>, 3u>  kBeetles {{ { 7.6f, 1.4f }, { 15.8f, 2.4f }, { 34.6f, 2.0f } }};
+
+        for (int Cyc = BaseCyc - 1; Cyc <= BaseCyc + 1; ++Cyc)
+        {
+            const float OffX = static_cast<float>(Cyc) * Period;
+            // Beveled 3D Mossy-Jade & Sandstone Floating Platforms
+            for (const auto& P : kPlats)
+            {
+                const float MidX = OffX + 0.5f * (P.X0 + P.X1);
+                const float LenX = (P.X1 - P.X0);
+                if (MidX + LenX * 0.5f < ScrollX - 10.0f || MidX - LenX * 0.5f > ScrollX + 20.0f) continue;
+                // Thick sculpted sandstone rock underside + emerald moss cap + hanging crystal pillar
+                RasterizeMeshInstance(Assets.UnitCube, { MidX, 0.0f, P.Z - 0.68f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.62f, 0.50f, 0.36f }, true, false, { LenX, 2.6f, 1.05f });
+                RasterizeMeshInstance(Assets.UnitCube, { MidX, 0.0f, P.Z - 0.14f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.14f, 0.82f, 0.46f }, true, false, { LenX + 0.24f, 2.85f, 0.32f });
+                RasterizeMeshInstance(Assets.UnitCube, { MidX, 0.0f, P.Z - 1.95f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.38f, 0.34f, 0.32f }, true, false, { LenX * 0.46f, 1.5f, 1.75f });
+            }
+
+            // Bouncy 3D Crimson-Spotted Mushroom-Drums
+            for (const auto& M : kMushrooms)
+            {
+                const float Mx = OffX + M.first;
+                if (Mx < ScrollX - 8.0f || Mx > ScrollX + 20.0f) continue;
+                RasterizeMeshInstance(Assets.UnitCylinder, { Mx, 0.0f, M.second + 0.28f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.94f, 0.88f, 0.74f }, true, false, { 0.45f, 0.45f, 0.56f });
+                RasterizeMeshInstance(Assets.UnitCylinder, { Mx, 0.0f, M.second + 0.64f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.96f, 0.22f, 0.28f }, true, false, { 1.38f, 1.38f, 0.30f });
+                RasterizeMeshInstance(Assets.UnitCube,     { Mx, -0.35f, M.second + 0.82f }, 0.4f, 0.0f, 1.0f, 0.0f, { 1.0f, 0.96f, 0.84f }, true, false, { 0.30f, 0.25f, 0.10f });
+            }
+
+            // Spinning 3D Golden Sun-Chimes (Rayman-style Lums!)
+            for (uint16_t Ci = 0u; Ci < 12u; ++Ci)
+            {
+                if (Cyc == BaseCyc && (Config.ArcadeLuminaChimeMask & static_cast<uint16_t>(1u << Ci)) != 0u) continue;
+                const float Cx = OffX + kChimes[Ci].first;
+                if (Cx < ScrollX - 8.0f || Cx > ScrollX + 20.0f) continue;
+                const float BobZ = kChimes[Ci].second + std::sin(Phase * 1.4f + static_cast<float>(Ci) * 0.8f) * 0.24f;
+                const float Spin = Phase * 1.2f + static_cast<float>(Ci) * 0.7f;
+                RasterizeMeshInstance(Assets.UnitCube, { Cx, 0.0f, BobZ }, Spin, 0.0f, 1.0f, 0.785f, { 1.0f, 0.86f, 0.20f }, true, false, { 0.56f, 0.56f, 0.56f });
+                RasterizeMeshInstance(Assets.UnitCube, { Cx, 0.0f, BobZ }, -Spin * 1.5f, 0.0f, 1.0f, 0.0f, { 0.36f, 0.98f, 0.82f }, true, false, { 0.30f, 0.30f, 0.82f });
+            }
+
+            // Patrolling 3D Obsidian Bramble-Beetles
+            for (uint8_t Bi = 0u; Bi < 3u; ++Bi)
+            {
+                if (Cyc == BaseCyc && (Config.ArcadeLuminaBeetleMask & static_cast<uint8_t>(1u << Bi)) != 0u) continue;
+                const float Bx = OffX + kBeetles[Bi].first + std::sin(Phase * 0.45f + Bi * 2.1f) * 1.4f;
+                if (Bx < ScrollX - 8.0f || Bx > ScrollX + 20.0f) continue;
+                const float Bz = kBeetles[Bi].second + 0.44f;
+                RasterizeMeshInstance(Assets.UnitCube, { Bx, 0.0f, Bz },         0.0f, 0.0f, 1.0f, 0.0f, { 0.24f, 0.10f, 0.34f }, true, false, { 1.10f, 0.86f, 0.72f });
+                RasterizeMeshInstance(Assets.UnitCube, { Bx, 0.0f, Bz + 0.42f }, 0.3f, 0.0f, 1.0f, 0.0f, { 0.98f, 0.58f, 0.14f }, true, false, { 0.52f, 0.32f, 0.28f });
+                RasterizeMeshInstance(Assets.UnitCube, { Bx - 0.52f, -0.24f, Bz + 0.08f }, 0.0f, 0.0f, 1.0f, 0.0f, { 1.0f, 0.20f, 0.28f }, true, false, { 0.18f, 0.18f, 0.18f });
+            }
+        }
+
+        // 3. ORIGINAL CHARACTER: "PIPA" THE FLOATING CERAMIC-JADE & GOLD LANTERN-SPRITE (Limbless Rayman-style 3D-in-2D charm!)
+        const float Px    = ScrollX;
+        const float Pz    = Config.ArcadeLuminaPlayerZ;
+        const float RunS  = std::sin(Phase * 2.4f);
+        const float RunC  = std::cos(Phase * 2.4f);
+        const float Bob   = Config.ArcadeLuminaGrounded ? std::fabs(RunS) * 0.14f : 0.0f;
+        const float Tilt  = (Config.ArcadeLuminaDashSec > 0.0f) ? 0.45f : (Config.ArcadeLuminaGliding ? -0.18f : 0.14f);
+
+        // Floating Teardrop Ceramic-Jade Torso + Glowing Golden Star-Core
+        RasterizeMeshInstance(Assets.UnitCylinder, { Px, 0.0f, Pz + 0.72f + Bob }, 0.0f, 0.0f, 1.0f, Tilt, { 0.12f, 0.80f, 0.70f }, true, false, { 0.68f, 0.62f, 0.82f });
+        RasterizeMeshInstance(Assets.UnitCube,     { Px + 0.22f, -0.26f, Pz + 0.74f + Bob }, 0.785f, 0.0f, 1.0f, 0.785f, { 1.0f, 0.88f, 0.24f }, true, false, { 0.32f, 0.16f, 0.32f });
+
+        // Floating Porcelain Lantern Head + Expressive Glowing Eyes + Spun-Gold Halo Crown
+        const float HeadZ = Pz + 1.56f + Bob * 1.15f;
+        RasterizeMeshInstance(Assets.UnitCylinder, { Px + 0.08f, 0.0f, HeadZ }, 0.0f, 0.0f, 1.0f, Tilt * 0.5f, { 0.98f, 0.95f, 0.88f }, true, false, { 0.68f, 0.66f, 0.60f });
+        RasterizeMeshInstance(Assets.UnitCube,     { Px + 0.36f, -0.18f, HeadZ + 0.06f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.06f, 0.16f, 0.24f }, true, false, { 0.14f, 0.16f, 0.22f });
+        RasterizeMeshInstance(Assets.UnitCube,     { Px + 0.41f, -0.18f, HeadZ + 0.10f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.34f, 0.98f, 0.90f }, true, false, { 0.08f, 0.10f, 0.10f });
+        RasterizeMeshInstance(Assets.UnitCylinder, { Px + 0.05f, 0.0f, HeadZ + 0.42f }, 0.0f, 0.0f, 1.0f, 0.0f, { 1.0f, 0.82f, 0.22f }, true, false, { 0.72f, 0.72f, 0.10f });
+
+        // Twin Floating Emerald Leaf-Fin Ear-Rotors (spin like a helicopter during Leaf-Rotor Glide!)
+        const float RotorYaw = Config.ArcadeLuminaGliding ? (Phase * 8.0f) : 0.25f;
+        for (int Side = -1; Side <= 1; Side += 2)
+        {
+            const float Lx = Px + std::cos(RotorYaw) * (Side * 0.62f);
+            const float Ly = std::sin(RotorYaw) * (Side * 0.62f);
+            RasterizeMeshInstance(Assets.UnitCube, { Lx, Ly, HeadZ + 0.54f }, RotorYaw, 0.0f, 1.0f, Config.ArcadeLuminaGliding ? 0.05f : (Side * 0.35f),
+                { 0.16f, 0.92f, 0.58f }, true, false, { 0.92f, 0.34f, 0.10f });
+        }
+
+        // Animated 3-Segment Flowing Coral-Gold Ribbon Scarf trailing behind Pipa
+        for (int Si = 1; Si <= 3; ++Si)
+        {
+            const float Sx = Px - 0.34f - static_cast<float>(Si) * 0.36f;
+            const float Sz = Pz + 1.08f + Bob + std::sin(Phase * 3.2f - static_cast<float>(Si) * 0.9f) * 0.16f;
+            RasterizeMeshInstance(Assets.UnitCube, { Sx, 0.08f, Sz }, 0.0f, 0.0f, 1.0f, 0.15f * std::cos(Phase * 3.0f),
+                { 0.98f, 0.38f + Si * 0.08f, 0.24f }, true, false, { 0.38f, 0.16f, 0.20f });
+        }
+
+        // Floating Detached Golden-Cuff Hands (punching forward with a Golden Energy Orb during Dash-Smack!)
+        const float HandReach = (Config.ArcadeLuminaDashSec > 0.0f) ? 1.15f : (0.38f + RunC * 0.32f);
+        RasterizeMeshInstance(Assets.UnitCube, { Px + HandReach, -0.52f, Pz + 0.78f + Bob }, 0.3f, 0.0f, 1.0f, 0.0f, { 1.0f, 0.84f, 0.24f }, true, false, { 0.34f, 0.30f, 0.30f });
+        RasterizeMeshInstance(Assets.UnitCube, { Px - HandReach * 0.6f, 0.52f, Pz + 0.72f + Bob }, -0.3f, 0.0f, 1.0f, 0.0f, { 1.0f, 0.84f, 0.24f }, true, false, { 0.32f, 0.28f, 0.28f });
+        if (Config.ArcadeLuminaDashSec > 0.0f)
+        {
+            RasterizeMeshInstance(Assets.UnitCube, { Px + 1.38f, -0.15f, Pz + 0.84f },  Phase * 5.0f, 0.0f, 1.0f, 0.785f, { 1.0f, 0.88f, 0.24f }, true, false, { 0.58f, 0.58f, 0.58f });
+            RasterizeMeshInstance(Assets.UnitCube, { Px + 1.38f, -0.15f, Pz + 0.84f }, -Phase * 6.5f, 0.0f, 1.0f, 0.0f,   { 0.32f, 0.98f, 0.88f }, true, false, { 0.38f, 0.38f, 0.76f });
+        }
+
+        // Floating Detached Winged Lantern Boots cycling joyfully underneath
+        RasterizeMeshInstance(Assets.UnitCube, { Px + RunS * 0.44f, -0.26f, Pz + 0.18f + std::max(0.0f, RunC) * 0.24f }, 0.0f, 0.0f, 1.0f, RunS * 0.35f, { 0.98f, 0.46f, 0.20f }, true, false, { 0.46f, 0.28f, 0.24f });
+        RasterizeMeshInstance(Assets.UnitCube, { Px - RunS * 0.44f,  0.26f, Pz + 0.18f + std::max(0.0f, -RunC) * 0.24f }, 0.0f, 0.0f, 1.0f, -RunS * 0.35f, { 0.98f, 0.46f, 0.20f }, true, false, { 0.46f, 0.28f, 0.24f });
+    }
+    else if (FloorMode == 12)
+    {
+        //================================================================================================================
+        // GAME 4: HYPER WARP TUBE — 3D OCTAGONAL NEON WARP-TUNNEL RUNNER (+X forward)
+        //================================================================================================================
+        const float TubeR = 4.6f;
+        const float DepthOff = std::fmod(Config.ArcadeWarpDepth, 4.0f);
+        // 8 Longitudinal Cyan/Magenta Neon Guide Rails
+        for (int Si = 0; Si < 8; ++Si)
+        {
+            const float A = static_cast<float>(Si) * 0.78539816f;
+            const Vec3f RailCol = (Si % 2 == 0) ? Vec3f{ 0.16f, 0.86f, 0.98f } : Vec3f{ 0.88f, 0.24f, 0.92f };
+            RasterizeMeshInstance(Assets.UnitCube, { 24.0f, std::cos(A) * TubeR, std::sin(A) * TubeR },
+                0.0f, 0.0f, 1.0f, 0.0f, RailCol, true, false, { 56.0f, 0.16f, 0.16f });
+        }
+        // Scrolling Octagon Depth Rings
+        for (int Di = 0; Di < 10; ++Di)
+        {
+            const float Rx = 4.0f + static_cast<float>(Di) * 4.0f - DepthOff;
+            for (int Si = 0; Si < 8; ++Si)
+            {
+                const float A = (static_cast<float>(Si) + 0.5f) * 0.78539816f;
+                RasterizeMeshInstance(Assets.UnitCube, { Rx, std::cos(A) * TubeR, std::sin(A) * TubeR },
+                    0.0f, 0.0f, 1.0f, 0.0f, { 0.20f, 0.58f, 0.88f }, true, false, { 0.14f, 0.22f, 3.6f }, false, A);
+            }
+        }
+        // 4 Approaching 3D Crimson Laser Barrier Rings (leaving 2-sector emerald safe gap!)
+        for (size_t Ri = 0u; Ri < 4u; ++Ri)
+        {
+            const float Rz = Config.ArcadeWarpRingZ[Ri];
+            if (Rz < 0.0f || Rz > 48.0f) continue;
+            const uint8_t Gap  = Config.ArcadeWarpGapSector[Ri] % 8u;
+            const uint8_t Gap2 = static_cast<uint8_t>((Gap + 1u) % 8u);
+            for (uint8_t Si = 0u; Si < 8u; ++Si)
+            {
+                const bool IsGap = (Si == Gap || Si == Gap2);
+                const float A = (static_cast<float>(Si) + 0.5f) * 0.78539816f;
+                const float Rmid = IsGap ? (TubeR - 0.15f) : (TubeR - 1.15f);
+                const Vec3f BCol = IsGap ? Vec3f{ 0.14f, 0.94f, 0.62f } : Vec3f{ 0.98f, 0.18f, 0.30f };
+                RasterizeMeshInstance(Assets.UnitCube, { Rz, std::cos(A) * Rmid, std::sin(A) * Rmid },
+                    0.0f, 0.0f, 1.0f, 0.0f, BCol, true, false,
+                    IsGap ? Vec3f{ 0.24f, 0.22f, 3.2f } : Vec3f{ 0.42f, 1.95f, 3.3f }, false, A);
+            }
+        }
+        // 3D Star-Interceptor Delta Craft hugging tunnel rim
+        const float Pa = Config.ArcadeWarpAngleRad;
+        const float Pr = TubeR - 1.05f;
+        const Vec3f ShipCol = (Config.ArcadeWarpPhaseSec > 0.0f) ? Vec3f{ 1.0f, 0.88f, 0.28f } : Vec3f{ 0.22f, 0.94f, 0.98f };
+        RasterizeMeshInstance(Assets.UnitCube, { 1.4f, std::cos(Pa) * Pr, std::sin(Pa) * Pr },
+            0.0f, 0.0f, 1.0f, 0.0f, ShipCol, true, false, { 1.95f, 0.55f, 1.35f }, false, Pa);
+        RasterizeMeshInstance(Assets.UnitCube, { 0.4f, std::cos(Pa) * Pr, std::sin(Pa) * Pr },
+            0.0f, 0.0f, 1.0f, 0.0f, { 0.98f, 0.34f, 0.88f }, true, false, { 0.55f, 0.38f, 0.65f }, false, Pa);
+    }
+    else if (FloorMode == 13)
+    {
+        //================================================================================================================
+        // GAME 5: ORBIT PRISM BREAKER — 3D ISOMETRIC CRYSTAL BRICK BREAKER
+        //================================================================================================================
+        static constexpr std::array<Vec3f, 4u> kRowCols {{
+            { 0.16f, 0.92f, 0.64f },
+            { 0.18f, 0.82f, 0.98f },
+            { 0.98f, 0.68f, 0.18f },
+            { 0.96f, 0.26f, 0.72f },
+        }};
+        for (uint32_t Rw = 0u; Rw < 4u; ++Rw)
+        {
+            for (uint32_t Cl = 0u; Cl < 6u; ++Cl)
+            {
+                if ((Config.ArcadePrismBrickMask & (1u << (Rw * 6u + Cl))) == 0u) continue;
+                const float Bx = -5.0f + static_cast<float>(Cl) * 2.0f;
+                const float By =  1.4f + static_cast<float>(Rw) * 1.25f;
+                RasterizeMeshInstance(Assets.UnitCube, { Bx, By, 0.46f }, 0.0f, 0.0f, 1.0f, 0.0f, kRowCols[Rw], true, false, { 1.78f, 0.92f, 0.68f });
+            }
+        }
+        // Metallic 3D Magnetic Paddle at Y = -5.2
+        RasterizeMeshInstance(Assets.UnitCube, { Config.ArcadePrismPaddleX, -5.2f, 0.42f }, 0.0f, 0.0f, 1.0f, 0.0f, { 0.24f, 0.90f, 0.98f }, true, false, { 3.85f, 0.65f, 0.52f });
+        // Blazing 3D Plasma Core Orb
+        RasterizeMeshInstance(Assets.UnitCube, { Config.ArcadePrismBallX, Config.ArcadePrismBallY, 0.55f },
+            static_cast<float>(Reading.ElapsedSeconds) * 4.0f, 0.0f, 1.0f, 0.785f, { 1.0f, 0.88f, 0.32f }, true, false, { 0.66f, 0.66f, 0.66f });
     }
     else
     {

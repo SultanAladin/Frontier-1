@@ -188,6 +188,10 @@ export const HmiCommand = Object.freeze({
     MessengerScrollThreadsDown:    149,
     MessengerChatScrollbarScrub:   150,
     MessengerThreadScrollbarScrub: 151,
+    ArcadeSelectGameLumina:        152,
+    ArcadeSelectGameWarp:          153,
+    ArcadeSelectGamePrism:         154,
+    ArcadeSecondaryAction:         155,
 });
 
 const kEditorialArticles = [
@@ -414,6 +418,29 @@ export class CenterConsoleHmiEncoder
         if (config.arcadeSlalomStageIndex === undefined)     config.arcadeSlalomStageIndex = 0;
         if (config.arcadeSlalomFrontProx01 === undefined)    config.arcadeSlalomFrontProx01 = 0.25;
         if (config.arcadeSlalomRearProx01 === undefined)     config.arcadeSlalomRearProx01 = 0.18;
+        if (config.arcadeLuminaScrollX === undefined)        config.arcadeLuminaScrollX = 2.2;
+        if (config.arcadeLuminaPlayerZ === undefined)        config.arcadeLuminaPlayerZ = 1.4;
+        if (config.arcadeLuminaVelZ === undefined)           config.arcadeLuminaVelZ = 0.0;
+        if (config.arcadeLuminaSpeedX === undefined)         config.arcadeLuminaSpeedX = 6.4;
+        if (config.arcadeLuminaGrounded === undefined)       config.arcadeLuminaGrounded = true;
+        if (config.arcadeLuminaGliding === undefined)        config.arcadeLuminaGliding = false;
+        if (config.arcadeLuminaDashSec === undefined)        config.arcadeLuminaDashSec = 0.0;
+        if (config.arcadeLuminaAnimPhase === undefined)      config.arcadeLuminaAnimPhase = 0.0;
+        if (config.arcadeLuminaChimeMask === undefined)      config.arcadeLuminaChimeMask = 0;
+        if (config.arcadeLuminaBeetleMask === undefined)     config.arcadeLuminaBeetleMask = 0;
+        if (config.arcadeLuminaChimesTotal === undefined)    config.arcadeLuminaChimesTotal = 0;
+        if (config.arcadeWarpAngleRad === undefined)         config.arcadeWarpAngleRad = 0.0;
+        if (config.arcadeWarpVelRad === undefined)           config.arcadeWarpVelRad = 0.0;
+        if (config.arcadeWarpDepth === undefined)            config.arcadeWarpDepth = 0.0;
+        if (config.arcadeWarpPhaseSec === undefined)         config.arcadeWarpPhaseSec = 0.0;
+        if (!Array.isArray(config.arcadeWarpRingZ))          config.arcadeWarpRingZ = [14.0, 26.0, 38.0, 50.0];
+        if (!Array.isArray(config.arcadeWarpGapSector))      config.arcadeWarpGapSector = [0, 3, 6, 2];
+        if (config.arcadePrismPaddleX === undefined)         config.arcadePrismPaddleX = 0.0;
+        if (config.arcadePrismBallX === undefined)           config.arcadePrismBallX = 0.0;
+        if (config.arcadePrismBallY === undefined)           config.arcadePrismBallY = -3.2;
+        if (config.arcadePrismBallVx === undefined)          config.arcadePrismBallVx = 4.6;
+        if (config.arcadePrismBallVy === undefined)          config.arcadePrismBallVy = 6.8;
+        if (config.arcadePrismBrickMask === undefined)       config.arcadePrismBrickMask = 0x00FFFFFF;
         if (config.radioFrequencyMhz === undefined)          config.radioFrequencyMhz = 98.4;
         if (config.storageSelectedIndex === undefined)       config.storageSelectedIndex = 0;
         if (!Array.isArray(config.navigationBackStack))      config.navigationBackStack = [];
@@ -694,7 +721,7 @@ export class CenterConsoleHmiEncoder
                 if (config.arcadeScorePoints > config.arcadeHighScorePoints)
                     config.arcadeHighScorePoints = config.arcadeScorePoints;
             }
-            else
+            else if (config.arcadeSelectedGame === 2)
             {
                 // Game 2: Parktronic Slalom & Target Bay Challenge (Live Ultrasonic Proximity!)
                 const gearSign  = config.arcadeSlalomReverseGear ? -1.0 : 1.0;
@@ -751,6 +778,236 @@ export class CenterConsoleHmiEncoder
                     config.arcadeSlalomPosY       = (config.arcadeSlalomStageIndex === 1) ? 2.6 : -2.6;
                     config.arcadeSlalomHeadingRad = 0.0;
                 }
+            }
+            else if (config.arcadeSelectedGame === 3)
+            {
+                // Game 3: LUMINA SPRINTS 2.5D — Rayman-Origins-style 3D-in-2D platformer starring Pipa the Lantern-Sprite!
+                if (config.arcadeLuminaDashSec > 0.0)
+                    config.arcadeLuminaDashSec = Math.max(0.0, config.arcadeLuminaDashSec - clampedDt);
+
+                const analogSpd = (config.arcadeSteerAnalog ?? 0.0) * 4.2;
+                const laneSpd   = (config.arcadePlayerLane === 0) ? 4.4 : ((config.arcadePlayerLane === 2) ? 9.2 : 6.8);
+                const dashBoost = (config.arcadeLuminaDashSec > 0.0) ? 6.5 : 0.0;
+                const targetSpd = Math.max(2.6, laneSpd + analogSpd + dashBoost);
+                config.arcadeLuminaSpeedX += (targetSpd - config.arcadeLuminaSpeedX) * Math.min(1.0, clampedDt * 7.5);
+
+                const prevScroll = config.arcadeLuminaScrollX;
+                config.arcadeLuminaScrollX   += config.arcadeLuminaSpeedX * clampedDt;
+                config.arcadeLuminaAnimPhase += clampedDt * (config.arcadeLuminaSpeedX * 1.45);
+                config.arcadeScorePoints     += Math.round(clampedDt * config.arcadeLuminaSpeedX * 4.0);
+
+                const period = 48.0;
+                if (Math.floor(prevScroll / period) !== Math.floor(config.arcadeLuminaScrollX / period))
+                {
+                    config.arcadeLuminaChimeMask  = 0;
+                    config.arcadeLuminaBeetleMask = 0;
+                }
+                const localX = ((config.arcadeLuminaScrollX % period) + period) % period;
+
+                const plats = [
+                    [ 0.0, 10.6, 1.4],
+                    [12.2, 20.2, 2.4],
+                    [21.8, 28.8, 3.6],
+                    [30.4, 39.2, 2.0],
+                    [40.8, 47.4, 1.5],
+                ];
+                const grav  = (config.arcadeLuminaGliding && config.arcadeLuminaVelZ < 0.0) ? -5.8 : -28.0;
+                const prevZ = config.arcadeLuminaPlayerZ;
+                config.arcadeLuminaVelZ += grav * clampedDt;
+                if (config.arcadeLuminaGliding && config.arcadeLuminaVelZ < -2.6) config.arcadeLuminaVelZ = -2.6;
+                config.arcadeLuminaPlayerZ += config.arcadeLuminaVelZ * clampedDt;
+                config.arcadeLuminaGrounded = false;
+
+                for (const [x0, x1, pz] of plats)
+                {
+                    if (localX >= x0 - 0.35 && localX <= x1 + 0.35 && prevZ >= pz - 0.15 && config.arcadeLuminaPlayerZ <= pz + 0.05 && config.arcadeLuminaVelZ <= 0.0)
+                    {
+                        config.arcadeLuminaPlayerZ  = pz;
+                        config.arcadeLuminaVelZ     = 0.0;
+                        config.arcadeLuminaGrounded = true;
+                        config.arcadeLuminaGliding  = false;
+                    }
+                }
+
+                for (const [mx, mz] of [[18.6, 2.4], [37.8, 2.0]])
+                {
+                    if (Math.abs(localX - mx) < 1.05 && Math.abs(config.arcadeLuminaPlayerZ - mz) < 0.85 && config.arcadeLuminaVelZ <= 1.0)
+                    {
+                        config.arcadeLuminaVelZ         = 14.6;
+                        config.arcadeLuminaGrounded     = false;
+                        config.arcadeLuminaGliding      = false;
+                        config.arcadeNearMissFlashSec   = 0.65;
+                        config.arcadeScorePoints       += 150 * config.arcadeComboMultiplier;
+                    }
+                }
+
+                const chimes = [
+                    [ 4.0, 2.6], [ 6.0, 3.1], [ 8.0, 2.6],
+                    [11.4, 4.2], [14.8, 3.6], [16.8, 4.0],
+                    [20.8, 5.4], [25.0, 4.9], [29.6, 4.5],
+                    [33.8, 3.2], [39.8, 4.8], [44.2, 2.8],
+                ];
+                const collectR = (config.arcadeLuminaDashSec > 0.0) ? 2.4 : 1.45;
+                for (let ci = 0; ci < chimes.length; ci++)
+                {
+                    const bit = 1 << ci;
+                    if ((config.arcadeLuminaChimeMask & bit) !== 0) continue;
+                    if (Math.hypot(localX - chimes[ci][0], (config.arcadeLuminaPlayerZ + 0.75) - chimes[ci][1]) < collectR)
+                    {
+                        config.arcadeLuminaChimeMask   |= bit;
+                        config.arcadeLuminaChimesTotal += 1;
+                        config.arcadeComboMultiplier    = Math.min(8, config.arcadeComboMultiplier + 1);
+                        config.arcadeComboTimerSec      = 4.2;
+                        config.arcadeScorePoints       += 100 * config.arcadeComboMultiplier;
+                    }
+                }
+
+                const beetles = [[7.6, 1.4], [15.8, 2.4], [34.6, 2.0]];
+                for (let bi = 0; bi < beetles.length; bi++)
+                {
+                    const bit = 1 << bi;
+                    if ((config.arcadeLuminaBeetleMask & bit) !== 0) continue;
+                    const bx = beetles[bi][0] + Math.sin(config.arcadeLuminaAnimPhase * 0.45 + bi * 2.1) * 1.4;
+                    const bz = beetles[bi][1] + 0.45;
+                    if (Math.hypot(localX - bx, (config.arcadeLuminaPlayerZ + 0.65) - bz) < 1.25)
+                    {
+                        if (config.arcadeLuminaDashSec > 0.0 || config.arcadeLuminaVelZ < -1.5)
+                        {
+                            config.arcadeLuminaBeetleMask  |= bit;
+                            config.arcadeLuminaVelZ         = Math.max(config.arcadeLuminaVelZ, 10.5);
+                            config.arcadeNearMissFlashSec   = 0.80;
+                            config.arcadeComboMultiplier    = Math.min(8, config.arcadeComboMultiplier + 1);
+                            config.arcadeComboTimerSec      = 4.8;
+                            config.arcadeScorePoints       += 300 * config.arcadeComboMultiplier;
+                        }
+                        else if (config.arcadeHitCooldownSec <= 0.0)
+                        {
+                            config.arcadeHitCooldownSec  = 1.15;
+                            config.arcadeComboMultiplier = 1;
+                            if (config.arcadeShieldCount > 0) config.arcadeShieldCount -= 1;
+                            if (config.arcadeShieldCount === 0) config.arcadeRoundOver = true;
+                        }
+                    }
+                }
+
+                if (config.arcadeLuminaPlayerZ < -2.6)
+                {
+                    config.arcadeLuminaPlayerZ = 4.6;
+                    config.arcadeLuminaVelZ    = 2.0;
+                    config.arcadeLuminaGliding = true;
+                    if (config.arcadeHitCooldownSec <= 0.0)
+                    {
+                        config.arcadeHitCooldownSec  = 1.2;
+                        config.arcadeComboMultiplier = 1;
+                        if (config.arcadeShieldCount > 0) config.arcadeShieldCount -= 1;
+                        if (config.arcadeShieldCount === 0) config.arcadeRoundOver = true;
+                    }
+                }
+                if (config.arcadeScorePoints > config.arcadeHighScorePoints)
+                    config.arcadeHighScorePoints = config.arcadeScorePoints;
+            }
+            else if (config.arcadeSelectedGame === 4)
+            {
+                // Game 4: HYPER WARP TUBE — 3D Octagonal Neon Tunnel Runner
+                if (config.arcadeWarpPhaseSec > 0.0)
+                    config.arcadeWarpPhaseSec = Math.max(0.0, config.arcadeWarpPhaseSec - clampedDt);
+                const targetVel = ((config.arcadePlayerLane - 1) + (config.arcadeSteerAnalog ?? 0.0) * 1.4) * 2.8;
+                config.arcadeWarpVelRad   += (targetVel - config.arcadeWarpVelRad) * Math.min(1.0, clampedDt * 9.0);
+                config.arcadeWarpAngleRad += config.arcadeWarpVelRad * clampedDt;
+                const warpSpd = (config.arcadeWarpPhaseSec > 0.0) ? 38.0 : 23.0;
+                config.arcadeWarpDepth    += warpSpd * clampedDt;
+                config.arcadeScorePoints  += Math.round(clampedDt * warpSpd * 3.5 * config.arcadeComboMultiplier);
+
+                const pi2 = Math.PI * 2.0;
+                const normAng = ((config.arcadeWarpAngleRad % pi2) + pi2) % pi2;
+                const playerSector = Math.floor((normAng / pi2) * 8.0) % 8;
+
+                for (let ri = 0; ri < 4; ri++)
+                {
+                    config.arcadeWarpRingZ[ri] -= warpSpd * clampedDt;
+                    if (config.arcadeWarpRingZ[ri] < 0.5)
+                    {
+                        const gap  = config.arcadeWarpGapSector[ri] % 8;
+                        const gap2 = (gap + 1) % 8;
+                        if (playerSector === gap || playerSector === gap2 || config.arcadeWarpPhaseSec > 0.0)
+                        {
+                            config.arcadeComboMultiplier  = Math.min(8, config.arcadeComboMultiplier + 1);
+                            config.arcadeComboTimerSec    = 4.0;
+                            config.arcadeNearMissFlashSec = 0.55;
+                            config.arcadeScorePoints     += 200 * config.arcadeComboMultiplier;
+                        }
+                        else if (config.arcadeHitCooldownSec <= 0.0)
+                        {
+                            config.arcadeHitCooldownSec  = 0.90;
+                            config.arcadeComboMultiplier = 1;
+                            if (config.arcadeShieldCount > 0) config.arcadeShieldCount -= 1;
+                            if (config.arcadeShieldCount === 0) config.arcadeRoundOver = true;
+                        }
+                        config.arcadeWarpRingZ[ri] += 48.0;
+                        config.arcadeRandomSeed = (Math.imul(config.arcadeRandomSeed, 1664525) + 1013904223) >>> 0;
+                        config.arcadeWarpGapSector[ri] = (config.arcadeRandomSeed >>> 16) % 8;
+                    }
+                }
+                if (config.arcadeScorePoints > config.arcadeHighScorePoints)
+                    config.arcadeHighScorePoints = config.arcadeScorePoints;
+            }
+            else
+            {
+                // Game 5: ORBIT PRISM BREAKER — 3D Isometric Crystal Brick Breaker
+                const targetPadX = Math.max(-5.2, Math.min(5.2, (config.arcadePlayerLane - 1) * 3.8 + (config.arcadeSteerAnalog ?? 0.0) * 6.5));
+                config.arcadePrismPaddleX += (targetPadX - config.arcadePrismPaddleX) * Math.min(1.0, clampedDt * 11.0);
+                const spdMul = (config.arcadeBoostRemainingSec > 0.0) ? 1.35 : 1.0;
+                config.arcadePrismBallX += config.arcadePrismBallVx * spdMul * clampedDt;
+                config.arcadePrismBallY += config.arcadePrismBallVy * spdMul * clampedDt;
+
+                if (config.arcadePrismBallX < -6.2) { config.arcadePrismBallX = -6.2; config.arcadePrismBallVx =  Math.abs(config.arcadePrismBallVx); }
+                if (config.arcadePrismBallX >  6.2) { config.arcadePrismBallX =  6.2; config.arcadePrismBallVx = -Math.abs(config.arcadePrismBallVx); }
+                if (config.arcadePrismBallY >  6.4) { config.arcadePrismBallY =  6.4; config.arcadePrismBallVy = -Math.abs(config.arcadePrismBallVy); }
+
+                if (config.arcadePrismBallY < -4.9 && config.arcadePrismBallY > -5.7 && config.arcadePrismBallVy < 0.0)
+                {
+                    const offset = config.arcadePrismBallX - config.arcadePrismPaddleX;
+                    if (Math.abs(offset) < 2.25)
+                    {
+                        config.arcadePrismBallY  = -4.9;
+                        config.arcadePrismBallVy =  Math.abs(config.arcadePrismBallVy);
+                        config.arcadePrismBallVx =  Math.max(-7.2, Math.min(7.2, offset * 3.1));
+                    }
+                }
+                for (let rw = 0; rw < 4; rw++)
+                {
+                    for (let cl = 0; cl < 6; cl++)
+                    {
+                        const bit = 1 << (rw * 6 + cl);
+                        if ((config.arcadePrismBrickMask & bit) === 0) continue;
+                        const bx = -5.0 + cl * 2.0, by = 1.4 + rw * 1.25;
+                        if (Math.abs(config.arcadePrismBallX - bx) < 1.05 && Math.abs(config.arcadePrismBallY - by) < 0.68)
+                        {
+                            config.arcadePrismBrickMask   &= ~bit;
+                            config.arcadePrismBallVy       = -config.arcadePrismBallVy;
+                            config.arcadeComboMultiplier   = Math.min(8, config.arcadeComboMultiplier + 1);
+                            config.arcadeComboTimerSec     = 4.5;
+                            config.arcadeNearMissFlashSec  = 0.45;
+                            config.arcadeScorePoints      += 150 * config.arcadeComboMultiplier;
+                        }
+                    }
+                }
+                if (config.arcadePrismBrickMask === 0)
+                {
+                    config.arcadePrismBrickMask = 0x00FFFFFF;
+                    config.arcadeScorePoints   += 1000;
+                }
+                if (config.arcadePrismBallY < -6.6)
+                {
+                    config.arcadePrismBallX  = config.arcadePrismPaddleX;
+                    config.arcadePrismBallY  = -3.8;
+                    config.arcadePrismBallVy = 6.8;
+                    config.arcadeComboMultiplier = 1;
+                    if (config.arcadeShieldCount > 0) config.arcadeShieldCount -= 1;
+                    if (config.arcadeShieldCount === 0) config.arcadeRoundOver = true;
+                }
+                if (config.arcadeScorePoints > config.arcadeHighScorePoints)
+                    config.arcadeHighScorePoints = config.arcadeScorePoints;
             }
         }
     }
@@ -1002,7 +1259,15 @@ export class CenterConsoleHmiEncoder
             case HmiCommand.ArcadeSelectGameOutrun:
             case HmiCommand.ArcadeSelectGameDrift:
             case HmiCommand.ArcadeSelectGameSlalom:
-                config.arcadeSelectedGame       = (cmd === HmiCommand.ArcadeSelectGameOutrun) ? 0 : ((cmd === HmiCommand.ArcadeSelectGameDrift) ? 1 : 2);
+            case HmiCommand.ArcadeSelectGameLumina:
+            case HmiCommand.ArcadeSelectGameWarp:
+            case HmiCommand.ArcadeSelectGamePrism:
+                if (cmd === HmiCommand.ArcadeSelectGameOutrun)      config.arcadeSelectedGame = 0;
+                else if (cmd === HmiCommand.ArcadeSelectGameDrift)  config.arcadeSelectedGame = 1;
+                else if (cmd === HmiCommand.ArcadeSelectGameSlalom) config.arcadeSelectedGame = 2;
+                else if (cmd === HmiCommand.ArcadeSelectGameLumina) config.arcadeSelectedGame = 3;
+                else if (cmd === HmiCommand.ArcadeSelectGameWarp)   config.arcadeSelectedGame = 4;
+                else                                                config.arcadeSelectedGame = 5;
                 config.arcadeRoundOver          = false;
                 config.arcadeShieldCount        = 3;
                 config.arcadePlayerLane         = 1;
@@ -1015,6 +1280,43 @@ export class CenterConsoleHmiEncoder
                 config.arcadeSlalomPosY         = -2.4;
                 config.arcadeSlalomHeadingRad   = 0.0;
                 config.arcadeSlalomReverseGear  = false;
+                config.arcadeLuminaScrollX      = 2.2;
+                config.arcadeLuminaPlayerZ      = 1.4;
+                config.arcadeLuminaVelZ         = 0.0;
+                config.arcadeLuminaGrounded     = true;
+                config.arcadeLuminaGliding      = false;
+                config.arcadeLuminaDashSec      = 0.0;
+                config.arcadeLuminaChimeMask    = 0;
+                config.arcadeLuminaBeetleMask   = 0;
+                config.arcadeWarpAngleRad       = 0.0;
+                config.arcadeWarpVelRad         = 0.0;
+                config.arcadeWarpDepth          = 0.0;
+                config.arcadeWarpPhaseSec       = 0.0;
+                config.arcadeWarpRingZ          = [14.0, 26.0, 38.0, 50.0];
+                config.arcadePrismPaddleX       = 0.0;
+                config.arcadePrismBallX         = 0.0;
+                config.arcadePrismBallY         = -3.2;
+                config.arcadePrismBallVx        = 4.6;
+                config.arcadePrismBallVy        = 6.8;
+                config.arcadePrismBrickMask     = 0x00FFFFFF;
+                break;
+            case HmiCommand.ArcadeSecondaryAction:
+                if (!config.arcadeRoundOver)
+                {
+                    if (config.arcadeSelectedGame === 3)
+                    {
+                        config.arcadeLuminaDashSec = 0.42;
+                        config.arcadeLuminaVelZ    = Math.max(config.arcadeLuminaVelZ ?? 0.0, 2.2);
+                    }
+                    else if (config.arcadeSelectedGame === 4)
+                    {
+                        config.arcadeWarpPhaseSec = 1.6;
+                    }
+                    else
+                    {
+                        config.arcadeBoostRemainingSec = 2.0;
+                    }
+                }
                 break;
             case HmiCommand.ArcadeToggleGearReverse:
                 config.arcadeSlalomReverseGear = !config.arcadeSlalomReverseGear;
@@ -1026,16 +1328,54 @@ export class CenterConsoleHmiEncoder
                 if (!config.arcadeRoundOver && config.arcadePlayerLane < 2) config.arcadePlayerLane += 1;
                 break;
             case HmiCommand.ArcadeSelectLane0:
-                if (!config.arcadeRoundOver) config.arcadePlayerLane = 0;
-                break;
             case HmiCommand.ArcadeSelectLane1:
-                if (!config.arcadeRoundOver) config.arcadePlayerLane = 1;
-                break;
             case HmiCommand.ArcadeSelectLane2:
-                if (!config.arcadeRoundOver) config.arcadePlayerLane = 2;
+                if (!config.arcadeRoundOver)
+                {
+                    if (config.arcadeSelectedGame === 3)
+                    {
+                        if (config.arcadeLuminaGrounded)
+                        {
+                            config.arcadeLuminaVelZ     = 11.8;
+                            config.arcadeLuminaGrounded = false;
+                            config.arcadeLuminaGliding  = false;
+                        }
+                        else
+                        {
+                            config.arcadeLuminaGliding = !config.arcadeLuminaGliding;
+                        }
+                    }
+                    else
+                    {
+                        config.arcadePlayerLane = (cmd === HmiCommand.ArcadeSelectLane0) ? 0 : ((cmd === HmiCommand.ArcadeSelectLane1) ? 1 : 2);
+                    }
+                }
                 break;
             case HmiCommand.ArcadeTriggerBoost:
-                if (!config.arcadeRoundOver) config.arcadeBoostRemainingSec = 2.4;
+                if (!config.arcadeRoundOver)
+                {
+                    if (config.arcadeSelectedGame === 3)
+                    {
+                        if (config.arcadeLuminaGrounded)
+                        {
+                            config.arcadeLuminaVelZ     = 11.8;
+                            config.arcadeLuminaGrounded = false;
+                            config.arcadeLuminaGliding  = false;
+                        }
+                        else
+                        {
+                            config.arcadeLuminaGliding = !config.arcadeLuminaGliding;
+                        }
+                    }
+                    else if (config.arcadeSelectedGame === 4)
+                    {
+                        config.arcadeWarpPhaseSec = 1.6;
+                    }
+                    else
+                    {
+                        config.arcadeBoostRemainingSec = 2.4;
+                    }
+                }
                 break;
             case HmiCommand.ArcadePlayAgain:
                 config.arcadeRoundOver          = false;
@@ -1055,6 +1395,30 @@ export class CenterConsoleHmiEncoder
                 config.arcadeSlalomPosY         = -2.4;
                 config.arcadeSlalomHeadingRad   = 0.0;
                 config.arcadeSlalomReverseGear  = false;
+                // Game 3: Lumina Sprints 2.5D reset
+                config.arcadeLuminaScrollX      = 2.2;
+                config.arcadeLuminaPlayerZ      = 1.40;
+                config.arcadeLuminaVelZ         = 0.0;
+                config.arcadeLuminaSpeedX       = 6.4;
+                config.arcadeLuminaGrounded     = true;
+                config.arcadeLuminaGliding      = false;
+                config.arcadeLuminaDashSec      = 0.0;
+                config.arcadeLuminaChimeMask    = 0;
+                config.arcadeLuminaBeetleMask   = 0;
+                config.arcadeLuminaChimesTotal  = 0;
+                // Game 4: Hyper Warp Tube reset
+                config.arcadeWarpAngleRad       = 0.0;
+                config.arcadeWarpDepth          = 0.0;
+                config.arcadeWarpPhaseSec       = 0.0;
+                config.arcadeWarpRingZ          = [14.0, 26.0, 38.0, 50.0];
+                config.arcadeWarpGapSector      = [0, 3, 6, 1];
+                // Game 5: Orbit Prism Breaker reset
+                config.arcadePrismPaddleX       = 0.0;
+                config.arcadePrismBallX         = 0.0;
+                config.arcadePrismBallY         = -3.4;
+                config.arcadePrismBallVx        = 4.6;
+                config.arcadePrismBallVy        = 6.2;
+                config.arcadePrismBrickMask     = 0x00FFFFFF;
                 break;
 
             case HmiCommand.ThemeSelectCluster0:   config.clusterTheme = 0; break;
@@ -1924,31 +2288,37 @@ export class CenterConsoleHmiEncoder
             primaryTint: [0.08, 0.085, 0.10, 0.90], secondaryTint: [0.05, 0.055, 0.07, 0.94], elevatedShadow: false,
         });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.AndroidNavigateBack, {
-            centerX: 92.0, centerY: 80.0, widthPx: 82.0, heightPx: 36.0,
+            centerX: 84.0, centerY: 80.0, widthPx: 66.0, heightPx: 34.0,
             labelText: "Exit", hoveredFocus: config.hoveredCommand === HmiCommand.AndroidNavigateBack,
-            accentTint: accent, textScalePx: 12.5,
+            accentTint: accent, textScalePx: 11.4,
         });
 
         const gameTabs = [
-            { mode: 0, cmd: HmiCommand.ArcadeSelectGameOutrun, title: "Wangan Outrun" },
-            { mode: 1, cmd: HmiCommand.ArcadeSelectGameDrift,  title: "Touge Drift" },
-            { mode: 2, cmd: HmiCommand.ArcadeSelectGameSlalom, title: "Slalom Park" },
+            { mode: 0, cmd: HmiCommand.ArcadeSelectGameOutrun, title: "Outrun",      w: 88.0  },
+            { mode: 1, cmd: HmiCommand.ArcadeSelectGameDrift,  title: "Drift",       w: 80.0  },
+            { mode: 2, cmd: HmiCommand.ArcadeSelectGameSlalom, title: "Slalom",      w: 86.0  },
+            { mode: 3, cmd: HmiCommand.ArcadeSelectGameLumina, title: "Lumina 2.5D", w: 116.0 },
+            { mode: 4, cmd: HmiCommand.ArcadeSelectGameWarp,   title: "Warp Tube",   w: 104.0 },
+            { mode: 5, cmd: HmiCommand.ArcadeSelectGamePrism,  title: "Prism Break", w: 112.0 },
         ];
+        let tabCursorX = 128.0;
         for (let i = 0; i < gameTabs.length; i++)
         {
             const gt = gameTabs[i];
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, gt.cmd, {
-                centerX: 244.0 + i * 158.0, centerY: 80.0, widthPx: 148.0, heightPx: 36.0,
+                centerX: tabCursorX + 0.5 * gt.w, centerY: 80.0, widthPx: gt.w, heightPx: 34.0,
                 labelText: gt.title,
                 filledPrimary: config.arcadeSelectedGame === gt.mode,
                 hoveredFocus: config.hoveredCommand === gt.cmd,
-                accentTint: accent, textScalePx: 11.8,
+                accentTint: (i === 3) ? [0.18, 0.88, 0.64, 1.0] : accent,
+                textScalePx: 10.6,
             });
+            tabCursorX += gt.w + 8.0;
         }
 
         const combo = Math.max(1, config.arcadeComboMultiplier ?? 1);
-        const scoreLine = `Score ${config.arcadeScorePoints}   |   ${combo}x Chain   |   Best ${config.arcadeHighScorePoints}`;
-        GaugeComponents.appendText(buf, typeface, scoreLine, 858.0, 80.0, 13.5, [0.98, 0.86, 0.42, 1.0], "center", 0.2);
+        const scoreLine = `Score ${config.arcadeScorePoints}  |  ${combo}x  |  Best ${config.arcadeHighScorePoints}`;
+        GaugeComponents.appendText(buf, typeface, scoreLine, 960.0, 80.0, 11.8, [0.98, 0.86, 0.42, 1.0], "center", 0.15);
 
         for (let sh = 0; sh < 3; sh++)
         {
@@ -1980,7 +2350,7 @@ export class CenterConsoleHmiEncoder
             if ((config.arcadeNearMissFlashSec ?? 0.0) > 0.0)
                 GaugeComponents.appendText(buf, typeface, "APEX CLIPPING ZONE  +350!", 640.0, 162.0, 18.0, accent, "center", 0.3);
         }
-        else
+        else if (config.arcadeSelectedGame === 2)
         {
             GraphicalInterfaceWidgets.appendUltrasonicParkRadar(
                 buf, 122.0, 224.0, 76.0,
@@ -1996,11 +2366,40 @@ export class CenterConsoleHmiEncoder
             if ((config.arcadeNearMissFlashSec ?? 0.0) > 0.0)
                 GaugeComponents.appendText(buf, typeface, "PERFECT BAY PARK  +1000!", 640.0, 162.0, 18.5, [0.34, 0.94, 0.68, 1.0], "center", 0.3);
         }
+        else if (config.arcadeSelectedGame === 3)
+        {
+            const modeTxt = config.arcadeLuminaGliding ? "LEAF-ROTOR GLIDE" : ((config.arcadeLuminaDashSec ?? 0.0) > 0.0 ? "DASH SMACK!" : "SPRINT");
+            GaugeComponents.appendText(
+                buf, typeface,
+                `SUNGLASS CANOPY 2.5D   |   Pipa Lantern-Sprite   |   Sun-Chimes: ${config.arcadeLuminaChimesTotal ?? 0}   |   ${modeTxt}`,
+                640.0, 132.0, 13.8, [0.98, 0.94, 0.72, 0.96], "center", 0.14);
+            if ((config.arcadeNearMissFlashSec ?? 0.0) > 0.0)
+                GaugeComponents.appendText(buf, typeface, "SUN-CHIME BURST  +300!", 640.0, 160.0, 17.5, [0.24, 0.96, 0.68, 1.0], "center", 0.25);
+        }
+        else if (config.arcadeSelectedGame === 4)
+        {
+            const warpTxt = (config.arcadeWarpPhaseSec ?? 0.0) > 0.0 ? "PHASE-SHIFT ACTIVE!" : "Align with Cyan Gap Sector";
+            GaugeComponents.appendText(
+                buf, typeface, `OCTAGONAL WARP TUBE   |   Depth ${Math.round(config.arcadeWarpDepth ?? 0)} m   |   ${warpTxt}`,
+                640.0, 132.0, 14.2, [0.42, 0.92, 1.0, 0.96], "center", 0.18);
+        }
+        else
+        {
+            let leftBricks = 0;
+            for (let bi = 0; bi < 24; bi++) if (((config.arcadePrismBrickMask ?? 0x00FFFFFF) & (1 << bi)) !== 0) leftBricks++;
+            GaugeComponents.appendText(
+                buf, typeface, `ORBIT PRISM BREAKER 3D   |   Crystal Cores Left: ${leftBricks} / 24`,
+                640.0, 132.0, 14.2, [0.96, 0.72, 0.98, 0.96], "center", 0.16);
+        }
 
         // Bottom Tactile Game Controls
+        const isLumina = (config.arcadeSelectedGame === 3);
+        const isWarp   = (config.arcadeSelectedGame === 4);
+        const isPrism  = (config.arcadeSelectedGame === 5);
+
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ArcadeSteerLeft, {
             centerX: 144.0, centerY: 612.0, widthPx: 156.0, heightPx: 44.0,
-            labelText: config.arcadeSelectedGame === 1 ? "< Tighten line" : "< Steer left",
+            labelText: isLumina ? "< Brake Pace" : (isWarp ? "< Roll Left" : (isPrism ? "< Slide Left" : (config.arcadeSelectedGame === 1 ? "< Tighten line" : "< Steer left"))),
             hoveredFocus: config.hoveredCommand === HmiCommand.ArcadeSteerLeft,
             accentTint: accent, textScalePx: 13.5,
         });
@@ -2014,20 +2413,36 @@ export class CenterConsoleHmiEncoder
                 accentTint: accent, textScalePx: 13.0,
             });
         }
-        const actionLabel = config.arcadeSelectedGame === 1
-            ? (config.arcadeBoostRemainingSec > 0.0 ? "Angle Kick!" : "Drift Kick")
-            : (config.arcadeSelectedGame === 2
-                ? "Pulse Throttle"
-                : (config.arcadeBoostRemainingSec > 0.0 ? "Nitro active!" : "Twin Nitro"));
+        else if (isLumina)
+        {
+            GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ArcadeSecondaryAction, {
+                centerX: 836.0, centerY: 612.0, widthPx: 152.0, heightPx: 44.0,
+                labelText: (config.arcadeLuminaDashSec ?? 0.0) > 0.0 ? "SMACKING!" : "Dash Smack",
+                selectedActive: (config.arcadeLuminaDashSec ?? 0.0) > 0.0,
+                hoveredFocus: config.hoveredCommand === HmiCommand.ArcadeSecondaryAction,
+                accentTint: [0.98, 0.72, 0.18, 1.0], textScalePx: 13.0,
+            });
+        }
+        const actionLabel = isLumina
+            ? (config.arcadeLuminaGrounded ? "Jump Up" : (config.arcadeLuminaGliding ? "Gliding!" : "Leaf Glide"))
+            : (isWarp
+                ? ((config.arcadeWarpPhaseSec ?? 0.0) > 0.0 ? "Phase Active!" : "Phase Shift")
+                : (isPrism
+                    ? "Hyper Orb"
+                    : (config.arcadeSelectedGame === 1
+                        ? (config.arcadeBoostRemainingSec > 0.0 ? "Angle Kick!" : "Drift Kick")
+                        : (config.arcadeSelectedGame === 2
+                            ? "Pulse Throttle"
+                            : (config.arcadeBoostRemainingSec > 0.0 ? "Nitro active!" : "Twin Nitro")))));
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ArcadeTriggerBoost, {
-            centerX: 1002.0, centerY: 612.0, widthPx: 148.0, heightPx: 44.0,
+            centerX: 1002.0, centerY: 612.0, widthPx: 152.0, heightPx: 44.0,
             labelText: actionLabel, filledPrimary: true,
             hoveredFocus: config.hoveredCommand === HmiCommand.ArcadeTriggerBoost,
-            accentTint: accent, textScalePx: 13.5,
+            accentTint: isLumina ? [0.18, 0.88, 0.64, 1.0] : accent, textScalePx: 13.5,
         });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ArcadeSteerRight, {
             centerX: 1164.0, centerY: 612.0, widthPx: 152.0, heightPx: 44.0,
-            labelText: config.arcadeSelectedGame === 1 ? "Swing wide >" : "Steer right >",
+            labelText: isLumina ? "Sprint Fast >" : (isWarp ? "Roll Right >" : (isPrism ? "Slide Right >" : (config.arcadeSelectedGame === 1 ? "Swing wide >" : "Steer right >"))),
             hoveredFocus: config.hoveredCommand === HmiCommand.ArcadeSteerRight,
             accentTint: accent, textScalePx: 13.5,
         });

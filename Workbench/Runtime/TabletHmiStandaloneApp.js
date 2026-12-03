@@ -100,7 +100,7 @@ class TabletHmiStandaloneApp
         }
         if (params.has("game"))
         {
-            this.config.arcadeSelectedGame = Math.max(0, Math.min(2, Number(params.get("game")) || 0));
+            this.config.arcadeSelectedGame = Math.max(0, Math.min(5, Number(params.get("game")) || 0));
         }
         if (params.get("bounce") === "1")
         {
@@ -203,9 +203,11 @@ class TabletHmiStandaloneApp
             const appId  = Number(btn.dataset.app);
             const sub    = btn.dataset.sub !== undefined ? Number(btn.dataset.sub) : null;
             const drawer = btn.dataset.drawer !== undefined ? (btn.dataset.drawer === "1") : null;
+            const game   = btn.dataset.game !== undefined ? Number(btn.dataset.game) : null;
             const match  = (this.config.activePage === appId)
                 && (sub === null || this.config.customizerSection === sub)
-                && (drawer === null || Boolean(this.config.launcherAllAppsOpen) === drawer);
+                && (drawer === null || Boolean(this.config.launcherAllAppsOpen) === drawer)
+                && (game === null || (this.config.arcadeSelectedGame ?? 0) === game);
             btn.classList.toggle("active", match);
         });
     }
@@ -240,11 +242,11 @@ class TabletHmiStandaloneApp
             if (this.config.activePage === HmiPageId.VehicleCustomizerApp)
                 return px > 290.0 && px < 990.0 && py > 86.0 && py < 470.0;
             if (this.config.activePage === HmiPageId.VehicleDynamics)
-                return px > 410.0 && px < 870.0 && py > 100.0 && py < 620.0;
+                return px > 344.0 && px < 936.0 && py > 88.0 && py < 636.0;
             if (this.config.activePage === HmiPageId.CameraTelemetry)
-                return px > 420.0 && px < 956.0 && py > 98.0 && py < 566.0;
+                return px > 24.0 && px < 956.0 && py > 88.0 && py < 636.0;
             if (this.config.activePage === HmiPageId.CabinClimate)
-                return px > 28.0 && px < 1252.0 && py > 110.0 && py < 458.0;
+                return px > 296.0 && px < 984.0 && py > 88.0 && py < 520.0;
             return false;
         };
 
@@ -264,7 +266,7 @@ class TabletHmiStandaloneApp
                 }
                 else
                 {
-                    this.config.vehicleStudioPitchRad = Math.max(-0.22, Math.min(0.45, this.orbitDrag.basePitch + dv * 2.2));
+                    this.config.vehicleStudioPitchRad = Math.max(-0.95, Math.min(0.45, this.orbitDrag.basePitch + dv * 2.2));
                 }
                 return;
             }
@@ -381,6 +383,8 @@ class TabletHmiStandaloneApp
                     this.config.launcherAllAppsOpen = (btn.dataset.drawer === "1");
                 if (btn.dataset.sub !== undefined)
                     this.config.customizerSection = Number(btn.dataset.sub);
+                if (btn.dataset.game !== undefined)
+                    this.config.arcadeSelectedGame = Number(btn.dataset.game);
                 this.syncPillButtons();
             });
         });
@@ -434,6 +438,12 @@ class TabletHmiStandaloneApp
                     CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSelectGameDrift, this.config);
                 else if (e.code === "Digit3")
                     CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSelectGameSlalom, this.config);
+                else if (e.code === "Digit4")
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSelectGameLumina, this.config);
+                else if (e.code === "Digit5")
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSelectGameWarp, this.config);
+                else if (e.code === "Digit6")
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSelectGamePrism, this.config);
                 else if (e.code === "KeyA" || e.code === "ArrowLeft")
                 {
                     this.config.arcadeSteerAnalog = -0.55;
@@ -444,9 +454,15 @@ class TabletHmiStandaloneApp
                     this.config.arcadeSteerAnalog = 0.55;
                     if (!e.repeat) CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSteerRight, this.config);
                 }
+                else if (e.code === "ShiftLeft" || e.code === "ShiftRight" || e.code === "KeyF" || e.code === "KeyX" || e.code === "KeyE")
+                {
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeSecondaryAction, this.config);
+                }
                 else if (e.code === "KeyR" || e.code === "ArrowDown" || e.code === "KeyS")
                 {
-                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.ArcadeToggleGearReverse, this.config);
+                    CenterConsoleHmiEncoder.applyTouchResult(
+                        this.config.arcadeRoundOver ? HmiCommand.ArcadePlayAgain : HmiCommand.ArcadeToggleGearReverse,
+                        this.config);
                 }
                 else if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW")
                 {
