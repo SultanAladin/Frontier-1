@@ -64,7 +64,7 @@ bool SimulationWorkspaceSession::Initialize(
     }
 
     Folders.clear();
-    Folders.push_back({ "sim-folder-main", "Particle Studio Showcase", false, true });
+    Folders.push_back({ "sim-folder-main", "Particle Workspace Showcase", false, true });
 
     FluidRegion = SimulationSpace::Fluid::FluidRegionParameters {};
     FluidRegion.RegionId   = "fluid-region-main";
@@ -523,7 +523,7 @@ std::vector<WorkspaceGizmoTarget> SimulationWorkspaceSession::QueryGizmoTargets(
         targets.push_back({
             GizmoTargetCategoryOrdinal::ParticleCloud, cloud.Id, "PARTICLE", p.OriginMeters, selectedMatch
         });
-        // Gate EFF A / EFF B gizmos strictly to enabled state (1:1 commit 2eb7604e!)
+        // Gate EFF A / EFF B gizmos strictly to enabled state (1:1 revision 2eb7604e!)
         if (p.EffectorA.Enabled && p.EffectorA.SizeMeters > 0.01f)
         {
             targets.push_back({

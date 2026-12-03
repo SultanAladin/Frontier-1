@@ -105,7 +105,7 @@ class SimulationWorkspaceSession
 public:
     SimulationWorkspaceSession() noexcept = default;
 
-    /// Loads all 102 unified `.ParticleSpace` presets and initializes the default Fluid + Particle studio scene.
+    /// Loads all 102 unified `.ParticleSpace` presets and initializes the default Fluid + Particle workspace scene.
     [[nodiscard]] bool Initialize(
         std::string_view particlePresetsDirectory = "EngineContent/Simulation/ParticlePresets",
         std::string* outError = nullptr);
@@ -178,7 +178,7 @@ public:
 
 private:
     ParticleSpace::ParticleUnifiedPresetRegistry                         PresetRegistry       {};
-    std::string                                                          ActiveSceneName      { "Particle Studio Showcase" };
+    std::string                                                          ActiveSceneName      { "Particle Workspace Showcase" };
     std::vector<WorkspaceSimulationFolder>                               Folders              {};
     SimulationSpace::Fluid::FluidRegionParameters                        FluidRegion          {};
     std::vector<SimulationSpace::Fluid::FluidReleaseSourceParameters>    FluidSources         {};

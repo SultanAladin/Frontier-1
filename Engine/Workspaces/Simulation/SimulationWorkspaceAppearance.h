@@ -1,7 +1,7 @@
 /*============================================================================================================================================
                                                     SIMULATIONWORKSPACEAPPEARANCE.H
 ============================================================================================================================================*/
-// 🧩 1:1 C++20 visual token & layout metrics mirror of Experimental/FluidEditor/Styles/FluidEditor.css & StudioPanels.js & ParticleInspector.js
+// 🧩 1:1 C++20 visual token & layout metrics mirror of Experimental/FluidEditor/Styles/FluidEditor.css & Experimental/FluidEditor UI panels & ParticleInspector.js
 
 #pragma once
 
@@ -72,7 +72,7 @@ namespace Appearance
     inline constexpr int32_t kPillRadiusPx        = 14;  // Pill button radius
     inline constexpr int32_t kDrawerHeightPx      = 248; // Content Directory Drawer height
 
-    // Exact Inspector Page Labels matching StudioPanels.js & ParticleInspector.js
+    // Exact Inspector Page Labels matching Experimental/FluidEditor UI panels & ParticleInspector.js
     inline constexpr std::array<std::string_view, 4> kFluidInspectorPages {
         "Stack", "Grid", "Shading", "Solver"
     };

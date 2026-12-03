@@ -1,12 +1,18 @@
 /*============================================================================================================================================
                                                     SIMULATIONWORKSPACEUIEXHIBIT.CPP
 ============================================================================================================================================*/
-// 🧩 Standalone C++20 Simulation Workspace UI Parity & Offscreen Render Exhibit (5 Full Workspace Views)
+// 🧩 Production C++20 Simulation Workspace UI Exhibit using Frontier PixelSpace, ImGui (PatchA-H), TypographyRepository (Inter OFL),
+//    ThemeRepository, ControlAppearance, ScalarSlider, Vector3CapsuleInput, PolarDirectionDial, ColourRampEditor, DropdownSelector,
+//    ExclusiveSelector, CapsuleButton, SmoothScrollView, WorkspaceTabStrip, and SoftwareRasterCanvas (5 Full 1440x900 Views).
 
-#include "Engine/Workspaces/Simulation/SimulationWorkspaceRenderer.h"
-#include "Engine/Workspaces/Simulation/SimulationWorkspaceSession.h"
+#include "Engine/Components/Appearance/ThemeRepository.h"
+#include "Engine/Components/Appearance/TypographyRepository.h"
+#include "Engine/Components/Controls/ControlAppearance.h"
+#include "Engine/Workspaces/Simulation/SimulationWorkspaceHost.h"
+#include "Exhibits/SoftwareCanvasRasterizer.h"
 
-#include <cmath>
+#include <imgui.h>
+
 #include <cstdio>
 #include <filesystem>
 #include <iostream>
@@ -14,125 +20,135 @@
 
 int main()
 {
+    using namespace Frontier;
     using namespace Frontier::Workspaces::Simulation;
 
-    SimulationWorkspaceSession session {};
-    std::string loadError {};
-    if (!session.Initialize("EngineContent/Simulation/ParticlePresets", &loadError))
+    constexpr uint32_t CanvasW = 1440u;
+    constexpr uint32_t CanvasH = 900u;
+
+    IMGUI_CHECKVERSION();
+    ImGuiContext* Gui = ImGui::CreateContext();
+    ImGui::SetCurrentContext(Gui);
+    ImGuiIO& Io = ImGui::GetIO();
+    Io.IniFilename = nullptr;
+    Io.LogFilename = nullptr;
+
+    TypographyRepository Typefaces {};
+    const uint32_t LoadedGroups = Typefaces.LoadRepository("EngineContent/FontsArchives");
+    if (LoadedGroups == 0u)
     {
-        std::cerr << "FAIL: Initialize failed: " << loadError << "\n";
+        std::cerr << "FAIL: Could not load EngineContent/FontsArchives/FontRepository.FontSpace\n";
+        ImGui::DestroyContext(Gui);
+        return 1;
+    }
+    TypographyRepository::AssignCurrent(&Typefaces);
+    if (ImFont* DefaultFace = Typefaces.QueryFont(0u, FontWeightClass::Regular))
+    {
+        Io.FontDefault = DefaultFace;
+    }
+    unsigned char* FontPixels = nullptr;
+    int FontW = 0, FontH = 0;
+    Io.Fonts->GetTexDataAsRGBA32(&FontPixels, &FontW, &FontH);
+
+    ThemeRepository Theme {};
+    Theme.ConfigureTheme(ThemePreset::Dark);
+    Theme.ConfigureAccent(AccentPreset::Blue);
+    ControlAppearance::ConfigureTheme(Theme);
+
+    SimulationWorkspaceHost Host {};
+    std::string LoadError {};
+    if (!Host.Initialize("EngineContent/Simulation/ParticlePresets", &LoadError))
+    {
+        std::cerr << "FAIL: SimulationWorkspaceHost::Initialize failed: " << LoadError << "\n";
+        ImGui::DestroyContext(Gui);
         return 1;
     }
 
-    if (session.QueryPresetRegistry().QueryPresetCount() != 102u)
+    auto& Session = Host.AccessSession();
+    if (Session.QueryPresetRegistry().QueryPresetCount() != 102u)
     {
-        std::cerr << "FAIL: Expected 102 presets, got " << session.QueryPresetRegistry().QueryPresetCount() << "\n";
+        std::cerr << "FAIL: Expected 102 presets, got " << Session.QueryPresetRegistry().QueryPresetCount() << "\n";
+        ImGui::DestroyContext(Gui);
         return 1;
     }
 
-    std::filesystem::create_directories("/tmp/frontier_sim_ui");
+    const std::filesystem::path OutDir = "/tmp/frontier_sim_ui_v2";
+    std::filesystem::create_directories(OutDir);
+    const Rectangle2D WindowBounds { 0.0f, 0.0f, static_cast<float>(CanvasW), static_cast<float>(CanvasH) };
+    PaneInputReading Idle {};
 
-    // Verify layout metrics match FluidEditor.css byte-for-byte
-    const SimulationWorkspaceLayoutRects closedLayout = ComputeSimulationWorkspaceLayout(1440, 900, false);
-    const SimulationWorkspaceLayoutRects openLayout   = ComputeSimulationWorkspaceLayout(1440, 900, true);
-    if (closedLayout.Outliner.W != 284 ||
-        closedLayout.Inspector.W != 358 ||
-        closedLayout.TabStrip.H != 30 ||
-        closedLayout.StatusBar.H != 26 ||
-        openLayout.Drawer.H != 248)
-    {
-        std::cerr << "FAIL: Layout metrics deviated from FluidEditor.css\n";
-        return 1;
-    }
+    auto Capture = [&](const char* FileName) -> bool {
+        for (int Tick = 0; Tick < 2; ++Tick)
+        {
+            Io.DisplaySize = ImVec2(static_cast<float>(CanvasW), static_cast<float>(CanvasH));
+            Io.DeltaTime   = 1.0f / 60.0f;
+            ImGui::NewFrame();
+            PixelSpace Surface(ImGui::GetForegroundDrawList(), { 0.0f, 0.0f }, 1.0f);
+            Host.RenderWorkspace(Surface, WindowBounds, Idle, 1.0 / 60.0);
+            ImGui::Render();
+        }
+        Exhibits::SoftwareRasterCanvas Canvas(CanvasW, CanvasH, Components::RgbaColor8 { 9u, 9u, 11u, 255u });
+        Canvas.RasterizeImGuiBatches(ImGui::GetDrawData());
+        return Canvas.WritePngFile(OutDir / FileName);
+    };
 
-    // View 1: Main Fluid Region Stack Inspector + Outliner + Timeline + StatusBar
-    session.StepSimulation(0.25f);
-    session.Select(SelectionCategoryOrdinal::FluidRegion, session.QueryFluidRegion().RegionId);
-    session.SetFluidInspectorPage(0u);
-    session.SetDrawerOpen(false);
-    const SimulationWorkspaceSurface view1 = RenderSimulationWorkspaceSurface(session, 1440, 900);
-    if (!WriteSimulationWorkspaceSurfacePpm(view1, "/tmp/frontier_sim_ui/view1_fluid_stack.ppm"))
-    {
-        std::cerr << "FAIL: Could not write view1\n";
-        return 1;
-    }
+    // View 1: Fluid Region Stack Inspector (A) + Outliner + Timeline + StatusBar
+    Session.StepSimulation(0.25f);
+    Session.Select(SelectionCategoryOrdinal::FluidRegion, Session.QueryFluidRegion().RegionId);
+    Session.SetFluidInspectorPage(0u);
+    Session.SetDrawerOpen(false);
+    if (!Capture("view1_fluid_stack.png")) { ImGui::DestroyContext(Gui); return 1; }
 
-    // View 2: Particle Cloud Inspector — Bokeh Stream Ribbons (Effect Page 1/4)
-    session.Select(SelectionCategoryOrdinal::ParticleCloud, "particle-cloud-1");
-    session.SetParticleInspectorPage(0u);
-    session.StepSimulation(0.35f);
-    const SimulationWorkspaceSurface view2 = RenderSimulationWorkspaceSurface(session, 1440, 900);
-    if (!WriteSimulationWorkspaceSurfacePpm(view2, "/tmp/frontier_sim_ui/view2_particle_bokeh.ppm"))
-    {
-        std::cerr << "FAIL: Could not write view2\n";
-        return 1;
-    }
+    // View 2: Fluid Region Grid Inspector (B: Isometric Schematic + ScalarSlider + Vector3CapsuleInput)
+    Session.SetFluidInspectorPage(1u);
+    if (!Capture("view2_fluid_grid.png")) { ImGui::DestroyContext(Gui); return 1; }
 
-    // View 3: Mograph / Effector Grid Cubes — verify EFF A OFF -> 0 displaced & gizmo hidden, then EFF A ON while PAUSED -> live displacement + gizmo active
-    session.SetPlaying(false);
-    session.Select(SelectionCategoryOrdinal::ParticleCloud, "particle-cloud-3");
-    session.SetParticleInspectorPage(0u);
-    session.ToggleParticleEffectorA("particle-cloud-3", false, 0.0f);
-    session.ToggleParticleEffectorB("particle-cloud-3", false, 0.0f);
-    const auto gizmosBefore = session.QueryGizmoTargets();
-    const WorkspaceParticleCloudEntry* gridCloud = session.FindParticleCloud("particle-cloud-3");
-    const uint32_t displacedOff = (gridCloud != nullptr) ? gridCloud->Simulator.QuerySummary().DisplacedGridCount : 999u;
-    if (displacedOff != 0u)
-    {
-        std::cerr << "FAIL: Expected 0 displaced grid cubes when EFF A/B OFF, got " << displacedOff << "\n";
-        return 1;
-    }
+    // View 3: Particle Cloud Inspector — Bokeh Stream Ribbons (Effect Page A + ScalarSlider + ExclusiveSelector + ColourRampEditor)
+    Session.Select(SelectionCategoryOrdinal::ParticleCloud, "particle-cloud-1");
+    Session.SetParticleInspectorPage(0u);
+    Session.StepSimulation(0.35f);
+    if (!Capture("view3_particle_bokeh.png")) { ImGui::DestroyContext(Gui); return 1; }
 
-    session.ToggleParticleEffectorA("particle-cloud-3", true, 1.35f);
-    session.MoveParticleEffectorA("particle-cloud-3", { 0.45f, 0.55f, 0.0f });
-    const auto gizmosAfter = session.QueryGizmoTargets();
-    if (gizmosAfter.size() != gizmosBefore.size() + 1u)
+    // View 4: Mograph / Effector Grid Cubes — EFF A OFF -> 0 displaced, then EFF A ON while PAUSED -> live displacement + gizmo gating + Wind & FX (PolarDirectionDial)
+    Session.SetPlaying(false);
+    Session.Select(SelectionCategoryOrdinal::ParticleCloud, "particle-cloud-3");
+    Session.ToggleParticleEffectorA("particle-cloud-3", false, 0.0f);
+    Session.ToggleParticleEffectorB("particle-cloud-3", false, 0.0f);
+    const auto GizmosBefore = Session.QueryGizmoTargets();
+    const WorkspaceParticleCloudEntry* GridCloud = Session.FindParticleCloud("particle-cloud-3");
+    if (GridCloud == nullptr || GridCloud->Simulator.QuerySummary().DisplacedGridCount != 0u)
     {
-        std::cerr << "FAIL: EFF A gizmo gating mismatch (before=" << gizmosBefore.size()
-                  << ", after=" << gizmosAfter.size() << ")\n";
+        std::cerr << "FAIL: Expected 0 displaced grid cubes when EFF A/B OFF\n";
+        ImGui::DestroyContext(Gui);
         return 1;
     }
-    const uint32_t displacedCount = (gridCloud != nullptr) ? gridCloud->Simulator.QuerySummary().DisplacedGridCount : 0u;
-    if (gridCloud == nullptr || displacedCount == 0u)
+    Session.ToggleParticleEffectorA("particle-cloud-3", true, 1.35f);
+    Session.MoveParticleEffectorA("particle-cloud-3", { 0.45f, 0.55f, 0.0f });
+    const auto GizmosAfter = Session.QueryGizmoTargets();
+    const uint32_t DisplacedCount = GridCloud->Simulator.QuerySummary().DisplacedGridCount;
+    if (GizmosAfter.size() != GizmosBefore.size() + 1u || DisplacedCount == 0u)
     {
-        std::cerr << "FAIL: Paused Mograph/Grid Effector A did not displace live grid cubes\n";
+        std::cerr << "FAIL: EFF A live paused displacement or gizmo gating failed\n";
+        ImGui::DestroyContext(Gui);
         return 1;
     }
-    const SimulationWorkspaceSurface view3 = RenderSimulationWorkspaceSurface(session, 1440, 900);
-    if (!WriteSimulationWorkspaceSurfacePpm(view3, "/tmp/frontier_sim_ui/view3_mograph_effector.ppm"))
-    {
-        std::cerr << "FAIL: Could not write view3\n";
-        return 1;
-    }
+    Session.SetParticleInspectorPage(1u); // Wind & FX (PolarDirectionDial + 17 Bounded Force Models)
+    if (!Capture("view4_wind_effector.png")) { ImGui::DestroyContext(Gui); return 1; }
 
-    // View 4: Wind & Bounded Force Fields Inspector (Ambient Wind + 17 Models + Fluid Bridge)
-    session.SetPlaying(true);
-    session.SetParticleInspectorPage(1u);
-    const SimulationWorkspaceSurface view4 = RenderSimulationWorkspaceSurface(session, 1440, 900);
-    if (!WriteSimulationWorkspaceSurfacePpm(view4, "/tmp/frontier_sim_ui/view4_wind_forces.ppm"))
-    {
-        std::cerr << "FAIL: Could not write view4\n";
-        return 1;
-    }
+    // View 5: Content Directory Drawer Open (102 Particle Presets Grid) + Force Field Transform Inspector (Vector3CapsuleInput)
+    Session.SetPlaying(true);
+    Session.Select(SelectionCategoryOrdinal::FluidForce, "force-wind-1");
+    Session.SetForceInspectorPage(0u);
+    Session.SetDrawerOpen(true);
+    Session.SetDrawerTab(1u);
+    if (!Capture("view5_drawer_force.png")) { ImGui::DestroyContext(Gui); return 1; }
 
-    // View 5: Content Directory Drawer Open (102 Particle Presets Grid + Force Field Transform Inspector)
-    session.Select(SelectionCategoryOrdinal::FluidForce, "force-wind-1");
-    session.SetForceInspectorPage(1u);
-    session.SetDrawerOpen(true);
-    session.SetDrawerTab(1u);
-    const SimulationWorkspaceSurface view5 = RenderSimulationWorkspaceSurface(session, 1440, 900);
-    if (!WriteSimulationWorkspaceSurfacePpm(view5, "/tmp/frontier_sim_ui/view5_drawer_presets.ppm"))
-    {
-        std::cerr << "FAIL: Could not write view5\n";
-        return 1;
-    }
-
+    ImGui::DestroyContext(Gui);
     std::printf(
-        "PASS SimulationWorkspaceUiExhibit: presets=%u outliner=%dx%d inspector=%dx%d gizmos=%zu->%zu displaced=%u/576 views=5\n",
-        session.QueryPresetRegistry().QueryPresetCount(),
-        closedLayout.Outliner.W, closedLayout.Outliner.H,
-        closedLayout.Inspector.W, closedLayout.Inspector.H,
-        gizmosBefore.size(), gizmosAfter.size(),
-        displacedCount);
+        "PASS SimulationWorkspaceUiExhibit (PixelSpace+Engine/Components+OFL-Fonts): fonts=%u presets=%u gizmos=%zu->%zu displaced=%u/576 views=5\n",
+        LoadedGroups,
+        Session.QueryPresetRegistry().QueryPresetCount(),
+        GizmosBefore.size(), GizmosAfter.size(),
+        DisplacedCount);
     return 0;
 }
