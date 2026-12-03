@@ -5365,46 +5365,48 @@ export class SoftwarePreviewEngine
                         const HeadStyle = Math.max(0, Math.min(3, Math.round(P.headStyle ?? 0)));
                         const RawDof = Pt.bokeh ?? 0.35;
                         const Dof = HeadStyle === 1 ? 0.0 : (HeadStyle === 2 ? 1.0 : (HeadStyle === 3 ? 0.74 : RawDof));
-                        const HeadR = Math.max(1.0, ((Dof > 0.62 ? (4.0 + (Dof - 0.62) * 24.0) : (1.1 + Dof * 1.9)) * 7.5) / Math.max(2.4, Sc[2])) * HeadScale;
+                        const UserHeadScale = Math.max(0.1, P.headScale ?? 1);
+                        const SplineR = Math.max(0.55, BaseW * 0.525);
+                        const HeadR = SplineR * (0.95 + 0.15 * Math.pow(Math.max(Dof, 1e-4), 2.0)) * UserHeadScale;
                         if (HeadStyle === 3)
                         {
-                            // Aperture rim ring bokeh matching GPU headStyle == 3u
+                            // Aperture rim ring bokeh matched to spline radius
                             if (Ctx.createRadialGradient)
                             {
                                 const RG = Ctx.createRadialGradient(Sc[0], Sc[1], HeadR * 0.45, Sc[0], Sc[1], HeadR);
-                                RG.addColorStop(0.0, LinearToCss(HeadCol, Alpha * 0.14));
-                                RG.addColorStop(0.68, LinearToCss(HeadCol, Alpha * 0.32));
-                                RG.addColorStop(0.88, LinearToCss(HeadCol, Alpha * 0.78));
+                                RG.addColorStop(0.0, LinearToCss(HeadCol, Alpha * 0.18));
+                                RG.addColorStop(0.68, LinearToCss(HeadCol, Alpha * 0.42));
+                                RG.addColorStop(0.88, LinearToCss(HeadCol, Alpha * 0.85));
                                 RG.addColorStop(1.0, LinearToCss(HeadCol, 0));
                                 Ctx.fillStyle = RG;
                                 Ctx.beginPath(); Ctx.arc(Sc[0], Sc[1], HeadR, 0, Math.PI * 2); Ctx.fill();
                             }
-                            Ctx.strokeStyle = LinearToCss(HeadCol, Alpha * 0.72);
-                            Ctx.lineWidth = Math.max(1.0, HeadR * 0.14);
+                            Ctx.strokeStyle = LinearToCss(HeadCol, Alpha * 0.78);
+                            Ctx.lineWidth = Math.max(0.65, HeadR * 0.25);
                             Ctx.beginPath(); Ctx.arc(Sc[0], Sc[1], HeadR * 0.86, 0, Math.PI * 2); Ctx.stroke();
                         }
                         else if (Dof > 0.62 && Ctx.createRadialGradient)
                         {
                             const BG = Ctx.createRadialGradient(Sc[0], Sc[1], 0, Sc[0], Sc[1], HeadR);
-                            BG.addColorStop(0.0, LinearToCss(HeadCol, Alpha * 0.55));
-                            BG.addColorStop(0.72, LinearToCss(HeadCol, Alpha * 0.36));
-                            BG.addColorStop(0.90, LinearToCss(HeadCol, Alpha * 0.44));
+                            BG.addColorStop(0.0, LinearToCss(HeadCol, Alpha * 0.88));
+                            BG.addColorStop(0.72, LinearToCss(HeadCol, Alpha * 0.58));
+                            BG.addColorStop(0.92, LinearToCss(HeadCol, Alpha * 0.35));
                             BG.addColorStop(1.0, LinearToCss(HeadCol, 0));
                             Ctx.fillStyle = BG;
                             Ctx.beginPath(); Ctx.arc(Sc[0], Sc[1], HeadR, 0, Math.PI * 2); Ctx.fill();
                         }
                         else
                         {
-                            if (HeadR > 1.3 && Ctx.createRadialGradient)
+                            if (HeadR > 0.8 && Ctx.createRadialGradient)
                             {
-                                const HG = Ctx.createRadialGradient(Sc[0], Sc[1], 0, Sc[0], Sc[1], HeadR * 2.6);
-                                HG.addColorStop(0.0, LinearToCss(HeadCol, Alpha * 0.55));
+                                const HG = Ctx.createRadialGradient(Sc[0], Sc[1], 0, Sc[0], Sc[1], HeadR * 1.25);
+                                HG.addColorStop(0.0, LinearToCss(HeadCol, Alpha * 0.72));
                                 HG.addColorStop(1.0, LinearToCss(HeadCol, 0));
                                 Ctx.fillStyle = HG;
-                                Ctx.beginPath(); Ctx.arc(Sc[0], Sc[1], HeadR * 2.6, 0, Math.PI * 2); Ctx.fill();
+                                Ctx.beginPath(); Ctx.arc(Sc[0], Sc[1], HeadR * 1.25, 0, Math.PI * 2); Ctx.fill();
                             }
                             Ctx.fillStyle = `rgba(255,255,255,${Math.min(1, Alpha * 0.96).toFixed(3)})`;
-                            Ctx.beginPath(); Ctx.arc(Sc[0], Sc[1], Math.max(0.9, HeadR * 0.68), 0, Math.PI * 2); Ctx.fill();
+                            Ctx.beginPath(); Ctx.arc(Sc[0], Sc[1], Math.max(0.55, HeadR * 0.88), 0, Math.PI * 2); Ctx.fill();
                         }
                         continue;
                     }
@@ -5682,6 +5684,22 @@ export class SoftwarePreviewEngine
                         Ctx.arc(-Rad * 0.28, -Rad * 0.30, Math.max(0.75, Rad * 0.24), 0, Math.PI * 2);
                         Ctx.fill();
                         Ctx.restore();
+                        continue;
+                    }
+                    else if (Shape === 9)
+                    {
+                        const Thin9 = Math.max(0.08, P.streakThin ?? 0.34);
+                        const UserHeadScale9 = Math.max(0.1, P.headScale ?? 1);
+                        const SplineR9 = Math.max(0.6, R * 0.36 * Thin9);
+                        const HeadR9 = SplineR9 * UserHeadScale9;
+                        Ctx.fillStyle = LinearToCss(Col, Math.min(1, Alpha * 0.96));
+                        Ctx.beginPath();
+                        Ctx.arc(Sc[0], Sc[1], HeadR9, 0, Math.PI * 2);
+                        Ctx.fill();
+                        Ctx.fillStyle = `rgba(255,255,255,${(Alpha * 0.68).toFixed(3)})`;
+                        Ctx.beginPath();
+                        Ctx.arc(Sc[0], Sc[1], Math.max(0.4, HeadR9 * 0.58), 0, Math.PI * 2);
+                        Ctx.fill();
                         continue;
                     }
                     else if (Shape === 10)

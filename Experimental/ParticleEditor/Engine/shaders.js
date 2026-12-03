@@ -3886,14 +3886,16 @@ fn vsPart(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> V
     let rc = vec2f(c.x * ca - c.y * sa, c.x * sa + c.y * ca);
     wp = q.p.xyz + G.camRight.xyz * (rc.x * sz * 0.52) + G.camUp.xyz * (rc.y * sz * 0.52);
   } else if (shape == 9u) {
-    // Bokeh glow bead: sharp focal core for some beads, luminous creamy bokeh aperture discs for others
+    // Bokeh glow bead: thin delicate head matched directly to the spline ribbon radius.
     // headStyle: 0 mixed (per-particle random), 1 sharp core, 2 creamy disc, 3 rim ring; headScale sizes the head.
     let dofRand = hashF(q.m.w, 11u);
     let headStyle = u32(S.extra0.z + 0.5);
     var dof = select(dofRand, 0.0, headStyle == 1u);
     dof = select(dof, 1.0, headStyle == 2u);
     dof = select(dof, 0.74, headStyle == 3u);
-    let bSize = sz * mix(0.85, 3.1, pow(max(dof, 1e-4), 2.35)) * max(0.1, S.extra0.y);
+    let thin = max(0.08, select(0.34, S.misc.y, S.misc.y > 0.01));
+    let splineR = max(0.004, sz * 0.42 * thin);
+    let bSize = splineR * mix(0.95, 1.15, pow(max(dof, 1e-4), 2.35)) * max(0.1, S.extra0.y);
     wp = q.p.xyz + G.camRight.xyz * (c.x * bSize) + G.camUp.xyz * (c.y * bSize);
     o.pos = G.viewProj * vec4f(wp, 1.0);
     o.uv = c;
@@ -4291,10 +4293,10 @@ fn fsPart(i: VO) -> @location(0) vec4f {
     let r = length(i.uv);
     if (r > 1.0) { discard; }
     let dof = i.ex.w;
-    let sharpCore = exp(-r * r * mix(26.0, 4.5, dof));
-    let bokehDisc = smoothstep(1.0, 0.72, r) * (0.14 + 0.22 * dof) * mix(0.22, 1.0, dof);
-    let rimRing = exp(-pow((r - 0.74) * 5.2, 2.0)) * 0.22 * dof * dof;
-    a = clamp(sharpCore * mix(1.0, 0.48, dof) + bokehDisc + rimRing, 0.0, 1.0);
+    let sharpCore = exp(-r * r * mix(6.5, 2.8, dof));
+    let bokehDisc = smoothstep(1.0, 0.58, r) * (0.28 + 0.28 * dof);
+    let rimRing = exp(-pow((r - 0.78) * 5.6, 2.0)) * 0.30 * dof * dof;
+    a = clamp(sharpCore * mix(1.0, 0.72, dof) + bokehDisc + rimRing, 0.0, 1.0);
     rgb = mix(rgb, vec3f(1.0), clamp(sharpCore * 0.85, 0.0, 0.92));
   } else if (shape == 10u) {
     let r = length(i.uv);
@@ -4741,7 +4743,8 @@ fn vsRibbon(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     side1 = normalize(cross(d1, vec3f(0.0, 1.0, 0.0)) + vec3f(1e-4, 0.0, 0.0));
   }
   let thin = max(0.08, select(0.34, S.misc.y, S.misc.y > 0.01));
-  let baseW = select(max(0.004, q.m.x * 0.42 * thin), max(0.0028, q.m.x * 0.56 * thin), isWebOnly);
+  let szRibbon = q.m.x * max(0.01, S.misc.x);
+  let baseW = select(max(0.004, szRibbon * 0.42 * thin), max(0.0028, szRibbon * 0.56 * thin), isWebOnly);
   var w0 = select(baseW * mix(1.0, 0.08, pow(max(u0, 1e-4), 0.72)), baseW * (0.88 + 0.16 * (1.0 - 4.0 * u0 * (1.0 - u0))), isWebOnly);
   var w1 = select(baseW * mix(1.0, 0.08, pow(max(u1, 1e-4), 0.72)), baseW * (0.88 + 0.16 * (1.0 - 4.0 * u1 * (1.0 - u1))), isWebOnly);
   if (isBead) {
@@ -6254,7 +6257,8 @@ fn vsSpark(@builtin(vertex_index) vi: u32) -> SO {
   let clip = G.viewProj * vec4f(centre, 1.0);
   let depth = max(clip.w, 0.001);
   let rawPx = FB.p7.z * FB.org.w * FB.p4.z / depth;
-  let sizePx = select(clamp(rawPx, 1.0, 3.6), clamp(rawPx * (1.7 + 1.1 * fbUnit(id, 31.0)), 2.5, 13.0), isBokeh > 0.5);
+  let splineDiamPx = max(1.0, FB.p2.z * FB.p4.w);
+  let sizePx = select(clamp(min(rawPx, splineDiamPx * 1.15), 0.9, 2.6), clamp(splineDiamPx * (0.95 + 0.25 * fbUnit(id, 31.0)), 1.0, 3.0), isBokeh > 0.5);
   var corners = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(-1.0, 1.0),
                                 vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
   let c = corners[corner];

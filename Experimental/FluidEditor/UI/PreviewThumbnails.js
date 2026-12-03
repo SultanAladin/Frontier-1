@@ -478,12 +478,12 @@ export function renderParticleThumbnail(template, width = 260, height = 148)
                 ex = px; ey = py;
             }
             ctx.stroke();
-            const g = ctx.createRadialGradient(ex, ey, 0.5, ex, ey, 7);
-            g.addColorStop(0, hexToRgba(col, 0.95));
+            const g = ctx.createRadialGradient(ex, ey, 0.2, ex, ey, 1.8);
+            g.addColorStop(0, hexToRgba(col, 0.98));
             g.addColorStop(1, 'rgba(0,0,0,0)');
             ctx.fillStyle = g;
             ctx.beginPath();
-            ctx.arc(ex, ey, 7, 0, Math.PI * 2);
+            ctx.arc(ex, ey, 1.8, 0, Math.PI * 2);
             ctx.fill();
         }
     }
