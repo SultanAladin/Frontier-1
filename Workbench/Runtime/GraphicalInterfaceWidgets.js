@@ -26,6 +26,7 @@ export const ApplicationIconMotif = Object.freeze({
     ChargingBolt:       14,
     RadarShield:        15,
     AppDrawerDots:      16,
+    MessengerBubble:    17,
 });
 
 const kApplicationIconGradients = [
@@ -46,6 +47,7 @@ const kApplicationIconGradients = [
     [[0.16, 0.86, 0.54, 1.0], [0.06, 0.52, 0.34, 1.0]], // 14: ChargingBolt
     [[0.18, 0.64, 0.92, 1.0], [0.08, 0.30, 0.62, 1.0]], // 15: RadarShield
     [[0.20, 0.25, 0.36, 0.96], [0.12, 0.15, 0.24, 0.98]], // 16: AppDrawerDots
+    [[0.04, 0.64, 1.00, 1.0], [0.00, 0.42, 0.98, 1.0]], // 17: MessengerBubble
 ];
 
 function appendFilledDisc(buf, cx, cy, radiusPx, tint)
@@ -705,6 +707,20 @@ export const GraphicalInterfaceWidgets = {
                     }
                 }
                 break;
+
+            case ApplicationIconMotif.MessengerBubble:
+            {
+                GaugeComponents.appendRoundedPanel(buf, {
+                    centerX: cx, centerY: cy - 1.5 * s, widthPx: 38.0 * s, heightPx: 33.0 * s, cornerRadiusPx: 16.5 * s,
+                    primaryColor: pureWhite, secondaryColor: pureWhite,
+                });
+                appendTaperedRay(buf, cx - 8.5 * s, cy + 10.0 * s, cx - 13.5 * s, cy + 19.5 * s, 5.5 * s, 1.0 * s, pureWhite);
+                const bolt = [0.00, 0.48, 0.98, 1.0];
+                GaugeComponents.appendOrientedBar(buf, cx - 10.5 * s, cy + 2.5 * s, cx - 1.5 * s, cy - 4.5 * s, 2.8 * s, bolt, 0.8);
+                GaugeComponents.appendOrientedBar(buf, cx - 1.5 * s, cy - 4.5 * s, cx + 2.2 * s, cy + 1.5 * s, 2.6 * s, bolt, 0.8);
+                GaugeComponents.appendOrientedBar(buf, cx + 2.2 * s, cy + 1.5 * s, cx + 10.8 * s, cy - 4.8 * s, 2.8 * s, bolt, 0.8);
+                break;
+            }
 
             default:
                 GaugeComponents.appendCircularArc(buf, {
@@ -1389,5 +1405,110 @@ export const GraphicalInterfaceWidgets = {
         GaugeComponents.appendOrientedBar(buf, stemX, botY, stemX + 6.5, botY - 6.5, 1.3, [0.90, 0.92, 0.96, 0.95], 0.0);
         GaugeComponents.appendText(buf, typeface, totalTimeLabel, stemX + 26.0, botY - 5.0, 18.0, [0.94, 0.96, 0.98, 0.96], "left");
         GaugeComponents.appendText(buf, typeface, totalTimeLabel ? "Total time" : "", stemX + 26.0, botY + 15.0, 11.0, [0.72, 0.75, 0.80, 0.88], "left");
+    },
+
+    appendMessengerBrandSymbol(buf, cx, cy, radiusPx, brandTint = [0.00, 0.518, 1.00, 1.0])
+    {
+        const s = radiusPx / 13.0;
+        appendFilledDisc(buf, cx, cy, radiusPx, brandTint);
+        appendTaperedRay(buf, cx - 5.2 * s, cy + 7.5 * s, cx - 9.2 * s, cy + 13.2 * s, 4.2 * s, 0.8 * s, brandTint);
+        const bolt = [0.99, 0.99, 1.00, 1.0];
+        GaugeComponents.appendOrientedBar(buf, cx - 6.8 * s, cy + 2.6 * s, cx - 1.0 * s, cy - 2.8 * s, 2.1 * s, bolt, 0.6);
+        GaugeComponents.appendOrientedBar(buf, cx - 1.0 * s, cy - 2.8 * s, cx + 1.6 * s, cy + 1.6 * s, 2.0 * s, bolt, 0.6);
+        GaugeComponents.appendOrientedBar(buf, cx + 1.6 * s, cy + 1.6 * s, cx + 7.0 * s, cy - 2.8 * s, 2.1 * s, bolt, 0.6);
+    },
+
+    appendPortraitAvatarDisc(buf, cx, cy, radiusPx, variantIndex, onlineIndicator, cutoutTint = [0.141, 0.145, 0.153, 1.0])
+    {
+        const portraits = [
+            { bg: [0.08, 0.72, 0.48, 1.0], skin: [0.84, 0.56, 0.42, 1.0], hair: [0.12, 0.10, 0.11, 1.0], shirt: [0.94, 0.28, 0.26, 1.0] },
+            { bg: [0.96, 0.72, 0.72, 1.0], skin: [0.62, 0.38, 0.28, 1.0], hair: [0.14, 0.10, 0.10, 1.0], shirt: [0.18, 0.20, 0.26, 1.0] },
+            { bg: [0.97, 0.73, 0.18, 1.0], skin: [0.88, 0.66, 0.52, 1.0], hair: [0.24, 0.15, 0.10, 1.0], shirt: [0.96, 0.97, 0.99, 1.0] },
+            { bg: [0.88, 0.90, 0.94, 1.0], skin: [0.78, 0.56, 0.44, 1.0], hair: [0.16, 0.14, 0.14, 1.0], shirt: [0.22, 0.26, 0.34, 1.0] },
+            { bg: [0.94, 0.46, 0.36, 1.0], skin: [0.54, 0.34, 0.25, 1.0], hair: [0.10, 0.09, 0.10, 1.0], shirt: [0.96, 0.84, 0.36, 1.0] },
+            { bg: [0.24, 0.66, 0.98, 1.0], skin: [0.90, 0.70, 0.58, 1.0], hair: [0.30, 0.18, 0.12, 1.0], shirt: [0.16, 0.22, 0.34, 1.0] },
+            { bg: [0.66, 0.52, 0.98, 1.0], skin: [0.84, 0.62, 0.50, 1.0], hair: [0.15, 0.12, 0.16, 1.0], shirt: [0.98, 0.96, 0.99, 1.0] },
+            { bg: [0.98, 0.58, 0.22, 1.0], skin: [0.70, 0.46, 0.34, 1.0], hair: [0.12, 0.10, 0.10, 1.0], shirt: [0.14, 0.48, 0.44, 1.0] },
+        ];
+        const p = portraits[(variantIndex >>> 0) % portraits.length];
+
+        appendFilledDisc(buf, cx, cy, radiusPx + 1.8, cutoutTint);
+        appendFilledDisc(buf, cx, cy, radiusPx, p.bg);
+
+        buf.pushClipRegion(cx - radiusPx, cy - radiusPx, cx + radiusPx, cy + radiusPx);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx, centerY: cy + radiusPx * 0.78,
+            widthPx: radiusPx * 1.32, heightPx: radiusPx * 0.92, cornerRadiusPx: radiusPx * 0.45,
+            primaryColor: p.shirt, secondaryColor: p.shirt,
+        });
+        appendFilledDisc(buf, cx, cy - radiusPx * 0.14, radiusPx * 0.42, p.hair);
+        appendFilledDisc(buf, cx, cy - radiusPx * 0.04, radiusPx * 0.33, p.skin);
+        buf.popClipRegion();
+
+        if (onlineIndicator)
+        {
+            const dotR = Math.max(3.2, radiusPx * 0.25);
+            const off  = radiusPx * 0.70;
+            appendFilledDisc(buf, cx + off, cy + off, dotR + 1.6, cutoutTint);
+            appendFilledDisc(buf, cx + off, cy + off, dotR, [0.19, 0.76, 0.36, 1.0]);
+        }
+    },
+
+    appendSharedGalleryTile(buf, cx, cy, widthPx, heightPx, tileIndex)
+    {
+        const tiles = [
+            { bg0: [0.99, 0.62, 0.08, 1.0], bg1: [0.96, 0.46, 0.04, 1.0], fg0: [1.00, 0.86, 0.18, 1.0], fg1: [0.82, 0.34, 0.04, 1.0] },
+            { bg0: [0.95, 0.96, 0.94, 1.0], bg1: [0.86, 0.90, 0.86, 1.0], fg0: [0.18, 0.56, 0.28, 1.0], fg1: [0.34, 0.74, 0.38, 1.0] },
+            { bg0: [0.04, 0.12, 0.48, 1.0], bg1: [0.02, 0.08, 0.32, 1.0], fg0: [0.96, 0.88, 0.14, 1.0], fg1: [0.96, 0.16, 0.54, 1.0] },
+            { bg0: [0.88, 0.16, 0.22, 1.0], bg1: [0.32, 0.14, 0.38, 1.0], fg0: [0.98, 0.96, 0.96, 1.0], fg1: [0.98, 0.64, 0.68, 1.0] },
+            { bg0: [0.96, 0.94, 0.94, 1.0], bg1: [0.90, 0.86, 0.86, 1.0], fg0: [0.96, 0.58, 0.56, 1.0], fg1: [0.82, 0.42, 0.44, 1.0] },
+            { bg0: [0.84, 0.36, 0.22, 1.0], bg1: [0.62, 0.22, 0.14, 1.0], fg0: [0.97, 0.97, 0.98, 1.0], fg1: [0.84, 0.84, 0.88, 1.0] },
+            { bg0: [0.99, 0.88, 0.82, 1.0], bg1: [0.97, 0.76, 0.68, 1.0], fg0: [0.98, 0.58, 0.48, 1.0], fg1: [1.00, 0.72, 0.62, 1.0] },
+            { bg0: [0.96, 0.91, 0.88, 1.0], bg1: [0.88, 0.76, 0.72, 1.0], fg0: [0.98, 0.98, 0.99, 1.0], fg1: [0.78, 0.56, 0.52, 1.0] },
+            { bg0: [0.84, 0.58, 0.98, 1.0], bg1: [0.58, 0.28, 0.88, 1.0], fg0: [0.98, 0.84, 1.00, 1.0], fg1: [0.42, 0.16, 0.68, 1.0] },
+            { bg0: [0.16, 0.68, 0.94, 1.0], bg1: [0.10, 0.42, 0.78, 1.0], fg0: [0.94, 0.22, 0.28, 1.0], fg1: [0.16, 0.14, 0.22, 1.0] },
+            { bg0: [0.98, 0.98, 0.99, 1.0], bg1: [0.93, 0.94, 0.96, 1.0], fg0: [0.96, 0.58, 0.36, 1.0], fg1: [0.32, 0.64, 0.42, 1.0] },
+            { bg0: [0.88, 0.78, 0.66, 1.0], bg1: [0.66, 0.52, 0.38, 1.0], fg0: [0.97, 0.95, 0.92, 1.0], fg1: [0.48, 0.36, 0.24, 1.0] },
+        ];
+        const kind = (tileIndex >>> 0) % 12;
+        const st   = tiles[kind];
+
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: cx, centerY: cy, widthPx, heightPx, cornerRadiusPx: 5.5, gradientMode: 1.0,
+            primaryColor: st.bg0, secondaryColor: st.bg1,
+        });
+        buf.pushClipRegion(cx - 0.5 * widthPx, cy - 0.5 * heightPx, cx + 0.5 * widthPx, cy + 0.5 * heightPx);
+        if (kind === 0 || kind === 6 || kind === 7)
+        {
+            GaugeComponents.appendOrientedBar(buf, cx - 5.0, cy + 12.0, cx + 5.0, cy - 11.0, 6.2, st.fg0, 2.5);
+        }
+        else if (kind === 1 || kind === 10)
+        {
+            for (let lf = -1; lf <= 1; lf++)
+            {
+                GaugeComponents.appendOrientedBar(buf, cx + lf * 8.0, cy + 14.0, cx + lf * 11.0, cy - 10.0, 2.4, st.fg0, 1.0);
+                appendFilledDisc(buf, cx + lf * 10.0, cy - 8.0, 4.2, st.fg1);
+            }
+        }
+        else if (kind === 2)
+        {
+            GaugeComponents.appendOrientedBar(buf, cx - 10.0, cy + 14.0, cx - 10.0, cy - 8.0, 4.2, st.fg0, 1.5);
+            GaugeComponents.appendOrientedBar(buf, cx,        cy + 14.0, cx,        cy - 4.0, 4.2, [0.16, 0.88, 0.78, 1.0], 1.5);
+            GaugeComponents.appendOrientedBar(buf, cx + 10.0, cy + 14.0, cx + 10.0, cy - 11.0, 4.2, st.fg1, 1.5);
+        }
+        else if (kind === 3 || kind === 5 || kind === 9)
+        {
+            appendFilledDisc(buf, cx, cy - 4.0, 7.5, st.fg0);
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: cx, centerY: cy + 11.0, widthPx: 18.0, heightPx: 14.0, cornerRadiusPx: 4.0,
+                primaryColor: st.fg0, secondaryColor: st.fg1,
+            });
+        }
+        else
+        {
+            appendFilledDisc(buf, cx - 6.0, cy + 4.0, 11.0, st.fg0);
+            appendFilledDisc(buf, cx + 8.0, cy - 4.0, 8.5, st.fg1);
+        }
+        buf.popClipRegion();
     },
 };

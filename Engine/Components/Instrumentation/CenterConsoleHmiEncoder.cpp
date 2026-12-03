@@ -227,13 +227,18 @@ void CenterConsoleHmiEncoder::AdvanceApplicationTimeline(
     if (InOutConfiguration.MarketDownloadingSlot >= 0 && InOutConfiguration.MarketDownloadingSlot < 6)
     {
         InOutConfiguration.MarketDownloadProgress01 += Dt * 0.95f;
+        const uint8_t Bit = static_cast<uint8_t>(1u << static_cast<uint8_t>(InOutConfiguration.MarketDownloadingSlot));
         if (InOutConfiguration.MarketDownloadProgress01 >= 1.0f)
         {
-            const uint8_t Bit = static_cast<uint8_t>(1u << static_cast<uint8_t>(InOutConfiguration.MarketDownloadingSlot));
             InOutConfiguration.MarketInstalledMask     |= Bit;
             InOutConfiguration.MarketDownloadingSlot    = -1;
             InOutConfiguration.MarketDownloadProgress01 = 0.0f;
         }
+    }
+
+    if (InOutConfiguration.MessengerVoiceCallActive || InOutConfiguration.MessengerVideoCallActive)
+    {
+        InOutConfiguration.MessengerCallTimerSec += Dt;
     }
 
     // Live Pneumatic Air Suspension Heave & Active Bounce Demonstration
@@ -525,6 +530,9 @@ void CenterConsoleHmiEncoder::EncodeSurface(
         case HmiPageCategory::RecentAppsOverview:
             EncodeRecentAppsOverviewPage(OutBuffer, Typeface, Reading, Configuration);
             break;
+        case HmiPageCategory::MessagingChatApp:
+            EncodeMessagingChatPage(OutBuffer, Typeface, Reading, Configuration);
+            break;
         case HmiPageCategory::RouteNavigation:
             EncodeRouteNavigationPage(OutBuffer, Typeface, Reading, Configuration);
             break;
@@ -624,7 +632,7 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
         { ApplicationIconMotif::HeadphoneAudio,     "Bluetooth music", HmiTouchCommand::SelectPageMedia,         false },
         // Row 1
         { ApplicationIconMotif::ClimateBreeze,      "Climate",         HmiTouchCommand::SelectPageClimate,       false },
-        { ApplicationIconMotif::RadioDial,          "Radio",           HmiTouchCommand::SelectPageMedia,         false },
+        { ApplicationIconMotif::MessengerBubble,    "Messenger",       HmiTouchCommand::LaunchMessagingApp,      true  },
         { ApplicationIconMotif::AppearanceSwatches, "Themes",          HmiTouchCommand::LaunchAppearanceApp,     false },
         { ApplicationIconMotif::FolderDirectory,    "Files",           HmiTouchCommand::LaunchStorageFilesApp,   false },
         { ApplicationIconMotif::CameraAperture,     "Cameras",         HmiTouchCommand::SelectPageCamera,        false },
@@ -755,7 +763,7 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
             { ApplicationIconMotif::RoutePin,        HmiTouchCommand::SelectPageNavigation,    392.0f, false },
             { ApplicationIconMotif::VehicleSliders,  HmiTouchCommand::LaunchCarCustomizerApp,  482.0f, false },
             { ApplicationIconMotif::PrismMarket,     HmiTouchCommand::LaunchApplicationMarket, 572.0f, false },
-            { ApplicationIconMotif::EditorialLayers, HmiTouchCommand::LaunchEditorialFeedApp,  662.0f, true  },
+            { ApplicationIconMotif::MessengerBubble, HmiTouchCommand::LaunchMessagingApp,      662.0f, true  },
             { ApplicationIconMotif::HeadphoneAudio,  HmiTouchCommand::SelectPageMedia,         752.0f, false },
             { ApplicationIconMotif::AppDrawerDots,   HmiTouchCommand::OpenAllAppsDrawer,       876.0f, false },
         }};
@@ -1956,6 +1964,564 @@ void CenterConsoleHmiEncoder::EncodeRecentAppsOverviewPage(
 }
 
 //------------------------------------------------------------------------------------------------------------------------
+//                      6B. 3-COLUMN MESSENGER CONVERSATION, GROUP CALL & SHARED GALLERY APP
+//------------------------------------------------------------------------------------------------------------------------
+
+void CenterConsoleHmiEncoder::EncodeMessagingChatPage(
+    InstrumentPrimitiveBuffer&         OutBuffer,
+    const ProceduralTypefaceSheet&     Typeface,
+    const VehicleInstrumentReading&    /*Reading*/,
+    const HmiInteractiveConfiguration& Configuration)
+{
+    static constexpr std::array<RgbaColor, 5u> kConversationTints {{
+        { 0.00f, 0.518f, 1.00f, 1.0f },  // 0: Messenger Azure Blue (#0084FF)
+        { 0.95f, 0.35f,  0.16f, 1.0f },  // 1: Obsidian Ember
+        { 0.545f, 0.361f, 0.965f, 1.0f },// 2: Royal Violet
+        { 0.063f, 0.725f, 0.506f, 1.0f },// 3: Emerald Mint
+        { 0.925f, 0.282f, 0.600f, 1.0f },// 4: Rose Coral
+    }};
+    const RgbaColor ChatAccent = kConversationTints[Configuration.MessengerAccentTintIndex % kConversationTints.size()];
+    const bool      LightTheme = Configuration.MessengerLightTheme;
+
+    const RgbaColor SurfaceBg      = LightTheme ? RgbaColor{ 0.988f, 0.990f, 0.995f, 1.0f } : RgbaColor{ 0.141f, 0.145f, 0.153f, 1.0f };
+    const RgbaColor TopStripBg     = LightTheme ? RgbaColor{ 0.957f, 0.962f, 0.974f, 1.0f } : RgbaColor{ 0.120f, 0.124f, 0.132f, 1.0f };
+    const RgbaColor HairlineTint   = LightTheme ? RgbaColor{ 0.10f, 0.12f, 0.16f, 0.09f }   : RgbaColor{ 0.92f, 0.94f, 0.98f, 0.07f };
+    const RgbaColor PrimaryText    = LightTheme ? RgbaColor{ 0.10f, 0.11f, 0.13f, 0.98f }   : RgbaColor{ 0.95f, 0.96f, 0.98f, 0.98f };
+    const RgbaColor MutedText      = LightTheme ? RgbaColor{ 0.42f, 0.45f, 0.50f, 0.90f }   : RgbaColor{ 0.58f, 0.60f, 0.65f, 0.88f };
+    const RgbaColor SubtleText     = LightTheme ? RgbaColor{ 0.52f, 0.55f, 0.60f, 0.85f }   : RgbaColor{ 0.46f, 0.48f, 0.53f, 0.85f };
+    const RgbaColor IncomingFill   = LightTheme ? RgbaColor{ 0.894f, 0.902f, 0.922f, 1.0f } : RgbaColor{ 0.227f, 0.231f, 0.239f, 1.0f };
+    const RgbaColor IncomingText   = LightTheme ? RgbaColor{ 0.11f, 0.12f, 0.14f, 0.98f }   : RgbaColor{ 0.89f, 0.90f, 0.93f, 0.96f };
+    const RgbaColor ButtonFill     = LightTheme ? RgbaColor{ 0.925f, 0.935f, 0.952f, 1.0f } : RgbaColor{ 0.200f, 0.206f, 0.216f, 1.0f };
+    const RgbaColor InputWellFill  = LightTheme ? RgbaColor{ 0.935f, 0.942f, 0.958f, 1.0f } : RgbaColor{ 0.192f, 0.198f, 0.208f, 1.0f };
+    const RgbaColor RowSelectFill  = LightTheme
+        ? RgbaColor{ ChatAccent.Red, ChatAccent.Green, ChatAccent.Blue, 0.10f }
+        : RgbaColor{ 1.0f, 1.0f, 1.0f, 0.045f };
+
+    // Main 3-Column Application Container (x = 14..1266, y = 38..658)
+    PanelBoxParameters WindowBox {};
+    WindowBox.CenterX        = 640.0f;
+    WindowBox.CenterY        = 348.0f;
+    WindowBox.WidthPx        = 1252.0f;
+    WindowBox.HeightPx       = 620.0f;
+    WindowBox.CornerRadiusPx = 16.0f;
+    WindowBox.PrimaryColor   = SurfaceBg;
+    WindowBox.SecondaryColor = SurfaceBg;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, WindowBox);
+
+    OutBuffer.PushClipRegion({ 14.0f, 38.0f, 1266.0f, 658.0f });
+
+    // Top Application Header Bar (y = 38..80)
+    PanelBoxParameters HeaderBar {};
+    HeaderBar.CenterX        = 640.0f;
+    HeaderBar.CenterY        = 59.0f;
+    HeaderBar.WidthPx        = 1252.0f;
+    HeaderBar.HeightPx       = 42.0f;
+    HeaderBar.CornerRadiusPx = 0.0f;
+    HeaderBar.PrimaryColor   = TopStripBg;
+    HeaderBar.SecondaryColor = TopStripBg;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, HeaderBar);
+
+    // Structural 1 px Hairlines (Header bottom + Left/Center + Center/Right + Composer top)
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 14.0f,  80.0f,  1266.0f, 80.0f,  1.0f, HairlineTint, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 286.0f, 80.0f,  286.0f,  658.0f, 1.0f, HairlineTint, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 964.0f, 80.0f,  964.0f,  658.0f, 1.0f, HairlineTint, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 286.0f, 600.0f, 964.0f,  600.0f, 1.0f, HairlineTint, 0.0f);
+
+    // Top-Left Messenger Brand Icon (clickable back to Home)
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::AndroidNavigateBack, 44.0f, 59.0f, 44.0f, 36.0f);
+    GraphicalInterfaceWidgets::AppendMessengerBrandSymbol(OutBuffer, 44.0f, 58.0f, 12.5f, ChatAccent);
+
+    // Top Search Magnifier + "Search..."
+    RadialArcParameters SearchLens {};
+    SearchLens.CenterX       = 358.0f;
+    SearchLens.CenterY       = 57.5f;
+    SearchLens.InnerRadiusPx = 4.4f;
+    SearchLens.OuterRadiusPx = 5.8f;
+    SearchLens.StartAngleRad = 0.0f;
+    SearchLens.SweepAngleRad = 2.0f * PiConst;
+    SearchLens.StartColor    = MutedText;
+    SearchLens.EndColor      = MutedText;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, SearchLens);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 362.0f, 61.5f, 366.5f, 66.0f, 1.4f, MutedText, 0.5f);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Search...", 378.0f, 59.0f, 11.2f, MutedText, TextHorizontalAlign::Left, 0.15f);
+
+    // Top-Right Settings Gear Disc + Active User Portrait
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::MessengerCycleAccentTint, 1196.0f, 59.0f, 34.0f, 34.0f);
+    PanelBoxParameters GearCircle {};
+    GearCircle.CenterX = 1196.0f; GearCircle.CenterY = 59.0f; GearCircle.WidthPx = 27.0f; GearCircle.HeightPx = 27.0f; GearCircle.CornerRadiusPx = 13.5f;
+    GearCircle.PrimaryColor = ButtonFill; GearCircle.SecondaryColor = ButtonFill;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, GearCircle);
+    RadialArcParameters GearAxle = SearchLens;
+    GearAxle.CenterX = 1196.0f; GearAxle.CenterY = 59.0f; GearAxle.InnerRadiusPx = 3.2f; GearAxle.OuterRadiusPx = 4.8f;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, GearAxle);
+    for (int Sp = 0; Sp < 6; ++Sp)
+    {
+        const float Ang = static_cast<float>(Sp) * (PiConst / 3.0f);
+        ModularGaugeComponents::AppendOrientedBar(
+            OutBuffer,
+            1196.0f + std::cos(Ang) * 4.5f, 59.0f + std::sin(Ang) * 4.5f,
+            1196.0f + std::cos(Ang) * 7.2f, 59.0f + std::sin(Ang) * 7.2f,
+            1.4f, MutedText, 0.4f);
+    }
+    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 1236.0f, 59.0f, 13.5f, 0u, true, TopStripBg);
+
+    //--------------------------------------------------------------------------------------------------------------------
+    // COLUMN 1: CONVERSATION DIRECTORY SIDEBAR (x = 14..286)
+    //--------------------------------------------------------------------------------------------------------------------
+    // Special Row: New Message Requests (clustered 3-avatar + violet "6" count indicator)
+    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 44.0f, 104.0f, 9.5f, 2u, false, SurfaceBg);
+    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 35.0f, 116.0f, 9.5f, 6u, false, SurfaceBg);
+    PanelBoxParameters ReqDisc {};
+    ReqDisc.CenterX = 51.0f; ReqDisc.CenterY = 116.0f; ReqDisc.WidthPx = 19.0f; ReqDisc.HeightPx = 19.0f; ReqDisc.CornerRadiusPx = 9.5f;
+    ReqDisc.PrimaryColor = { 0.49f, 0.36f, 0.98f, 1.0f }; ReqDisc.SecondaryColor = ReqDisc.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, ReqDisc);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "6", 51.0f, 116.0f, 9.0f, { 1.0f, 1.0f, 1.0f, 1.0f }, TextHorizontalAlign::Center);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "New Message Requests", 72.0f, 105.0f, 10.6f, PrimaryText, TextHorizontalAlign::Left, 0.1f);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "From Jane and Jenna",  72.0f, 119.0f, 9.2f,  MutedText,   TextHorizontalAlign::Left, 0.1f);
+
+    struct ThreadDescriptor
+    {
+        const char* Title;
+        const char* FullTitle;
+        const char* Preview;
+        uint32_t    AvatarA;
+        uint32_t    AvatarB;
+        bool        GroupThread;
+        bool        OnlineActive;
+        const char* IncomingTop;
+        const char* IncomingMid0;
+        const char* IncomingMid1;
+        const char* IncomingMid2;
+    };
+    static constexpr std::array<ThreadDescriptor, 8u> kThreads {{
+        { "iOS Team",            "iOS Cockpit Team",     "Jordan sent a video - 20m",     5u, 4u, true,  true,
+          "Did everyone pull the latest CarPlay shader branch?",
+          "Pushed the 120Hz scroll physics update before standup.",
+          "Latency dropped under 15 microseconds on the bench rig.",
+          "Let me know once QA signs off on the dark mode tokens!" },
+        { "Madison Jones",       "Madison Jones",        "What time was our mee... - 20m",1u, 1u, false, true,
+          "Morning! Are we still meeting at Blue Bottle?",
+          "Bringing the leather & obsidian trim samples for review.",
+          "Parking deck B has two EV chargers open near the lift.",
+          "Text me when you arrive!" },
+        { "Miguel Cohen",        "Miguel Cohen",         "Hey rachel! Was great... - 20m",3u, 3u, false, false,
+          "Hey! Great catching up at the design studio yesterday.",
+          "Sent over the lossless acoustic impulse stems.",
+          "Try them on the 24-channel cabin soundstage preset.",
+          "Let's grab tacos this Friday!" },
+        { "Alamos Apartment",    "Los Alamos Apartment", "Tina: Up for dinner to... - 20m",0u, 1u, true,  true,
+          "Hey, so I can grab the couch keys today???",
+          "Droppin' bags off at home before my night shift - let me know",
+          "if the garage gate is open so we can unload the studio gear.",
+          "Wanna check out the terrace too, could you buzz me in?" },
+        { "Lea Nor",             "Lea Nor",              "Did Sarah ever reach... - 20m", 2u, 2u, false, true,
+          "Did Sarah ever reach out about the weekend coastal drive?",
+          "Weather along Highway 1 looks crystal clear all Saturday.",
+          "Thinking sunrise coffee in Malibu then lunch in Carmel.",
+          "Count me in if you're taking the Grand Tourer!" },
+        { "Jordan Smith",        "Jordan Smith",         "Jordan sent a video - 20m",     7u, 7u, false, false,
+          "Check out the onboard telemetry clip from Turn 8!",
+          "Air suspension in Track -25 mm held 1.24g flat.",
+          "Zero body roll through the entire chicane sequence.",
+          "Uploading the 4K dashcam clip to Shared Photos now." },
+        { "Sunday Brunch Group", "Sunday Brunch Group",  "Jenna: So excited to... - 20m", 6u, 1u, true,  true,
+          "Reservation confirmed for 11:15am on the sunlit patio!",
+          "Jenna is bringing artisan sourdough & cold brew.",
+          "Valet stand is right on Beethovenstr. 4 by the fountain.",
+          "See everybody Sunday morning!" },
+        { "Jared Ebere",         "Jared Ebere",          "First to do it - 20m",          4u, 4u, false, true,
+          "First to hit 5,000 pts on Touge Drift Arena!",
+          "Holding a 42-degree slip angle through all four zones.",
+          "Bet you can't beat my 6x combo chain tonight.",
+          "Send a screenshot if you top the leaderboard!" },
+    }};
+
+    const uint8_t SelIdx = Configuration.MessengerSelectedThread % kThreads.size();
+    const auto&   Active = kThreads[SelIdx];
+
+    for (size_t Idx = 0u; Idx < kThreads.size(); ++Idx)
+    {
+        const float RowCy   = 158.0f + static_cast<float>(Idx) * 51.0f;
+        const bool  Selected= (Idx == SelIdx);
+        const auto  RowCmd  = static_cast<HmiTouchCommand>(
+            static_cast<uint8_t>(HmiTouchCommand::MessengerSelectThread0) + Idx);
+
+        GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, RowCmd, 150.0f, RowCy, 264.0f, 48.0f);
+
+        if (Selected || Configuration.HoveredCommand == RowCmd)
+        {
+            PanelBoxParameters RowHi {};
+            RowHi.CenterX        = 152.0f;
+            RowHi.CenterY        = RowCy;
+            RowHi.WidthPx        = 264.0f;
+            RowHi.HeightPx       = 46.0f;
+            RowHi.CornerRadiusPx = 8.0f;
+            RowHi.PrimaryColor   = RowSelectFill;
+            RowHi.SecondaryColor = RowSelectFill;
+            ModularGaugeComponents::AppendRoundedPanel(OutBuffer, RowHi);
+        }
+        if (Selected)
+        {
+            ModularGaugeComponents::AppendOrientedBar(
+                OutBuffer, 19.0f, RowCy - 18.0f, 19.0f, RowCy + 18.0f, 3.0f, ChatAccent, 1.5f);
+        }
+
+        const RgbaColor AvatarCut = Selected
+            ? (LightTheme ? RgbaColor{ 0.92f, 0.95f, 0.99f, 1.0f } : RgbaColor{ 0.18f, 0.19f, 0.20f, 1.0f })
+            : SurfaceBg;
+        if (kThreads[Idx].GroupThread)
+        {
+            GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 38.0f, RowCy, 12.5f, kThreads[Idx].AvatarA, false, AvatarCut);
+            GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 53.0f, RowCy, 12.5f, kThreads[Idx].AvatarB, kThreads[Idx].OnlineActive, AvatarCut);
+        }
+        else
+        {
+            GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 44.0f, RowCy, 15.5f, kThreads[Idx].AvatarA, kThreads[Idx].OnlineActive, AvatarCut);
+        }
+
+        const float TextLeftX = kThreads[Idx].GroupThread ? 74.0f : 70.0f;
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, kThreads[Idx].Title,
+            TextLeftX, RowCy - 7.0f, 10.8f, PrimaryText, TextHorizontalAlign::Left, 0.1f);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, kThreads[Idx].Preview,
+            TextLeftX, RowCy + 8.0f, 9.1f, Selected ? PrimaryText : MutedText, TextHorizontalAlign::Left, 0.08f);
+    }
+
+    // Bottom-Left Light/Dark Mode Crescent Toggle + Tooltip Capsule
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::MessengerToggleLightTheme, 58.0f, 622.0f, 86.0f, 52.0f);
+    PanelBoxParameters ModeTip {};
+    ModeTip.CenterX = 58.0f; ModeTip.CenterY = 608.0f; ModeTip.WidthPx = 80.0f; ModeTip.HeightPx = 22.0f; ModeTip.CornerRadiusPx = 11.0f;
+    ModeTip.PrimaryColor   = LightTheme ? RgbaColor{ 0.16f, 0.17f, 0.20f, 0.94f } : RgbaColor{ 0.10f, 0.105f, 0.115f, 0.96f };
+    ModeTip.SecondaryColor = ModeTip.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, ModeTip);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, LightTheme ? "Dark Mode" : "Light Mode",
+        58.0f, 608.0f, 8.8f, { 0.96f, 0.97f, 0.99f, 0.96f }, TextHorizontalAlign::Center, 0.1f);
+
+    // Golden crescent moon icon
+    PanelBoxParameters MoonOuter {};
+    MoonOuter.CenterX = 42.0f; MoonOuter.CenterY = 636.0f; MoonOuter.WidthPx = 14.0f; MoonOuter.HeightPx = 14.0f; MoonOuter.CornerRadiusPx = 7.0f;
+    MoonOuter.PrimaryColor = { 0.98f, 0.80f, 0.16f, 1.0f }; MoonOuter.SecondaryColor = MoonOuter.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, MoonOuter);
+    PanelBoxParameters MoonCut = MoonOuter;
+    MoonCut.CenterX = 45.5f; MoonCut.CenterY = 633.5f; MoonCut.WidthPx = 11.5f; MoonCut.HeightPx = 11.5f; MoonCut.CornerRadiusPx = 5.75f;
+    MoonCut.PrimaryColor = SurfaceBg; MoonCut.SecondaryColor = SurfaceBg;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, MoonCut);
+
+    // Vibrant Circular (+) New-Message Button at bottom-center of left sidebar
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::MessengerSendQuickMessage, 150.0f, 616.0f, 52.0f, 52.0f);
+    PanelBoxParameters NewMsgCircle {};
+    NewMsgCircle.CenterX = 150.0f; NewMsgCircle.CenterY = 616.0f; NewMsgCircle.WidthPx = 44.0f; NewMsgCircle.HeightPx = 44.0f; NewMsgCircle.CornerRadiusPx = 22.0f;
+    NewMsgCircle.HaloRadiusPx = (Configuration.HoveredCommand == HmiTouchCommand::MessengerSendQuickMessage) ? 8.0f : 3.0f;
+    NewMsgCircle.PrimaryColor = ChatAccent; NewMsgCircle.SecondaryColor = ChatAccent;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, NewMsgCircle);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 142.5f, 616.0f, 157.5f, 616.0f, 1.8f, { 1.0f, 1.0f, 1.0f, 1.0f }, 0.8f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 150.0f, 608.5f, 150.0f, 623.5f, 1.8f, { 1.0f, 1.0f, 1.0f, 1.0f }, 0.8f);
+
+    //--------------------------------------------------------------------------------------------------------------------
+    // COLUMN 2: ACTIVE CONVERSATION STREAM & INPUT BAR (x = 286..964)
+    //--------------------------------------------------------------------------------------------------------------------
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, Active.Title,
+        312.0f, 108.0f, 16.5f, PrimaryText, TextHorizontalAlign::Left, 0.15f);
+
+    if (Configuration.MessengerVoiceCallActive || Configuration.MessengerVideoCallActive)
+    {
+        const int CallSec = static_cast<int>(Configuration.MessengerCallTimerSec);
+        char CallText[48] {};
+        std::snprintf(
+            CallText, sizeof(CallText), "%s  %02d:%02d",
+            Configuration.MessengerVideoCallActive ? "HD Video Live" : "Voice Call",
+            (CallSec / 60) % 60, CallSec % 60);
+        PanelBoxParameters CallBanner {};
+        CallBanner.CenterX = 636.0f; CallBanner.CenterY = 108.0f; CallBanner.WidthPx = 168.0f; CallBanner.HeightPx = 26.0f; CallBanner.CornerRadiusPx = 13.0f;
+        CallBanner.PrimaryColor = { 0.12f, 0.72f, 0.42f, 0.95f }; CallBanner.SecondaryColor = CallBanner.PrimaryColor;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, CallBanner);
+        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, CallText, 636.0f, 108.0f, 10.2f, { 1.0f, 1.0f, 1.0f, 1.0f }, TextHorizontalAlign::Center);
+    }
+
+    // Sub-header overlapping participant discs + (+) button
+    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 882.0f, 108.0f, 13.0f, Active.AvatarA, false, SurfaceBg);
+    if (Active.GroupThread)
+    {
+        GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 904.0f, 108.0f, 13.0f, Active.AvatarB, false, SurfaceBg);
+    }
+    PanelBoxParameters AddParticipant {};
+    AddParticipant.CenterX = 930.0f; AddParticipant.CenterY = 108.0f; AddParticipant.WidthPx = 26.0f; AddParticipant.HeightPx = 26.0f; AddParticipant.CornerRadiusPx = 13.0f;
+    AddParticipant.PrimaryColor = ButtonFill; AddParticipant.SecondaryColor = ButtonFill;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, AddParticipant);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 925.5f, 108.0f, 934.5f, 108.0f, 1.3f, MutedText, 0.4f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 930.0f, 103.5f, 930.0f, 112.5f, 1.3f, MutedText, 0.4f);
+
+    // Clipped Message Stream Area (y = 132..596)
+    OutBuffer.PushClipRegion({ 290.0f, 132.0f, 960.0f, 596.0f });
+
+    const float ScrollShiftY = (Configuration.MessengerSentMessageCount > 0u) ? -58.0f : 0.0f;
+
+    auto AppendBubbleBox = [&](float LeftX, float CenterY, float Width, float Height, RgbaColor Fill)
+    {
+        PanelBoxParameters Bub {};
+        Bub.CenterX        = LeftX + 0.5f * Width;
+        Bub.CenterY        = CenterY;
+        Bub.WidthPx        = Width;
+        Bub.HeightPx       = Height;
+        Bub.CornerRadiusPx = 15.0f;
+        Bub.PrimaryColor   = Fill;
+        Bub.SecondaryColor = Fill;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Bub);
+    };
+
+    // 1. Top partially scrolled incoming teaser bubble (exact match to reference top edge!)
+    AppendBubbleBox(342.0f, 137.0f + ScrollShiftY, 326.0f, 30.0f, IncomingFill);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, Active.IncomingTop,
+        358.0f, 138.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
+
+    // 2. Incoming 3-line message cluster + sender portrait + "Message seen 1:22pm"
+    AppendBubbleBox(342.0f, 194.0f + ScrollShiftY, 488.0f, 66.0f, IncomingFill);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, Active.IncomingMid0, 358.0f, 176.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, Active.IncomingMid1, 358.0f, 194.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, Active.IncomingMid2, 358.0f, 212.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
+    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 316.0f, 220.0f + ScrollShiftY, 12.0f, Active.AvatarB, false, SurfaceBg);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Message seen 1:22pm", 342.0f, 241.0f + ScrollShiftY, 8.8f, SubtleText, TextHorizontalAlign::Left, 0.08f);
+
+    // 3. Outgoing 2-bubble stacked group in vibrant ChatAccent (#0084FF) + user portrait + "Message seen 1:28pm"
+    const RgbaColor OutWhite { 0.99f, 0.995f, 1.0f, 1.0f };
+    AppendBubbleBox(486.0f, 278.0f + ScrollShiftY, 428.0f, 34.0f, ChatAccent);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Grabbing espresso & fresh supplies on my way back now",
+        504.0f, 278.0f + ScrollShiftY, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
+
+    AppendBubbleBox(412.0f, 330.0f + ScrollShiftY, 502.0f, 52.0f, ChatAccent);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "All set for tonight, been getting the apartment ready all afternoon",
+        430.0f, 321.0f + ScrollShiftY, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "I'll buzz you right in, just let me know when you pull up outside",
+        430.0f, 339.0f + ScrollShiftY, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
+    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 936.0f, 348.0f + ScrollShiftY, 12.0f, 0u, false, SurfaceBg);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Message seen 1:28pm", 912.0f, 369.0f + ScrollShiftY, 8.8f, SubtleText, TextHorizontalAlign::Right, 0.08f);
+
+    // 4. Second Incoming 3-line bubble + sender portrait + "Message seen 1:45pm"
+    AppendBubbleBox(342.0f, 424.0f + ScrollShiftY, 456.0f, 66.0f, IncomingFill);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Too many crates of vinyl records in the trunk right now,",
+        358.0f, 406.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "parked right beside the silver coupe in visitor bay four.",
+        358.0f, 424.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Brought sparkling cider & pastries for the housewarming!",
+        358.0f, 442.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
+    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 316.0f, 450.0f + ScrollShiftY, 12.0f, Active.AvatarB, false, SurfaceBg);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Message seen 1:45pm", 342.0f, 471.0f + ScrollShiftY, 8.8f, SubtleText, TextHorizontalAlign::Left, 0.08f);
+
+    // 5. Final Outgoing 2-line bubble + "Message sent 1:46pm"
+    AppendBubbleBox(462.0f, 526.0f + ScrollShiftY, 452.0f, 52.0f, ChatAccent);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Awesome timing - freight elevator goes straight to floor six",
+        480.0f, 517.0f + ScrollShiftY, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Door's unlocked, come right up as soon as you park!",
+        480.0f, 535.0f + ScrollShiftY, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
+    if (Configuration.MessengerSentMessageCount == 0u)
+    {
+        GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 936.0f, 544.0f, 12.0f, 0u, false, SurfaceBg);
+        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Message sent 1:46pm", 912.0f, 565.0f, 8.8f, SubtleText, TextHorizontalAlign::Right, 0.08f);
+    }
+    else
+    {
+        static constexpr std::array<const char*, 4u> kQuickSent {{
+            "On my way now - pulling up to the front gate!  [+1]",
+            "Sounds awesome! Bringing espresso for the whole crew  [Fire]",
+            "Parked downstairs in bay 2 - heading up now!  [Heart]",
+            "Telemetry synced - see everyone in five minutes!  [Bolt]"
+        }};
+        const char* LiveMsg = kQuickSent[(Configuration.MessengerSentMessageCount - 1u + Configuration.MessengerEmojiIndex) % 4u];
+        AppendBubbleBox(468.0f, 540.0f, 446.0f, 36.0f, ChatAccent);
+        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, LiveMsg, 486.0f, 540.0f, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
+        GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 936.0f, 546.0f, 12.0f, 0u, false, SurfaceBg);
+        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Message sent just now", 912.0f, 570.0f, 8.8f, SubtleText, TextHorizontalAlign::Right, 0.08f);
+    }
+
+    OutBuffer.PopClipRegion();
+
+    // Bottom Message Input Bar (y = 628)
+    // 4 Left Media Attachment Symbols (Camcorder, Picture Outline, Plus-Circle, Paperclip)
+    PanelBoxParameters CamOutline {};
+    CamOutline.CenterX = 330.0f; CamOutline.CenterY = 629.0f; CamOutline.WidthPx = 13.0f; CamOutline.HeightPx = 10.0f; CamOutline.CornerRadiusPx = 2.5f;
+    CamOutline.BorderThicknessPx = 1.3f; CamOutline.PrimaryColor = { 0, 0, 0, 0 }; CamOutline.SecondaryColor = MutedText;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, CamOutline);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 337.0f, 629.0f, 341.0f, 626.0f, 1.3f, MutedText, 0.3f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 337.0f, 629.0f, 341.0f, 632.0f, 1.3f, MutedText, 0.3f);
+
+    PanelBoxParameters PicOutline = CamOutline;
+    PicOutline.CenterX = 358.0f; PicOutline.WidthPx = 14.0f; PicOutline.HeightPx = 12.0f;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, PicOutline);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 353.0f, 633.0f, 357.5f, 628.0f, 1.2f, MutedText, 0.3f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 357.5f, 628.0f, 362.5f, 633.0f, 1.2f, MutedText, 0.3f);
+
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::MessengerSendQuickMessage, 386.0f, 629.0f, 26.0f, 26.0f);
+    RadialArcParameters PlusRing = SearchLens;
+    PlusRing.CenterX = 386.0f; PlusRing.CenterY = 629.0f; PlusRing.InnerRadiusPx = 5.8f; PlusRing.OuterRadiusPx = 7.1f;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, PlusRing);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 382.8f, 629.0f, 389.2f, 629.0f, 1.2f, MutedText, 0.3f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 386.0f, 625.8f, 386.0f, 632.2f, 1.2f, MutedText, 0.3f);
+
+    RadialArcParameters ClipArc = PlusRing;
+    ClipArc.CenterX = 412.0f; ClipArc.CenterY = 629.0f; ClipArc.InnerRadiusPx = 3.8f; ClipArc.OuterRadiusPx = 5.1f;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, ClipArc);
+
+    // Center Rounded Input Well ("Type something here...")
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::MessengerSendQuickMessage, 624.0f, 629.0f, 384.0f, 34.0f);
+    PanelBoxParameters InputWell {};
+    InputWell.CenterX        = 624.0f;
+    InputWell.CenterY        = 629.0f;
+    InputWell.WidthPx        = 384.0f;
+    InputWell.HeightPx       = 32.0f;
+    InputWell.CornerRadiusPx = 16.0f;
+    InputWell.PrimaryColor   = InputWellFill;
+    InputWell.SecondaryColor = InputWellFill;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, InputWell);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Type something here...",
+        448.0f, 629.0f, 10.2f, MutedText, TextHorizontalAlign::Left, 0.1f);
+
+    // Right Smiley + Quick-Reaction Send Button
+    RadialArcParameters SmileRing = PlusRing;
+    SmileRing.CenterX = 846.0f; SmileRing.CenterY = 629.0f; SmileRing.InnerRadiusPx = 6.5f; SmileRing.OuterRadiusPx = 7.8f;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, SmileRing);
+    RadialArcParameters SmileMouth = SmileRing;
+    SmileMouth.InnerRadiusPx = 3.0f; SmileMouth.OuterRadiusPx = 4.2f; SmileMouth.StartAngleRad = 0.35f; SmileMouth.SweepAngleRad = 2.44f;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, SmileMouth);
+
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::MessengerSendQuickMessage, 880.0f, 629.0f, 34.0f, 32.0f);
+    PanelBoxParameters ThumbBox {};
+    ThumbBox.CenterX = 880.0f; ThumbBox.CenterY = 630.5f; ThumbBox.WidthPx = 12.0f; ThumbBox.HeightPx = 10.0f; ThumbBox.CornerRadiusPx = 3.0f;
+    ThumbBox.BorderThicknessPx = 1.4f; ThumbBox.PrimaryColor = { 0, 0, 0, 0 }; ThumbBox.SecondaryColor = ChatAccent;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, ThumbBox);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 879.0f, 625.5f, 881.5f, 620.5f, 1.6f, ChatAccent, 0.6f);
+
+    //--------------------------------------------------------------------------------------------------------------------
+    // COLUMN 3: CONVERSATION INSPECTOR & 4x3 SHARED GALLERY (x = 964..1266)
+    //--------------------------------------------------------------------------------------------------------------------
+    if (Active.GroupThread)
+    {
+        GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 1093.0f, 134.0f, 27.0f, Active.AvatarA, false, SurfaceBg);
+        GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 1137.0f, 134.0f, 27.0f, Active.AvatarB, true,  SurfaceBg);
+    }
+    else
+    {
+        GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 1115.0f, 134.0f, 29.0f, Active.AvatarA, Active.OnlineActive, SurfaceBg);
+    }
+
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, Active.FullTitle,
+        1115.0f, 182.0f, 12.8f, PrimaryText, TextHorizontalAlign::Center, 0.12f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, Active.OnlineActive ? "active now" : "active 20m ago",
+        1115.0f, 198.0f, 9.6f, MutedText, TextHorizontalAlign::Center, 0.1f);
+
+    // Call Group & Video Chat Command Buttons (y = 234)
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::MessengerToggleVoiceCall, 1048.0f, 234.0f, 124.0f, 32.0f);
+    PanelBoxParameters CallBtn {};
+    CallBtn.CenterX        = 1048.0f;
+    CallBtn.CenterY        = 234.0f;
+    CallBtn.WidthPx        = 124.0f;
+    CallBtn.HeightPx       = 32.0f;
+    CallBtn.CornerRadiusPx = 6.0f;
+    CallBtn.PrimaryColor   = Configuration.MessengerVoiceCallActive ? ChatAccent : ButtonFill;
+    CallBtn.SecondaryColor = CallBtn.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, CallBtn);
+    const RgbaColor CallSymCol = Configuration.MessengerVoiceCallActive ? OutWhite : PrimaryText;
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 1004.0f, 231.0f, 1011.0f, 238.0f, 2.0f, CallSymCol, 0.8f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, Active.GroupThread ? "Call Group" : "Audio Call",
+        1058.0f, 234.0f, 9.8f, CallSymCol, TextHorizontalAlign::Center, 0.1f);
+
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::MessengerToggleVideoCall, 1182.0f, 234.0f, 124.0f, 32.0f);
+    PanelBoxParameters VideoBtn = CallBtn;
+    VideoBtn.CenterX        = 1182.0f;
+    VideoBtn.PrimaryColor   = Configuration.MessengerVideoCallActive ? ChatAccent : ButtonFill;
+    VideoBtn.SecondaryColor = VideoBtn.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, VideoBtn);
+    PanelBoxParameters VidCam {};
+    VidCam.CenterX = 1138.0f; VidCam.CenterY = 234.0f; VidCam.WidthPx = 10.0f; VidCam.HeightPx = 7.5f; VidCam.CornerRadiusPx = 2.0f;
+    VidCam.PrimaryColor = Configuration.MessengerVideoCallActive ? OutWhite : PrimaryText; VidCam.SecondaryColor = VidCam.PrimaryColor;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, VidCam);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Video Chat",
+        1192.0f, 234.0f, 9.8f, Configuration.MessengerVideoCallActive ? OutWhite : PrimaryText, TextHorizontalAlign::Center, 0.1f);
+
+    // 3 Inspector Rows with Hairline Dividers (y = 284, 320, 356)
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Search in Conversation", 984.0f, 284.0f, 9.8f, MutedText, TextHorizontalAlign::Left, 0.1f);
+    RadialArcParameters RowSearch = SearchLens;
+    RowSearch.CenterX = 1236.0f; RowSearch.CenterY = 283.0f; RowSearch.InnerRadiusPx = 4.0f; RowSearch.OuterRadiusPx = 5.3f;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, RowSearch);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 1240.0f, 287.0f, 1244.0f, 291.0f, 1.3f, MutedText, 0.4f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 984.0f, 302.0f, 1246.0f, 302.0f, 1.0f, HairlineTint, 0.0f);
+
+    // Row 2: Change Color (interactive!)
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::MessengerCycleAccentTint, 1115.0f, 320.0f, 264.0f, 34.0f);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Change Color", 984.0f, 320.0f, 9.8f, MutedText, TextHorizontalAlign::Left, 0.1f);
+    RadialArcParameters ColorOuter {};
+    ColorOuter.CenterX = 1238.0f; ColorOuter.CenterY = 320.0f; ColorOuter.InnerRadiusPx = 5.8f; ColorOuter.OuterRadiusPx = 7.4f;
+    ColorOuter.StartAngleRad = 0.0f; ColorOuter.SweepAngleRad = 2.0f * PiConst;
+    ColorOuter.StartColor = ChatAccent; ColorOuter.EndColor = ChatAccent;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, ColorOuter);
+    PanelBoxParameters ColorInner {};
+    ColorInner.CenterX = 1238.0f; ColorInner.CenterY = 320.0f; ColorInner.WidthPx = 8.4f; ColorInner.HeightPx = 8.4f; ColorInner.CornerRadiusPx = 4.2f;
+    ColorInner.PrimaryColor = ChatAccent; ColorInner.SecondaryColor = ChatAccent;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, ColorInner);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 984.0f, 338.0f, 1246.0f, 338.0f, 1.0f, HairlineTint, 0.0f);
+
+    // Row 3: Change Emoji (interactive!)
+    static constexpr std::array<const char*, 4u> kEmojiNames {{ "Change Emoji", "Change Emoji  [Fire]", "Change Emoji  [Heart]", "Change Emoji  [Bolt]" }};
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::MessengerCycleEmojiSymbol, 1115.0f, 356.0f, 264.0f, 34.0f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, kEmojiNames[Configuration.MessengerEmojiIndex % 4u],
+        984.0f, 356.0f, 9.8f, MutedText, TextHorizontalAlign::Left, 0.1f);
+    PanelBoxParameters EmojiThumb = ThumbBox;
+    EmojiThumb.CenterX = 1238.0f; EmojiThumb.CenterY = 357.0f; EmojiThumb.SecondaryColor = MutedText;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, EmojiThumb);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 1237.0f, 352.0f, 1239.5f, 348.0f, 1.4f, MutedText, 0.5f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 984.0f, 374.0f, 1246.0f, 374.0f, 1.0f, HairlineTint, 0.0f);
+
+    // Shared Photos Header + 4x3 Colorful Pop-Art Thumbnail Grid
+    PanelBoxParameters SharedOutline = PicOutline;
+    SharedOutline.CenterX = 991.0f; SharedOutline.CenterY = 398.0f; SharedOutline.WidthPx = 12.0f; SharedOutline.HeightPx = 10.0f;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, SharedOutline);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Shared photos", 1004.0f, 398.0f, 9.8f, MutedText, TextHorizontalAlign::Left, 0.1f);
+
+    for (uint32_t Row = 0u; Row < 3u; ++Row)
+    {
+        for (uint32_t Col = 0u; Col < 4u; ++Col)
+        {
+            const float TileCx = 1014.0f + static_cast<float>(Col) * 67.0f;
+            const float TileCy = 438.0f  + static_cast<float>(Row) * 50.0f;
+            const uint32_t TileIdx = static_cast<uint32_t>(Configuration.MessengerPhotoPageOffset) * 4u + Row * 4u + Col;
+            GraphicalInterfaceWidgets::AppendSharedGalleryTile(OutBuffer, TileCx, TileCy, 61.0f, 44.0f, TileIdx);
+        }
+    }
+
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::MessengerCyclePhotoOffset, 1115.0f, 582.0f, 110.0f, 24.0f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "View More",
+        1115.0f, 582.0f, 9.5f, ChatAccent, TextHorizontalAlign::Center, 0.1f);
+
+    // Bottom Privacy & Support Footer
+    RadialArcParameters HelpRing = SearchLens;
+    HelpRing.CenterX = 990.0f; HelpRing.CenterY = 636.0f; HelpRing.InnerRadiusPx = 4.5f; HelpRing.OuterRadiusPx = 5.6f;
+    HelpRing.StartColor = SubtleText; HelpRing.EndColor = SubtleText;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, HelpRing);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "i", 990.0f, 636.0f, 7.5f, SubtleText, TextHorizontalAlign::Center);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Privacy & Support", 1002.0f, 636.0f, 8.8f, SubtleText, TextHorizontalAlign::Left, 0.08f);
+
+    OutBuffer.PopClipRegion();
+}
+
+//------------------------------------------------------------------------------------------------------------------------
 //                          7. BUILT-IN ANDROID APPS (MAPS, PERFORMANCE, CLIMATE, CAMERAS, MEDIA, THEMES, FILES)
 //------------------------------------------------------------------------------------------------------------------------
 
@@ -2670,6 +3236,10 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             InOutConfiguration.ActivePage          = HmiPageCategory::TelemetryStorageApp;
             InOutConfiguration.LauncherAllAppsOpen = false;
             break;
+        case HmiTouchCommand::LaunchMessagingApp:
+            InOutConfiguration.ActivePage          = HmiPageCategory::MessagingChatApp;
+            InOutConfiguration.LauncherAllAppsOpen = false;
+            break;
 
         case HmiTouchCommand::SelectDriveComfort:
             InOutConfiguration.DriveProfile          = VehicleDriveProfile::Comfort;
@@ -3036,6 +3606,45 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
         case HmiTouchCommand::StorageSelectSlot4:
             InOutConfiguration.StorageSelectedSlot = static_cast<uint8_t>(
                 static_cast<uint8_t>(Command) - static_cast<uint8_t>(HmiTouchCommand::StorageSelectSlot0));
+            break;
+
+        // 3-Column Messenger Application interactive commands
+        case HmiTouchCommand::MessengerSelectThread0:
+        case HmiTouchCommand::MessengerSelectThread1:
+        case HmiTouchCommand::MessengerSelectThread2:
+        case HmiTouchCommand::MessengerSelectThread3:
+        case HmiTouchCommand::MessengerSelectThread4:
+        case HmiTouchCommand::MessengerSelectThread5:
+        case HmiTouchCommand::MessengerSelectThread6:
+        case HmiTouchCommand::MessengerSelectThread7:
+            InOutConfiguration.MessengerSelectedThread = static_cast<uint8_t>(
+                static_cast<uint8_t>(Command) - static_cast<uint8_t>(HmiTouchCommand::MessengerSelectThread0));
+            InOutConfiguration.MessengerSentMessageCount = 0u;
+            break;
+        case HmiTouchCommand::MessengerToggleLightTheme:
+            InOutConfiguration.MessengerLightTheme = !InOutConfiguration.MessengerLightTheme;
+            break;
+        case HmiTouchCommand::MessengerCycleAccentTint:
+            InOutConfiguration.MessengerAccentTintIndex = static_cast<uint8_t>((InOutConfiguration.MessengerAccentTintIndex + 1u) % 5u);
+            break;
+        case HmiTouchCommand::MessengerCycleEmojiSymbol:
+            InOutConfiguration.MessengerEmojiIndex = static_cast<uint8_t>((InOutConfiguration.MessengerEmojiIndex + 1u) % 4u);
+            break;
+        case HmiTouchCommand::MessengerSendQuickMessage:
+            InOutConfiguration.MessengerSentMessageCount = static_cast<uint8_t>(InOutConfiguration.MessengerSentMessageCount + 1u);
+            break;
+        case HmiTouchCommand::MessengerToggleVoiceCall:
+            InOutConfiguration.MessengerVoiceCallActive = !InOutConfiguration.MessengerVoiceCallActive;
+            if (InOutConfiguration.MessengerVoiceCallActive) InOutConfiguration.MessengerVideoCallActive = false;
+            else InOutConfiguration.MessengerCallTimerSec = 0.0f;
+            break;
+        case HmiTouchCommand::MessengerToggleVideoCall:
+            InOutConfiguration.MessengerVideoCallActive = !InOutConfiguration.MessengerVideoCallActive;
+            if (InOutConfiguration.MessengerVideoCallActive) InOutConfiguration.MessengerVoiceCallActive = false;
+            else InOutConfiguration.MessengerCallTimerSec = 0.0f;
+            break;
+        case HmiTouchCommand::MessengerCyclePhotoOffset:
+            InOutConfiguration.MessengerPhotoPageOffset = static_cast<uint8_t>((InOutConfiguration.MessengerPhotoPageOffset + 1u) % 3u);
             break;
 
         case HmiTouchCommand::None:

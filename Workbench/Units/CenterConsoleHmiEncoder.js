@@ -24,6 +24,7 @@ export const HmiPageId = Object.freeze({
     ThemeStudioApp:       10, // Alias for UI compatibility
     TelemetryStorageApp:  11,
     RecentAppsOverview:   12,
+    MessagingChatApp:     13,
 });
 
 export const HmiCommand = Object.freeze({
@@ -160,6 +161,22 @@ export const HmiCommand = Object.freeze({
     ToggleMediaShuffle:         122,
     ToggleMediaMute:            123,
     ToggleMediaRepeat:          124,
+    LaunchMessagingApp:         125,
+    MessengerSelectThread0:     126,
+    MessengerSelectThread1:     127,
+    MessengerSelectThread2:     128,
+    MessengerSelectThread3:     129,
+    MessengerSelectThread4:     130,
+    MessengerSelectThread5:     131,
+    MessengerSelectThread6:     132,
+    MessengerSelectThread7:     133,
+    MessengerToggleLightTheme:  134,
+    MessengerCycleAccentTint:   135,
+    MessengerCycleEmojiSymbol:  136,
+    MessengerSendQuickMessage:  137,
+    MessengerToggleVoiceCall:   138,
+    MessengerToggleVideoCall:   139,
+    MessengerCyclePhotoOffset:  140,
 });
 
 const kEditorialArticles = [
@@ -396,6 +413,17 @@ export class CenterConsoleHmiEncoder
         if (config.radioFrequencyMhz === undefined)          config.radioFrequencyMhz = 98.4;
         if (config.storageSelectedIndex === undefined)       config.storageSelectedIndex = 0;
         if (!Array.isArray(config.navigationBackStack))      config.navigationBackStack = [];
+        if (config.messengerSelectedThread === undefined)    config.messengerSelectedThread = 3; // Default 3 = "Alamos Apartment"
+        if (config.messengerLightTheme === undefined)        config.messengerLightTheme = false;
+        if (config.messengerAccentTintIndex === undefined)   config.messengerAccentTintIndex = 0; // 0 = #0084FF Messenger Azure
+        if (config.messengerEmojiIndex === undefined)        config.messengerEmojiIndex = 0;
+        if (config.messengerSentMessageCount === undefined)  config.messengerSentMessageCount = 0;
+        if (config.messengerPhotoPageOffset === undefined)   config.messengerPhotoPageOffset = 0;
+        if (config.messengerVoiceCallActive === undefined)   config.messengerVoiceCallActive = false;
+        if (config.messengerVideoCallActive === undefined)   config.messengerVideoCallActive = false;
+        if (config.messengerCallTimerSec === undefined)      config.messengerCallTimerSec = 0.0;
+        if (config.messengerDraftText === undefined)         config.messengerDraftText = "";
+        if (config.messengerLastSentText === undefined)      config.messengerLastSentText = "";
     }
 
     advanceWaveformSamples(reading)
@@ -477,6 +505,11 @@ export class CenterConsoleHmiEncoder
                 config.marketDownloadingSlot    = -1;
                 config.marketDownloadProgress01 = 0.0;
             }
+        }
+
+        if (config.messengerVoiceCallActive || config.messengerVideoCallActive)
+        {
+            config.messengerCallTimerSec += clampedDt;
         }
 
         // Live Pneumatic Air Suspension Heave & Active Bounce Demonstration
@@ -763,6 +796,7 @@ export class CenterConsoleHmiEncoder
             case HmiCommand.LaunchArcadeGameApp:      navigateToPage(config, HmiPageId.ArcadeRacerApp); break;
             case HmiCommand.LaunchAppearanceApp:      navigateToPage(config, HmiPageId.AppearanceThemeApp); break;
             case HmiCommand.LaunchStorageFilesApp:    navigateToPage(config, HmiPageId.TelemetryStorageApp); break;
+            case HmiCommand.LaunchMessagingApp:       navigateToPage(config, HmiPageId.MessagingChatApp); break;
 
             case HmiCommand.SelectDriveComfort:       config.driveProfile = 0; break;
             case HmiCommand.SelectDriveSport:         config.driveProfile = 1; break;
@@ -1017,6 +1051,53 @@ export class CenterConsoleHmiEncoder
             case HmiCommand.CameraSourceFront:    config.cameraSource = 0; break;
             case HmiCommand.CameraSourceRear:     config.cameraSource = 1; break;
             case HmiCommand.CameraSourceBirdsEye: config.cameraSource = 2; break;
+
+            case HmiCommand.MessengerSelectThread0:
+            case HmiCommand.MessengerSelectThread1:
+            case HmiCommand.MessengerSelectThread2:
+            case HmiCommand.MessengerSelectThread3:
+            case HmiCommand.MessengerSelectThread4:
+            case HmiCommand.MessengerSelectThread5:
+            case HmiCommand.MessengerSelectThread6:
+            case HmiCommand.MessengerSelectThread7:
+                config.messengerSelectedThread   = cmd - HmiCommand.MessengerSelectThread0;
+                config.messengerSentMessageCount = 0;
+                config.messengerLastSentText     = "";
+                break;
+            case HmiCommand.MessengerToggleLightTheme:
+                config.messengerLightTheme = !config.messengerLightTheme;
+                break;
+            case HmiCommand.MessengerCycleAccentTint:
+                config.messengerAccentTintIndex = ((config.messengerAccentTintIndex ?? 0) + 1) % 5;
+                break;
+            case HmiCommand.MessengerCycleEmojiSymbol:
+                config.messengerEmojiIndex = ((config.messengerEmojiIndex ?? 0) + 1) % 4;
+                break;
+            case HmiCommand.MessengerSendQuickMessage:
+                if (config.messengerDraftText && config.messengerDraftText.trim().length > 0)
+                {
+                    config.messengerLastSentText = config.messengerDraftText.trim();
+                    config.messengerDraftText    = "";
+                }
+                else
+                {
+                    config.messengerLastSentText = "";
+                }
+                config.messengerSentMessageCount = (config.messengerSentMessageCount ?? 0) + 1;
+                break;
+            case HmiCommand.MessengerToggleVoiceCall:
+                config.messengerVoiceCallActive = !config.messengerVoiceCallActive;
+                if (config.messengerVoiceCallActive) config.messengerVideoCallActive = false;
+                else config.messengerCallTimerSec = 0.0;
+                break;
+            case HmiCommand.MessengerToggleVideoCall:
+                config.messengerVideoCallActive = !config.messengerVideoCallActive;
+                if (config.messengerVideoCallActive) config.messengerVoiceCallActive = false;
+                else config.messengerCallTimerSec = 0.0;
+                break;
+            case HmiCommand.MessengerCyclePhotoOffset:
+                config.messengerPhotoPageOffset = ((config.messengerPhotoPageOffset ?? 0) + 1) % 3;
+                break;
             default: break;
         }
     }
@@ -1053,6 +1134,7 @@ export class CenterConsoleHmiEncoder
             case HmiPageId.MediaAcoustics:       this.encodeMediaAcousticsPage(buf, typeface, reading, config, accent); break;
             case HmiPageId.AppearanceThemeApp:   this.encodeAppearanceThemePage(buf, typeface, config, accent); break;
             case HmiPageId.TelemetryStorageApp:  this.encodeTelemetryStoragePage(buf, typeface, reading, config, accent); break;
+            case HmiPageId.MessagingChatApp:     this.encodeMessagingChatPage(buf, typeface, reading, config); break;
             default:                             this.encodeAndroidHomeLauncher(buf, typeface, reading, config, accent); break;
         }
 
@@ -1104,7 +1186,7 @@ export class CenterConsoleHmiEncoder
             { motif: ApplicationIconMotif.ArcadeGamepad,      cmd: HmiCommand.LaunchArcadeGameApp,     label: "Game center",     notify: false },
             { motif: ApplicationIconMotif.HeadphoneAudio,     cmd: HmiCommand.SelectPageMedia,         label: "Bluetooth music", notify: false },
             { motif: ApplicationIconMotif.ClimateBreeze,      cmd: HmiCommand.SelectPageClimate,       label: "Climate",         notify: false },
-            { motif: ApplicationIconMotif.RadioDial,          cmd: HmiCommand.SelectPageMedia,         label: "Radio",           notify: false },
+            { motif: ApplicationIconMotif.MessengerBubble,    cmd: HmiCommand.LaunchMessagingApp,      label: "Messenger",       notify: true  },
             { motif: ApplicationIconMotif.AppearanceSwatches, cmd: HmiCommand.LaunchAppearanceApp,     label: "Themes",          notify: false },
             { motif: ApplicationIconMotif.FolderDirectory,    cmd: HmiCommand.LaunchStorageFilesApp,   label: "Files",           notify: false },
             { motif: ApplicationIconMotif.CameraAperture,     cmd: HmiCommand.SelectPageCamera,        label: "Cameras",         notify: false },
@@ -1178,7 +1260,7 @@ export class CenterConsoleHmiEncoder
                 { motif: ApplicationIconMotif.RoutePin,        cmd: HmiCommand.SelectPageNavigation,    cx: 392.0, notify: false },
                 { motif: ApplicationIconMotif.VehicleSliders,  cmd: HmiCommand.LaunchCarCustomizerApp,  cx: 482.0, notify: false },
                 { motif: ApplicationIconMotif.PrismMarket,     cmd: HmiCommand.LaunchApplicationMarket, cx: 572.0, notify: false },
-                { motif: ApplicationIconMotif.EditorialLayers, cmd: HmiCommand.LaunchEditorialFeedApp,  cx: 662.0, notify: true  },
+                { motif: ApplicationIconMotif.MessengerBubble, cmd: HmiCommand.LaunchMessagingApp,      cx: 662.0, notify: true  },
                 { motif: ApplicationIconMotif.HeadphoneAudio,  cmd: HmiCommand.SelectPageMedia,         cx: 752.0, notify: false },
                 { motif: ApplicationIconMotif.AppDrawerDots,   cmd: HmiCommand.OpenAllAppsDrawer,       cx: 876.0, notify: false },
             ];
@@ -2318,5 +2400,444 @@ export class CenterConsoleHmiEncoder
             normalizedFraction01: 0.36, activeTrackTint: accent,
         });
         GaugeComponents.appendText(buf, typeface, "NVMe storage: 92 GB used  |  164 GB free", 1056.0, 462.0, 12.5, [0.68, 0.76, 0.88, 0.92], "center", 0.15);
+    }
+
+    encodeMessagingChatPage(buf, typeface, reading, config)
+    {
+        const tints = [
+            [0.00, 0.518, 1.00, 1.0],  // 0: Messenger Azure Blue (#0084FF)
+            [0.95, 0.35,  0.16, 1.0],  // 1: Obsidian Ember
+            [0.545, 0.361, 0.965, 1.0],// 2: Royal Violet
+            [0.063, 0.725, 0.506, 1.0],// 3: Emerald Mint
+            [0.925, 0.282, 0.600, 1.0],// 4: Rose Coral
+        ];
+        const chatAccent = tints[(config.messengerAccentTintIndex ?? 0) % tints.length];
+        const lightTheme = Boolean(config.messengerLightTheme);
+
+        const surfaceBg     = lightTheme ? [0.988, 0.990, 0.995, 1.0] : [0.141, 0.145, 0.153, 1.0];
+        const topStripBg    = lightTheme ? [0.957, 0.962, 0.974, 1.0] : [0.120, 0.124, 0.132, 1.0];
+        const hairlineTint  = lightTheme ? [0.10, 0.12, 0.16, 0.09]   : [0.92, 0.94, 0.98, 0.07];
+        const primaryText   = lightTheme ? [0.10, 0.11, 0.13, 0.98]   : [0.95, 0.96, 0.98, 0.98];
+        const mutedText     = lightTheme ? [0.42, 0.45, 0.50, 0.90]   : [0.58, 0.60, 0.65, 0.88];
+        const subtleText    = lightTheme ? [0.52, 0.55, 0.60, 0.85]   : [0.46, 0.48, 0.53, 0.85];
+        const incomingFill  = lightTheme ? [0.894, 0.902, 0.922, 1.0] : [0.227, 0.231, 0.239, 1.0];
+        const incomingText  = lightTheme ? [0.11, 0.12, 0.14, 0.98]   : [0.89, 0.90, 0.93, 0.96];
+        const buttonFill    = lightTheme ? [0.925, 0.935, 0.952, 1.0] : [0.200, 0.206, 0.216, 1.0];
+        const inputWellFill = lightTheme ? [0.935, 0.942, 0.958, 1.0] : [0.192, 0.198, 0.208, 1.0];
+        const rowSelectFill = lightTheme
+            ? [chatAccent[0], chatAccent[1], chatAccent[2], 0.10]
+            : [1.0, 1.0, 1.0, 0.045];
+
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 640.0, centerY: 348.0, widthPx: 1252.0, heightPx: 620.0, cornerRadiusPx: 16.0,
+            primaryColor: surfaceBg, secondaryColor: surfaceBg,
+        });
+        buf.pushClipRegion(14.0, 38.0, 1266.0, 658.0);
+
+        // Top Header Bar
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 640.0, centerY: 59.0, widthPx: 1252.0, heightPx: 42.0, cornerRadiusPx: 0.0,
+            primaryColor: topStripBg, secondaryColor: topStripBg,
+        });
+        GaugeComponents.appendOrientedBar(buf, 14.0,  80.0,  1266.0, 80.0,  1.0, hairlineTint, 0.0);
+        GaugeComponents.appendOrientedBar(buf, 286.0, 80.0,  286.0,  658.0, 1.0, hairlineTint, 0.0);
+        GaugeComponents.appendOrientedBar(buf, 964.0, 80.0,  964.0,  658.0, 1.0, hairlineTint, 0.0);
+        GaugeComponents.appendOrientedBar(buf, 286.0, 600.0, 964.0,  600.0, 1.0, hairlineTint, 0.0);
+
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.AndroidNavigateBack, 44.0, 59.0, 44.0, 36.0);
+        GraphicalInterfaceWidgets.appendMessengerBrandSymbol(buf, 44.0, 58.0, 12.5, chatAccent);
+
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: 358.0, centerY: 57.5, innerRadiusPx: 4.4, outerRadiusPx: 5.8,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false, startColor: mutedText, endColor: mutedText,
+        });
+        GaugeComponents.appendOrientedBar(buf, 362.0, 61.5, 366.5, 66.0, 1.4, mutedText, 0.5);
+        GaugeComponents.appendText(buf, typeface, "Search...", 378.0, 59.0, 11.2, mutedText, "left", 0.15);
+
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerCycleAccentTint, 1196.0, 59.0, 34.0, 34.0);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 1196.0, centerY: 59.0, widthPx: 27.0, heightPx: 27.0, cornerRadiusPx: 13.5,
+            primaryColor: buttonFill, secondaryColor: buttonFill,
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: 1196.0, centerY: 59.0, innerRadiusPx: 3.2, outerRadiusPx: 4.8,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false, startColor: mutedText, endColor: mutedText,
+        });
+        for (let sp = 0; sp < 6; sp++)
+        {
+            const ang = sp * (kPi / 3.0);
+            GaugeComponents.appendOrientedBar(
+                buf, 1196.0 + Math.cos(ang) * 4.5, 59.0 + Math.sin(ang) * 4.5,
+                1196.0 + Math.cos(ang) * 7.2, 59.0 + Math.sin(ang) * 7.2, 1.4, mutedText, 0.4);
+        }
+        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 1236.0, 59.0, 13.5, 0, true, topStripBg);
+
+        // Column 1: Conversation Directory Sidebar
+        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 44.0, 104.0, 9.5, 2, false, surfaceBg);
+        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 35.0, 116.0, 9.5, 6, false, surfaceBg);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 51.0, centerY: 116.0, widthPx: 19.0, heightPx: 19.0, cornerRadiusPx: 9.5,
+            primaryColor: [0.49, 0.36, 0.98, 1.0], secondaryColor: [0.49, 0.36, 0.98, 1.0],
+        });
+        GaugeComponents.appendText(buf, typeface, "6", 51.0, 116.0, 9.0, [1.0, 1.0, 1.0, 1.0], "center");
+        GaugeComponents.appendText(buf, typeface, "New Message Requests", 72.0, 105.0, 10.6, primaryText, "left", 0.1);
+        GaugeComponents.appendText(buf, typeface, "From Jane and Jenna",  72.0, 119.0, 9.2,  mutedText,   "left", 0.1);
+
+        const threads = [
+            { title: "iOS Team",            fullTitle: "iOS Cockpit Team",     preview: "Jordan sent a video - 20m",      a: 5, b: 4, group: true,  online: true,
+              top: "Did everyone pull the latest CarPlay shader branch?",
+              m0:  "Pushed the 120Hz scroll physics update before standup.",
+              m1:  "Latency dropped under 15 microseconds on the bench rig.",
+              m2:  "Let me know once QA signs off on the dark mode tokens!" },
+            { title: "Madison Jones",       fullTitle: "Madison Jones",        preview: "What time was our mee... - 20m", a: 1, b: 1, group: false, online: true,
+              top: "Morning! Are we still meeting at Blue Bottle?",
+              m0:  "Bringing the leather & obsidian trim samples for review.",
+              m1:  "Parking deck B has two EV chargers open near the lift.",
+              m2:  "Text me when you arrive!" },
+            { title: "Miguel Cohen",        fullTitle: "Miguel Cohen",         preview: "Hey rachel! Was great... - 20m", a: 3, b: 3, group: false, online: false,
+              top: "Hey! Great catching up at the design studio yesterday.",
+              m0:  "Sent over the lossless acoustic impulse stems.",
+              m1:  "Try them on the 24-channel cabin soundstage preset.",
+              m2:  "Let's grab tacos this Friday!" },
+            { title: "Alamos Apartment",    fullTitle: "Los Alamos Apartment", preview: "Tina: Up for dinner to... - 20m",a: 0, b: 1, group: true,  online: true,
+              top: "Hey, so I can grab the couch keys today???",
+              m0:  "Droppin' bags off at home before my night shift - let me know",
+              m1:  "if the garage gate is open so we can unload the studio gear.",
+              m2:  "Wanna check out the terrace too, could you buzz me in?" },
+            { title: "Lea Nor",             fullTitle: "Lea Nor",              preview: "Did Sarah ever reach... - 20m",  a: 2, b: 2, group: false, online: true,
+              top: "Did Sarah ever reach out about the weekend coastal drive?",
+              m0:  "Weather along Highway 1 looks crystal clear all Saturday.",
+              m1:  "Thinking sunrise coffee in Malibu then lunch in Carmel.",
+              m2:  "Count me in if you're taking the Grand Tourer!" },
+            { title: "Jordan Smith",        fullTitle: "Jordan Smith",         preview: "Jordan sent a video - 20m",      a: 7, b: 7, group: false, online: false,
+              top: "Check out the onboard telemetry clip from Turn 8!",
+              m0:  "Air suspension in Track -25 mm held 1.24g flat.",
+              m1:  "Zero body roll through the entire chicane sequence.",
+              m2:  "Uploading the 4K dashcam clip to Shared Photos now." },
+            { title: "Sunday Brunch Group", fullTitle: "Sunday Brunch Group",  preview: "Jenna: So excited to... - 20m",  a: 6, b: 1, group: true,  online: true,
+              top: "Reservation confirmed for 11:15am on the sunlit patio!",
+              m0:  "Jenna is bringing artisan sourdough & cold brew.",
+              m1:  "Valet stand is right on Beethovenstr. 4 by the fountain.",
+              m2:  "See everybody Sunday morning!" },
+            { title: "Jared Ebere",         fullTitle: "Jared Ebere",          preview: "First to do it - 20m",           a: 4, b: 4, group: false, online: true,
+              top: "First to hit 5,000 pts on Touge Drift Arena!",
+              m0:  "Holding a 42-degree slip angle through all four zones.",
+              m1:  "Bet you can't beat my 6x combo chain tonight.",
+              m2:  "Send a screenshot if you top the leaderboard!" },
+        ];
+
+        const selIdx = (config.messengerSelectedThread ?? 3) % threads.length;
+        const active = threads[selIdx];
+
+        for (let i = 0; i < threads.length; i++)
+        {
+            const rowCy = 158.0 + i * 51.0;
+            const sel   = (i === selIdx);
+            const cmd   = HmiCommand.MessengerSelectThread0 + i;
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, cmd, 150.0, rowCy, 264.0, 48.0);
+
+            if (sel || config.hoveredCommand === cmd)
+            {
+                GaugeComponents.appendRoundedPanel(buf, {
+                    centerX: 152.0, centerY: rowCy, widthPx: 264.0, heightPx: 46.0, cornerRadiusPx: 8.0,
+                    primaryColor: rowSelectFill, secondaryColor: rowSelectFill,
+                });
+            }
+            if (sel)
+            {
+                GaugeComponents.appendOrientedBar(buf, 19.0, rowCy - 18.0, 19.0, rowCy + 18.0, 3.0, chatAccent, 1.5);
+            }
+
+            const avatarCut = sel
+                ? (lightTheme ? [0.92, 0.95, 0.99, 1.0] : [0.18, 0.19, 0.20, 1.0])
+                : surfaceBg;
+            if (threads[i].group)
+            {
+                GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 38.0, rowCy, 12.5, threads[i].a, false, avatarCut);
+                GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 53.0, rowCy, 12.5, threads[i].b, threads[i].online, avatarCut);
+            }
+            else
+            {
+                GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 44.0, rowCy, 15.5, threads[i].a, threads[i].online, avatarCut);
+            }
+            const textLeftX = threads[i].group ? 74.0 : 70.0;
+            GaugeComponents.appendText(buf, typeface, threads[i].title, textLeftX, rowCy - 7.0, 10.8, primaryText, "left", 0.1);
+            GaugeComponents.appendText(buf, typeface, threads[i].preview, textLeftX, rowCy + 8.0, 9.1, sel ? primaryText : mutedText, "left", 0.08);
+        }
+
+        // Bottom-Left Light/Dark Mode Toggle + Crescent Moon
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerToggleLightTheme, 58.0, 622.0, 86.0, 52.0);
+        const tipCol = lightTheme ? [0.16, 0.17, 0.20, 0.94] : [0.10, 0.105, 0.115, 0.96];
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 58.0, centerY: 608.0, widthPx: 80.0, heightPx: 22.0, cornerRadiusPx: 11.0,
+            primaryColor: tipCol, secondaryColor: tipCol,
+        });
+        GaugeComponents.appendText(buf, typeface, lightTheme ? "Dark Mode" : "Light Mode", 58.0, 608.0, 8.8, [0.96, 0.97, 0.99, 0.96], "center", 0.1);
+
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 42.0, centerY: 636.0, widthPx: 14.0, heightPx: 14.0, cornerRadiusPx: 7.0,
+            primaryColor: [0.98, 0.80, 0.16, 1.0], secondaryColor: [0.98, 0.80, 0.16, 1.0],
+        });
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 45.5, centerY: 633.5, widthPx: 11.5, heightPx: 11.5, cornerRadiusPx: 5.75,
+            primaryColor: surfaceBg, secondaryColor: surfaceBg,
+        });
+
+        // Floating Circular (+) Button
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerSendQuickMessage, 150.0, 616.0, 52.0, 52.0);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 150.0, centerY: 616.0, widthPx: 44.0, heightPx: 44.0, cornerRadiusPx: 22.0,
+            haloRadiusPx: config.hoveredCommand === HmiCommand.MessengerSendQuickMessage ? 8.0 : 3.0,
+            primaryColor: chatAccent, secondaryColor: chatAccent,
+        });
+        GaugeComponents.appendOrientedBar(buf, 142.5, 616.0, 157.5, 616.0, 1.8, [1.0, 1.0, 1.0, 1.0], 0.8);
+        GaugeComponents.appendOrientedBar(buf, 150.0, 608.5, 150.0, 623.5, 1.8, [1.0, 1.0, 1.0, 1.0], 0.8);
+
+        // Column 2: Active Chat Stream
+        GaugeComponents.appendText(buf, typeface, active.title, 312.0, 108.0, 16.5, primaryText, "left", 0.15);
+
+        if (config.messengerVoiceCallActive || config.messengerVideoCallActive)
+        {
+            const sec = Math.floor(config.messengerCallTimerSec ?? 0.0);
+            const mm  = String(Math.floor(sec / 60) % 60).padStart(2, "0");
+            const ss  = String(sec % 60).padStart(2, "0");
+            const callTxt = `${config.messengerVideoCallActive ? "HD Video Live" : "Voice Call"}  ${mm}:${ss}`;
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: 636.0, centerY: 108.0, widthPx: 168.0, heightPx: 26.0, cornerRadiusPx: 13.0,
+                primaryColor: [0.12, 0.72, 0.42, 0.95], secondaryColor: [0.12, 0.72, 0.42, 0.95],
+            });
+            GaugeComponents.appendText(buf, typeface, callTxt, 636.0, 108.0, 10.2, [1.0, 1.0, 1.0, 1.0], "center");
+        }
+
+        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 882.0, 108.0, 13.0, active.a, false, surfaceBg);
+        if (active.group)
+            GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 904.0, 108.0, 13.0, active.b, false, surfaceBg);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 930.0, centerY: 108.0, widthPx: 26.0, heightPx: 26.0, cornerRadiusPx: 13.0,
+            primaryColor: buttonFill, secondaryColor: buttonFill,
+        });
+        GaugeComponents.appendOrientedBar(buf, 925.5, 108.0, 934.5, 108.0, 1.3, mutedText, 0.4);
+        GaugeComponents.appendOrientedBar(buf, 930.0, 103.5, 930.0, 112.5, 1.3, mutedText, 0.4);
+
+        buf.pushClipRegion(290.0, 132.0, 960.0, 596.0);
+        const sentCount    = config.messengerSentMessageCount ?? 0;
+        const scrollShiftY = sentCount > 0 ? -58.0 : 0.0;
+        const outWhite     = [0.99, 0.995, 1.0, 1.0];
+
+        const appendBubble = (leftX, cy, w, h, fill) => {
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: leftX + 0.5 * w, centerY: cy, widthPx: w, heightPx: h, cornerRadiusPx: 15.0,
+                primaryColor: fill, secondaryColor: fill,
+            });
+        };
+
+        appendBubble(342.0, 137.0 + scrollShiftY, 326.0, 30.0, incomingFill);
+        GaugeComponents.appendText(buf, typeface, active.top, 358.0, 138.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
+
+        appendBubble(342.0, 194.0 + scrollShiftY, 488.0, 66.0, incomingFill);
+        GaugeComponents.appendText(buf, typeface, active.m0, 358.0, 176.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
+        GaugeComponents.appendText(buf, typeface, active.m1, 358.0, 194.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
+        GaugeComponents.appendText(buf, typeface, active.m2, 358.0, 212.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
+        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 316.0, 220.0 + scrollShiftY, 12.0, active.b, false, surfaceBg);
+        GaugeComponents.appendText(buf, typeface, "Message seen 1:22pm", 342.0, 241.0 + scrollShiftY, 8.8, subtleText, "left", 0.08);
+
+        appendBubble(486.0, 278.0 + scrollShiftY, 428.0, 34.0, chatAccent);
+        GaugeComponents.appendText(buf, typeface, "Grabbing espresso & fresh supplies on my way back now", 504.0, 278.0 + scrollShiftY, 9.6, outWhite, "left", 0.06);
+
+        appendBubble(412.0, 330.0 + scrollShiftY, 502.0, 52.0, chatAccent);
+        GaugeComponents.appendText(buf, typeface, "All set for tonight, been getting the apartment ready all afternoon", 430.0, 321.0 + scrollShiftY, 9.6, outWhite, "left", 0.06);
+        GaugeComponents.appendText(buf, typeface, "I'll buzz you right in, just let me know when you pull up outside",   430.0, 339.0 + scrollShiftY, 9.6, outWhite, "left", 0.06);
+        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 936.0, 348.0 + scrollShiftY, 12.0, 0, false, surfaceBg);
+        GaugeComponents.appendText(buf, typeface, "Message seen 1:28pm", 912.0, 369.0 + scrollShiftY, 8.8, subtleText, "right", 0.08);
+
+        appendBubble(342.0, 424.0 + scrollShiftY, 456.0, 66.0, incomingFill);
+        GaugeComponents.appendText(buf, typeface, "Too many crates of vinyl records in the trunk right now,",  358.0, 406.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
+        GaugeComponents.appendText(buf, typeface, "parked right beside the silver coupe in visitor bay four.", 358.0, 424.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
+        GaugeComponents.appendText(buf, typeface, "Brought sparkling cider & pastries for the housewarming!",  358.0, 442.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
+        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 316.0, 450.0 + scrollShiftY, 12.0, active.b, false, surfaceBg);
+        GaugeComponents.appendText(buf, typeface, "Message seen 1:45pm", 342.0, 471.0 + scrollShiftY, 8.8, subtleText, "left", 0.08);
+
+        appendBubble(462.0, 526.0 + scrollShiftY, 452.0, 52.0, chatAccent);
+        GaugeComponents.appendText(buf, typeface, "Awesome timing - freight elevator goes straight to floor six", 480.0, 517.0 + scrollShiftY, 9.6, outWhite, "left", 0.06);
+        GaugeComponents.appendText(buf, typeface, "Door's unlocked, come right up as soon as you park!",         480.0, 535.0 + scrollShiftY, 9.6, outWhite, "left", 0.06);
+
+        if (sentCount === 0)
+        {
+            GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 936.0, 544.0, 12.0, 0, false, surfaceBg);
+            GaugeComponents.appendText(buf, typeface, "Message sent 1:46pm", 912.0, 565.0, 8.8, subtleText, "right", 0.08);
+        }
+        else
+        {
+            const quickSent = [
+                "On my way now - pulling up to the front gate!  [+1]",
+                "Sounds awesome! Bringing espresso for the whole crew  [Fire]",
+                "Parked downstairs in bay 2 - heading up now!  [Heart]",
+                "Telemetry synced - see everyone in five minutes!  [Bolt]",
+            ];
+            const liveMsg = (config.messengerLastSentText && config.messengerLastSentText.length > 0)
+                ? config.messengerLastSentText
+                : quickSent[(sentCount - 1 + (config.messengerEmojiIndex ?? 0)) % 4];
+            const msgW = Math.min(486.0, Math.max(190.0, liveMsg.length * 7.5 + 42.0));
+            appendBubble(914.0 - msgW, 540.0, msgW, 36.0, chatAccent);
+            GaugeComponents.appendText(buf, typeface, liveMsg, 914.0 - msgW + 18.0, 540.0, 9.6, outWhite, "left", 0.06);
+            GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 936.0, 546.0, 12.0, 0, false, surfaceBg);
+            GaugeComponents.appendText(buf, typeface, "Message sent just now", 912.0, 570.0, 8.8, subtleText, "right", 0.08);
+        }
+        buf.popClipRegion();
+
+        // Bottom Composer Bar
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 330.0, centerY: 629.0, widthPx: 13.0, heightPx: 10.0, cornerRadiusPx: 2.5,
+            borderThicknessPx: 1.3, primaryColor: [0, 0, 0, 0], secondaryColor: mutedText,
+        });
+        GaugeComponents.appendOrientedBar(buf, 337.0, 629.0, 341.0, 626.0, 1.3, mutedText, 0.3);
+        GaugeComponents.appendOrientedBar(buf, 337.0, 629.0, 341.0, 632.0, 1.3, mutedText, 0.3);
+
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 358.0, centerY: 629.0, widthPx: 14.0, heightPx: 12.0, cornerRadiusPx: 2.5,
+            borderThicknessPx: 1.3, primaryColor: [0, 0, 0, 0], secondaryColor: mutedText,
+        });
+        GaugeComponents.appendOrientedBar(buf, 353.0, 633.0, 357.5, 628.0, 1.2, mutedText, 0.3);
+        GaugeComponents.appendOrientedBar(buf, 357.5, 628.0, 362.5, 633.0, 1.2, mutedText, 0.3);
+
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerSendQuickMessage, 386.0, 629.0, 26.0, 26.0);
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: 386.0, centerY: 629.0, innerRadiusPx: 5.8, outerRadiusPx: 7.1,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false, startColor: mutedText, endColor: mutedText,
+        });
+        GaugeComponents.appendOrientedBar(buf, 382.8, 629.0, 389.2, 629.0, 1.2, mutedText, 0.3);
+        GaugeComponents.appendOrientedBar(buf, 386.0, 625.8, 386.0, 632.2, 1.2, mutedText, 0.3);
+
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: 412.0, centerY: 629.0, innerRadiusPx: 3.8, outerRadiusPx: 5.1,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false, startColor: mutedText, endColor: mutedText,
+        });
+
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerSendQuickMessage, 624.0, 629.0, 384.0, 34.0);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 624.0, centerY: 629.0, widthPx: 384.0, heightPx: 32.0, cornerRadiusPx: 16.0,
+            primaryColor: inputWellFill, secondaryColor: inputWellFill,
+        });
+        const draft = config.messengerDraftText || "";
+        const cursorBlink = (Math.sin((reading.elapsedSeconds ?? 0.0) * 6.0) > 0.0) ? "|" : "";
+        GaugeComponents.appendText(
+            buf, typeface,
+            draft.length > 0 ? `${draft}${cursorBlink}` : "Type something here...",
+            448.0, 629.0, 10.2, draft.length > 0 ? primaryText : mutedText, "left", 0.1);
+
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: 846.0, centerY: 629.0, innerRadiusPx: 6.5, outerRadiusPx: 7.8,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false, startColor: mutedText, endColor: mutedText,
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: 846.0, centerY: 629.0, innerRadiusPx: 3.0, outerRadiusPx: 4.2,
+            startAngleRad: 0.35, sweepAngleRad: 2.44, roundCaps: false, startColor: mutedText, endColor: mutedText,
+        });
+
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerSendQuickMessage, 880.0, 629.0, 34.0, 32.0);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 880.0, centerY: 630.5, widthPx: 12.0, heightPx: 10.0, cornerRadiusPx: 3.0,
+            borderThicknessPx: 1.4, primaryColor: [0, 0, 0, 0], secondaryColor: chatAccent,
+        });
+        GaugeComponents.appendOrientedBar(buf, 879.0, 625.5, 881.5, 620.5, 1.6, chatAccent, 0.6);
+
+        // Column 3: Conversation Details & 4x3 Shared Photos
+        if (active.group)
+        {
+            GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 1093.0, 134.0, 27.0, active.a, false, surfaceBg);
+            GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 1137.0, 134.0, 27.0, active.b, true,  surfaceBg);
+        }
+        else
+        {
+            GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 1115.0, 134.0, 29.0, active.a, active.online, surfaceBg);
+        }
+        GaugeComponents.appendText(buf, typeface, active.fullTitle, 1115.0, 182.0, 12.8, primaryText, "center", 0.12);
+        GaugeComponents.appendText(buf, typeface, active.online ? "active now" : "active 20m ago", 1115.0, 198.0, 9.6, mutedText, "center", 0.1);
+
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerToggleVoiceCall, 1048.0, 234.0, 124.0, 32.0);
+        const callFill = config.messengerVoiceCallActive ? chatAccent : buttonFill;
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 1048.0, centerY: 234.0, widthPx: 124.0, heightPx: 32.0, cornerRadiusPx: 6.0,
+            primaryColor: callFill, secondaryColor: callFill,
+        });
+        const callSymCol = config.messengerVoiceCallActive ? outWhite : primaryText;
+        GaugeComponents.appendOrientedBar(buf, 1004.0, 231.0, 1011.0, 238.0, 2.0, callSymCol, 0.8);
+        GaugeComponents.appendText(
+            buf, typeface, active.group ? "Call Group" : "Audio Call",
+            1058.0, 234.0, 9.8, callSymCol, "center", 0.1);
+
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerToggleVideoCall, 1182.0, 234.0, 124.0, 32.0);
+        const vidFill = config.messengerVideoCallActive ? chatAccent : buttonFill;
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 1182.0, centerY: 234.0, widthPx: 124.0, heightPx: 32.0, cornerRadiusPx: 6.0,
+            primaryColor: vidFill, secondaryColor: vidFill,
+        });
+        const vidIconCol = config.messengerVideoCallActive ? outWhite : primaryText;
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 1138.0, centerY: 234.0, widthPx: 10.0, heightPx: 7.5, cornerRadiusPx: 2.0,
+            primaryColor: vidIconCol, secondaryColor: vidIconCol,
+        });
+        GaugeComponents.appendText(buf, typeface, "Video Chat", 1192.0, 234.0, 9.8, vidIconCol, "center", 0.1);
+
+        // 3 Inspector Rows
+        GaugeComponents.appendText(buf, typeface, "Search in Conversation", 984.0, 284.0, 9.8, mutedText, "left", 0.1);
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: 1236.0, centerY: 283.0, innerRadiusPx: 4.0, outerRadiusPx: 5.3,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false, startColor: mutedText, endColor: mutedText,
+        });
+        GaugeComponents.appendOrientedBar(buf, 1240.0, 287.0, 1244.0, 291.0, 1.3, mutedText, 0.4);
+        GaugeComponents.appendOrientedBar(buf, 984.0, 302.0, 1246.0, 302.0, 1.0, hairlineTint, 0.0);
+
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerCycleAccentTint, 1115.0, 320.0, 264.0, 34.0);
+        GaugeComponents.appendText(buf, typeface, "Change Color", 984.0, 320.0, 9.8, mutedText, "left", 0.1);
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: 1238.0, centerY: 320.0, innerRadiusPx: 5.8, outerRadiusPx: 7.4,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false, startColor: chatAccent, endColor: chatAccent,
+        });
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 1238.0, centerY: 320.0, widthPx: 8.4, heightPx: 8.4, cornerRadiusPx: 4.2,
+            primaryColor: chatAccent, secondaryColor: chatAccent,
+        });
+        GaugeComponents.appendOrientedBar(buf, 984.0, 338.0, 1246.0, 338.0, 1.0, hairlineTint, 0.0);
+
+        const emojiNames = ["Change Emoji", "Change Emoji  [Fire]", "Change Emoji  [Heart]", "Change Emoji  [Bolt]"];
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerCycleEmojiSymbol, 1115.0, 356.0, 264.0, 34.0);
+        GaugeComponents.appendText(buf, typeface, emojiNames[(config.messengerEmojiIndex ?? 0) % 4], 984.0, 356.0, 9.8, mutedText, "left", 0.1);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 1238.0, centerY: 357.0, widthPx: 12.0, heightPx: 10.0, cornerRadiusPx: 3.0,
+            borderThicknessPx: 1.4, primaryColor: [0, 0, 0, 0], secondaryColor: mutedText,
+        });
+        GaugeComponents.appendOrientedBar(buf, 1237.0, 352.0, 1239.5, 348.0, 1.4, mutedText, 0.5);
+        GaugeComponents.appendOrientedBar(buf, 984.0, 374.0, 1246.0, 374.0, 1.0, hairlineTint, 0.0);
+
+        // Shared Photos 4x3 Grid
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 991.0, centerY: 398.0, widthPx: 12.0, heightPx: 10.0, cornerRadiusPx: 2.5,
+            borderThicknessPx: 1.3, primaryColor: [0, 0, 0, 0], secondaryColor: mutedText,
+        });
+        GaugeComponents.appendText(buf, typeface, "Shared photos", 1004.0, 398.0, 9.8, mutedText, "left", 0.1);
+
+        const photoOff = (config.messengerPhotoPageOffset ?? 0) * 4;
+        for (let row = 0; row < 3; row++)
+        {
+            for (let col = 0; col < 4; col++)
+            {
+                const tileCx = 1014.0 + col * 67.0;
+                const tileCy = 438.0  + row * 50.0;
+                GraphicalInterfaceWidgets.appendSharedGalleryTile(buf, tileCx, tileCy, 61.0, 44.0, photoOff + row * 4 + col);
+            }
+        }
+
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerCyclePhotoOffset, 1115.0, 582.0, 110.0, 24.0);
+        GaugeComponents.appendText(buf, typeface, "View More", 1115.0, 582.0, 9.5, chatAccent, "center", 0.1);
+
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: 990.0, centerY: 636.0, innerRadiusPx: 4.5, outerRadiusPx: 5.6,
+            startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false, startColor: subtleText, endColor: subtleText,
+        });
+        GaugeComponents.appendText(buf, typeface, "i", 990.0, 636.0, 7.5, subtleText, "center");
+        GaugeComponents.appendText(buf, typeface, "Privacy & Support", 1002.0, 636.0, 8.8, subtleText, "left", 0.08);
+
+        buf.popClipRegion();
     }
 }

@@ -25,7 +25,7 @@ struct IconGradientPair
     RgbaColor BottomRightTint {};
 };
 
-constexpr std::array<IconGradientPair, 17u> kApplicationIconGradients {{
+constexpr std::array<IconGradientPair, 18u> kApplicationIconGradients {{
     // 0: RoutePin (Emerald-Teal Google Maps inspired)
     { { 0.12f, 0.72f, 0.56f, 1.0f }, { 0.08f, 0.42f, 0.68f, 1.0f } },
     // 1: VehicleSliders (Slate-Cobalt Car Settings)
@@ -60,6 +60,8 @@ constexpr std::array<IconGradientPair, 17u> kApplicationIconGradients {{
     { { 0.18f, 0.64f, 0.92f, 1.0f }, { 0.08f, 0.30f, 0.62f, 1.0f } },
     // 16: AppDrawerDots (Frosted Slate-Indigo Android All-Apps Drawer)
     { { 0.20f, 0.25f, 0.36f, 0.96f }, { 0.12f, 0.15f, 0.24f, 0.98f } },
+    // 17: MessengerBubble (Signature Vibrant Azure-Sky Messenger)
+    { { 0.04f, 0.64f, 1.00f, 1.0f }, { 0.00f, 0.42f, 0.98f, 1.0f } },
 }};
 
 void AppendFilledDisc(
@@ -1200,6 +1202,30 @@ void GraphicalInterfaceWidgets::AppendSquircleApplicationIcon(
                         3.4f * S, PureWhite);
                 }
             }
+            break;
+        }
+        case ApplicationIconMotif::MessengerBubble:
+        {
+            // White speech bubble + lower-left tail + Messenger horizontal lightning zigzag in azure
+            PanelBoxParameters Bubble {};
+            Bubble.CenterX        = Cx;
+            Bubble.CenterY        = Cy - 1.5f * S;
+            Bubble.WidthPx        = 38.0f * S;
+            Bubble.HeightPx       = 33.0f * S;
+            Bubble.CornerRadiusPx = 16.5f * S;
+            Bubble.PrimaryColor   = PureWhite;
+            Bubble.SecondaryColor = PureWhite;
+            ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Bubble);
+            AppendTaperedRay(
+                OutBuffer, Cx - 8.5f * S, Cy + 10.0f * S, Cx - 13.5f * S, Cy + 19.5f * S,
+                5.5f * S, 1.0f * S, PureWhite);
+            const RgbaColor BoltTint { 0.00f, 0.48f, 0.98f, 1.0f };
+            ModularGaugeComponents::AppendOrientedBar(
+                OutBuffer, Cx - 10.5f * S, Cy + 2.5f * S, Cx - 1.5f * S, Cy - 4.5f * S, 2.8f * S, BoltTint, 0.8f);
+            ModularGaugeComponents::AppendOrientedBar(
+                OutBuffer, Cx - 1.5f * S, Cy - 4.5f * S, Cx + 2.2f * S, Cy + 1.5f * S, 2.6f * S, BoltTint, 0.8f);
+            ModularGaugeComponents::AppendOrientedBar(
+                OutBuffer, Cx + 2.2f * S, Cy + 1.5f * S, Cx + 10.8f * S, Cy - 4.8f * S, 2.8f * S, BoltTint, 0.8f);
             break;
         }
         case ApplicationIconMotif::RadarShield:
@@ -2451,6 +2477,186 @@ void GraphicalInterfaceWidgets::AppendMinimalistTurnCorridor(
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "Total time",
         StemX + 26.0f, BotY + 15.0f, 11.0f, { 0.72f, 0.75f, 0.80f, 0.88f }, TextHorizontalAlign::Left);
+}
+
+void GraphicalInterfaceWidgets::AppendMessengerBrandSymbol(
+    InstrumentPrimitiveBuffer& OutBuffer,
+    float                      CenterX,
+    float                      CenterY,
+    float                      RadiusPx,
+    RgbaColor                  BrandTint)
+{
+    const float S = RadiusPx / 13.0f;
+    AppendFilledDisc(OutBuffer, CenterX, CenterY, RadiusPx, BrandTint);
+    AppendTaperedRay(
+        OutBuffer,
+        CenterX - 5.2f * S, CenterY + 7.5f * S,
+        CenterX - 9.2f * S, CenterY + 13.2f * S,
+        4.2f * S, 0.8f * S, BrandTint);
+
+    const RgbaColor Bolt { 0.99f, 0.99f, 1.00f, 1.0f };
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, CenterX - 6.8f * S, CenterY + 2.6f * S, CenterX - 1.0f * S, CenterY - 2.8f * S, 2.1f * S, Bolt, 0.6f);
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, CenterX - 1.0f * S, CenterY - 2.8f * S, CenterX + 1.6f * S, CenterY + 1.6f * S, 2.0f * S, Bolt, 0.6f);
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, CenterX + 1.6f * S, CenterY + 1.6f * S, CenterX + 7.0f * S, CenterY - 2.8f * S, 2.1f * S, Bolt, 0.6f);
+}
+
+void GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(
+    InstrumentPrimitiveBuffer& OutBuffer,
+    float                      CenterX,
+    float                      CenterY,
+    float                      RadiusPx,
+    uint32_t                   VariantIndex,
+    bool                       OnlineIndicator,
+    RgbaColor                  CutoutTint)
+{
+    struct PortraitColorSet
+    {
+        RgbaColor Backdrop;
+        RgbaColor SkinTone;
+        RgbaColor HairTone;
+        RgbaColor ShirtTone;
+    };
+    static constexpr std::array<PortraitColorSet, 8u> kPortraits {{
+        // 0: Emerald Teal (User & Alamos lead portrait)
+        { { 0.08f, 0.72f, 0.48f, 1.0f }, { 0.84f, 0.56f, 0.42f, 1.0f }, { 0.12f, 0.10f, 0.11f, 1.0f }, { 0.94f, 0.28f, 0.26f, 1.0f } },
+        // 1: Blush Rose Pink (Alamos co-lead & Lina)
+        { { 0.96f, 0.72f, 0.72f, 1.0f }, { 0.62f, 0.38f, 0.28f, 1.0f }, { 0.14f, 0.10f, 0.10f, 1.0f }, { 0.18f, 0.20f, 0.26f, 1.0f } },
+        // 2: Warm Marigold Gold (Lea / Jordan)
+        { { 0.97f, 0.73f, 0.18f, 1.0f }, { 0.88f, 0.66f, 0.52f, 1.0f }, { 0.24f, 0.15f, 0.10f, 1.0f }, { 0.96f, 0.97f, 0.99f, 1.0f } },
+        // 3: Soft Alabaster Pearl (Miguel)
+        { { 0.88f, 0.90f, 0.94f, 1.0f }, { 0.78f, 0.56f, 0.44f, 1.0f }, { 0.16f, 0.14f, 0.14f, 1.0f }, { 0.22f, 0.26f, 0.34f, 1.0f } },
+        // 4: Terracotta Coral (Madison / Jared)
+        { { 0.94f, 0.46f, 0.36f, 1.0f }, { 0.54f, 0.34f, 0.25f, 1.0f }, { 0.10f, 0.09f, 0.10f, 1.0f }, { 0.96f, 0.84f, 0.36f, 1.0f } },
+        // 5: Sky Cerulean (iOS Team)
+        { { 0.24f, 0.66f, 0.98f, 1.0f }, { 0.90f, 0.70f, 0.58f, 1.0f }, { 0.30f, 0.18f, 0.12f, 1.0f }, { 0.16f, 0.22f, 0.34f, 1.0f } },
+        // 6: Lavender Orchid (Requests)
+        { { 0.66f, 0.52f, 0.98f, 1.0f }, { 0.84f, 0.62f, 0.50f, 1.0f }, { 0.15f, 0.12f, 0.16f, 1.0f }, { 0.98f, 0.96f, 0.99f, 1.0f } },
+        // 7: Warm Sunset Amber (Sunday Brunch)
+        { { 0.98f, 0.58f, 0.22f, 1.0f }, { 0.70f, 0.46f, 0.34f, 1.0f }, { 0.12f, 0.10f, 0.10f, 1.0f }, { 0.14f, 0.48f, 0.44f, 1.0f } },
+    }};
+    const auto& P = kPortraits[VariantIndex % kPortraits.size()];
+
+    // Outer cutout ring so overlapping group avatars separate cleanly
+    AppendFilledDisc(OutBuffer, CenterX, CenterY, RadiusPx + 1.8f, CutoutTint);
+    AppendFilledDisc(OutBuffer, CenterX, CenterY, RadiusPx, P.Backdrop);
+
+    OutBuffer.PushClipRegion({ CenterX - RadiusPx, CenterY - RadiusPx, CenterX + RadiusPx, CenterY + RadiusPx });
+
+    // Stylized bust shoulders + hair crown + warm face silhouette
+    PanelBoxParameters Shoulders {};
+    Shoulders.CenterX        = CenterX;
+    Shoulders.CenterY        = CenterY + RadiusPx * 0.78f;
+    Shoulders.WidthPx        = RadiusPx * 1.32f;
+    Shoulders.HeightPx       = RadiusPx * 0.92f;
+    Shoulders.CornerRadiusPx = RadiusPx * 0.45f;
+    Shoulders.PrimaryColor   = P.ShirtTone;
+    Shoulders.SecondaryColor = P.ShirtTone;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Shoulders);
+
+    AppendFilledDisc(OutBuffer, CenterX, CenterY - RadiusPx * 0.14f, RadiusPx * 0.42f, P.HairTone);
+    AppendFilledDisc(OutBuffer, CenterX, CenterY - RadiusPx * 0.04f, RadiusPx * 0.33f, P.SkinTone);
+
+    OutBuffer.PopClipRegion();
+
+    if (OnlineIndicator)
+    {
+        const float DotR = std::max(3.2f, RadiusPx * 0.25f);
+        const float Off  = RadiusPx * 0.70f;
+        AppendFilledDisc(OutBuffer, CenterX + Off, CenterY + Off, DotR + 1.6f, CutoutTint);
+        AppendFilledDisc(OutBuffer, CenterX + Off, CenterY + Off, DotR, { 0.19f, 0.76f, 0.36f, 1.0f });
+    }
+}
+
+void GraphicalInterfaceWidgets::AppendSharedGalleryTile(
+    InstrumentPrimitiveBuffer& OutBuffer,
+    float                      CenterX,
+    float                      CenterY,
+    float                      WidthPx,
+    float                      HeightPx,
+    uint32_t                   TileIndex)
+{
+    struct TileStyle
+    {
+        RgbaColor Bg0;
+        RgbaColor Bg1;
+        RgbaColor Fg0;
+        RgbaColor Fg1;
+    };
+    static constexpr std::array<TileStyle, 12u> kTiles {{
+        // Row 0: Marigold bottle | Botanical leaves | Neon cylinders | Coral sculpture
+        { { 0.99f, 0.62f, 0.08f, 1.0f }, { 0.96f, 0.46f, 0.04f, 1.0f }, { 1.00f, 0.86f, 0.18f, 1.0f }, { 0.82f, 0.34f, 0.04f, 1.0f } },
+        { { 0.95f, 0.96f, 0.94f, 1.0f }, { 0.86f, 0.90f, 0.86f, 1.0f }, { 0.18f, 0.56f, 0.28f, 1.0f }, { 0.34f, 0.74f, 0.38f, 1.0f } },
+        { { 0.04f, 0.12f, 0.48f, 1.0f }, { 0.02f, 0.08f, 0.32f, 1.0f }, { 0.96f, 0.88f, 0.14f, 1.0f }, { 0.96f, 0.16f, 0.54f, 1.0f } },
+        { { 0.88f, 0.16f, 0.22f, 1.0f }, { 0.32f, 0.14f, 0.38f, 1.0f }, { 0.98f, 0.96f, 0.96f, 1.0f }, { 0.98f, 0.64f, 0.68f, 1.0f } },
+        // Row 1: Blush lamp | Classical bust on terracotta | Peach cylinder | Cream vessel
+        { { 0.96f, 0.94f, 0.94f, 1.0f }, { 0.90f, 0.86f, 0.86f, 1.0f }, { 0.96f, 0.58f, 0.56f, 1.0f }, { 0.82f, 0.42f, 0.44f, 1.0f } },
+        { { 0.84f, 0.36f, 0.22f, 1.0f }, { 0.62f, 0.22f, 0.14f, 1.0f }, { 0.97f, 0.97f, 0.98f, 1.0f }, { 0.84f, 0.84f, 0.88f, 1.0f } },
+        { { 0.99f, 0.88f, 0.82f, 1.0f }, { 0.97f, 0.76f, 0.68f, 1.0f }, { 0.98f, 0.58f, 0.48f, 1.0f }, { 1.00f, 0.72f, 0.62f, 1.0f } },
+        { { 0.96f, 0.91f, 0.88f, 1.0f }, { 0.88f, 0.76f, 0.72f, 1.0f }, { 0.98f, 0.98f, 0.99f, 1.0f }, { 0.78f, 0.56f, 0.52f, 1.0f } },
+        // Row 2: Electric lavender | Cyan/red pop portrait | Minimal white floral | Warm sand stairs
+        { { 0.84f, 0.58f, 0.98f, 1.0f }, { 0.58f, 0.28f, 0.88f, 1.0f }, { 0.98f, 0.84f, 1.00f, 1.0f }, { 0.42f, 0.16f, 0.68f, 1.0f } },
+        { { 0.16f, 0.68f, 0.94f, 1.0f }, { 0.10f, 0.42f, 0.78f, 1.0f }, { 0.94f, 0.22f, 0.28f, 1.0f }, { 0.16f, 0.14f, 0.22f, 1.0f } },
+        { { 0.98f, 0.98f, 0.99f, 1.0f }, { 0.93f, 0.94f, 0.96f, 1.0f }, { 0.96f, 0.58f, 0.36f, 1.0f }, { 0.32f, 0.64f, 0.42f, 1.0f } },
+        { { 0.88f, 0.78f, 0.66f, 1.0f }, { 0.66f, 0.52f, 0.38f, 1.0f }, { 0.97f, 0.95f, 0.92f, 1.0f }, { 0.48f, 0.36f, 0.24f, 1.0f } },
+    }};
+
+    const uint32_t MotifSlot = TileIndex % 12u;
+    const auto&    St        = kTiles[MotifSlot];
+
+    PanelBoxParameters Tile {};
+    Tile.CenterX        = CenterX;
+    Tile.CenterY        = CenterY;
+    Tile.WidthPx        = WidthPx;
+    Tile.HeightPx       = HeightPx;
+    Tile.CornerRadiusPx = 5.5f;
+    Tile.Gradient       = BoxGradientDirection::VerticalLinear;
+    Tile.PrimaryColor   = St.Bg0;
+    Tile.SecondaryColor = St.Bg1;
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Tile);
+
+    OutBuffer.PushClipRegion({
+        CenterX - 0.5f * WidthPx, CenterY - 0.5f * HeightPx,
+        CenterX + 0.5f * WidthPx, CenterY + 0.5f * HeightPx });
+
+    if (MotifSlot == 0u || MotifSlot == 6u || MotifSlot == 7u)
+    {
+        ModularGaugeComponents::AppendOrientedBar(
+            OutBuffer, CenterX - 5.0f, CenterY + 12.0f, CenterX + 5.0f, CenterY - 11.0f, 6.2f, St.Fg0, 2.5f);
+    }
+    else if (MotifSlot == 1u || MotifSlot == 10u)
+    {
+        for (int Lf = -1; Lf <= 1; ++Lf)
+        {
+            ModularGaugeComponents::AppendOrientedBar(
+                OutBuffer, CenterX + Lf * 8.0f, CenterY + 14.0f, CenterX + Lf * 11.0f, CenterY - 10.0f, 2.4f, St.Fg0, 1.0f);
+            AppendFilledDisc(OutBuffer, CenterX + Lf * 10.0f, CenterY - 8.0f, 4.2f, St.Fg1);
+        }
+    }
+    else if (MotifSlot == 2u)
+    {
+        ModularGaugeComponents::AppendOrientedBar(OutBuffer, CenterX - 10.0f, CenterY + 14.0f, CenterX - 10.0f, CenterY - 8.0f, 4.2f, St.Fg0, 1.5f);
+        ModularGaugeComponents::AppendOrientedBar(OutBuffer, CenterX,         CenterY + 14.0f, CenterX,         CenterY - 4.0f, 4.2f, { 0.16f, 0.88f, 0.78f, 1.0f }, 1.5f);
+        ModularGaugeComponents::AppendOrientedBar(OutBuffer, CenterX + 10.0f, CenterY + 14.0f, CenterX + 10.0f, CenterY - 11.0f, 4.2f, St.Fg1, 1.5f);
+    }
+    else if (MotifSlot == 3u || MotifSlot == 5u || MotifSlot == 9u)
+    {
+        AppendFilledDisc(OutBuffer, CenterX, CenterY - 4.0f, 7.5f, St.Fg0);
+        PanelBoxParameters Pedestal {};
+        Pedestal.CenterX = CenterX; Pedestal.CenterY = CenterY + 11.0f;
+        Pedestal.WidthPx = 18.0f;   Pedestal.HeightPx = 14.0f; Pedestal.CornerRadiusPx = 4.0f;
+        Pedestal.PrimaryColor = St.Fg0; Pedestal.SecondaryColor = St.Fg1;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Pedestal);
+    }
+    else
+    {
+        AppendFilledDisc(OutBuffer, CenterX - 6.0f, CenterY + 4.0f, 11.0f, St.Fg0);
+        AppendFilledDisc(OutBuffer, CenterX + 8.0f, CenterY - 4.0f, 8.5f, St.Fg1);
+    }
+
+    OutBuffer.PopClipRegion();
 }
 
 } // namespace Frontier::Components::Instrumentation

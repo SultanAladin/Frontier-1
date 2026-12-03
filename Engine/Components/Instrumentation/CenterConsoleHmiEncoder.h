@@ -128,6 +128,12 @@ private:
         const VehicleInstrumentReading&    Reading,
         const HmiInteractiveConfiguration& Configuration);
 
+    void EncodeMessagingChatPage(
+        InstrumentPrimitiveBuffer&         OutBuffer,
+        const ProceduralTypefaceSheet&     Typeface,
+        const VehicleInstrumentReading&    Reading,
+        const HmiInteractiveConfiguration& Configuration);
+
     DampedScalarMotion          PageSlideMotion_     {};
     DampedScalarMotion          ArcadeLaneMotion_    {};
     std::vector<TouchHitRegion> HitRegions_          {};

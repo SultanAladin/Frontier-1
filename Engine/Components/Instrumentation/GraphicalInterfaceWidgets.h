@@ -39,7 +39,8 @@ enum class ApplicationIconMotif : uint8_t
     ChargingBolt       = 14u,
     RadarShield        = 15u,
     AppDrawerDots      = 16u,
-    Count              = 17u,
+    MessengerBubble    = 17u,
+    Count              = 18u,
 };
 
 //------------------------------------------------------------------------------------------------------------------------
@@ -382,6 +383,30 @@ public:
         std::string_view               TotalTimeLabel,
         double                         ElapsedSeconds,
         RgbaColor                      AccentTint);
+
+    static void AppendMessengerBrandSymbol(
+        InstrumentPrimitiveBuffer& OutBuffer,
+        float                      CenterX,
+        float                      CenterY,
+        float                      RadiusPx,
+        RgbaColor                  BrandTint = { 0.00f, 0.518f, 1.00f, 1.0f });
+
+    static void AppendPortraitAvatarDisc(
+        InstrumentPrimitiveBuffer& OutBuffer,
+        float                      CenterX,
+        float                      CenterY,
+        float                      RadiusPx,
+        uint32_t                   VariantIndex,
+        bool                       OnlineIndicator,
+        RgbaColor                  CutoutTint = { 0.141f, 0.145f, 0.153f, 1.0f });
+
+    static void AppendSharedGalleryTile(
+        InstrumentPrimitiveBuffer& OutBuffer,
+        float                      CenterX,
+        float                      CenterY,
+        float                      WidthPx,
+        float                      HeightPx,
+        uint32_t                   TileIndex);
 };
 
 } // namespace Frontier::Components::Instrumentation

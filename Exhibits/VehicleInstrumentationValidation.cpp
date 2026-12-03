@@ -3453,7 +3453,74 @@ int main()
             std::cerr << "[FAIL] Android Back navigation did not return to AppLauncherHome!\n";
             return 1;
         }
-        std::cout << "[PASS] Android 14 Material You Tablet Suite verified (3D Android Home -> Clean 12-App Drawer -> 3D Car Settings -> Discover -> Play Store -> 3D Apex GT Rush -> Recents).\n";
+
+        // Verify Messenger App launch directly from Android Favorites Dock (662, 602), 3-column layout, Dark/Light mode, Call & Quick Send!
+        AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        const HmiTouchCommand DockMsgCmd = AppHmi.ResolveTouchCommand(662.0f / 1280.0f, 602.0f / 720.0f);
+        if (DockMsgCmd != HmiTouchCommand::LaunchMessagingApp)
+        {
+            std::cerr << "[FAIL] Expected Messenger Favorites Dock icon at (662, 602) to resolve LaunchMessagingApp!\n";
+            return 1;
+        }
+        CenterConsoleHmiEncoder::ApplyTouchCommand(DockMsgCmd, AppCfg);
+        if (AppCfg.ActivePage != HmiPageCategory::MessagingChatApp || AppCfg.MessengerSelectedThread != 3u)
+        {
+            std::cerr << "[FAIL] LaunchMessagingApp did not open MessagingChatApp on default thread 3 (Alamos Apartment)!\n";
+            return 1;
+        }
+        AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        if (HmiBuffer.QueryInstanceCount() < 220u)
+        {
+            std::cerr << "[FAIL] MessagingChatApp produced fewer than expected SDF primitives!\n";
+            return 1;
+        }
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng(OutDir / "HmiMessengerAppRender.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+
+        // Test interactive touch commands inside Messenger: Light Mode toggle, Change Color, Call Group timer, Send Quick Message, Thread switch
+        const HmiTouchCommand LightCmd = AppHmi.ResolveTouchCommand(54.0f / 1280.0f, 622.0f / 720.0f);
+        const HmiTouchCommand TintCmd  = AppHmi.ResolveTouchCommand(1115.0f / 1280.0f, 320.0f / 720.0f);
+        const HmiTouchCommand CallCmd  = AppHmi.ResolveTouchCommand(1048.0f / 1280.0f, 234.0f / 720.0f);
+        const HmiTouchCommand SendCmd  = AppHmi.ResolveTouchCommand(150.0f / 1280.0f, 616.0f / 720.0f);
+        const HmiTouchCommand Thd0Cmd  = AppHmi.ResolveTouchCommand(150.0f / 1280.0f, 158.0f / 720.0f);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(LightCmd, AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(TintCmd,  AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(CallCmd,  AppCfg);
+        CenterConsoleHmiEncoder::ApplyTouchCommand(SendCmd,  AppCfg);
+        for (int Step = 0; Step < 25; ++Step)
+        {
+            CenterConsoleHmiEncoder::AdvanceApplicationTimeline(0.05f, AppCfg);
+        }
+        if (!AppCfg.MessengerLightTheme ||
+            AppCfg.MessengerAccentTintIndex != 1u ||
+            !AppCfg.MessengerVoiceCallActive ||
+            AppCfg.MessengerCallTimerSec < 1.0f ||
+            AppCfg.MessengerSentMessageCount != 1u)
+        {
+            std::cerr << "[FAIL] Messenger interactive Light Mode / Accent / Voice Call / Quick Send state transitions failed!\n";
+            return 1;
+        }
+        AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
+        RasterizePrimitiveStreamReference(
+            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
+            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
+        if (!WriteUncompressedRgbaPng("/tmp/messenger_light_interactive.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        {
+            return 1;
+        }
+        CenterConsoleHmiEncoder::ApplyTouchCommand(Thd0Cmd, AppCfg);
+        if (AppCfg.MessengerSelectedThread != 0u || AppCfg.MessengerSentMessageCount != 0u)
+        {
+            std::cerr << "[FAIL] Selecting Messenger thread 0 did not switch active conversation!\n";
+            return 1;
+        }
+
+        std::cout << "[PASS] Android 14 Material You Tablet Suite verified (3D Android Home -> Clean 12-App Drawer -> Messenger Chat App -> 3D Car Settings -> Discover -> Play Store -> 3D Apex GT Rush -> Recents).\n";
     }
 
     // Render 10 & 11 + Popup Self-Destruction Lifecycle Proof: On-Screen Dashboard Widgets & 1-5s Transient Popups
@@ -3819,6 +3886,6 @@ int main()
                   << StartupCountsAtMidpoint[4] << " startup primitives).\n";
     }
 
-    std::cout << "[PASS] Emitted 15 deterministic PNG renders in " << OutDir.string() << "\n";
+    std::cout << "[PASS] Emitted 16 deterministic PNG renders in " << OutDir.string() << "\n";
     return 0;
 }

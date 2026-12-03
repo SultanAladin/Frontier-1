@@ -78,9 +78,17 @@ class TabletHmiStandaloneApp
         const params = new URLSearchParams(window.location.search);
         if (params.has("app"))
         {
-            const appNum = Number(params.get("app"));
-            if (!Number.isNaN(appNum) && appNum >= 0 && appNum <= 12)
-                this.config.activePage = appNum;
+            const rawApp = params.get("app");
+            if (rawApp && rawApp.toLowerCase() === "messenger")
+            {
+                this.config.activePage = HmiPageId.MessagingChatApp;
+            }
+            else
+            {
+                const appNum = Number(rawApp);
+                if (!Number.isNaN(appNum) && appNum >= 0 && appNum <= 13)
+                    this.config.activePage = appNum;
+            }
         }
         if (params.get("drawer") === "1")
         {
@@ -319,6 +327,28 @@ class TabletHmiStandaloneApp
                 CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.AndroidNavigateBack, this.config);
                 this.syncPillButtons();
                 return;
+            }
+            if (this.config.activePage === HmiPageId.MessagingChatApp)
+            {
+                if (e.key === "Enter")
+                {
+                    e.preventDefault();
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.MessengerSendQuickMessage, this.config);
+                    return;
+                }
+                if (e.key === "Backspace")
+                {
+                    e.preventDefault();
+                    this.config.messengerDraftText = (this.config.messengerDraftText || "").slice(0, -1);
+                    return;
+                }
+                if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)
+                {
+                    const cur = this.config.messengerDraftText || "";
+                    if (cur.length < 52)
+                        this.config.messengerDraftText = cur + e.key;
+                    return;
+                }
             }
             if (this.config.activePage === HmiPageId.ArcadeRacerApp)
             {

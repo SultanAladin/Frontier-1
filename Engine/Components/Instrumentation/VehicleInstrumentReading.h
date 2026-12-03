@@ -41,7 +41,8 @@ enum class HmiPageCategory : uint8_t
     AppearanceThemeApp    = 10u, // Live Instrument Cluster, Cockpit Widget & Ambient Appearance Settings
     TelemetryStorageApp   = 11u, // Android Files browser for Drive Recorder, ECU Dyno Logs & Lossless Media
     RecentAppsOverview    = 12u, // Android Recents multitasking app switcher overview
-    Count                 = 13u,
+    MessagingChatApp      = 13u, // 3-Column Messenger Conversation, Group Call & Shared Gallery App
+    Count                 = 14u,
 };
 
 enum class VehicleCustomizerSection : uint8_t
@@ -246,6 +247,22 @@ enum class HmiTouchCommand : uint8_t
     ToggleMediaShuffle         = 114u,
     ToggleMediaMute            = 115u,
     ToggleMediaRepeat          = 116u,
+    LaunchMessagingApp         = 117u,
+    MessengerSelectThread0     = 118u,
+    MessengerSelectThread1     = 119u,
+    MessengerSelectThread2     = 120u,
+    MessengerSelectThread3     = 121u,
+    MessengerSelectThread4     = 122u,
+    MessengerSelectThread5     = 123u,
+    MessengerSelectThread6     = 124u,
+    MessengerSelectThread7     = 125u,
+    MessengerToggleLightTheme  = 126u,
+    MessengerCycleAccentTint   = 127u,
+    MessengerCycleEmojiSymbol  = 128u,
+    MessengerSendQuickMessage  = 129u,
+    MessengerToggleVoiceCall   = 130u,
+    MessengerToggleVideoCall   = 131u,
+    MessengerCyclePhotoOffset  = 132u,
 };
 
 enum class HudTouchCommand : uint8_t
@@ -409,6 +426,17 @@ struct HmiInteractiveConfiguration
 
     float                      RadioFrequencyMhz        = 98.4f;
     uint8_t                    StorageSelectedSlot      = 0u;    // [0..4]
+
+    // 3-Column Messenger Application interactive parameters
+    uint8_t                    MessengerSelectedThread  = 3u;    // [0..7] Default 3 = "Alamos Apartment"
+    bool                       MessengerLightTheme      = false; // false = Dark Mode (#242526), true = Light Mode
+    uint8_t                    MessengerAccentTintIndex = 0u;    // [0..4] 0 = #0084FF Messenger Azure Blue
+    uint8_t                    MessengerEmojiIndex      = 0u;    // [0..3] Quick reaction symbol selector
+    uint8_t                    MessengerSentMessageCount= 0u;    // Appended live outgoing messages in active thread
+    uint8_t                    MessengerPhotoPageOffset = 0u;    // [0..2] Shared photo 4x3 gallery offset
+    bool                       MessengerVoiceCallActive = false;
+    bool                       MessengerVideoCallActive = false;
+    float                      MessengerCallTimerSec    = 0.0f;
 };
 
 struct VehicleInstrumentReading

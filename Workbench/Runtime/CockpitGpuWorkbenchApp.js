@@ -695,6 +695,28 @@ class CockpitGpuWorkbench
                 this.toggleOptionsDrawer();
                 return;
             }
+            if (this.config.activePage === 13)
+            {
+                if (e.key === "Enter")
+                {
+                    e.preventDefault();
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.MessengerSendQuickMessage, this.config);
+                    return;
+                }
+                if (e.key === "Backspace")
+                {
+                    e.preventDefault();
+                    this.config.messengerDraftText = (this.config.messengerDraftText || "").slice(0, -1);
+                    return;
+                }
+                if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey)
+                {
+                    const cur = this.config.messengerDraftText || "";
+                    if (cur.length < 52)
+                        this.config.messengerDraftText = cur + e.key;
+                    return;
+                }
+            }
             if (this.config.activePage === 9)
             {
                 if (e.code === "KeyA" || e.code === "ArrowLeft")
