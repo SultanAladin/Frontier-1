@@ -92,14 +92,14 @@ static_assert(sizeof(GpuSurfelInstanceMotion32) == 32u, "GpuSurfelInstanceMotion
 
 struct SurfelGiExternalBindings
 {
-    VkBuffer                   CwbvhNodes              = VK_NULL_HANDLE;
-    VkBuffer                   CwbvhTris               = VK_NULL_HANDLE;
-    VkBuffer                   CwbvhTriShading         = VK_NULL_HANDLE;
-    VkBuffer                   CwbvhTlasNodes          = VK_NULL_HANDLE;
-    VkBuffer                   CwbvhTlasInstances      = VK_NULL_HANDLE;
-    VkBuffer                   CwbvhTlasPrimIndices    = VK_NULL_HANDLE;
-    uint32_t                   CwbvhTlasNodeCount      = 0u;
-    VkAccelerationStructureKHR HardwareRtTopLevel      = VK_NULL_HANDLE; // Non-null when Hardware RTX RayQuery is active
+    VkBuffer                    CwbvhNodes              = VK_NULL_HANDLE;
+    VkBuffer                    CwbvhTris               = VK_NULL_HANDLE;
+    VkBuffer                    CwbvhTriShading         = VK_NULL_HANDLE;
+    VkBuffer                    CwbvhTlasNodes          = VK_NULL_HANDLE;
+    VkBuffer                    CwbvhTlasInstances      = VK_NULL_HANDLE;
+    VkBuffer                    CwbvhTlasPrimIndices    = VK_NULL_HANDLE;
+    uint32_t                    CwbvhTlasNodeCount      = 0u;
+    VkAccelerationStructureKHR  HardwareTlas            = VK_NULL_HANDLE; // Non-null ONLY on verified TrueHardwareRayQuery RTX GPUs!
 
     // Optional hardware primary VisBuffer (VisBufferMode: 0=CWBVH8, 1=Phase7A, 2=LegacyFlat)
     uint32_t    VisBufferMode           = 0u;
@@ -158,6 +158,7 @@ public:
 
     void NotifySubmittedTick(uint64_t SubmittedTimelineTick) noexcept;
     void ReleaseTransientViewportTargets() noexcept;
+    void PurgeSceneResidency() noexcept;
 
     void PopulateTimingFromTimestamps(
         const uint64_t*          Timestamps,
@@ -262,30 +263,28 @@ private:
 
     VulkanInterchange*     BoundDevice      = nullptr;
     ComputeDispatchEncoder ComputeEncoder   {};
-    std::function<void()>  EventPump        {};
     bool                   Initialized      = false;
-    bool                   HardwareRtPipelinesReady = false;
 
     // Modular standalone compute pipelines (Deterministic 4-Tier Hybrid + 3-Step Joint SVGF — Zero ReSTIR-DI!)
-    uint32_t ProgVisibilityGBuffer     = UINT32_MAX;
-    uint32_t ProgLodTransfer           = UINT32_MAX;
-    uint32_t ProgActiveCompact         = UINT32_MAX;
-    uint32_t ProgActiveFinalize        = UINT32_MAX;
-    uint32_t ProgRadiosityIntegrate    = UINT32_MAX;
-    uint32_t ProgRadiosityCommit       = UINT32_MAX;
-    uint32_t ProgDirectLighting        = UINT32_MAX; // Single-pass Deterministic 4-Tier Hybrid (Sun / Top-4 / PodAtlas / StaticClipmap)
-    uint32_t ProgDepthPyramid          = UINT32_MAX;
-    uint32_t ProgHiZGtao               = UINT32_MAX;
-    uint32_t ProgShadowTemporal        = UINT32_MAX; // Joint Temporal Reprojection + Instant SunVis Reset + SVGF Variance
-    uint32_t ProgSvgfAtrous            = UINT32_MAX; // 3-Step Joint Edge-Stopping SVGF A-Trous (StepSize 1, 2, 4)
-    uint32_t ProgTileClassify          = UINT32_MAX;
-    uint32_t ProgTileFinalize          = UINT32_MAX;
-    uint32_t ProgGlossyReflections     = UINT32_MAX;
-    uint32_t ProgSpecularDenoise       = UINT32_MAX;
+    uint32_t ProgVisibilityGBuffer  = UINT32_MAX;
+    uint32_t ProgLodTransfer        = UINT32_MAX;
+    uint32_t ProgActiveCompact      = UINT32_MAX;
+    uint32_t ProgActiveFinalize     = UINT32_MAX;
+    uint32_t ProgRadiosityIntegrate = UINT32_MAX;
+    uint32_t ProgRadiosityCommit    = UINT32_MAX;
+    uint32_t ProgDirectLighting     = UINT32_MAX; // Single-pass Deterministic 4-Tier Hybrid (Sun / Top-4 / PodAtlas / StaticClipmap)
+    uint32_t ProgDepthPyramid       = UINT32_MAX;
+    uint32_t ProgHiZGtao            = UINT32_MAX;
+    uint32_t ProgShadowTemporal     = UINT32_MAX; // Joint Temporal Reprojection + Instant SunVis Reset + SVGF Variance
+    uint32_t ProgSvgfAtrous         = UINT32_MAX; // 3-Step Joint Edge-Stopping SVGF A-Trous (StepSize 1, 2, 4)
+    uint32_t ProgTileClassify       = UINT32_MAX;
+    uint32_t ProgTileFinalize       = UINT32_MAX;
+    uint32_t ProgGlossyReflections  = UINT32_MAX;
+    uint32_t ProgSpecularDenoise    = UINT32_MAX;
     uint32_t ProgMatteResolve          = UINT32_MAX;
     uint32_t ProgSpecularResolve       = UINT32_MAX;
 
-    // Hardware RTX (VK_KHR_ray_query) variants of the 5 raytracing Surfel GI passes
+    // Optional SPIR-V 1.4 VK_KHR_ray_query variants (registered ONLY when QueryHardwareRayQuerySupported() is true!)
     uint32_t ProgVisibilityGBufferRtx  = UINT32_MAX;
     uint32_t ProgRadiosityIntegrateRtx = UINT32_MAX;
     uint32_t ProgDirectLightingRtx     = UINT32_MAX;

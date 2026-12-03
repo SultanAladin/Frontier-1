@@ -488,7 +488,7 @@ frontier_compile_slang_shader(WorldViewportRadiometricCompute.slang   ShadowCasc
 frontier_compile_slang_shader(WorldViewportRadiometricCompute.slang   ViewportPathTraceEntry    compute  WorldViewportPathTraceCompute.comp.spv)
 frontier_compile_slang_shader(WorldViewportRadiometricCompute.slang   MotionBlurPostEntry       compute  WorldViewportMotionBlurCompute.comp.spv)
 
-function(frontier_compile_slang_rtx_shader SLANG_FILE ENTRY_NAME OUT_SPV_NAME)
+function(frontier_compile_slang_shader_rtx SLANG_FILE ENTRY_NAME SHADER_UNIT OUT_SPV_NAME)
     set(OUT_SPV "${FRONTIER_COMPILED_SHADER_DIR}/${OUT_SPV_NAME}")
     add_custom_command(
         OUTPUT "${OUT_SPV}"
@@ -506,7 +506,7 @@ function(frontier_compile_slang_rtx_shader SLANG_FILE ENTRY_NAME OUT_SPV_NAME)
             ${FRONTIER_SLANG_SPIRV_OPT_FLAG}
             ${ARGN}
             -entry "${ENTRY_NAME}"
-            -stage compute
+            -stage "${SHADER_UNIT}"
             -o "${OUT_SPV}"
         DEPENDS
             "${FRONTIER_SHADER_SRC_DIR}/${SLANG_FILE}"
@@ -520,19 +520,19 @@ function(frontier_compile_slang_rtx_shader SLANG_FILE ENTRY_NAME OUT_SPV_NAME)
             "${CMAKE_SOURCE_DIR}/Engine/Shaders/Atmosphere/VolumetricCloudCompute.slang"
             "${CMAKE_SOURCE_DIR}/Engine/Shaders/Atmosphere/CelestialDiscStarCompute.slang"
             "${CMAKE_SOURCE_DIR}/Engine/Shaders/Atmosphere/LensFlareCompute.slang"
-        COMMENT "[Slang RTX] Compiling ${SLANG_FILE} (${ENTRY_NAME}) -> ${OUT_SPV_NAME}"
+        COMMENT "[Slang RTX] Compiling ${SLANG_FILE} (${SHADER_UNIT}) -> ${OUT_SPV_NAME}"
         VERBATIM
     )
     set(FRONTIER_SPV_OUTPUTS ${FRONTIER_SPV_OUTPUTS} "${OUT_SPV}" PARENT_SCOPE)
 endfunction()
 
-frontier_compile_slang_rtx_shader(WorldViewportRadiometricCompute.slang ComputeEntry              WorldViewportRadiometricCompute_RTX.comp.spv)
-frontier_compile_slang_rtx_shader(WorldViewportRadiometricCompute.slang HighEndBvhComputeEntry    WorldViewportHighEndCompute_RTX.comp.spv)
-frontier_compile_slang_rtx_shader(WorldViewportRadiometricCompute.slang HighEndFastCwbvhEntry     WorldViewportHighEndFastCompute_RTX.comp.spv -DFRONTIER_HIGHEND_CWBVH_ONLY=1)
-frontier_compile_slang_rtx_shader(WorldViewportRadiometricCompute.slang HalfResIndirectEntry      WorldViewportHalfResIndirectCompute_RTX.comp.spv)
-frontier_compile_slang_rtx_shader(WorldViewportRadiometricCompute.slang HalfResHighEndGiEntry     WorldViewportHalfResHighEndGiCompute_RTX.comp.spv -DFRONTIER_HIGHEND_CWBVH_ONLY=1)
-frontier_compile_slang_rtx_shader(WorldViewportRadiometricCompute.slang ShadowCascadeComputeEntry WorldViewportShadowCascadeCompute_RTX.comp.spv)
-frontier_compile_slang_rtx_shader(WorldViewportRadiometricCompute.slang ViewportPathTraceEntry    WorldViewportPathTraceCompute_RTX.comp.spv)
+frontier_compile_slang_shader_rtx(WorldViewportRadiometricCompute.slang ComputeEntry            compute WorldViewportRadiometricCompute_RTX.comp.spv)
+frontier_compile_slang_shader_rtx(WorldViewportRadiometricCompute.slang HighEndBvhComputeEntry  compute WorldViewportHighEndCompute_RTX.comp.spv)
+frontier_compile_slang_shader_rtx(WorldViewportRadiometricCompute.slang HighEndFastCwbvhEntry   compute WorldViewportHighEndFastCompute_RTX.comp.spv -DFRONTIER_HIGHEND_CWBVH_ONLY=1)
+frontier_compile_slang_shader_rtx(WorldViewportRadiometricCompute.slang HalfResIndirectEntry    compute WorldViewportHalfResIndirectCompute_RTX.comp.spv)
+frontier_compile_slang_shader_rtx(WorldViewportRadiometricCompute.slang HalfResHighEndGiEntry   compute WorldViewportHalfResHighEndGiCompute_RTX.comp.spv -DFRONTIER_HIGHEND_CWBVH_ONLY=1)
+frontier_compile_slang_shader_rtx(WorldViewportRadiometricCompute.slang ShadowCascadeComputeEntry compute WorldViewportShadowCascadeCompute_RTX.comp.spv)
+frontier_compile_slang_shader_rtx(WorldViewportRadiometricCompute.slang ViewportPathTraceEntry  compute WorldViewportPathTraceCompute_RTX.comp.spv)
 frontier_compile_slang_shader(WorldPrimaryVisRaster.slang             PrimaryVisVertexEntry       vertex   WorldPrimaryVisRaster.vert.spv)
 frontier_compile_slang_shader(WorldPrimaryVisRaster.slang             PrimaryVisFragmentEntry     fragment WorldPrimaryVisRaster.frag.spv)
 frontier_compile_slang_shader(HiZPyramidBuild.slang                   HiZCopyMip0Entry            compute  HiZCopyMip0Compute.comp.spv)
@@ -647,9 +647,9 @@ frontier_compile_modular_slang_shader(SurfelGi/SurfelSpecularDenoise.slang      
 frontier_compile_modular_slang_shader(SurfelGi/SurfelGiMatteResolve.slang                        ComputeEntry                    compute  SurfelGiMatteResolve.comp.spv)
 frontier_compile_modular_slang_shader(SurfelGi/SurfelGiSpecularResolve.slang                     ComputeEntry                    compute  SurfelGiSpecularResolve.comp.spv)
 
-function(frontier_compile_modular_rtx_slang_shader DOMAIN_REL_PATH ENTRY_NAME OUT_SPV_NAME)
+function(frontier_compile_modular_slang_shader_rtx DOMAIN_REL_PATH ENTRY_NAME SHADER_UNIT OUT_SPV_NAME)
     set(OUT_SPV "${FRONTIER_COMPILED_SHADER_DIR}/${OUT_SPV_NAME}")
-    file(GLOB DOMAIN_SLANG_DEPS
+    file(GLOB DOMAIN_SLANG_DEPS CONFIGURE_DEPENDS
         "${FRONTIER_MODULAR_SHADER_DIR}/MaterialSpace/*.slang"
         "${FRONTIER_MODULAR_SHADER_DIR}/Visibility/*.slang"
         "${FRONTIER_MODULAR_SHADER_DIR}/DirectLighting/*.slang"
@@ -686,22 +686,22 @@ function(frontier_compile_modular_rtx_slang_shader DOMAIN_REL_PATH ENTRY_NAME OU
             -matrix-layout-row-major
             ${FRONTIER_SLANG_SPIRV_OPT_FLAG}
             -entry "${ENTRY_NAME}"
-            -stage compute
+            -stage "${SHADER_UNIT}"
             -o "${OUT_SPV}"
         DEPENDS
             "${FRONTIER_MODULAR_SHADER_DIR}/${DOMAIN_REL_PATH}"
             ${DOMAIN_SLANG_DEPS}
-        COMMENT "[Slang RTX] Compiling ${DOMAIN_REL_PATH} (${ENTRY_NAME}) -> ${OUT_SPV_NAME}"
+        COMMENT "[Slang RTX] Compiling ${DOMAIN_REL_PATH} (${SHADER_UNIT}) -> ${OUT_SPV_NAME}"
         VERBATIM
     )
     set(FRONTIER_SPV_OUTPUTS ${FRONTIER_SPV_OUTPUTS} "${OUT_SPV}" PARENT_SCOPE)
 endfunction()
 
-frontier_compile_modular_rtx_slang_shader(SurfelGi/SurfelVisibilityGBuffer.slang  ComputeEntry SurfelVisibilityGBuffer_RTX.comp.spv)
-frontier_compile_modular_rtx_slang_shader(SurfelGi/SurfelRadiosityIntegrate.slang ComputeEntry SurfelRadiosityIntegrate_RTX.comp.spv)
-frontier_compile_modular_rtx_slang_shader(SurfelGi/SurfelDirectLighting.slang     ComputeEntry SurfelDirectLighting_RTX.comp.spv)
-frontier_compile_modular_rtx_slang_shader(SurfelGi/SurfelGlossyReflections.slang  ComputeEntry SurfelGlossyReflections_RTX.comp.spv)
-frontier_compile_modular_rtx_slang_shader(SurfelGi/SurfelGiSpecularResolve.slang  ComputeEntry SurfelGiSpecularResolve_RTX.comp.spv)
+frontier_compile_modular_slang_shader_rtx(SurfelGi/SurfelVisibilityGBuffer.slang  ComputeEntry compute SurfelVisibilityGBuffer_RTX.comp.spv)
+frontier_compile_modular_slang_shader_rtx(SurfelGi/SurfelRadiosityIntegrate.slang ComputeEntry compute SurfelRadiosityIntegrate_RTX.comp.spv)
+frontier_compile_modular_slang_shader_rtx(SurfelGi/SurfelDirectLighting.slang     ComputeEntry compute SurfelDirectLighting_RTX.comp.spv)
+frontier_compile_modular_slang_shader_rtx(SurfelGi/SurfelGlossyReflections.slang  ComputeEntry compute SurfelGlossyReflections_RTX.comp.spv)
+frontier_compile_modular_slang_shader_rtx(SurfelGi/SurfelGiSpecularResolve.slang  ComputeEntry compute SurfelGiSpecularResolve_RTX.comp.spv)
 frontier_compile_modular_slang_shader(Visibility/MicroFaceSoftwareRasterization.slang            MicroFaceComputeEntry           compute  MicroFaceSoftwareRasterization.comp.spv)
 frontier_compile_modular_slang_shader(Visibility/AnalyticBarycentricResolve.slang                AnalyticResolveComputeEntry     compute  AnalyticBarycentricResolve.comp.spv)
 frontier_compile_modular_slang_shader(DirectLighting/SolarFrustumShadow.slang                    SolarShadowComputeEntry         compute  SolarFrustumShadow.comp.spv)
@@ -1133,7 +1133,6 @@ add_custom_target(FrontierShaders DEPENDS ${FRONTIER_SPV_OUTPUTS})
 set(FRONTIER_ENGINE_SOURCES
     Engine/Lifecycle/ThoughtLog.cpp
     Engine/Configuration/EngineConfiguration.cpp
-    Engine/Configuration/SystemHardwareProfile.cpp
     Engine/Configuration/WorkspaceConfiguration.cpp
     Engine/MaterialSpace/SurfaceMaterial.cpp
     Engine/MaterialSpace/CompactMaterialRegister.cpp
@@ -1164,7 +1163,6 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/GeometricRaster/GlobalIllumination/SurfelRadiosityLatticeSequence.cpp
     Engine/GeometricRaster/GlobalIllumination/DeterministicPathTraceSequence.cpp
     Engine/GeometricRaster/GlobalIllumination/TieredWorldRenderSequence.cpp
-    Engine/GeometricRaster/GlobalIllumination/WorldHardwareRtAccelerator.cpp
     Engine/GeometricRaster/GlobalIllumination/VulkanWorldRenderSequence.cpp
     Engine/GeometricRaster/SurfelGi/SurfelLatticeSampler.cpp
     Engine/GeometricRaster/SurfelGi/SurfelLodHierarchy.cpp
@@ -1315,6 +1313,7 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/Workspaces/ParametricSketcher/Document/SketcherBlendDecoder.cpp
     Engine/Workspaces/ParametricSketcher/Document/SketcherCurveImport.cpp
     Engine/Workspaces/ParametricSketcher/Document/SketcherDocument.cpp
+    Engine/Workspaces/ParametricSketcher/Document/SolidArcProductionEquipment.cpp
     Engine/Workspaces/ParametricSketcher/Document/SketcherDocumentCodec.cpp
     Engine/Workspaces/ParametricSketcher/Document/SketcherDrawingSheet.cpp
     Engine/Workspaces/ParametricSketcher/Document/SketcherExchange.cpp
@@ -1325,13 +1324,15 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/Workspaces/ParametricSketcher/Document/SketcherReferenceSurface.cpp
     Engine/Workspaces/ParametricSketcher/Document/SketcherScene.cpp
     Engine/Workspaces/ParametricSketcher/Document/SketcherSpecimen.cpp
-    Engine/Workspaces/ParametricSketcher/Document/SolidArcProductionEquipment.cpp
     Engine/DistanceFieldSpace/CompiledSurfaceField.cpp
     Engine/DistanceFieldSpace/LocalSignedDistanceVolume.cpp
+    Engine/Configuration/SystemHardwareProfile.cpp
     Engine/SpatialAcceleration/ClusterPyramid.cpp
     Engine/SpatialAcceleration/WideBoundingTree.cpp
     Engine/SpatialAcceleration/CompressedWideTree.cpp
     Engine/SpatialAcceleration/CompressedBvh8Accelerator.cpp
+    Engine/SpatialAcceleration/SharedAccelerationBakeCache.cpp
+    Engine/SpatialAcceleration/WorldHardwareRtAccelerator.cpp
     Engine/AudioSpace/AudioBusAccumulator.cpp
     Engine/AudioSpace/AudioExtension.cpp
     Engine/AudioSpace/AudioHardwareOutput.cpp
@@ -1920,6 +1921,15 @@ if(BUILD_TESTING)
     target_link_libraries(AutoSpaceStudioValidation PRIVATE AutoSpaceProject)
     add_test(NAME AutoSpaceStudioValidation COMMAND AutoSpaceStudioValidation)
 
+    add_executable(GtxShadowAndSwitchValidation Exhibits/GtxShadowAndSwitchValidation.cpp)
+    target_include_directories(GtxShadowAndSwitchValidation PRIVATE
+        "${CMAKE_SOURCE_DIR}"
+        "${CMAKE_SOURCE_DIR}/Projects/AutoSpace"
+        "${CMAKE_SOURCE_DIR}/ExternalPackages/stb")
+    target_compile_definitions(GtxShadowAndSwitchValidation PRIVATE "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_link_libraries(GtxShadowAndSwitchValidation PRIVATE AutoSpaceProject)
+    add_test(NAME GtxShadowAndSwitchValidation COMMAND GtxShadowAndSwitchValidation)
+
     add_executable(LiveLightingSynchronizationValidation Exhibits/LiveLightingSynchronizationValidation.cpp)
     target_include_directories(LiveLightingSynchronizationValidation PRIVATE
         "${CMAKE_SOURCE_DIR}"
@@ -2007,16 +2017,6 @@ if(BUILD_TESTING)
     target_compile_definitions(PortalVehicleVerification PRIVATE "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_link_libraries(PortalVehicleVerification PRIVATE AutoSpaceProject)
     add_test(NAME PortalVehicleVerification COMMAND PortalVehicleVerification)
-
-    add_executable(HardwareScalingAndBrowserValidation Exhibits/HardwareScalingAndBrowserValidation.cpp)
-    target_include_directories(HardwareScalingAndBrowserValidation PRIVATE
-        "${CMAKE_SOURCE_DIR}"
-        "${CMAKE_SOURCE_DIR}/Projects/AutoSpace")
-    target_compile_definitions(HardwareScalingAndBrowserValidation PRIVATE
-        "FRONTIER_REPO_ROOT_DIR=\"${CMAKE_SOURCE_DIR}\""
-        "FRONTIER_COMPILED_SHADER_DIR=\"${FRONTIER_COMPILED_SHADER_DIR}\"")
-    target_link_libraries(HardwareScalingAndBrowserValidation PRIVATE AutoSpaceProject)
-    add_test(NAME HardwareScalingAndBrowserValidation COMMAND HardwareScalingAndBrowserValidation)
 
     add_test(
         NAME AutoSpaceGameModeSmoke

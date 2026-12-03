@@ -10,12 +10,11 @@
 //------------------------------------------------------------------------------------------------------------------------
 
 #include "Engine/Components/Diagnostics/ViewportTimingTelemetry.h"
-#include "Engine/Configuration/SystemHardwareProfile.h"
 #include "Engine/GeometricRaster/Compute/ComputeDispatchEncoder.h"
 #include "Engine/GeometricRaster/DirectLighting/UnifiedLightHierarchy.h"
 #include "Engine/GeometricRaster/GlobalIllumination/TieredWorldRenderSequence.h"
-#include "Engine/GeometricRaster/GlobalIllumination/WorldHardwareRtAccelerator.h"
 #include "Engine/SpatialAcceleration/CompressedBvh8Accelerator.h"
+#include "Engine/SpatialAcceleration/WorldHardwareRtAccelerator.h"
 
 #include <array>
 #include <atomic>
@@ -64,7 +63,6 @@ public:
                (SequenceInitialized && std::filesystem::exists(CachedCompiledShaderDir / "WorldViewportShadowCascadeCompute.comp.spv"));
     }
     [[nodiscard]] std::string_view           QueryAdapterTitle() const noexcept;
-    [[nodiscard]] bool                       QueryHardwareRayTracingActive() const noexcept { return HardwareRayTracingActive; }
     [[nodiscard]] float                      QueryLastDispatchMilliseconds() const noexcept { return LastDispatchMilliseconds; }
     [[nodiscard]] float                      QueryLastSceneSyncMilliseconds() const noexcept { return LastSceneSyncMilliseconds; }
     [[nodiscard]] uint32_t                   QueryProgressiveSampleCount() const noexcept { return ProgressiveSampleCount; }
@@ -160,6 +158,9 @@ public:
 
     [[nodiscard]] const SurfelGiRenderPass* QuerySurfelGiPass() const noexcept { return SurfelGiPass.get(); }
     [[nodiscard]] uint64_t QueryDisplayOutputGeneration() const noexcept { return DisplayOutputGeneration; }
+    void PurgeSceneResidencyForLevelSwitch() noexcept;
+    void ConfigureForceLowVramBudgetForTesting(bool ForceLowVram) noexcept { LowVramBudgetAdapter = ForceLowVram; }
+    [[nodiscard]] bool QueryLowVramBudgetAdapter() const noexcept { return LowVramBudgetAdapter; }
 
     // Unreal HitProxy / Blender GPU-ID style pixel-exact picking with 5x5 spiral tolerance (0.000 ms steady-state cost)
     [[nodiscard]] bool PickObjectAtPixel(
@@ -387,6 +388,9 @@ private:
     uint32_t               HighEndBvhProgramHandle             = UINT32_MAX;
     uint32_t               HighEndFastCwbvhProgramHandle       = UINT32_MAX;
     uint32_t               ViewportPathTraceProgramHandle      = UINT32_MAX;
+    uint32_t               InstanceTransformBvhProgramHandle   = UINT32_MAX;
+    uint32_t               InstanceTransformTriProgramHandle   = UINT32_MAX;
+    // Optional SPIR-V 1.4 VK_KHR_ray_query variants (bound ONLY when HwRtAccelerator.QueryTlas() != VK_NULL_HANDLE)
     uint32_t               RadiometricRtxProgramHandle         = UINT32_MAX;
     uint32_t               HalfResIndirectRtxProgramHandle     = UINT32_MAX;
     uint32_t               HalfResHighEndGiRtxProgramHandle    = UINT32_MAX;
@@ -394,14 +398,9 @@ private:
     uint32_t               HighEndBvhRtxProgramHandle          = UINT32_MAX;
     uint32_t               HighEndFastCwbvhRtxProgramHandle    = UINT32_MAX;
     uint32_t               ViewportPathTraceRtxProgramHandle   = UINT32_MAX;
-    uint32_t               InstanceTransformBvhProgramHandle   = UINT32_MAX;
-    uint32_t               InstanceTransformTriProgramHandle   = UINT32_MAX;
     bool                   EnsureShadowCascadeProgram();
     bool                   EnsureInstanceTransformPrograms();
     VkQueryPool            TimestampQueryPool                  = VK_NULL_HANDLE;
-    Configuration::SystemHardwareProfile ActiveHardwareProfile {};
-    WorldHardwareRtAccelerator           HardwareRtAccel       {};
-    bool                                 HardwareRayTracingActive = false;
 
     DeviceBufferResource   UniformBuffer                       {};
     DeviceBufferResource   PrecomputeUniformBuffer             {};
@@ -485,6 +484,7 @@ private:
     std::vector<std::array<float, 4u>>                   CombinedCwbvhBvhScratch     {};
     std::vector<std::array<float, 4u>>                   CombinedCwbvhTrisScratch    {};
     std::vector<SpatialAcceleration::GpuCwbvhTriShading64> CombinedCwbvhShadingScratch {};
+    SpatialAcceleration::WorldHardwareRtAccelerator      HwRtAccelerator             {};
     void SynchronizeCompressedBvh8Accelerator(const WorldSceneSpecification& Scene, bool DeferTlasUpload = false);
     void RecordPendingCwbvhTlasUpload(VkCommandBuffer Cmd, uint32_t SlotIdx, bool AppendBarrier = true);
     uint64_t               CachedCockpitDisplayAtlasGen    = 0ull;

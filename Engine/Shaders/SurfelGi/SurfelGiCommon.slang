@@ -9,6 +9,16 @@
 
 #include "../GeometricRaster/TinyBvh8Traversal.slang"
 
+#ifndef FRONTIER_USE_HW_RAY_QUERY
+#define FRONTIER_USE_HW_RAY_QUERY 0
+#endif
+
+#if FRONTIER_USE_HW_RAY_QUERY == 1
+typedef RaytracingAccelerationStructure SurfelTlasAccelResource;
+#else
+typedef StructuredBuffer<GpuCwbvhTlasNode32> SurfelTlasAccelResource;
+#endif
+
 static const float kSurfelPi            = 3.14159265358979323846;
 static const float kSurfelInvPi         = 0.31830988618379067154;
 static const float kSurfelTau           = 6.28318530717958647692;
@@ -246,14 +256,8 @@ float3 ComputeSurfelPrevWorldPos(
 }
 
 //------------------------------------------------------------------------------------------------------------------------
-//                                        TWO-LEVEL CWBVH8 / HARDWARE RTX RAYTRACING
+//                                        TWO-LEVEL CWBVH8 TLAS + BLAS RAYTRACING
 //------------------------------------------------------------------------------------------------------------------------
-
-#ifdef FRONTIER_USE_HW_RAY_QUERY
-typedef RaytracingAccelerationStructure SurfelAccelSlotType;
-#else
-typedef StructuredBuffer<float4> SurfelAccelSlotType;
-#endif
 
 struct SurfelRayHit
 {
@@ -266,31 +270,11 @@ struct SurfelRayHit
     uint   InstIdx;
 };
 
-#ifdef FRONTIER_USE_HW_RAY_QUERY
-float3 UnpackSurfelLocalOctNormal32(uint Packed)
-{
-    if (Packed == 0u)
-    {
-        return float3(0.0, 0.0, 1.0);
-    }
-    float Ox = float(Packed & 0xFFFFu) * (2.0 / 65535.0) - 1.0;
-    float Oy = float((Packed >> 16u) & 0xFFFFu) * (2.0 / 65535.0) - 1.0;
-    float3 N = float3(Ox, Oy, 1.0 - abs(Ox) - abs(Oy));
-    if (N.z < 0.0)
-    {
-        float2 Folded = (1.0 - abs(N.yx)) * select(N.xy >= float2(0.0), float2(1.0), float2(-1.0));
-        N.x = Folded.x;
-        N.y = Folded.y;
-    }
-    return normalize(N);
-}
-#endif
-
 SurfelRayHit TraceSurfelClosestHit(
-    SurfelAccelSlotType                      CwbvhNodes,
+    StructuredBuffer<float4>                 CwbvhNodes,
     StructuredBuffer<float4>                 CwbvhTris,
     StructuredBuffer<GpuCwbvhTriShading64>   CwbvhShading,
-    StructuredBuffer<GpuCwbvhTlasNode32>     TlasNodes,
+    SurfelTlasAccelResource                  TlasNodes,
     StructuredBuffer<GpuCwbvhTlasInstance128> TlasInstances,
     StructuredBuffer<uint>                   TlasPrimIndices,
     uint                                     TlasNodeCount,
@@ -311,118 +295,68 @@ SurfelRayHit TraceSurfelClosestHit(
     Best.MatSlot     = 0u;
     Best.InstIdx     = 0u;
 
-    if (TlasNodeCount == 0u || TMax <= TMin)
+    if (TlasNodeCount == 0u)
     {
         return Best;
     }
 
-#ifdef FRONTIER_USE_HW_RAY_QUERY
-    RayDesc Desc;
-    Desc.Origin    = Origin;
-    Desc.Direction = Dir;
-    Desc.TMin      = TMin;
-    Desc.TMax      = TMax;
-
-    bool   CommittedHit = false;
-    float  CandT        = TMax;
-    float2 Uv           = float2(0.0, 0.0);
-    uint   HitInstSlot  = 0u;
-    uint   LocalPrim    = 0u;
-
-    if (!SkipThinGlass)
+#if FRONTIER_USE_HW_RAY_QUERY == 1
+    (void)CwbvhNodes;
+    (void)CwbvhTris;
+    (void)TlasPrimIndices;
+    RayDesc RtxDesc;
+    RtxDesc.Origin    = Origin;
+    RtxDesc.Direction = Dir;
+    RtxDesc.TMin      = TMin;
+    RtxDesc.TMax      = TMax;
+    uint CullMask     = SkipThinGlass ? 0x02u : 0x01u;
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> RtxQ;
+    RtxQ.TraceRayInline(TlasNodes, RAY_FLAG_FORCE_OPAQUE, CullMask, RtxDesc);
+    while (RtxQ.Proceed()) {}
+    if (RtxQ.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
     {
-        RayQuery<RAY_FLAG_FORCE_OPAQUE> Query;
-        Query.TraceRayInline(CwbvhNodes, RAY_FLAG_FORCE_OPAQUE, 0x01u, Desc);
-        while (Query.Proceed())
+        float  CandT     = RtxQ.CommittedRayT();
+        float2 Uv        = RtxQ.CommittedTriangleBarycentrics();
+        uint   LocalPrim = RtxQ.CommittedPrimitiveIndex();
+        uint   InstSlot  = RtxQ.CommittedInstanceID();
+        GpuCwbvhTlasInstance128 Inst  = TlasInstances[InstSlot];
+        GpuCwbvhTriShading64    Shade = CwbvhShading[Inst.BlasOffsets.z + LocalPrim];
+        uint RawMat   = Shade.MaterialClusterPack.x & 0xFFFFu;
+        uint FinalMat = ((Inst.InstanceFlags.x & kCwbvhInstanceFlagOverrideMaterial) != 0u)
+            ? Inst.InstanceFlags.y
+            : ((RawMat != 0u) ? RawMat : Inst.InstanceFlags.y);
+        float3 LocalGeomN = CwbvhUnpackOctNormal32(Shade.MaterialClusterPack.z);
+        float  W0         = max(0.0, 1.0 - Uv.x - Uv.y);
+        float3 LocalSmoothN = Shade.Normal0AndMeta.xyz * W0 + Shade.Normal1AndUvA.xyz * Uv.x + Shade.Normal2AndUvB.xyz * Uv.y;
+
+        float3 WorldGeomN = float3(
+            Inst.WorldToLocalRow0.x * LocalGeomN.x + Inst.WorldToLocalRow1.x * LocalGeomN.y + Inst.WorldToLocalRow2.x * LocalGeomN.z,
+            Inst.WorldToLocalRow0.y * LocalGeomN.x + Inst.WorldToLocalRow1.y * LocalGeomN.y + Inst.WorldToLocalRow2.y * LocalGeomN.z,
+            Inst.WorldToLocalRow0.z * LocalGeomN.x + Inst.WorldToLocalRow1.z * LocalGeomN.y + Inst.WorldToLocalRow2.z * LocalGeomN.z);
+        float3 WorldSmoothN = float3(
+            Inst.WorldToLocalRow0.x * LocalSmoothN.x + Inst.WorldToLocalRow1.x * LocalSmoothN.y + Inst.WorldToLocalRow2.x * LocalSmoothN.z,
+            Inst.WorldToLocalRow0.y * LocalSmoothN.x + Inst.WorldToLocalRow1.y * LocalSmoothN.y + Inst.WorldToLocalRow2.y * LocalSmoothN.z,
+            Inst.WorldToLocalRow0.z * LocalSmoothN.x + Inst.WorldToLocalRow1.z * LocalSmoothN.y + Inst.WorldToLocalRow2.z * LocalSmoothN.z);
+
+        WorldGeomN   = (dot(WorldGeomN, WorldGeomN) > 1.0e-12) ? normalize(WorldGeomN) : float3(0.0, 0.0, 1.0);
+        WorldSmoothN = (dot(WorldSmoothN, WorldSmoothN) > 1.0e-12) ? normalize(WorldSmoothN) : WorldGeomN;
+        if (dot(WorldGeomN, Dir) > 0.0)
         {
+            WorldGeomN   = -WorldGeomN;
+            WorldSmoothN = -WorldSmoothN;
         }
-        if (Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+        if (dot(WorldSmoothN, WorldGeomN) < 0.0)
         {
-            CommittedHit = true;
-            CandT        = Query.CommittedRayT();
-            Uv           = Query.CommittedTriangleBarycentrics();
-            HitInstSlot  = Query.CommittedInstanceID();
-            LocalPrim    = Query.CommittedPrimitiveIndex();
+            WorldSmoothN = WorldGeomN;
         }
+        Best.Hit         = true;
+        Best.Distance    = CandT;
+        Best.WorldPos    = Origin + Dir * CandT;
+        Best.WorldNormal = WorldSmoothN;
+        Best.GeomNormal  = WorldGeomN;
+        Best.MatSlot     = FinalMat;
+        Best.InstIdx     = Inst.InstanceFlags.z;
     }
-    else
-    {
-        RayQuery<RAY_FLAG_NONE> Query;
-        Query.TraceRayInline(CwbvhNodes, RAY_FLAG_NONE, 0x01u, Desc);
-        while (Query.Proceed())
-        {
-            if (Query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
-            {
-                uint CInst = Query.CandidateInstanceID();
-                uint CPrim = Query.CandidatePrimitiveIndex();
-                GpuCwbvhTlasInstance128 Inst = TlasInstances[CInst];
-                GpuCwbvhTriShading64 Shade   = CwbvhShading[Inst.BlasOffsets.z + CPrim];
-                uint RawMat   = Shade.MaterialClusterPack.x & 0xFFFFu;
-                uint FinalMat = ((Inst.InstanceFlags.x & kCwbvhInstanceFlagOverrideMaterial) != 0u)
-                    ? Inst.InstanceFlags.y
-                    : ((RawMat != 0u) ? RawMat : Inst.InstanceFlags.y);
-                SurfelPbrMaterial CandMat = UnpackSurfelMaterial(Materials, FinalMat, MatCount);
-                if ((CandMat.Flags & kSurfelMatFlagThinGlass) == 0u)
-                {
-                    Query.CommitNonOpaqueTriangleHit();
-                }
-            }
-        }
-        if (Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
-        {
-            CommittedHit = true;
-            CandT        = Query.CommittedRayT();
-            Uv           = Query.CommittedTriangleBarycentrics();
-            HitInstSlot  = Query.CommittedInstanceID();
-            LocalPrim    = Query.CommittedPrimitiveIndex();
-        }
-    }
-
-    if (!CommittedHit)
-    {
-        return Best;
-    }
-
-    GpuCwbvhTlasInstance128 Inst = TlasInstances[HitInstSlot];
-    GpuCwbvhTriShading64 Shade   = CwbvhShading[Inst.BlasOffsets.z + LocalPrim];
-    uint RawMat   = Shade.MaterialClusterPack.x & 0xFFFFu;
-    uint FinalMat = ((Inst.InstanceFlags.x & kCwbvhInstanceFlagOverrideMaterial) != 0u)
-        ? Inst.InstanceFlags.y
-        : ((RawMat != 0u) ? RawMat : Inst.InstanceFlags.y);
-
-    float  W0           = max(0.0, 1.0 - Uv.x - Uv.y);
-    float3 LocalSmoothN = Shade.Normal0AndMeta.xyz * W0 + Shade.Normal1AndUvA.xyz * Uv.x + Shade.Normal2AndUvB.xyz * Uv.y;
-    float3 LocalGeomN   = UnpackSurfelLocalOctNormal32(Shade.MaterialClusterPack.z);
-
-    float3 WorldGeomN = float3(
-        Inst.WorldToLocalRow0.x * LocalGeomN.x + Inst.WorldToLocalRow1.x * LocalGeomN.y + Inst.WorldToLocalRow2.x * LocalGeomN.z,
-        Inst.WorldToLocalRow0.y * LocalGeomN.x + Inst.WorldToLocalRow1.y * LocalGeomN.y + Inst.WorldToLocalRow2.y * LocalGeomN.z,
-        Inst.WorldToLocalRow0.z * LocalGeomN.x + Inst.WorldToLocalRow1.z * LocalGeomN.y + Inst.WorldToLocalRow2.z * LocalGeomN.z);
-    float3 WorldSmoothN = float3(
-        Inst.WorldToLocalRow0.x * LocalSmoothN.x + Inst.WorldToLocalRow1.x * LocalSmoothN.y + Inst.WorldToLocalRow2.x * LocalSmoothN.z,
-        Inst.WorldToLocalRow0.y * LocalSmoothN.x + Inst.WorldToLocalRow1.y * LocalSmoothN.y + Inst.WorldToLocalRow2.y * LocalSmoothN.z,
-        Inst.WorldToLocalRow0.z * LocalSmoothN.x + Inst.WorldToLocalRow1.z * LocalSmoothN.y + Inst.WorldToLocalRow2.z * LocalSmoothN.z);
-
-    WorldGeomN   = (dot(WorldGeomN, WorldGeomN) > 1.0e-12) ? normalize(WorldGeomN) : float3(0.0, 0.0, 1.0);
-    WorldSmoothN = (dot(WorldSmoothN, WorldSmoothN) > 1.0e-12) ? normalize(WorldSmoothN) : WorldGeomN;
-
-    if (dot(WorldGeomN, Dir) > 0.0)
-    {
-        WorldGeomN   = -WorldGeomN;
-        WorldSmoothN = -WorldSmoothN;
-    }
-    if (dot(WorldSmoothN, WorldGeomN) < 0.0)
-    {
-        WorldSmoothN = WorldGeomN;
-    }
-
-    Best.Hit         = true;
-    Best.Distance    = CandT;
-    Best.WorldPos    = Origin + Dir * CandT;
-    Best.WorldNormal = WorldSmoothN;
-    Best.GeomNormal  = WorldGeomN;
-    Best.MatSlot     = FinalMat;
-    Best.InstIdx     = Inst.InstanceFlags.z;
     return Best;
 #else
     float3 SafeD = select(abs(Dir) > float3(1.0e-10), Dir, float3(1.0e-10));
@@ -588,9 +522,9 @@ struct SurfelShadowHit
 };
 
 SurfelShadowHit TraceSurfelShadowTransmittance(
-    SurfelAccelSlotType                      CwbvhNodes,
+    StructuredBuffer<float4>                 CwbvhNodes,
     StructuredBuffer<float4>                 CwbvhTris,
-    StructuredBuffer<GpuCwbvhTlasNode32>     TlasNodes,
+    SurfelTlasAccelResource                  TlasNodes,
     StructuredBuffer<GpuCwbvhTlasInstance128> TlasInstances,
     StructuredBuffer<uint>                   TlasPrimIndices,
     uint                                     TlasNodeCount,
@@ -609,69 +543,37 @@ SurfelShadowHit TraceSurfelShadowTransmittance(
         return Out;
     }
 
-#ifdef FRONTIER_USE_HW_RAY_QUERY
-    RayDesc Desc;
-    Desc.Origin    = Origin;
-    Desc.Direction = Dir;
-    Desc.TMin      = TMin;
-    Desc.TMax      = TMax;
-
-    float3 GlassTransmit = float3(1.0, 1.0, 1.0);
-    uint   GlassHits     = 0u;
-
-    if (!HeroGlassAndClosest)
+#if FRONTIER_USE_HW_RAY_QUERY == 1
+    (void)CwbvhNodes;
+    (void)CwbvhTris;
+    (void)TlasInstances;
+    (void)TlasPrimIndices;
+    RayDesc RtxDesc;
+    RtxDesc.Origin    = Origin;
+    RtxDesc.Direction = Dir;
+    RtxDesc.TMin      = TMin;
+    RtxDesc.TMax      = TMax;
+    if (HeroGlassAndClosest)
     {
-        RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> Query;
-        Query.TraceRayInline(CwbvhNodes, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0x02u, Desc);
-        while (Query.Proceed())
-        {
-            if (Query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
-            {
-                GpuCwbvhTlasInstance128 Inst = TlasInstances[Query.CandidateInstanceID()];
-                if ((Inst.InstanceFlags.x & kCwbvhInstanceThinGlassShadowBit) == 0u)
-                {
-                    Query.CommitNonOpaqueTriangleHit();
-                }
-            }
-        }
-        if (Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
+        RayQuery<RAY_FLAG_FORCE_OPAQUE> RtxQ;
+        RtxQ.TraceRayInline(TlasNodes, RAY_FLAG_FORCE_OPAQUE, 0x02u, RtxDesc);
+        while (RtxQ.Proceed()) {}
+        if (RtxQ.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
         {
             Out.Transmittance = float3(0.0, 0.0, 0.0);
-            Out.FirstBlockerT = max(TMin, Query.CommittedRayT());
+            Out.FirstBlockerT = max(TMin, RtxQ.CommittedRayT());
         }
-        return Out;
     }
-
-    // Closest opaque blocker (for accurate PCSS penumbra sizing) + up to 4 automotive crown-glass pane attenuations
-    RayQuery<RAY_FLAG_NONE> Query;
-    Query.TraceRayInline(CwbvhNodes, RAY_FLAG_NONE, 0x02u | 0x04u, Desc);
-    while (Query.Proceed())
+    else
     {
-        if (Query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
+        RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> RtxQ;
+        RtxQ.TraceRayInline(TlasNodes, RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0x02u, RtxDesc);
+        while (RtxQ.Proceed()) {}
+        if (RtxQ.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
         {
-            GpuCwbvhTlasInstance128 Inst = TlasInstances[Query.CandidateInstanceID()];
-            if ((Inst.InstanceFlags.x & kCwbvhInstanceThinGlassShadowBit) != 0u)
-            {
-                if (GlassHits < 4u)
-                {
-                    GlassTransmit *= float3(0.72, 0.77, 0.81) * 0.88;
-                    GlassHits     += 1u;
-                }
-            }
-            else
-            {
-                Query.CommitNonOpaqueTriangleHit();
-            }
+            Out.Transmittance = float3(0.0, 0.0, 0.0);
+            Out.FirstBlockerT = max(TMin, RtxQ.CommittedRayT());
         }
-    }
-    if (Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
-    {
-        Out.Transmittance = float3(0.0, 0.0, 0.0);
-        Out.FirstBlockerT = max(TMin, Query.CommittedRayT());
-    }
-    else if (GlassHits > 0u)
-    {
-        Out.Transmittance = GlassTransmit;
     }
     return Out;
 #else
@@ -794,9 +696,9 @@ SurfelShadowHit TraceSurfelShadowTransmittance(
 
 // Fast AnyHit-only shadow query for diffuse surfel NEE integration (zero PCSS blocker/glass overhead!)
 bool TraceSurfelShadowOccludedFast(
-    SurfelAccelSlotType                      CwbvhNodes,
+    StructuredBuffer<float4>                 CwbvhNodes,
     StructuredBuffer<float4>                 CwbvhTris,
-    StructuredBuffer<GpuCwbvhTlasNode32>     TlasNodes,
+    SurfelTlasAccelResource                  TlasNodes,
     StructuredBuffer<GpuCwbvhTlasInstance128> TlasInstances,
     StructuredBuffer<uint>                   TlasPrimIndices,
     uint                                     TlasNodeCount,
@@ -810,27 +712,20 @@ bool TraceSurfelShadowOccludedFast(
         return false;
     }
 
-#ifdef FRONTIER_USE_HW_RAY_QUERY
-    RayDesc Desc;
-    Desc.Origin    = Origin;
-    Desc.Direction = Dir;
-    Desc.TMin      = TMin;
-    Desc.TMax      = TMax;
-
-    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> Query;
-    Query.TraceRayInline(CwbvhNodes, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0x02u, Desc);
-    while (Query.Proceed())
-    {
-        if (Query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
-        {
-            GpuCwbvhTlasInstance128 Inst = TlasInstances[Query.CandidateInstanceID()];
-            if ((Inst.InstanceFlags.x & kCwbvhInstanceThinGlassShadowBit) == 0u)
-            {
-                Query.CommitNonOpaqueTriangleHit();
-            }
-        }
-    }
-    return (Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT);
+#if FRONTIER_USE_HW_RAY_QUERY == 1
+    (void)CwbvhNodes;
+    (void)CwbvhTris;
+    (void)TlasInstances;
+    (void)TlasPrimIndices;
+    RayDesc RtxDesc;
+    RtxDesc.Origin    = Origin;
+    RtxDesc.Direction = Dir;
+    RtxDesc.TMin      = TMin;
+    RtxDesc.TMax      = TMax;
+    RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> RtxQ;
+    RtxQ.TraceRayInline(TlasNodes, RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, 0x02u, RtxDesc);
+    while (RtxQ.Proceed()) {}
+    return (RtxQ.CommittedStatus() == COMMITTED_TRIANGLE_HIT);
 #else
     float3 SafeD = select(abs(Dir) > float3(1.0e-10), Dir, float3(1.0e-10));
     float3 InvD  = 1.0 / SafeD;
@@ -1695,9 +1590,7 @@ SurfelDirectEvalPair EvaluateSurfelLuminaireUnoccluded(
     }
 
     float LumaDiff = dot(Out.DiffuseIrradiance, float3(0.2126, 0.7152, 0.0722));
-    // Rank shadow-casting luminaires strictly by view-independent physical incident irradiance (Li * NdotL).
-    // Including view-dependent LumaSpec caused Top-4 shadow slot ownership to flip between lights at different
-    // azimuths (e.g. 30 deg vs 120 deg) as the camera moved across glossy/metallic receivers.
+    // View-independent diffuse irradiance ranking so moving the camera never swaps which lights cast Top-4 shadows!
     Out.Importance = LumaDiff;
     return Out;
 }
@@ -1775,6 +1668,66 @@ float3 SampleSphericalRectangleSolidAngle(float3 Origin, float3 Center, float3 A
     float Yv   = clamp((Hv * DLen) * rsqrt(max(1.0e-6, 1.0 - Hv * Hv)), Y0, Y1);
 
     return Origin + Ex * Xu + Ey * Yv + Ez * Z0;
+}
+
+// Deterministic center-targeted shadow ray for SurfelDirectLighting: aims every luminaire shadow ray directly at the
+// light centre (and Sun along SunDir) while preserving analytical SourceRadius so SurfelDirectDenoise blurs penumbrae smoothly.
+SurfelEmitterSample SampleSurfelLuminaireCenterShadowRay(GpuSurfelLuminaire64 Lum, float3 Origin, float SoftnessScale)
+{
+    SurfelEmitterSample Out;
+    uint  Cat = uint(Lum.CenterAndCategory.w + 0.5);
+    float S   = clamp(SoftnessScale, 0.1, 2.5);
+
+    if (Cat == 3u) // Directional Sun -> strictly along SunDir
+    {
+        float3 SunDir    = normalize(Lum.CenterAndCategory.xyz);
+        float  AngR      = clamp(Lum.AxisUAndParamU.w * S, 0.004, 0.30);
+        Out.RayDir       = SunDir;
+        Out.RayDist      = 250.0;
+        Out.SourceRadius = AngR * 20.0;
+        return Out;
+    }
+
+    float3 TargetPos = Lum.CenterAndCategory.xyz;
+    float  SrcRad    = 0.15;
+    if (Cat == 0u) // AreaQuad -> exact quad centre
+    {
+        SrcRad = length(float2(Lum.AxisUAndParamU.w, Lum.AxisVAndParamV.w)) * 0.5 * S;
+    }
+    else if (Cat == 1u) // IES -> exact aperture centre
+    {
+        SrcRad = Lum.AxisUAndParamU.w * S;
+    }
+    else if (Cat == 2u) // Cylindrical Tube / Linear Strip Batten -> exact emitter centre
+    {
+        float3 HalfSeg  = Lum.AxisUAndParamU.xyz * min(1.15, S);
+        float  SegHalfL = length(HalfSeg);
+        float  TubeRad  = max(0.015, Lum.AxisUAndParamU.w) * S;
+        float3 AxisDir  = (SegHalfL > 1.0e-4) ? (HalfSeg / SegHalfL) : float3(1.0, 0.0, 0.0);
+        float3 ToCenter = TargetPos - Origin;
+        float3 ViewAxis = (dot(ToCenter, ToCenter) > 1.0e-6) ? normalize(ToCenter) : float3(0.0, 0.0, 1.0);
+        float  SinAxial = sqrt(saturate(1.0 - pow(dot(AxisDir, ViewAxis), 2.0)));
+        SrcRad          = max(TubeRad, SegHalfL * SinAxial * 0.65);
+    }
+    else // Point / Sphere -> exact sphere centre
+    {
+        SrcRad = max(0.03, Lum.AxisUAndParamU.w) * S;
+    }
+
+    float3 ToTarget = TargetPos - Origin;
+    float  Dist     = length(ToTarget);
+    Out.RayDir      = (Dist > 1.0e-4) ? (ToTarget / Dist) : float3(0.0, 0.0, 1.0);
+    if (Cat == 4u && Lum.RadianceAndExtra.w > 0.5)
+    {
+        float OrbRad = max(0.03, Lum.AxisUAndParamU.w);
+        Out.RayDist  = max(0.008, Dist - OrbRad * 1.12);
+    }
+    else
+    {
+        Out.RayDist = max(0.008, Dist - 0.035);
+    }
+    Out.SourceRadius = SrcRad;
+    return Out;
 }
 
 SurfelEmitterSample SampleSurfelLuminaireShadowRay(GpuSurfelLuminaire64 Lum, float3 Origin, float2 Xi, float SoftnessScale)

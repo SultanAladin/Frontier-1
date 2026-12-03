@@ -8,10 +8,10 @@
 #include "SurfelGiCommon.slang"
 
 [[vk::binding(0, 0)]]  ConstantBuffer<GpuSurfelGiFrameUniforms>   uFrame;
-[[vk::binding(1, 0)]]  SurfelAccelSlotType                        CwbvhNodes;
+[[vk::binding(1, 0)]]  StructuredBuffer<float4>                   CwbvhNodes;
 [[vk::binding(2, 0)]]  StructuredBuffer<float4>                   CwbvhTris;
 [[vk::binding(3, 0)]]  StructuredBuffer<GpuCwbvhTriShading64>     CwbvhShading;
-[[vk::binding(4, 0)]]  StructuredBuffer<GpuCwbvhTlasNode32>       TlasNodes;
+[[vk::binding(4, 0)]]  SurfelTlasAccelResource                    TlasNodes;
 [[vk::binding(5, 0)]]  StructuredBuffer<GpuCwbvhTlasInstance128>  TlasInstances;
 [[vk::binding(6, 0)]]  StructuredBuffer<uint>                     TlasPrimIndices;
 [[vk::binding(7, 0)]]  StructuredBuffer<GpuSurfelMaterial80>      Materials;

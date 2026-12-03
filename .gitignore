@@ -17,6 +17,7 @@ dist/
 
 # User project local caches/saves
 Projects/*/Saved/
+Saved/
 .cache/
 
 # Editor / OS / Python / Node transient artifacts
