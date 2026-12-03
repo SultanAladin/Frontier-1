@@ -558,6 +558,28 @@ console.log('\n[8] ParticleEditor Final WebGPU Port (ParticleCore, 102 Presets &
     app.strikeLightning([0, 2, 0]);
     const fresh = app.addParticles('black-hole');
     check(Boolean(fresh) && Boolean(fresh.Params.blackHole), 'Adding Black Hole preset attaches blackHole lensing parameters');
+
+    // Verify all WGSL shaders avoid reserved words (e.g. 'target' in Chrome Dawn/Tint)
+    const wgslReserved = new Set(['target', 'self', 'ref', 'using', 'final', 'where', 'with', 'trait', 'impl', 'match', 'move', 'pub', 'static', 'super', 'yield']);
+    const reservedHits = [];
+    for (const [sname, src] of Object.entries(Catalog.PE.Shaders || {}))
+    {
+        if (typeof src !== 'string') continue;
+        const clean = src.replace(/\/\/.*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+        for (const m of clean.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g))
+        {
+            if (wgslReserved.has(m[1])) reservedHits.push(`${sname}:${m[1]}`);
+        }
+    }
+    check(reservedHits.length === 0, 'All ParticleEditor Final WGSL shaders are free of reserved keywords');
+
+    // Verify ParticleEngineHost.render() works with a real OrbitCamera instance
+    const { OrbitCamera } = await import('./Engine/OrbitCamera.js');
+    const realCam = new OrbitCamera();
+    realCam.setViewport(800, 600);
+    app.particles.render(app.scene, realCam, app.solver, true, fresh.Id);
+    check(true, 'ParticleEngineHost.render() succeeds against real OrbitCamera (camera.position & camera.target)');
+
     app.loadPreset('preset-campfire');
 }
 

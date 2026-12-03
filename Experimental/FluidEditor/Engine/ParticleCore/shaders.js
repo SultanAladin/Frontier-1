@@ -1464,30 +1464,30 @@ fn evalJellyParticle(idx: u32, cap: u32, age: f32) -> Part {
   let syT = sqrt(max(0.0, 1.0 - cyT * cyT));
   let sDir = vec3f(cos(goldT) * syT, cyT, sin(goldT) * syT);
   let anchor = bodyCom + vec3f(sDir.x * jRad * 0.72 * expXZ, sDir.y * jRad * 0.72 * squashY, sDir.z * jRad * 0.72 * expXZ);
-  var target = vec3f(anchor.x + windJ.x * 0.16, 0.04, anchor.z + windJ.z * 0.16);
+  var aimPos = vec3f(anchor.x + windJ.x * 0.16, 0.04, anchor.z + windJ.z * 0.16);
   let pullReach = jRad * (1.35 + tearLim * 0.18);
   var stretch = 0.0;
   if (G.ballPos.w > 0.04 && length(G.ballPos.xyz - anchor) < pullReach + G.ballPos.w) {
-    target = G.ballPos.xyz + normalize(anchor - G.ballPos.xyz + vec3f(1e-4)) * (G.ballPos.w * 0.92);
+    aimPos = G.ballPos.xyz + normalize(anchor - G.ballPos.xyz + vec3f(1e-4)) * (G.ballPos.w * 0.92);
     stretch = 1.0;
   } else if (anchor.y - 0.04 < pullReach * 0.72 && sDir.y < 0.1) {
-    target = vec3f(anchor.x + sDir.x * 0.25, 0.03, anchor.z + sDir.z * 0.25);
+    aimPos = vec3f(anchor.x + sDir.x * 0.25, 0.03, anchor.z + sDir.z * 0.25);
     stretch = clamp(1.0 - (anchor.y - 0.04) / (pullReach * 0.72), 0.15, 0.95);
   } else {
     let reachPhase = clamp(sin(t * 2.1 + f32(tIdx) * 1.3), 0.0, 1.0);
-    target = anchor + normalize(sDir + fJ * 0.2 + windJ * 0.2 + vec3f(1e-4)) * (jRad * 0.75 * reachPhase);
+    aimPos = anchor + normalize(sDir + fJ * 0.2 + windJ * 0.2 + vec3f(1e-4)) * (jRad * 0.75 * reachPhase);
     stretch = reachPhase * 0.75;
   }
-  let midT = mix(anchor, target, 0.5) - vec3f(0.0, 0.18 * stretch, 0.0);
+  let midT = mix(anchor, aimPos, 0.5) - vec3f(0.0, 0.18 * stretch, 0.0);
   for (var k = 0u; k < 20u; k++) {
     let uu = f32(k) / 19.0;
     let iuu = 1.0 - uu;
-    let pt = anchor * (iuu * iuu) + midT * (2.0 * iuu * uu) + target * (uu * uu);
+    let pt = anchor * (iuu * iuu) + midT * (2.0 * iuu * uu) + aimPos * (uu * uu);
     trailBuf[base + k] = vec4f(pt, stretch);
   }
   let wT = max(0.015, S.life.z * S.misc.x * 0.42);
-  let colT = evalAttrColor(clamp(0.45 + stretch * 0.48, 0.0, 1.0), target, vec3f(0.0), S.phys.y, 1.0e9, wT, 0.0, sd);
-  return Part(vec4f(target, age), vec4f(0.0, 0.0, 0.0, 1.0e9), colT, vec4f(wT, stretch, 1.0, sd), vec4f(0.0, 1.0, f32(jMode), 1.0));
+  let colT = evalAttrColor(clamp(0.45 + stretch * 0.48, 0.0, 1.0), aimPos, vec3f(0.0), S.phys.y, 1.0e9, wT, 0.0, sd);
+  return Part(vec4f(aimPos, age), vec4f(0.0, 0.0, 0.0, 1.0e9), colT, vec4f(wT, stretch, 1.0, sd), vec4f(0.0, 1.0, f32(jMode), 1.0));
 }
 
 // Military IR Countermeasure Decoy Flares ('Angel of Death' Twin-Pod V-Salvo + Billowing Smoke Ribbons) — curlMode == 22

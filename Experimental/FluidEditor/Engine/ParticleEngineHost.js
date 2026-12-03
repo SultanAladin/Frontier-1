@@ -572,8 +572,8 @@ export class ParticleEngineHost
         this.step += 1;
 
         // Convert Fluid Studio's OrbitCamera into Particle Studio coordinates (floor aligned to y = 0, WebGPU Z in [0, 1]).
-        const rawEye = camera.eye;
-        const rawTarget = camera.target;
+        const rawEye = camera.position || camera.eye || [0, 3, 9];
+        const rawTarget = camera.target || [0, 0, 0];
         const eye = [rawEye[0], rawEye[1] - floorY, rawEye[2]];
         const target = [rawTarget[0], rawTarget[1] - floorY, rawTarget[2]];
         const aspect = w / Math.max(1, h);
