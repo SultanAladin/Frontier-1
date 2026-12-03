@@ -231,8 +231,18 @@ export function buildParticleInspectorPages({
                         choice(params, 'gridEffector', 'Effector Driver', [0, 1, 2, 3, 4, 5], effDriverLabels, (v) =>
                         {
                             const mode = Number(v);
-                            if (mode === 5 && (params.effSize ?? 0) < 0.2) setParam('effSize', 1.15);
+                            if (mode === 5)
+                            {
+                                const o = params.origin || [0, 0.5, 0];
+                                if ((params.effSize ?? 0) < 0.2) setParam('effSize', 1.15);
+                                const ep = Array.isArray(params.effPos) ? params.effPos : null;
+                                if (!ep || Math.hypot(ep[0] - o[0], ep[1] - o[1], ep[2] - o[2]) > 2.5)
+                                {
+                                    setParam('effPos', [o[0] + 0.35, o[1] + 0.35, o[2] + 0.35]);
+                                }
+                            }
                             setParam('gridEffector', mode);
+                            if (mode === 5 && app.focusGizmo) app.focusGizmo(`effA:${cloud.Id}`);
                         }),
                     );
                     if (curSurf <= 1 || curSurf === 4)
@@ -251,23 +261,49 @@ export function buildParticleInspectorPages({
                         statusTile('Effectors A/B', ((params.gridEffector || 0) === 5 || params.effBlend) ? 'ON' : 'OFF', 'vortex', (params.gridEffector || 0) === 5 || !!params.effBlend, () =>
                         {
                             const next = !((params.gridEffector || 0) === 5 || params.effBlend);
-                            if (next && (params.effSize ?? 0) < 0.2) setParam('effSize', 1.15);
-                            setParam('effBlend', next);
+                            if (next)
+                            {
+                                const o = params.origin || [0, 0.5, 0];
+                                if ((params.effSize ?? 0) < 0.2) setParam('effSize', 1.15);
+                                const ep = Array.isArray(params.effPos) ? params.effPos : null;
+                                if (!ep || Math.hypot(ep[0] - o[0], ep[1] - o[1], ep[2] - o[2]) > 2.5)
+                                {
+                                    setParam('effPos', [o[0] + 0.35, o[1] + 0.35, o[2] + 0.35]);
+                                }
+                                setParam('effBlend', true);
+                                if (app.focusGizmo) app.focusGizmo(`effA:${cloud.Id}`);
+                            }
+                            else
+                            {
+                                if ((params.gridEffector || 0) === 5) setParam('gridEffector', 0);
+                                setParam('effBlend', false);
+                                if (app.focusGizmo) app.focusGizmo(null);
+                            }
                         }),
                     );
                     const effGizmoRow = element('div', 'status-grid');
                     effGizmoRow.appendChild(statusTile('Gizmo: EFF A', 'MOVE 3D', 'target', false, () =>
                     {
+                        const o = params.origin || [0, 0.5, 0];
                         if (!params.effBlend && (params.gridEffector || 0) !== 5) setParam('effBlend', true);
                         if ((params.effSize ?? 0) < 0.2) setParam('effSize', 1.15);
-                        if (!Array.isArray(params.effPos)) setParam('effPos', [(params.origin?.[0] || 0) + 0.85, (params.origin?.[1] || 0) + 0.35, (params.origin?.[2] || 0) + 0.5]);
+                        const ep = Array.isArray(params.effPos) ? params.effPos : null;
+                        if (!ep || Math.hypot(ep[0] - o[0], ep[1] - o[1], ep[2] - o[2]) > 2.5)
+                        {
+                            setParam('effPos', [o[0] + 0.35, o[1] + 0.35, o[2] + 0.35]);
+                        }
                         if (app.focusGizmo) app.focusGizmo(`effA:${cloud.Id}`);
                     }));
                     effGizmoRow.appendChild(statusTile('Gizmo: EFF B', 'MOVE 3D', 'target', false, () =>
                     {
+                        const o = params.origin || [0, 0.5, 0];
                         if (!params.effBlend && (params.gridEffector || 0) !== 5) setParam('effBlend', true);
                         if ((params.effSize2 ?? 0) < 0.2) setParam('effSize2', 1.0);
-                        if (!Array.isArray(params.effPos2)) setParam('effPos2', [(params.origin?.[0] || 0) - 0.95, (params.origin?.[1] || 0) + 0.35, (params.origin?.[2] || 0) + 0.45]);
+                        const ep2 = Array.isArray(params.effPos2) ? params.effPos2 : null;
+                        if (!ep2 || Math.hypot(ep2[0] - o[0], ep2[1] - o[1], ep2[2] - o[2]) > 3.0)
+                        {
+                            setParam('effPos2', [o[0] - 0.85, o[1] + 0.35, o[2] + 0.45]);
+                        }
                         if (app.focusGizmo) app.focusGizmo(`effB:${cloud.Id}`);
                     }));
                     effGizmoRow.appendChild(statusTile('Gizmo: Object', 'MOVE 3D', 'cube', false, () =>

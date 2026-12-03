@@ -260,11 +260,11 @@ export class ViewportGizmoOverlay
             if (!node.Visible || !node.Enabled || !node.Params) continue;
             const p = node.Params;
             const origin = p.origin || [0, 0, 0];
-            if ((p.gridMode || 0) > 0 && ((p.gridEffector || 0) === 5 || p.effBlend || (p.effSize || 0) > 0.01 || (p.effSize2 || 0) > 0.01))
+            if ((p.gridMode || 0) > 0 && ((p.gridEffector || 0) === 5 || p.effBlend))
             {
-                if (!Array.isArray(p.effPos)) p.effPos = [origin[0] + 0.85, origin[1] + 0.35, origin[2] + 0.5];
+                if (!Array.isArray(p.effPos)) p.effPos = [origin[0] + 0.5, origin[1] + 0.35, origin[2] + 0.35];
                 const sizeA = Number(p.effSize ?? 1.15);
-                if (sizeA > 0.01 || (p.gridEffector || 0) === 5 || p.effBlend)
+                if (sizeA > 0.01)
                 {
                     targets.push({
                         key: `effA:${node.Id}`,
@@ -273,14 +273,14 @@ export class ViewportGizmoOverlay
                         which: 'effPos',
                         label: 'EFF A',
                         color: '#3ec46d',
-                        size: Math.max(0.35, sizeA || 1.15),
+                        size: Math.max(0.35, sizeA),
                         shape: p.effShape || 0,
                     });
                 }
                 const sizeB = Number(p.effSize2 ?? 0);
                 if (sizeB > 0.01)
                 {
-                    if (!Array.isArray(p.effPos2)) p.effPos2 = [origin[0] - 0.95, origin[1] + 0.35, origin[2] + 0.45];
+                    if (!Array.isArray(p.effPos2)) p.effPos2 = [origin[0] - 0.85, origin[1] + 0.35, origin[2] + 0.45];
                     targets.push({
                         key: `effB:${node.Id}`,
                         kind: 'effector',

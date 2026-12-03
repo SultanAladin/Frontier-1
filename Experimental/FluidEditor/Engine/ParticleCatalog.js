@@ -184,6 +184,17 @@ export function createParticleSystem(templateId = 'sparks', overrides = {})
     const origin = Array.isArray(params.origin) ? [...params.origin] : [0, 0.5, 0];
     const dir = Array.isArray(params.dir) ? [...params.dir] : [0, 1, 0];
 
+    // Keep default Effector A positioned right at the grid/object origin if the template's fallback effPos is far away
+    if ((params.gridMode || 0) > 0 && !overrides.Params?.effPos)
+    {
+        const ep = Array.isArray(params.effPos) ? params.effPos : null;
+        const dist = ep ? Math.hypot(ep[0] - origin[0], ep[1] - origin[1], ep[2] - origin[2]) : Infinity;
+        if (!ep || dist > 2.2)
+        {
+            params.effPos = [origin[0] + 0.35, origin[1] + 0.35, origin[2] + 0.35];
+        }
+    }
+
     return {
         Id: uniqueParticleId(),
         Kind: 'Particles',

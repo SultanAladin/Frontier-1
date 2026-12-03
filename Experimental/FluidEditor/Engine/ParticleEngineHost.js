@@ -824,7 +824,7 @@ export class ParticleEngineHost
                 || (p.seedHeadMode || 0) > 0 || (p.jellyMode || 0) > 0 || (p.flareMode || 0) > 0
                 || (p.fireworkMode || 0) > 0 || (p.burstCount > 0 && p.burstAtOrigin)
             );
-            const simulate = (playing && dt > 0) || seedNow;
+            const simulate = (playing && dt > 0) || seedNow || (p.gridMode || 0) > 0;
             let release = 0;
             const stepDelta = dt > 0 ? dt : (seedNow ? 1 / 60 : 0);
             const head = rec.Head;

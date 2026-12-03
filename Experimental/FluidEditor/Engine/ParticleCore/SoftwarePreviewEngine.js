@@ -805,12 +805,16 @@ function EvalGridParticleCPU(P, Slot, Cap, T, BallX, BallY, BallZ, BallR, FieldS
             const SdfB = EffSdf(P.effPos2, P.effShape2 || 0, P.effSize2);
             WB = Math.max(0, Math.min(1, 1 - Smooth(0, Math.max(0.35, P.effSize2 * 0.55), SdfB)));
         }
-        return Math.max(WA, WB);
+        return { w: Math.max(WA, WB), wA: WA, wB: WB };
     };
+
+    let EffRes = { w: 0, wA: 0, wB: 0 };
+    const EffActive = Eff === 5 || !!P.effBlend;
+    if (EffActive) EffRes = EvalPlaceableEff();
 
     if (Eff === 5)
     {
-        W = EvalPlaceableEff();
+        W = EffRes.w;
     }
     else if (Eff === 4)
     {
@@ -818,7 +822,7 @@ function EvalGridParticleCPU(P, Slot, Cap, T, BallX, BallY, BallZ, BallR, FieldS
     }
     if (Eff !== 5 && P.effBlend)
     {
-        W = Math.max(W, EvalPlaceableEff());
+        W = W * 0.35 * (1 - EffRes.w) + EffRes.w;
     }
 
     if (FieldScene && Prepared?.length)
@@ -838,6 +842,19 @@ function EvalGridParticleCPU(P, Slot, Cap, T, BallX, BallY, BallZ, BallR, FieldS
     W = Math.pow(Math.min(1, Math.max(0, W)), Contrast);
     const MinS = Math.max(0.0, Math.min(0.95, P.gridMinScale ?? 0.12));
     const MaxH = Math.max(0.02, P.gridMaxHeight ?? 0.42);
+    let OutX = Gp.pos[0], OutY = Gp.pos[1], OutZ = Gp.pos[2];
+    if (EffActive && EffRes.w > 0.001)
+    {
+        const EffC = (EffRes.wA >= EffRes.wB ? P.effPos : P.effPos2) || Org;
+        const Px = Gp.pos[0] - EffC[0] + Gp.norm[0] * 0.35;
+        const Py = Gp.pos[1] - EffC[1] + Gp.norm[1] * 0.35 + 0.001;
+        const Pz = Gp.pos[2] - EffC[2] + Gp.norm[2] * 0.35;
+        const PL = Math.hypot(Px, Py, Pz) || 1;
+        const Disp = Math.max(0.18, MaxH * 0.72) * EffRes.w;
+        OutX += (Gp.norm[0] * 0.65 + (Px / PL) * 0.55) * Disp;
+        OutY += (Gp.norm[1] * 0.65 + (Py / PL) * 0.55) * Disp;
+        OutZ += (Gp.norm[2] * 0.65 + (Pz / PL) * 0.55) * Disp;
+    }
     const CellW = Math.max(0.008, (P.sizeStart || 0.085) * (P.sizeScale || 1));
     const GShape = Math.max(0, Math.min(6, Math.round(P.gridShape ?? 0)));
     let LatSize = CellW * (MinS + (1 + MaxH * 0.45 - MinS) * W);
@@ -854,11 +871,11 @@ function EvalGridParticleCPU(P, Slot, Cap, T, BallX, BallY, BallZ, BallR, FieldS
         else { LatSize = CellW * (MinS + (1.38 - MinS) * W); CubeH = 0; }
     }
 
-    const Col = EvalRampCol(P, W, Gp.pos[0], Gp.pos[1], Gp.pos[2], 0, 0, 0, T, 1e9, LatSize, 0, Slot, 0, 2, 8, T);
+    const Col = EvalRampCol(P, W, OutX, OutY, OutZ, 0, 0, 0, T, 1e9, LatSize, 0, Slot, 0, 2, 8, T);
     Col[3] = (Col[3] ?? 1) * (0.45 + 0.55 * Smooth(0.0, 0.22, W));
 
     return {
-        x: Gp.pos[0], y: Gp.pos[1], z: Gp.pos[2],
+        x: OutX, y: OutY, z: OutZ,
         nx: Gp.norm[0], ny: Gp.norm[1], nz: Gp.norm[2],
         size: LatSize, cubeH: CubeH, gShape: GShape, w: W, col: Col,
         visibleStrand: true, slotIdx: Slot, age: 0.1, life: 1e9, seed: Slot * 13.7
@@ -2351,7 +2368,7 @@ export class SoftwarePreviewEngine
             const DynMode = !Tr && !HasArc && !(P.beamMode > 0) && P.kind !== 6 && FireworkMode === 0 && FlareMode === 0 && CrackMode === 0 && FerroMode === 0 && MudMode === 0 && BeadsMode === 0 && SeedHeadMode === 0 && JellyMode === 0 && GridMode === 0 ? Math.max(0, Math.min(9, P.dynMode | 0)) : 0;
             const WebMode = !Tr && !HasArc && !(P.beamMode > 0) && P.kind !== 6 && FireworkMode === 0 && FlareMode === 0 && CrackMode === 0 && FerroMode === 0 && MudMode === 0 && BeadsMode === 0 && SeedHeadMode === 0 && JellyMode === 0 && GridMode === 0 && DynMode === 0 ? Math.max(0, Math.min(2, P.webMode | 0)) : 0;
             const CurlMode = FireworkMode > 0 ? 23 : (FlareMode > 0 ? 22 : (JellyMode > 0 ? 21 : (SeedHeadMode > 0 ? 20 : (BeadsMode > 0 ? 19 : (CrackMode > 0 ? 18 : (FerroMode > 0 ? 17 : (MudMode > 0 ? 16 : (GridMode > 0 ? 13 : (DynMode > 0 ? (DynMode <= 7 ? 5 + DynMode : 6 + DynMode) : (WebMode > 0 ? (3 + WebMode) : (P.curlMode || 0)))))))))));
-            if (Job.simulate && Dt > 0)
+            if (Job.simulate && (Dt > 0 || GridMode > 0))
             {
                 const MaxSoft = FireworkMode > 0 ? Math.min(Sys.cap, 440) : (FlareMode > 0 ? Math.min(Sys.cap, 360) : (CrackMode > 0 ? Math.min(Sys.cap, 640) : (FerroMode > 0 ? Math.min(Sys.cap, 760) : (BeadsMode > 0 ? Math.min(Sys.cap, 280) : (SeedHeadMode > 0 ? Math.min(Sys.cap, 480) : (JellyMode > 0 ? Math.min(Sys.cap, 440) : (GridMode > 0 ? Math.min(Sys.cap, 1600) : ((WebMode > 0 || DynMode > 0) ? Sys.cap : (MudMode > 0 ? Math.min(Sys.cap, 260) : (Tr ? Math.min(Sys.cap, 384) : (CurlMode === 3 ? Math.min(Sys.cap, 520) : (CurlMode > 0 ? Math.min(Sys.cap, 1250) : Math.min(Sys.cap, 360)))))))))))));
                 const BHx = P.boxHalf?.[0] || 0.8, BHy = P.boxHalf?.[1] || BHx, BHz = P.boxHalf?.[2] || BHx;

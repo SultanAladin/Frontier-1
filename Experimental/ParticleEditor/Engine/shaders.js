@@ -2014,14 +2014,16 @@ fn evalGridEffector(pos: vec3f, effMode: u32, freq: f32, speed: f32, contrast: f
     w = 0.02;
   }
   if (effMode != 5u && S.extra3.w > 0.5) {
+    var effW = 0.0;
     if (S.extra1.w > 0.01) {
       let sdfA = effShapeSdf(pos - S.extra1.xyz, u32(S.extra3.x + 0.5), S.extra1.w);
-      w = max(w, clamp(1.0 - smoothstep(0.0, max(0.35, S.extra1.w * 0.55), sdfA), 0.0, 1.0));
+      effW = max(effW, clamp(1.0 - smoothstep(0.0, max(0.35, S.extra1.w * 0.55), sdfA), 0.0, 1.0));
     }
     if (S.extra2.w > 0.01) {
       let sdfB = effShapeSdf(pos - S.extra2.xyz, u32(S.extra3.y + 0.5), S.extra2.w);
-      w = max(w, clamp(1.0 - smoothstep(0.0, max(0.35, S.extra2.w * 0.55), sdfB), 0.0, 1.0));
+      effW = max(effW, clamp(1.0 - smoothstep(0.0, max(0.35, S.extra2.w * 0.55), sdfB), 0.0, 1.0));
     }
+    w = mix(w * 0.35, 1.0, effW);
   }
   if (fields[0].x > 0.0) {
     let fRes = evalFields(pos, vec3f(0.0));
@@ -2041,11 +2043,33 @@ fn evalGridParticle(idx: u32, cap: u32, age: f32) -> Part {
   let gShape = u32(S.mol2.y + 0.5);
   let cols = max(2u, u32(S.mol2.z + 0.5));
   let rows = max(2u, u32(S.mol2.w + 0.5));
+  let effMode = u32(S.mol3.x + 0.5);
   let gp = evalGridAnchor(idx, cap, surf, cols, rows);
-  let w = evalGridEffector(gp.pos, u32(S.mol3.x + 0.5), max(0.15, S.mol.y), max(0.0, S.mol.z), max(0.4, S.mol.w), S.phys.y);
+  let w = evalGridEffector(gp.pos, effMode, max(0.15, S.mol.y), max(0.0, S.mol.z), max(0.4, S.mol.w), S.phys.y);
   let cellW = max(0.008, S.life.z * S.misc.x);
   let minFrac = clamp(S.mol3.y, 0.0, 0.95);
   let maxH = max(0.02, S.mol3.z);
+  var outPos = gp.pos;
+  // When placeable Effectors A/B are enabled, physically displace & move grid/mograph particles with the effector
+  if (effMode == 5u || S.extra3.w > 0.5) {
+    var wA = 0.0;
+    if (S.extra1.w > 0.01) {
+      let sdfA = effShapeSdf(gp.pos - S.extra1.xyz, u32(S.extra3.x + 0.5), S.extra1.w);
+      wA = clamp(1.0 - smoothstep(0.0, max(0.35, S.extra1.w * 0.55), sdfA), 0.0, 1.0);
+    }
+    var wB = 0.0;
+    if (S.extra2.w > 0.01) {
+      let sdfB = effShapeSdf(gp.pos - S.extra2.xyz, u32(S.extra3.y + 0.5), S.extra2.w);
+      wB = clamp(1.0 - smoothstep(0.0, max(0.35, S.extra2.w * 0.55), sdfB), 0.0, 1.0);
+    }
+    let effW = max(wA, wB);
+    if (effW > 0.001) {
+      let effC = select(S.extra2.xyz, S.extra1.xyz, wA >= wB);
+      let pushDir = normalize((gp.pos - effC) + gp.norm * 0.35 + vec3f(0.0, 0.001, 0.0));
+      let dispAmt = max(0.18, maxH * 0.72) * effW;
+      outPos += (gp.norm * 0.65 + pushDir * 0.55) * dispAmt;
+    }
+  }
   var latSize = cellW * mix(minFrac, 1.0 + maxH * 0.45, w);
   var cubeH = 0.0;
   if (gShape == 2u) {
@@ -2062,9 +2086,9 @@ fn evalGridParticle(idx: u32, cap: u32, age: f32) -> Part {
       cubeH = 0.0;
     }
   }
-  var gc = evalAttrColor(w, gp.pos, vec3f(0.0), S.phys.y, 1.0e9, latSize, 0.0, f32(idx));
+  var gc = evalAttrColor(w, outPos, vec3f(0.0), S.phys.y, 1.0e9, latSize, 0.0, f32(idx));
   gc.a *= mix(0.45, 1.0, smoothstep(0.0, 0.22, w));
-  return Part(vec4f(gp.pos, age), vec4f(0.0, 0.0, 0.0, 1.0e9), gc, vec4f(latSize, f32(gShape), w, f32(idx)), vec4f(gp.norm, cubeH));
+  return Part(vec4f(outPos, age), vec4f(0.0, 0.0, 0.0, 1.0e9), gc, vec4f(latSize, f32(gShape), w, f32(idx)), vec4f(gp.norm, cubeH));
 }
 
 @compute @workgroup_size(64)
