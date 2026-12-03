@@ -30,7 +30,8 @@ import { keyedNode, findTrack } from '../Engine/KeyTracks.js';
 import { CustomObjectEntry, CustomObjectIds } from '../Engine/ObjectMeshCatalog.js';
 import { mountTimeline } from './TimelinePanel.js';
 import {
-    ParticleTemplates, ParticleTemplateById, ParticleCategories, MaximumParticleSystems, linearToHex, hexToLinear,
+    ParticleTemplates, ParticleTemplateById, ParticleCategories, ParticleColorByModes, ParticleColorPalettes,
+    FIREWORK_SHAPES, MaximumParticleSystems, linearToHex, hexToLinear,
 } from '../Engine/ParticleCatalog.js';
 import {
     GlobalFolderId,
@@ -2131,251 +2132,278 @@ export function mountStudioUI({ app, refs })
         const template = ParticleTemplateById[cloud.Template] || ParticleTemplates[0];
         const params = cloud.Params || template.Defaults || {};
         const stats = app.particleStats ? app.particleStats(cloud.Id) : { alive: 0, capacity: params.capacity || 0, backend: 'WebGPU' };
-        const isFibre = params.kind === 7 && !!params.fibre;
         const isMolecular = params.kind === 3 || params.kind === 4;
         const isChemicals = params.kind === 4;
         const isSwarm = params.kind === 6;
         const isTransition = params.kind === 5 && !!params.transition;
+        const isWeb = (params.webMode || 0) > 0;
+        const isCurl = (params.curlMode || 0) > 0 || (params.trailMode || 0) > 0;
+        const isFirework = (params.fireworkMode || 0) > 0;
+        const isDyn = (params.dynMode || 0) > 0 || (params.beadsMode || 0) > 0 || (params.seedHeadMode || 0) > 0;
+        const isGrid = (params.gridMode || 0) > 0;
+        const isFerro = (params.ferroMode || 0) > 0;
+        const isCrack = (params.crackMode || 0) > 0;
+        const isShieldOrBeam = (params.beamMode || 0) > 0 || (params.shieldForm || 0) > 0;
 
         const setParam = (path, value, structural = false) => app.updateParticleParam(cloud.Id, path, value, structural);
 
-        const shapeLabels = { 0: 'Streak', 1: 'Sphere', 2: 'Leaf / Paper', 3: 'Soft Glow', 4: 'Cube', 5: 'Coin', 6: 'Bubble' };
-        const emitShapeLabels = { 0: 'Point', 1: 'Sphere', 2: 'Disc', 3: 'Box', 4: 'Cube Surface' };
-        const fibreShapeLabels = { streak: 'Streak', ribbon: 'Ribbon', trail: 'Trail' };
-        const trailPathLabels = {
-            0: 'Ring', 1: 'Figure Eight', 2: 'Rose', 3: 'Weave', 4: 'Loop', 5: 'Stadium', 6: 'Dipole Field',
-        };
+        const shapeLabels = { 0: 'Streak', 1: 'Sphere', 2: 'Leaf / Confetti', 3: 'Soft Glow', 4: 'Cube', 5: 'Coin', 6: 'Bubble' };
+        const emitShapeLabels = { 0: 'Point', 1: 'Sphere', 2: 'Disc', 3: 'Box', 4: 'Cube Surface', 5: 'Shell', 6: 'Face', 7: 'Perimeter' };
         const waveLabels = { corner: 'Corner Wave', melt: 'Melt (Bottom-Up)', glitch: 'Glitch Bands' };
         const afterLabels = { none: 'None', butterfly: 'Butterflies' };
         const flightLabels = { 0: 'Burst / Fall', 1: 'Rebuild', 2: 'Coin Stack' };
+        const colorByLabels = Object.fromEntries(ParticleColorByModes.map((m) => [m.id, m.name]));
+        const colorByKeys = ParticleColorByModes.map((m) => m.id);
+        const fireworkShapeLabels = Object.fromEntries(FIREWORK_SHAPES.map((lbl, idx) => [idx, lbl]));
 
         renderInspectorPages(host, 'Particles', [
             {
                 label: 'Effect',
                 build: (target) =>
                 {
-                    const primaryMetric = isFibre
-                        ? `${params.fibre.strands} × ${params.fibre.segs}`
-                        : `${formatCells(stats.alive || 0)} / ${formatCells(stats.capacity || params.capacity || 0)}`;
-                    const primaryLabel = isFibre ? 'Strands × Segs' : 'Alive / Cap';
+                    const primaryMetric = `${formatCells(stats.alive || 0)} / ${formatCells(stats.capacity || params.capacity || 0)}`;
                     const rightLabel = isChemicals ? 'Species A / B / C' : 'Engine';
                     const rightVal = isChemicals && stats.species
                         ? `${stats.species[0]} / ${stats.species[1]} / ${stats.species[2]}`
                         : (stats.backend || 'WebGPU');
-                    target.appendChild(statPair(primaryLabel, primaryMetric, 'blue', rightLabel, rightVal, isChemicals ? 'green' : ''));
+                    target.appendChild(statPair('Alive / Cap', primaryMetric, 'blue', rightLabel, rightVal, isChemicals ? 'green' : ''));
 
                     const actions = element('div', 'status-grid');
                     actions.appendChild(statusTile('Enabled', cloud.Enabled ? 'ON' : 'OFF', 'power', cloud.Enabled, () => app.updateNode(cloud.Id, 'Enabled', !cloud.Enabled)));
-                    if (!isFibre)
-                    {
-                        actions.appendChild(statusTile('Burst', 'FIRE', 'sparks', false, () => app.burstParticles(cloud.Id)));
-                        actions.appendChild(statusTile('Reset', 'CLEAR', 'reset', false, () => app.resetParticles(cloud.Id)));
-                    }
+                    actions.appendChild(statusTile('Burst', 'FIRE', 'sparks', false, () => app.burstParticles(cloud.Id)));
+                    actions.appendChild(statusTile('Reset', 'CLEAR', 'reset', false, () => app.resetParticles(cloud.Id)));
                     actions.appendChild(statusTile('Lightning', 'STRIKE', 'bolt', false, () => app.strikeLightning(cloud.Position)));
                     target.appendChild(actions);
 
                     // Origin & Emitter Card
                     const originControls = [
                         vector(cloud, 'Position', 'Origin (m)', 0.1, false, (val) => app.updateNode(cloud.Id, 'Position', val)),
+                        choice(params, 'emitShape', 'Emit Shape', [0, 1, 2, 3, 4], emitShapeLabels, (v) => setParam('emitShape', Number(v), true)),
                     ];
-                    if (!isFibre)
+                    if (params.emitShape === 1 || params.emitShape === 2)
                     {
-                        originControls.push(choice(params, 'emitShape', 'Emit Shape', [0, 1, 2, 3, 4], emitShapeLabels, (v) => setParam('emitShape', Number(v), true)));
-                        if (params.emitShape === 1 || params.emitShape === 2)
-                        {
-                            originControls.push(slider(params, 'radius', 'Emit Radius', 0.02, 8, 0.02, 'm', 2, (v) => setParam('radius', v)));
-                        }
-                        if ((params.emitShape === 3 || params.emitShape === 4 || isMolecular) && Array.isArray(params.boxHalf))
-                        {
-                            originControls.push(vector(params, 'boxHalf', isMolecular ? 'Box Half-Extents (m)' : 'Emit Box (m)', 0.05, false, (v) => setParam('boxHalf', v, isMolecular)));
-                        }
-                        originControls.push(slider(params, 'capacity', 'Capacity', 64, 50000, 64, '', 0, (v) => setParam('capacity', Math.round(v), true)));
-                        if (!isMolecular && !isTransition && !isSwarm)
-                        {
-                            originControls.push(slider(params, 'rate', 'Emit Rate', 0, 12000, 10, '/s', 0, (v) => setParam('rate', v)));
-                        }
-                        if ((params.burstEvery || 0) > 0 || (params.burstCount || 0) > 0)
-                        {
-                            originControls.push(slider(params, 'burstEvery', 'Burst Interval', 0, 12, 0.1, 's', 2, (v) => setParam('burstEvery', v)));
-                            originControls.push(slider(params, 'burstCount', 'Burst Count', 0, 10000, 20, '', 0, (v) => setParam('burstCount', Math.round(v))));
-                        }
+                        originControls.push(slider(params, 'radius', 'Emit Radius', 0.02, 8, 0.02, 'm', 2, (v) => setParam('radius', v)));
+                    }
+                    if ((params.emitShape === 3 || params.emitShape === 4 || isMolecular) && Array.isArray(params.boxHalf))
+                    {
+                        originControls.push(vector(params, 'boxHalf', isMolecular ? 'Box Half-Extents (m)' : 'Emit Box (m)', 0.05, false, (v) => setParam('boxHalf', v, isMolecular)));
+                    }
+                    originControls.push(slider(params, 'capacity', 'Capacity', 64, 50000, 64, '', 0, (v) => setParam('capacity', Math.round(v), true)));
+                    if (!isMolecular && !isTransition && !isSwarm)
+                    {
+                        originControls.push(slider(params, 'rate', 'Emit Rate', 0, 12000, 10, '/s', 0, (v) => setParam('rate', v)));
+                    }
+                    if ((params.burstEvery || 0) > 0 || (params.burstCount || 0) > 0)
+                    {
+                        originControls.push(slider(params, 'burstEvery', 'Burst Interval', 0, 12, 0.1, 's', 2, (v) => setParam('burstEvery', v)));
+                        originControls.push(slider(params, 'burstCount', 'Burst Count', 0, 10000, 20, '', 0, (v) => setParam('burstCount', Math.round(v))));
                     }
                     target.appendChild(card('Emitter & Origin', template.Category, originControls, 'PARTICLE STUDIO / SOURCE'));
 
-                    // Light Fibre Controls
-                    if (isFibre)
+                    // Appearance & Colour Ramp Card
+                    const colHolder = {
+                        colA: linearToHex(params.colA || [1, 1, 1]),
+                        colB: linearToHex(params.colB || [0.5, 0.5, 0.5]),
+                        colC: linearToHex(params.colC || [0.8, 0.3, 1.0]),
+                        paletteIdx: -1,
+                    };
+                    const paletteLabels = Object.fromEntries([[-1, 'Keep Current'], ...ParticleColorPalettes.map((pal, idx) => [idx, pal.name])]);
+                    const lookControls = [
+                        choice(params, 'shape', 'Particle Shape', [0, 1, 2, 3, 4, 5, 6], shapeLabels, (v) => setParam('shape', Number(v))),
+                        choice(params, 'blend', 'Blend Mode', ['add', 'alpha'], { add: 'Additive', alpha: 'Alpha' }, (v) => setParam('blend', v)),
+                        slider(params, 'sizeStart', 'Size Start', 0.005, 1.5, 0.005, 'm', 3, (v) => setParam('sizeStart', v)),
+                        slider(params, 'sizeEnd', 'Size End', 0.002, 2.5, 0.005, 'm', 3, (v) => setParam('sizeEnd', v)),
+                        slider(params, 'sizeScale', 'Size Scale', 0.2, 4, 0.05, '×', 2, (v) => setParam('sizeScale', v)),
+                        slider(params, 'lifeMin', 'Life Min', 0.05, 30, 0.05, 's', 2, (v) => setParam('lifeMin', v)),
+                        slider(params, 'lifeMax', 'Life Max', 0.1, 40, 0.05, 's', 2, (v) => setParam('lifeMax', v)),
+                        choice(params, 'colorBy', 'Colour By', colorByKeys, colorByLabels, (v) => setParam('colorBy', v)),
+                        choice(params, 'colorInterp', 'Ramp Mode', ['linear', 'stepped', 'smooth'], { linear: 'Linear', stepped: 'Stepped', smooth: 'Smooth' }, (v) => setParam('colorInterp', v)),
+                        choice(colHolder, 'paletteIdx', 'Apply Palette', [-1, ...ParticleColorPalettes.map((_, i) => i)], paletteLabels, (v) =>
+                        {
+                            const pal = ParticleColorPalettes[Number(v)];
+                            if (pal) setParam('colorStops', pal.stops.slice());
+                        }),
+                        colour(colHolder, 'colA', isChemicals ? 'Species A Colour' : 'Colour Start', (hex) => setParam('colA', [...hexToLinear(hex), params.colA ? params.colA[3] ?? 1 : 1])),
+                        colour(colHolder, 'colB', isChemicals ? 'Species B Colour' : 'Colour End', (hex) => setParam('colB', [...hexToLinear(hex), params.colB ? params.colB[3] ?? 0 : 0])),
+                    ];
+                    if (isChemicals || params.colC)
                     {
-                        const f = params.fibre;
-                        const fibreControls = [
-                            choice(f, 'shape', 'Fibre Shape', ['streak', 'ribbon', 'trail'], fibreShapeLabels, (v) => setParam('fibre.shape', v)),
-                            slider(f, 'strands', 'Strands', 1, 160, 1, '', 0, (v) => setParam('fibre.strands', Math.round(v), true)),
-                            slider(f, 'segs', 'Segments', 8, 256, 4, '', 0, (v) => setParam('fibre.segs', Math.round(v), true)),
-                            slider(f, 'loopSec', 'Loop Period', 1, 30, 0.5, 's', 1, (v) => setParam('fibre.loopSec', v)),
-                            slider(f, 'scale', 'Scale', 0.2, 16, 0.1, 'm', 2, (v) => setParam('fibre.scale', v)),
-                            slider(f, 'thickness', 'Thickness', 0.005, 0.3, 0.002, 'm', 3, (v) => setParam('fibre.thickness', v)),
-                            slider(f, 'intensity', 'Intensity', 0.2, 6, 0.05, '', 2, (v) => setParam('fibre.intensity', v)),
-                            slider(f, 'halo', 'Halo Glow', 0, 2, 0.05, '', 2, (v) => setParam('fibre.halo', v)),
-                            slider(f, 'baseline', 'Baseline Brightness', 0, 1, 0.02, '', 2, (v) => setParam('fibre.baseline', v)),
-                            slider(f, 'window', 'Pulse Window', 0.05, 1, 0.02, '', 2, (v) => setParam('fibre.window', v)),
-                            slider(f, 'sparks', 'Spark Density', 0, 2, 0.05, '', 2, (v) => setParam('fibre.sparks', v)),
-                        ];
-                        if (f.shape === 'trail')
-                        {
-                            fibreControls.splice(1, 0, choice(f, 'pathShape', 'Trail Path', [0, 1, 2, 3, 4, 5, 6], trailPathLabels, (v) => setParam('fibre.pathShape', Number(v))));
-                            fibreControls.push(slider(f, 'trailLength', 'Trail Arc', 0.05, 1, 0.02, '', 2, (v) => setParam('fibre.trailLength', v)));
-                        }
-                        else if (f.shape === 'ribbon')
-                        {
-                            fibreControls.push(slider(f, 'length', 'Length', 1, 20, 0.2, 'm', 1, (v) => setParam('fibre.length', v)));
-                            fibreControls.push(slider(f, 'sheetWidth', 'Sheet Width', 0.2, 12, 0.1, 'm', 1, (v) => setParam('fibre.sheetWidth', v)));
-                            fibreControls.push(slider(f, 'ripple', 'Ripple', 0, 3, 0.05, '', 2, (v) => setParam('fibre.ripple', v)));
-                            fibreControls.push(slider(f, 'waves', 'Waves', 0.5, 8, 0.1, '', 1, (v) => setParam('fibre.waves', v)));
-                        }
-                        else
-                        {
-                            fibreControls.push(slider(f, 'length', 'Length', 1, 20, 0.2, 'm', 1, (v) => setParam('fibre.length', v)));
-                            fibreControls.push(slider(f, 'spread', 'Spread', 0, 6, 0.1, 'm', 2, (v) => setParam('fibre.spread', v)));
-                            fibreControls.push(slider(f, 'amp', 'Wave Amp', 0, 2.5, 0.05, 'm', 2, (v) => setParam('fibre.amp', v)));
-                            fibreControls.push(slider(f, 'freq', 'Wave Freq', 0.2, 6, 0.1, '', 2, (v) => setParam('fibre.freq', v)));
-                        }
-                        if (Array.isArray(f.colors))
-                        {
-                            f.colors.forEach((col, idx) =>
-                            {
-                                const holder = { hex: linearToHex(col) };
-                                fibreControls.push(colour(holder, 'hex', `Colour Stop ${idx + 1}`, (hex) =>
-                                {
-                                    const next = f.colors.map((c, j) => (j === idx ? hexToLinear(hex) : c));
-                                    setParam('fibre.colors', next);
-                                }));
-                            });
-                        }
-                        target.appendChild(card('Analytic Light Fibres', f.shape, fibreControls, 'GPU FIBRE SHADER'));
+                        lookControls.push(colour(colHolder, 'colC', isChemicals ? 'Species C (Product)' : 'Accent Colour', (hex) => setParam('colC', [...hexToLinear(hex), params.colC ? params.colC[3] ?? 1 : 1])));
                     }
-                    else
+                    target.appendChild(card('Appearance & Colour Ramp', params.blend === 'add' ? 'Additive' : 'Alpha', lookControls, 'BILLBOARD / SHADER'));
+
+                    // Spiderweb Controls
+                    if (isWeb)
                     {
-                        // Appearance & Colours Card
-                        const colHolder = {
-                            colA: linearToHex(params.colA || [1, 1, 1]),
-                            colB: linearToHex(params.colB || [0.5, 0.5, 0.5]),
-                            colC: linearToHex(params.colC || [0.8, 0.3, 1.0]),
-                        };
-                        const lookControls = [
-                            choice(params, 'shape', 'Particle Shape', [0, 1, 2, 3, 4, 5, 6], shapeLabels, (v) => setParam('shape', Number(v))),
-                            choice(params, 'blend', 'Blend Mode', ['add', 'alpha'], { add: 'Additive', alpha: 'Alpha' }, (v) => setParam('blend', v)),
-                            slider(params, 'sizeStart', 'Size Start', 0.005, 1.5, 0.005, 'm', 3, (v) => setParam('sizeStart', v)),
-                            slider(params, 'sizeEnd', 'Size End', 0.002, 2.5, 0.005, 'm', 3, (v) => setParam('sizeEnd', v)),
-                            slider(params, 'lifeMin', 'Life Min', 0.05, 30, 0.05, 's', 2, (v) => setParam('lifeMin', v)),
-                            slider(params, 'lifeMax', 'Life Max', 0.1, 40, 0.05, 's', 2, (v) => setParam('lifeMax', v)),
-                            colour(colHolder, 'colA', isChemicals ? 'Species A Colour' : 'Colour Start', (hex) => setParam('colA', [...hexToLinear(hex), params.colA ? params.colA[3] ?? 1 : 1])),
-                            colour(colHolder, 'colB', isChemicals ? 'Species B Colour' : 'Colour End', (hex) => setParam('colB', [...hexToLinear(hex), params.colB ? params.colB[3] ?? 0 : 0])),
+                        target.appendChild(card('Spiderweb & Silk Geometry', params.webMode === 1 ? 'Orb-Weave' : 'Cobweb', [
+                            slider(params, 'webSpokes', 'Radial Spokes', 6, 36, 1, '', 0, (v) => setParam('webSpokes', Math.round(v))),
+                            slider(params, 'webRings', 'Spiral Rings', 4, 28, 1, '', 0, (v) => setParam('webRings', Math.round(v))),
+                            slider(params, 'webSpinRate', 'Weave Spin Speed', 0, 4, 0.05, '×', 2, (v) => setParam('webSpinRate', v)),
+                            slider(params, 'webSag', 'Silk Gravity Sag', 0, 0.8, 0.02, '', 2, (v) => setParam('webSag', v)),
+                            slider(params, 'webDew', 'Dewdrop Shimmer', 0, 2, 0.05, '', 2, (v) => setParam('webDew', v)),
+                        ], 'SILK & CURL'));
+                    }
+
+                    // Bokeh Stream Ribbons & Curl Silk
+                    if (isCurl)
+                    {
+                        target.appendChild(card('Bokeh Ribbons & Curl Flow', 'Ribbon / Trail', [
+                            slider(params, 'curlFreq', 'Curl Frequency', 0.1, 3.5, 0.05, '', 2, (v) => setParam('curlFreq', v)),
+                            slider(params, 'curlAmp', 'Curl Amplitude', 0, 8, 0.1, '', 2, (v) => setParam('curlAmp', v)),
+                            slider(params, 'curlRate', 'Flow Rate', 0, 2, 0.02, '', 2, (v) => setParam('curlRate', v)),
+                            slider(params, 'shellRadius', 'Shell / Orbit Radius', 0.3, 6, 0.05, 'm', 2, (v) => setParam('shellRadius', v)),
+                            slider(params, 'streakThin', 'Ribbon Thinness', 0.2, 3, 0.05, '', 2, (v) => setParam('streakThin', v)),
+                        ], 'RIBBON TRAILS'));
+                    }
+
+                    // Fireworks Spectacle
+                    if (isFirework)
+                    {
+                        target.appendChild(card('Fireworks Spectacle', FIREWORK_SHAPES[params.fireworkShape || 0] || 'Peony', [
+                            choice(params, 'fireworkShape', 'Shell Pattern', FIREWORK_SHAPES.map((_, i) => i), fireworkShapeLabels, (v) => setParam('fireworkShape', Number(v), true)),
+                            slider(params, 'fireworkScale', 'Burst Scale', 0.8, 6, 0.1, 'm', 2, (v) => setParam('fireworkScale', v)),
+                        ], 'PYROTECHNICS'));
+                    }
+
+                    // Cloth, Rigging & Foliage
+                    if (isDyn)
+                    {
+                        target.appendChild(card('Cloth, Rigging & Foliage', 'Procedural Dynamics', [
+                            slider(params, 'dynStiff', 'Stiffness', 0.1, 4, 0.05, '', 2, (v) => setParam('dynStiff', v)),
+                            slider(params, 'dynHeight', 'Span / Height', 0.4, 8, 0.1, 'm', 2, (v) => setParam('dynHeight', v)),
+                            slider(params, 'dynSag', 'Catenary Sag', 0, 2, 0.05, '', 2, (v) => setParam('dynSag', v)),
+                            slider(params, 'dynWaveSpeed', 'Wave Speed', 0, 6, 0.1, '', 2, (v) => setParam('dynWaveSpeed', v)),
+                            slider(params, 'dynTearThresh', 'Tear Threshold', 0, 4, 0.05, '', 2, (v) => setParam('dynTearThresh', v)),
+                        ], 'CLOTH & FLORA'));
+                    }
+
+                    // Motion & Grids Effectors
+                    if (isGrid)
+                    {
+                        target.appendChild(card('Effector Grid & Halftone', `${params.gridCols || 24} × ${params.gridRows || 24}`, [
+                            slider(params, 'effSize', 'Effector Radius', 0.2, 5, 0.05, 'm', 2, (v) => setParam('effSize', v)),
+                            slider(params, 'gridMinScale', 'Min Cell Scale', 0, 1, 0.02, '', 2, (v) => setParam('gridMinScale', v)),
+                            slider(params, 'gridMaxHeight', 'Max Displacement', 0.05, 3, 0.05, 'm', 2, (v) => setParam('gridMaxHeight', v)),
+                            slider(params, 'gridContrast', 'Field Contrast', 0.2, 5, 0.05, '', 2, (v) => setParam('gridContrast', v)),
+                        ], 'MOTION & GRIDS'));
+                    }
+
+                    // Ferrofluid & Cracks & Shields
+                    if (isFerro)
+                    {
+                        target.appendChild(card('Ferrofluid Magnetic Field', 'Spikes', [
+                            slider(params, 'ferroSpikes', 'Spike Density', 64, 1500, 16, '', 0, (v) => setParam('ferroSpikes', Math.round(v))),
+                            slider(params, 'ferroMagnetSpeed', 'Magnet Orbit Speed', 0, 5, 0.05, '', 2, (v) => setParam('ferroMagnetSpeed', v)),
+                        ], 'FERROFLUID'));
+                    }
+                    if (isCrack)
+                    {
+                        target.appendChild(card('Fracture & Cracks', 'Procedural', [
+                            slider(params, 'crackSpeed', 'Propagation Speed', 0.2, 8, 0.1, '', 2, (v) => setParam('crackSpeed', v)),
+                            slider(params, 'crackDepth', 'Fissure Depth', 0.05, 1.5, 0.02, 'm', 2, (v) => setParam('crackDepth', v)),
+                        ], 'FRACTURE'));
+                    }
+                    if (isShieldOrBeam)
+                    {
+                        target.appendChild(card('Shield & Energy Beam', 'Tech VFX', [
+                            slider(params, 'beamWidth', 'Beam Width', 0.01, 0.4, 0.005, 'm', 3, (v) => setParam('beamWidth', v)),
+                            slider(params, 'beamPulse', 'Pulse Rate', 0, 18, 0.2, 'Hz', 1, (v) => setParam('beamPulse', v)),
+                            slider(params, 'shieldSpin', 'Shield Spin', -3, 3, 0.05, '', 2, (v) => setParam('shieldSpin', v)),
+                        ], 'SHIELDS & TECH'));
+                    }
+
+                    // Motion & Physics Card
+                    if (!isMolecular)
+                    {
+                        const motionControls = [
+                            ...(Array.isArray(params.dir) ? [vector(params, 'dir', 'Emit Direction', 0.05, false, (v) => setParam('dir', v))] : []),
+                            slider(params, 'spread', 'Cone Spread', 0, 3.15, 0.02, 'rad', 2, (v) => setParam('spread', v)),
+                            slider(params, 'speedMin', 'Speed Min', 0, 30, 0.1, 'm/s', 2, (v) => setParam('speedMin', v)),
+                            slider(params, 'speedMax', 'Speed Max', 0, 40, 0.1, 'm/s', 2, (v) => setParam('speedMax', v)),
+                            slider(params, 'gravity', 'Gravity', -25, 10, 0.1, 'm/s²', 2, (v) => setParam('gravity', v)),
+                            slider(params, 'buoyancy', 'Buoyancy', -5, 12, 0.1, 'm/s²', 2, (v) => setParam('buoyancy', v)),
+                            slider(params, 'drag', 'Drag', 0, 8, 0.05, '', 2, (v) => setParam('drag', v)),
+                            slider(params, 'windCoupling', 'Wind Coupling', 0, 5, 0.05, '×', 2, (v) => setParam('windCoupling', v)),
+                            slider(params, 'bounce', 'Floor Bounce', 0, 1, 0.02, '', 2, (v) => setParam('bounce', v)),
+                            slider(params, 'flutter', 'Flutter / Tumble', 0, 6, 0.05, '', 2, (v) => setParam('flutter', v)),
                         ];
-                        if (isChemicals || params.colC)
-                        {
-                            lookControls.push(colour(colHolder, 'colC', isChemicals ? 'Species C (Product)' : 'Accent Colour', (hex) => setParam('colC', [...hexToLinear(hex), params.colC ? params.colC[3] ?? 1 : 1])));
-                        }
-                        target.appendChild(card('Appearance & Shading', params.blend === 'add' ? 'Additive' : 'Alpha', lookControls, 'BILLBOARD / SHADER'));
+                        target.appendChild(card('Motion & Forces', 'GPU Compute', motionControls, 'SIMULATION'));
+                    }
 
-                        // Motion & Physics Card
-                        if (!isMolecular)
-                        {
-                            const motionControls = [
-                                ...(Array.isArray(params.dir) ? [vector(params, 'dir', 'Emit Direction', 0.05, false, (v) => setParam('dir', v))] : []),
-                                slider(params, 'spread', 'Cone Spread', 0, 3.15, 0.02, 'rad', 2, (v) => setParam('spread', v)),
-                                slider(params, 'speedMin', 'Speed Min', 0, 30, 0.1, 'm/s', 2, (v) => setParam('speedMin', v)),
-                                slider(params, 'speedMax', 'Speed Max', 0, 40, 0.1, 'm/s', 2, (v) => setParam('speedMax', v)),
-                                slider(params, 'gravity', 'Gravity', -25, 10, 0.1, 'm/s²', 2, (v) => setParam('gravity', v)),
-                                slider(params, 'buoyancy', 'Buoyancy', -5, 12, 0.1, 'm/s²', 2, (v) => setParam('buoyancy', v)),
-                                slider(params, 'drag', 'Drag', 0, 8, 0.05, '', 2, (v) => setParam('drag', v)),
-                                slider(params, 'windCoupling', 'Wind Coupling', 0, 3, 0.05, '×', 2, (v) => setParam('windCoupling', v)),
-                                slider(params, 'bounce', 'Floor Bounce', 0, 1, 0.02, '', 2, (v) => setParam('bounce', v)),
-                                slider(params, 'flutter', 'Flutter / Tumble', 0, 6, 0.05, '', 2, (v) => setParam('flutter', v)),
-                            ];
-                            target.appendChild(card('Motion & Forces', 'GPU Compute', motionControls, 'SIMULATION'));
-                        }
+                    // Effect-specific: Transition
+                    if (isTransition)
+                    {
+                        const tr = params.transition;
+                        const trControls = [
+                            choice(tr, 'wave', 'Dissolve Wave', ['corner', 'melt', 'glitch'], waveLabels, (v) => setParam('transition.wave', v, true)),
+                            choice(tr, 'flight', 'Flight Mode', [0, 1, 2], flightLabels, (v) => setParam('transition.flight', Number(v), true)),
+                            choice(tr, 'after', 'After Transform', ['none', 'butterfly'], afterLabels, (v) => setParam('transition.after', v, true)),
+                            slider(tr, 'holdBase', 'Hold Base', 0.1, 6, 0.1, 's', 2, (v) => setParam('transition.holdBase', v, true)),
+                            slider(tr, 'holdSpread', 'Wave Duration', 0.2, 8, 0.1, 's', 2, (v) => setParam('transition.holdSpread', v, true)),
+                            slider(tr, 'burstShare', 'Burst Share', 0, 1, 0.05, '', 2, (v) => setParam('transition.burstShare', v, true)),
+                            slider(tr, 'fragment', 'Floor Fragment', 0, 1, 0.05, '', 2, (v) => setParam('transition.fragment', v)),
+                        ];
+                        target.appendChild(card('Cube / Mesh Transition', tr.wave, trControls, 'TRANSITION'));
+                    }
 
-                        // Effect-specific: Transition
-                        if (isTransition)
+                    // Effect-specific: Black Hole & Lensing
+                    if (params.blackHole)
+                    {
+                        const bh = params.blackHole;
+                        const bhControls = [
+                            slider(bh, 'radius', 'Event Horizon', 0.1, 3, 0.05, 'm', 2, (v) => setParam('blackHole.radius', v)),
+                            slider(bh, 'lens', 'Einstein Lensing', 0, 1, 0.02, '', 2, (v) => setParam('blackHole.lens', v)),
+                        ];
+                        if (params.attractor)
                         {
-                            const tr = params.transition;
-                            const trControls = [
-                                choice(tr, 'wave', 'Dissolve Wave', ['corner', 'melt', 'glitch'], waveLabels, (v) => setParam('transition.wave', v, true)),
-                                choice(tr, 'flight', 'Flight Mode', [0, 1, 2], flightLabels, (v) => setParam('transition.flight', Number(v), true)),
-                                choice(tr, 'after', 'After Transform', ['none', 'butterfly'], afterLabels, (v) => setParam('transition.after', v, true)),
-                                slider(tr, 'holdBase', 'Hold Base', 0.1, 6, 0.1, 's', 2, (v) => setParam('transition.holdBase', v, true)),
-                                slider(tr, 'holdSpread', 'Wave Duration', 0.2, 8, 0.1, 's', 2, (v) => setParam('transition.holdSpread', v, true)),
-                                slider(tr, 'burstShare', 'Burst Share', 0, 1, 0.05, '', 2, (v) => setParam('transition.burstShare', v, true)),
-                                slider(tr, 'fragment', 'Floor Fragment', 0, 1, 0.05, '', 2, (v) => setParam('transition.fragment', v)),
-                            ];
-                            target.appendChild(card('Cube / Mesh Transition', tr.wave, trControls, 'TRANSITION'));
+                            bhControls.push(slider(params.attractor, 'strength', 'Gravity Pull', 0, 40, 0.5, '', 1, (v) => setParam('attractor.strength', v)));
+                            bhControls.push(slider(params.attractor, 'swirl', 'Accretion Swirl', 0, 20, 0.2, '', 1, (v) => setParam('attractor.swirl', v)));
                         }
+                        target.appendChild(card('Black Hole & Gravitational Lensing', 'Screen-Space', bhControls, 'RELATIVITY'));
+                    }
 
-                        // Effect-specific: Black Hole & Lensing
-                        if (params.blackHole)
-                        {
-                            const bh = params.blackHole;
-                            const bhControls = [
-                                slider(bh, 'radius', 'Event Horizon', 0.1, 3, 0.05, 'm', 2, (v) => setParam('blackHole.radius', v)),
-                                slider(bh, 'lens', 'Einstein Lensing', 0, 1, 0.02, '', 2, (v) => setParam('blackHole.lens', v)),
-                            ];
-                            if (params.attractor)
-                            {
-                                bhControls.push(slider(params.attractor, 'strength', 'Gravity Pull', 0, 40, 0.5, '', 1, (v) => setParam('attractor.strength', v)));
-                                bhControls.push(slider(params.attractor, 'swirl', 'Accretion Swirl', 0, 20, 0.2, '', 1, (v) => setParam('attractor.swirl', v)));
-                            }
-                            target.appendChild(card('Black Hole & Gravitational Lensing', 'Screen-Space', bhControls, 'RELATIVITY'));
-                        }
+                    // Effect-specific: Heat Shimmer
+                    if (params.heatShimmer)
+                    {
+                        const hs = params.heatShimmer;
+                        target.appendChild(card('Heat Shimmer Distortion', 'Screen-Space', [
+                            slider(hs, 'radius', 'Radius', 0.2, 6, 0.1, 'm', 2, (v) => setParam('heatShimmer.radius', v)),
+                            slider(hs, 'strength', 'Refraction', 0, 0.08, 0.002, '', 3, (v) => setParam('heatShimmer.strength', v)),
+                            slider(hs, 'freq', 'Ripple Freq', 1, 30, 0.5, '', 1, (v) => setParam('heatShimmer.freq', v)),
+                            slider(hs, 'rate', 'Rise Speed', 0.5, 20, 0.5, '', 1, (v) => setParam('heatShimmer.rate', v)),
+                        ], 'REFRACTION'));
+                    }
 
-                        // Effect-specific: Heat Shimmer
-                        if (params.heatShimmer)
+                    // Effect-specific: Molecular LJ / Reactive Chemicals
+                    if (isMolecular)
+                    {
+                        const molControls = [
+                            slider(params, 'temperature', 'Temperature (kT)', 0.05, 5, 0.05, '', 2, (v) => setParam('temperature', v)),
+                            slider(params, 'epsilon', 'LJ Well Depth (ε)', 0.05, 4, 0.05, '', 2, (v) => setParam('epsilon', v)),
+                            slider(params, 'sigma', 'LJ Diameter (σ)', 0.04, 0.6, 0.01, 'm', 2, (v) => setParam('sigma', v)),
+                            slider(params, 'damping', 'Thermostat Damping', 0, 6, 0.05, '', 2, (v) => setParam('damping', v)),
+                        ];
+                        if (isChemicals)
                         {
-                            const hs = params.heatShimmer;
-                            target.appendChild(card('Heat Shimmer Distortion', 'Screen-Space', [
-                                slider(hs, 'radius', 'Radius', 0.2, 6, 0.1, 'm', 2, (v) => setParam('heatShimmer.radius', v)),
-                                slider(hs, 'strength', 'Refraction', 0, 0.08, 0.002, '', 3, (v) => setParam('heatShimmer.strength', v)),
-                                slider(hs, 'freq', 'Ripple Freq', 1, 30, 0.5, '', 1, (v) => setParam('heatShimmer.freq', v)),
-                                slider(hs, 'rate', 'Rise Speed', 0.5, 20, 0.5, '', 1, (v) => setParam('heatShimmer.rate', v)),
-                            ], 'REFRACTION'));
+                            molControls.push(slider(params, 'reactRate', 'A+B→C Rate', 0, 15, 0.1, '', 2, (v) => setParam('reactRate', v)));
+                            molControls.push(slider(params, 'dissociation', 'C→A+B Rate', 0, 5, 0.05, '', 2, (v) => setParam('dissociation', v)));
+                            molControls.push(slider(params, 'reactRadius', 'Reaction Radius', 0.04, 0.8, 0.01, 'm', 2, (v) => setParam('reactRadius', v)));
                         }
+                        target.appendChild(card(isChemicals ? 'Reactive Chemistry (A + B ⇄ C)' : 'Lennard-Jones Molecular Gas', 'GPU O(N²)', molControls, 'MOLECULAR DYNAMICS'));
+                    }
 
-                        // Effect-specific: Magnetic Dipole
-                        if (params.magneticField)
-                        {
-                            const mf = params.magneticField;
-                            target.appendChild(card('Magnetic Dipole Field', 'Lorentz Force', [
-                                slider(mf, 'strength', 'Dipole Strength', 0, 25, 0.2, '', 1, (v) => setParam('magneticField.strength', v)),
-                                slider(mf, 'guide', 'Field-Line Guide', 0, 15, 0.2, '', 1, (v) => setParam('magneticField.guide', v)),
-                                slider(mf, 'radius', 'Field Radius', 0.5, 10, 0.2, 'm', 1, (v) => setParam('magneticField.radius', v)),
-                            ], 'ELECTROMAGNETISM'));
-                        }
-
-                        // Effect-specific: Molecular LJ / Reactive Chemicals
-                        if (isMolecular)
-                        {
-                            const molControls = [
-                                slider(params, 'temperature', 'Temperature (kT)', 0.05, 5, 0.05, '', 2, (v) => setParam('temperature', v)),
-                                slider(params, 'epsilon', 'LJ Well Depth (ε)', 0.05, 4, 0.05, '', 2, (v) => setParam('epsilon', v)),
-                                slider(params, 'sigma', 'LJ Diameter (σ)', 0.04, 0.6, 0.01, 'm', 2, (v) => setParam('sigma', v)),
-                                slider(params, 'damping', 'Thermostat Damping', 0, 6, 0.05, '', 2, (v) => setParam('damping', v)),
-                            ];
-                            if (isChemicals)
-                            {
-                                molControls.push(slider(params, 'reactRate', 'A+B→C Rate', 0, 15, 0.1, '', 2, (v) => setParam('reactRate', v)));
-                                molControls.push(slider(params, 'dissociation', 'C→A+B Rate', 0, 5, 0.05, '', 2, (v) => setParam('dissociation', v)));
-                                molControls.push(slider(params, 'reactRadius', 'Reaction Radius', 0.04, 0.8, 0.01, 'm', 2, (v) => setParam('reactRadius', v)));
-                            }
-                            target.appendChild(card(isChemicals ? 'Reactive Chemistry (A + B ⇄ C)' : 'Lennard-Jones Molecular Gas', 'GPU O(N²)', molControls, 'MOLECULAR DYNAMICS'));
-                        }
-
-                        // Effect-specific: Swarm
-                        if (isSwarm)
-                        {
-                            target.appendChild(card('Flocking Swarm', 'Boids', [
-                                slider(params, 'swarmRadius', 'Swarm Radius', 0.5, 12, 0.1, 'm', 1, (v) => setParam('swarmRadius', v)),
-                                slider(params, 'pulseHz', 'Pulse Frequency', 0, 6, 0.1, 'Hz', 2, (v) => setParam('pulseHz', v)),
-                                slider(params, 'pulseDepth', 'Pulse Depth', 0, 1, 0.02, '', 2, (v) => setParam('pulseDepth', v)),
-                            ], 'SWARM'));
-                        }
+                    // Effect-specific: Swarm / Boids
+                    if (isSwarm)
+                    {
+                        target.appendChild(card('Flocking Swarm (Boids)', 'Murmuration', [
+                            slider(params, 'swarmRadius', 'Swarm Radius', 0.5, 12, 0.1, 'm', 1, (v) => setParam('swarmRadius', v)),
+                            slider(params, 'boidsCohere', 'Cohesion', 0, 4, 0.05, '', 2, (v) => setParam('boidsCohere', v)),
+                            slider(params, 'boidsAlign', 'Alignment', 0, 4, 0.05, '', 2, (v) => setParam('boidsAlign', v)),
+                            slider(params, 'boidsSeparate', 'Separation', 0, 6, 0.05, '', 2, (v) => setParam('boidsSeparate', v)),
+                            slider(params, 'boidsSpeed', 'Cruise Speed', 0.5, 10, 0.1, 'm/s', 2, (v) => setParam('boidsSpeed', v)),
+                            slider(params, 'pulseHz', 'Pulse Frequency', 0, 6, 0.1, 'Hz', 2, (v) => setParam('pulseHz', v)),
+                            slider(params, 'pulseDepth', 'Pulse Depth', 0, 1, 0.02, '', 2, (v) => setParam('pulseDepth', v)),
+                        ], 'SWARM'));
                     }
                     target.appendChild(entryActions(cloud));
                 },
@@ -2398,13 +2426,18 @@ export function mountStudioUI({ app, refs })
                         const forceControls = [];
                         env.Forces.forEach((f, idx) =>
                         {
-                            forceControls.push(statusTile(f.label || f.type, f.enabled ? 'ACTIVE' : 'OFF', 'vortex', !!f.enabled, () => app.updateParticleForce(idx, 'enabled', !f.enabled)));
-                            if (f.enabled)
+                            const isOn = f.Enabled !== undefined ? !!f.Enabled : !!f.enabled;
+                            const label = f.Name || f.label || f.Type || f.type || `Force ${idx + 1}`;
+                            const keyEnabled = f.Enabled !== undefined ? 'Enabled' : 'enabled';
+                            const keyStrength = f.Strength !== undefined ? 'Strength' : 'strength';
+                            forceControls.push(statusTile(label, isOn ? 'ACTIVE' : 'OFF', 'vortex', isOn, () => app.updateParticleForce(idx, keyEnabled, !isOn)));
+                            if (isOn)
                             {
-                                forceControls.push(slider(f, 'strength', `${f.label || f.type} Strength`, -12, 12, 0.1, '', 1, (v) => app.updateParticleForce(idx, 'strength', v)));
+                                forceControls.push(slider(f, keyStrength, `${label} Strength`, -12, 12, 0.1, '', 1, (v) => app.updateParticleForce(idx, keyStrength, v)));
                             }
                         });
-                        target.appendChild(card('Particle Studio Force Fields', `${env.Forces.filter((f) => f.enabled).length} active`, forceControls, 'FORCE FIELDS'));
+                        const activeCount = env.Forces.filter((f) => (f.Enabled !== undefined ? f.Enabled : f.enabled)).length;
+                        target.appendChild(card('Particle Studio Force Fields', `${activeCount} active`, forceControls, 'FORCE FIELDS'));
                     }
 
                     const lgt = env.Lightning || {};
@@ -2447,7 +2480,7 @@ export function mountStudioUI({ app, refs })
                             });
                             rail.appendChild(item);
                         }
-                        target.appendChild(card(category, `${rail.children.length} presets`, [rail], 'ORIGINAL LIBRARY'));
+                        target.appendChild(card(category, `${rail.children.length} presets`, [rail], 'PARTICLE EDITOR FINAL'));
                     }
                 },
             },
@@ -3144,13 +3177,8 @@ export function mountStudioUI({ app, refs })
                 for (const template of members)
                 {
                     const p = template.Defaults || {};
-                    const isFibre = p.kind === 7 && p.fibre;
-                    const pillText = isFibre
-                        ? `${p.fibre.strands} strands`
-                        : `${(p.capacity || 0).toLocaleString()} pts`;
-                    const badge = isFibre
-                        ? `Light Fibre · ${p.fibre.shape}`
-                        : `${template.Category} · ${p.blend === 'add' ? 'Additive' : 'Alpha'}`;
+                    const pillText = `${(p.capacity || 0).toLocaleString()} pts`;
+                    const badge = `${template.Sublabel || template.Category} · ${p.blend === 'add' ? 'Additive' : 'Alpha'}`;
                     row.appendChild(buildVisualCard({
                         previewCanvas: renderParticleThumbnail(template),
                         pillText,

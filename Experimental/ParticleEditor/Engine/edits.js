@@ -64,6 +64,13 @@ import { PE } from "./pe.js";
     return Heard;
   }
 
+  // 📦 Apply an edit block and announce it to registered watchers.
+  function Apply(What, Work) {
+    const Answer = typeof Work === "function" ? Work() : undefined;
+    Announce(What, Answer);
+    return Answer;
+  }
+
   // 📦 Wrap a row's setter so that using the row announces it. This is what the six helpers call.
   function Through(What, Set) {
     return (Value) => {
@@ -73,4 +80,4 @@ import { PE } from "./pe.js";
     };
   }
 
-  PE.Edits = { For, Subscribe, Quietly, Announce, Through, Watchers };
+  PE.Edits = { For, Subscribe, Quietly, Announce, Apply, Through, Watchers };

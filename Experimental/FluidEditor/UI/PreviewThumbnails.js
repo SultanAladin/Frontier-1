@@ -414,41 +414,209 @@ export function renderParticleThumbnail(template, width = 260, height = 148)
     const seedBase = hashText(template.Id || 'particle');
 
     ctx.save();
-    if (p.blend === 'add' || p.kind === 7) ctx.globalCompositeOperation = 'lighter';
+    if (p.blend === 'add') ctx.globalCompositeOperation = 'lighter';
 
-    if (p.kind === 7 && p.fibre)
+    if ((p.webMode || 0) > 0)
     {
-        const strands = 26;
-        const shape = p.fibre.shape || 'streak';
+        // Real-time orb-weave spiderweb / draped cobweb
+        const spokes = p.webMode === 1 ? 14 : 9;
+        const rings = p.webMode === 1 ? 7 : 5;
+        const maxR = Math.min(width, height) * 0.44;
+        ctx.strokeStyle = hexToRgba(palette[0], 0.55);
+        ctx.lineWidth = 1.0;
+        for (let s = 0; s < spokes; s += 1)
+        {
+            const a = (s / spokes) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(a) * maxR * 1.15, cy + Math.sin(a) * maxR);
+            ctx.stroke();
+        }
+        for (let r = 1; r <= rings; r += 1)
+        {
+            const rad = (r / rings) * maxR;
+            ctx.beginPath();
+            for (let s = 0; s <= spokes; s += 1)
+            {
+                const a = (s / spokes) * Math.PI * 2;
+                const sag = 0.92 + 0.08 * Math.sin(s * 1.7 + r);
+                const px = cx + Math.cos(a) * rad * 1.12 * sag;
+                const py = cy + Math.sin(a) * rad * sag;
+                if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        }
+        // Dew drops
+        for (let i = 0; i < 24; i += 1)
+        {
+            const a = seededFraction(seedBase + i * 3.7) * Math.PI * 2;
+            const rad = (0.2 + seededFraction(seedBase + i * 5.1) * 0.78) * maxR;
+            ctx.fillStyle = 'rgba(220, 245, 255, 0.85)';
+            ctx.beginPath();
+            ctx.arc(cx + Math.cos(a) * rad * 1.1, cy + Math.sin(a) * rad, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    else if ((p.curlMode || 0) === 3 || (p.trailMode || 0) > 0)
+    {
+        // Bokeh stream ribbons & flowing trails
+        const strands = 18;
         for (let s = 0; s < strands; s += 1)
         {
             const f = s / strands;
             const col = palette[s % palette.length];
             ctx.strokeStyle = hexToRgba(col, 0.55);
-            ctx.lineWidth = 1.4;
+            ctx.lineWidth = 1.6;
             ctx.beginPath();
-            for (let k = 0; k <= 24; k += 1)
+            let ex = cx, ey = cy;
+            for (let k = 0; k <= 20; k += 1)
             {
-                const t = k / 24;
-                let px, py;
-                if (shape === 'trail')
-                {
-                    const a = t * Math.PI * 2 + f * 0.4;
-                    const r = Math.min(width, height) * (0.28 + 0.08 * Math.sin(a * 3 + f * 6));
-                    px = cx + Math.cos(a) * r * 1.25;
-                    py = cy + Math.sin(a) * r * 0.72;
-                }
-                else if (shape === 'ribbon')
-                {
-                    px = width * (0.1 + t * 0.8);
-                    py = cy + (f - 0.5) * height * 0.48 + Math.sin(t * 7 + f * 4) * 14;
-                }
-                else
-                {
-                    px = width * (0.1 + t * 0.8);
-                    py = cy + Math.sin(t * 4.5 + f * 6.28) * height * 0.24 * (0.4 + 0.6 * t);
-                }
+                const t = k / 20;
+                const px = width * (0.08 + t * 0.84);
+                const py = cy + (f - 0.5) * height * 0.58 + Math.sin(t * 5.2 + f * 6.28) * 16;
                 if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                ex = px; ey = py;
+            }
+            ctx.stroke();
+            const g = ctx.createRadialGradient(ex, ey, 0.5, ex, ey, 7);
+            g.addColorStop(0, hexToRgba(col, 0.95));
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(ex, ey, 7, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    else if (template.Id === 'confetti')
+    {
+        // Celebratory multi-colour confetti cannon burst fan
+        ctx.globalCompositeOperation = 'source-over';
+        const bx = cx, by = height * 0.84;
+        for (let i = 0; i < 88; i += 1)
+        {
+            const ang = -Math.PI * 0.5 + (seededFraction(seedBase + i * 2.9) - 0.5) * 1.55;
+            const dist = 14 + Math.pow(seededFraction(seedBase + i * 5.3), 0.72) * height * 0.78;
+            const px = bx + Math.cos(ang) * dist * 1.25;
+            const py = by + Math.sin(ang) * dist;
+            const rot = seededFraction(seedBase + i * 7.7) * Math.PI;
+            const col = palette[i % palette.length];
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(rot);
+            ctx.fillStyle = col;
+            ctx.fillRect(-3.8, -2.0, 7.6, 4.0);
+            ctx.restore();
+        }
+    }
+    else if (p.arcMode === 0 || p.arcMode === 1 || p.arcMode === 2 || p.arcMode === 3 || (p.beamMode || 0) > 0)
+    {
+        // Dielectric Tesla lightning, plasma cage arcs, laser beam
+        ctx.globalCompositeOperation = 'lighter';
+        for (let b = 0; b < 5; b += 1)
+        {
+            ctx.strokeStyle = hexToRgba(palette[b % palette.length], b === 0 ? 0.95 : 0.55);
+            ctx.lineWidth = b === 0 ? 2.2 : 1.1;
+            ctx.beginPath();
+            for (let k = 0; k <= 14; k += 1)
+            {
+                const t = k / 14;
+                const px = width * (0.12 + t * 0.76);
+                const jitter = (k === 0 || k === 14) ? 0 : (seededFraction(seedBase + b * 31 + k * 7) - 0.5) * 28;
+                const py = cy + jitter;
+                if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        }
+    }
+    else if ((p.fireworkMode || 0) > 0)
+    {
+        // Grand firework shell burst
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 42; i += 1)
+        {
+            const a = (i / 42) * Math.PI * 2;
+            const r = Math.min(width, height) * (0.18 + seededFraction(seedBase + i * 4.1) * 0.24);
+            const col = palette[i % palette.length];
+            ctx.strokeStyle = hexToRgba(col, 0.85);
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(a) * r * 0.25, cy + Math.sin(a) * r * 0.25);
+            ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r + 6);
+            ctx.stroke();
+        }
+    }
+    else if ((p.dynMode || 0) > 0 || (p.beadsMode || 0) > 0 || (p.seedHeadMode || 0) > 0)
+    {
+        // Cloth banners, cables, swaying foliage, curtains, dandelions
+        for (let s = 0; s < 14; s += 1)
+        {
+            const f = s / 13;
+            ctx.strokeStyle = hexToRgba(palette[s % palette.length], 0.78);
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            for (let k = 0; k <= 12; k += 1)
+            {
+                const t = k / 12;
+                const px = width * (0.14 + f * 0.72) + Math.sin(t * 3.2 + f * 4.0) * 10 * t;
+                const py = height * (0.85 - t * 0.68);
+                if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        }
+    }
+    else if ((p.gridMode || 0) > 0)
+    {
+        // Motion & Grids effector matrix
+        ctx.globalCompositeOperation = 'source-over';
+        const cols = 9, rows = 5;
+        for (let gx = 0; gx < cols; gx += 1)
+            for (let gy = 0; gy < rows; gy += 1)
+            {
+                const px = width * (0.16 + (gx / (cols - 1)) * 0.68);
+                const py = height * (0.24 + (gy / (rows - 1)) * 0.54);
+                const wave = 0.45 + 0.55 * Math.sin(gx * 0.8 + gy * 0.6);
+                const sz = 4 + wave * 6.5;
+                ctx.fillStyle = hexToRgba(palette[(gx + gy) % palette.length], 0.55 + wave * 0.4);
+                ctx.fillRect(px - sz * 0.5, py - sz * 0.5, sz, sz);
+            }
+    }
+    else if ((p.ferroMode || 0) > 0)
+    {
+        // Magnetic ferrofluid spikes
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#0e131b';
+        ctx.beginPath();
+        ctx.arc(cx, cy + 12, 30, 0, Math.PI * 2);
+        ctx.fill();
+        for (let i = 0; i < 16; i += 1)
+        {
+            const a = -Math.PI + (i / 15) * Math.PI;
+            const len = 18 + (i % 3) * 8;
+            ctx.strokeStyle = hexToRgba(palette[0], 0.85);
+            ctx.lineWidth = 3.0;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(a) * 24, cy + 12 + Math.sin(a) * 24);
+            ctx.lineTo(cx + Math.cos(a) * (24 + len), cy + 12 + Math.sin(a) * (24 + len));
+            ctx.stroke();
+        }
+    }
+    else if ((p.crackMode || 0) > 0)
+    {
+        // Branching ground / ice fractures
+        ctx.strokeStyle = hexToRgba(palette[0], 0.9);
+        ctx.lineWidth = 2.0;
+        for (let b = 0; b < 7; b += 1)
+        {
+            let px = cx, py = cy;
+            let a = (b / 7) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            for (let k = 0; k < 5; k += 1)
+            {
+                a += (seededFraction(seedBase + b * 17 + k * 5) - 0.5) * 0.8;
+                px += Math.cos(a) * 16;
+                py += Math.sin(a) * 12;
+                ctx.lineTo(px, py);
             }
             ctx.stroke();
         }
@@ -481,7 +649,6 @@ export function renderParticleThumbnail(template, width = 260, height = 148)
     }
     else if (p.shape === 4)
     {
-        // Cube-surface transitions (Derez, Melt, Reverse, Voxel, Glitch, Butterflies)
         const s = Math.min(width, height) * 0.068;
         for (let gx = -3; gx <= 3; gx += 1)
             for (let gy = -3; gy <= 3; gy += 1)
@@ -498,7 +665,6 @@ export function renderParticleThumbnail(template, width = 260, height = 148)
     }
     else if (p.shape === 6)
     {
-        // Bubbles / Foam
         for (let i = 0; i < 36; i += 1)
         {
             const px = width * (0.14 + seededFraction(seedBase + i * 2.3) * 0.72);
@@ -515,27 +681,8 @@ export function renderParticleThumbnail(template, width = 260, height = 148)
             ctx.fill();
         }
     }
-    else if (p.kind === 3 || p.kind === 4)
-    {
-        // Molecular LJ gas / Chemicals A+B->C inside box
-        const bw = width * 0.56, bh = height * 0.66;
-        ctx.strokeStyle = 'rgba(130, 210, 255, 0.35)';
-        ctx.lineWidth = 1.1;
-        ctx.strokeRect(cx - bw * 0.5, cy - bh * 0.5, bw, bh);
-        for (let i = 0; i < 64; i += 1)
-        {
-            const px = cx + (seededFraction(seedBase + i * 3.7) - 0.5) * (bw - 12);
-            const py = cy + (seededFraction(seedBase + i * 7.1) - 0.5) * (bh - 12);
-            const col = palette[i % palette.length];
-            ctx.fillStyle = hexToRgba(col, 0.9);
-            ctx.beginPath();
-            ctx.arc(px, py, 3.2, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
     else if (p.shape === 0)
     {
-        // Streaks (sparks, rain, fireworks, glass)
         const dirY = (p.dir && p.dir[1] < 0) ? 1 : -1;
         for (let i = 0; i < 65; i += 1)
         {
@@ -555,7 +702,6 @@ export function renderParticleThumbnail(template, width = 260, height = 148)
     }
     else
     {
-        // Soft glows, spheres, coins, leaves, petals, fire, smoke, swarm
         for (let i = 0; i < 72; i += 1)
         {
             const a = seededFraction(seedBase + i * 3.3) * Math.PI * 2;

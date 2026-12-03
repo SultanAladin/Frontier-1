@@ -30,6 +30,9 @@ export const GlyphPaths = {
     Search:     '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/>',
     Sliders:    '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
     Cloud:      '<path d="M7 18.5h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.6 4.5 4.5 0 0 0 7 18.5z"/>',
+    Snowflake:  '<path d="M12 2.5v19M3.8 7.2l16.4 9.6M20.2 7.2 3.8 16.8M9.5 4.6 12 7l2.5-2.4M9.5 19.4 12 17l2.5 2.4M5 10.1l2.8-1.4-.4-3.1M19 13.9l-2.8 1.4.4 3.1M19 10.1l-2.8-1.4.4-3.1M5 13.9l2.8 1.4-.4 3.1"/>',
+    CloudRain:  '<path d="M6.5 15.5h11a3.8 3.8 0 0 0 .5-7.55A5.5 5.5 0 0 0 7 6.8a4.2 4.2 0 0 0-.5 8.7z"/><path d="M8.5 18l-1.3 3.2M12.5 18l-1.3 3.2M16.5 18l-1.3 3.2"/>',
+    CloudHail:  '<path d="M6.5 15h11a3.8 3.8 0 0 0 .5-7.55A5.5 5.5 0 0 0 7 6.3a4.2 4.2 0 0 0-.5 8.7z"/><circle cx="8.5" cy="18.5" r="1.25"/><circle cx="12.5" cy="20.5" r="1.25"/><circle cx="16.5" cy="18.5" r="1.25"/>',
     Planet:     '<circle cx="12" cy="12" r="5.2"/><path d="M5.3 15.9C3.1 18 2.6 19.6 3.6 20.3c1.7 1.2 7.2-1.2 12.2-5.4 4.6-3.9 6.8-7.9 5-8.9-.9-.5-2.4-.1-4.3.9"/>',
     Wind:       '<path d="M3 8.5h11a3 3 0 1 0-3-3M3 12.5h15.5a3 3 0 1 1-3 3M3 16.5h7"/>',
     Copy:       '<rect x="9" y="9" width="11.5" height="11.5" rx="2.5"/><path d="M5.5 15H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h8.5A1.5 1.5 0 0 1 15 5v.5"/>',
@@ -73,12 +76,100 @@ export const GlyphPaths = {
     Maximize:   '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
     Terminal:   '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7.5 9.5 11 12l-3.5 2.5M13 14.5h3.5"/>',
     Grid:       '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
-    Compact:    '<path d="M7 5v14M17 5v14"/>'
+    Compact:    '<path d="M7 5v14M17 5v14"/>',
+    Field:      '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>',
+    FlowLine:   '<path d="M3 16c4-8 8 4 12-4 2-4 4-4 6-4"/><circle cx="19" cy="8" r="1.8"/>',
+    Jet:        '<path d="M4 12h15"/><path d="m14 7 5 5-5 5"/><path d="M4 7h6M4 17h6"/>',
+    Downburst:  '<path d="M12 3v13"/><path d="M6 19c2-2 4-3 6-3s4 1 6 3"/><path d="m8 11 4 4 4-4"/>',
+    Puff:       '<path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/>',
+    Wake:       '<path d="M4 12h16"/><path d="M4 12c4-4 10-6 16-6"/><path d="M4 12c4 4 10 6 16 6"/>',
+    Ruler:      '<path d="M4 15h16M4 15v-4m4 4v-2m4 2v-3m4 3v-2m4 2v-4"/>',
+    Camera:     '<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h2l1.4-2h4.2l1.4 2h2A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.4"/>',
+    Lock:       '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
+    Heat:       '<path d="M7 19c1.5-2.5-1.5-4.5 0-7s-1.5-4.5 0-7M12 19c1.5-2.5-1.5-4.5 0-7s-1.5-4.5 0-7M17 19c1.5-2.5-1.5-4.5 0-7s-1.5-4.5 0-7"/>',
+    Singularity:'<circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="9.5" ry="3.4" transform="rotate(-18 12 12)"/><circle cx="12" cy="12" r="6.8" stroke-dasharray="2.5 3"/>',
+    Car:        '<path d="M5 15.5h14l1.2-3.3-2.6-1.2-2.4-3.5H8.8L6.4 11l-2.6 1.2z"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/><path d="M9.5 16.5h5"/>',
+    Ball:       '<circle cx="12" cy="12" r="8"/><path d="M5.5 8.5c4 2.5 9 2.5 13 0M12 4a11 11 0 0 1 0 16"/>',
+    Cloth:      '<path d="M5 3v18"/><path d="M5 4.5c4-1.5 7 1.5 13 0v8c-6 1.5-9-1.5-13 0"/>'
+};
+
+let RichUid = 0;
+
+export const RichGlyphs = {
+    Camera: (P) => `<defs>` +
+        `<linearGradient id="${P}cb" x2=".1" y2="1"><stop stop-color="#55555e"/><stop offset=".35" stop-color="#34353c"/><stop offset="1" stop-color="#202126"/></linearGradient>` +
+        `<linearGradient id="${P}ce" x2="0" y2="1"><stop stop-color="#9696a3" stop-opacity=".55"/><stop offset=".5" stop-color="#62626b" stop-opacity=".15"/><stop offset="1" stop-color="#08090c" stop-opacity=".8"/></linearGradient>` +
+        `<linearGradient id="${P}cr" x2=".25" y2="1"><stop stop-color="#25262e"/><stop offset=".55" stop-color="#36373f"/><stop offset="1" stop-color="#676773"/></linearGradient>` +
+        `<radialGradient id="${P}cg" cx="46%" cy="38%" r="65%"><stop stop-color="#272933"/><stop offset=".45" stop-color="#101118"/><stop offset=".73" stop-color="#0b0d12"/><stop offset=".9" stop-color="#232530"/><stop offset="1" stop-color="#080a0e"/></radialGradient>` +
+        `<linearGradient id="${P}cs" x2=".15" y2="1"><stop stop-color="#eff0f7" stop-opacity=".85"/><stop offset=".38" stop-color="#a0a4b6" stop-opacity=".54"/><stop offset="1" stop-color="#767b97" stop-opacity="0"/></linearGradient>` +
+        `<linearGradient id="${P}cf" x2="0" y2="1"><stop stop-color="#eeeef6"/><stop offset=".55" stop-color="#8e91a2"/><stop offset="1" stop-color="#373945"/></linearGradient>` +
+        `</defs>` +
+        `<rect x="28" y="55" width="200" height="154" rx="23" fill="url(#${P}cb)" stroke="url(#${P}ce)" stroke-width="2.4"/>` +
+        `<path d="M43 60q5-3 14-3h145q12 0 19 10" stroke="#b6b6c4" stroke-opacity=".18" stroke-width="1.4" fill="none"/>` +
+        `<circle cx="128" cy="134" r="60" fill="url(#${P}cr)" stroke="#92929e" stroke-opacity=".35" stroke-width="1.4"/>` +
+        `<circle cx="128" cy="134" r="44" fill="#101117" stroke="#777783" stroke-opacity=".45" stroke-width="1.6"/>` +
+        `<circle cx="128" cy="134" r="40.5" fill="url(#${P}cg)" stroke="#353641" stroke-width="1.2"/>` +
+        `<circle cx="128" cy="134" r="35.5" stroke="#646375" stroke-opacity=".18" stroke-width="1.2" fill="none"/>` +
+        `<path d="M104 114c1-17 45-21 48-2 1 7-7 13-24 13-14 0-25-4-24-11Z" fill="url(#${P}cs)"/>` +
+        `<path d="M104 162q24 15 47-3" stroke="#7c7496" stroke-opacity=".26" stroke-width="2" fill="none"/>` +
+        `<circle cx="128" cy="133" r="3.2" fill="#d7dbe5" opacity=".75"/>` +
+        `<rect x="184" y="71" width="22" height="17" rx="3" fill="#17181e" stroke="#767780" stroke-opacity=".4"/>` +
+        `<rect x="188" y="74" width="14" height="10" rx="1.8" fill="url(#${P}cf)"/>`,
+
+    Exposure: (P) => `<defs>` +
+        `<linearGradient id="${P}er" x2=".8" y2="1"><stop stop-color="#d4dce0"/><stop offset=".45" stop-color="#778594"/><stop offset="1" stop-color="#3b485b"/></linearGradient>` +
+        `<linearGradient id="${P}el" x2=".8" y2="1"><stop stop-color="#fffbed"/><stop offset="1" stop-color="#c8c9bd"/></linearGradient>` +
+        `<linearGradient id="${P}ed" x2=".8" y2="1"><stop stop-color="#586372"/><stop offset="1" stop-color="#1a2638"/></linearGradient>` +
+        `</defs>` +
+        `<circle cx="128" cy="130" r="78" fill="url(#${P}er)"/>` +
+        `<circle cx="128" cy="130" r="68" fill="url(#${P}ed)"/>` +
+        `<path d="M128 62a68 68 0 0 1 0 136Z" fill="url(#${P}el)"/>` +
+        `<circle cx="128" cy="130" r="68" stroke="#e4eef2" stroke-opacity=".3" fill="none" stroke-width="2"/>` +
+        `<path d="M96 114v32m-16-16h32" stroke="#e5e8e5" stroke-width="7" stroke-linecap="round" fill="none"/>` +
+        `<path d="M146 130h30" stroke="#4b5664" stroke-width="7" stroke-linecap="round" fill="none"/>` +
+        `<path d="M68 66a88 88 0 0 1 120 0" stroke="#b8c9d8" stroke-width="3.5" fill="none" stroke-linecap="round"/>` +
+        `<path d="M128 28v10m-42 3 5 9m74-9-5 9" stroke="#dce6ee" stroke-width="4.5" stroke-linecap="round" fill="none"/>`,
+
+    HeatLens: (P) => `<defs>` +
+        `<linearGradient id="${P}hr" x2=".8" y2="1"><stop stop-color="#f3c184"/><stop offset=".5" stop-color="#b86b3a"/><stop offset="1" stop-color="#4e2618"/></linearGradient>` +
+        `<radialGradient id="${P}hg" cx="50%" cy="55%" r="60%"><stop stop-color="#4e2418"/><stop offset=".6" stop-color="#1b141a"/><stop offset="1" stop-color="#0b0d12"/></radialGradient>` +
+        `</defs>` +
+        `<circle cx="128" cy="128" r="80" fill="url(#${P}hr)"/>` +
+        `<circle cx="128" cy="128" r="66" fill="url(#${P}hg)" stroke="#ffd6a8" stroke-opacity=".28" stroke-width="2"/>` +
+        `<path d="M90 176c14-20-12-38 2-58s-12-38 2-58M128 176c14-20-12-38 2-58s-12-38 2-58M166 176c14-20-12-38 2-58s-12-38 2-58" stroke="#ffb36b" stroke-width="7" stroke-linecap="round" fill="none"/>`,
+
+    BlackHoleLens: (P) => `<defs>` +
+        `<linearGradient id="${P}br" x2=".8" y2="1"><stop stop-color="#d2b48c"/><stop offset=".45" stop-color="#7c6c84"/><stop offset="1" stop-color="#222536"/></linearGradient>` +
+        `<radialGradient id="${P}bh" cx="50%" cy="50%" r="55%"><stop stop-color="#040507"/><stop offset=".62" stop-color="#07090d"/><stop offset=".85" stop-color="#f5b855"/><stop offset="1" stop-color="#1a1d28"/></radialGradient>` +
+        `</defs>` +
+        `<circle cx="128" cy="128" r="80" fill="url(#${P}br)"/>` +
+        `<circle cx="128" cy="128" r="68" fill="url(#${P}bh)"/>` +
+        `<ellipse cx="128" cy="128" rx="86" ry="28" transform="rotate(-20 128 128)" stroke="#f6c26b" stroke-width="5.5" fill="none" opacity=".88"/>` +
+        `<circle cx="128" cy="128" r="34" fill="#040508" stroke="#ffe1a8" stroke-opacity=".65" stroke-width="2.5"/>`,
+
+    GlitchLens: (P) => `<defs>` +
+        `<linearGradient id="${P}gr" x2=".8" y2="1"><stop stop-color="#9aa4b4"/><stop offset=".5" stop-color="#454d5b"/><stop offset="1" stop-color="#191d25"/></linearGradient>` +
+        `</defs>` +
+        `<rect x="38" y="46" width="180" height="164" rx="22" fill="url(#${P}gr)" stroke="#a6b3c4" stroke-opacity=".35" stroke-width="2.4"/>` +
+        `<rect x="54" y="62" width="148" height="132" rx="14" fill="#101319"/>` +
+        `<rect x="66" y="84" width="108" height="14" rx="3" fill="#00ffd0" opacity=".85"/>` +
+        `<rect x="84" y="108" width="106" height="14" rx="3" fill="#ff2d6f" opacity=".85"/>` +
+        `<rect x="60" y="132" width="96" height="14" rx="3" fill="#e6edf6" opacity=".85"/>` +
+        `<rect x="78" y="156" width="112" height="12" rx="3" fill="#7aa8e8" opacity=".8"/>`
 };
 
 export function ConstructGlyph(Name, ClassName = 'glyph')
 {
     const Svg = document.createElementNS(SvgNamespace, 'svg');
+    if (RichGlyphs[Name])
+    {
+        Svg.setAttribute('viewBox', '0 0 256 256');
+        Svg.setAttribute('class', `${ClassName} rich-icon`);
+        Svg.setAttribute('fill', 'none');
+        Svg.setAttribute('aria-hidden', 'true');
+        Svg.innerHTML = RichGlyphs[Name](`ri${++RichUid}_`);
+        return Svg;
+    }
     Svg.setAttribute('viewBox', '0 0 24 24');
     Svg.setAttribute('class', ClassName);
     Svg.innerHTML = GlyphPaths[Name] || GlyphPaths.Dot;
@@ -503,6 +594,37 @@ export function PillTabs(Parent, Binding)
     return Bar;
 }
 
+export function ChipToggles(Parent, Binding)
+{
+    const Row = Construct('div', 'property-row');
+    Row.append(Construct('label', 'property-label', Binding.Label));
+    const Grid = Construct('div', 'chip-toggles');
+    const Chips = Binding.Options.map(([Label, Key]) =>
+    {
+        const Btn = Construct('button', 'chip-toggle', Label);
+        Btn.type = 'button';
+        Btn.addEventListener('click', () =>
+        {
+            const Cur = new Set(Binding.Read());
+            if (Cur.has(Key)) Cur.delete(Key); else Cur.add(Key);
+            Binding.Write([...Cur]);
+            Broadcast();
+        });
+        Grid.append(Btn);
+        return [Btn, Key];
+    });
+    const Detail = Construct('span', 'property-detail');
+    Row.append(Grid, Detail);
+    Parent.append(Row);
+    Register(() =>
+    {
+        const Active = new Set(Binding.Read());
+        for (const [Btn, Key] of Chips) Btn.classList.toggle('active', Active.has(Key));
+        Detail.textContent = Binding.Detail ? Binding.Detail([...Active]) : '';
+    });
+    return Row;
+}
+
 // 📝 Sun/Fluid Signature 3-Card KPI Row (one optional warm-cream spotlight card matching Atmosphere/Plume!)
 export function MetricTrio(Parent, Items)
 {
@@ -541,12 +663,13 @@ export function TimeSeries(Parent, Binding)
     {
         const Width = Math.max(200, Svg.clientWidth || Parent.clientWidth || 320);
         const Suffix = Binding.Unit ? ' ' + Binding.Unit : '';
-        const Samples = Binding.Samples || [];
-        const Target = typeof Binding.Target === 'function' ? Binding.Target() : (Binding.Target || 1);
+        const Samples = (Binding.Samples || []).map(V => Number.isFinite(V) ? V : 0);
+        const RawTarget = typeof Binding.Target === 'function' ? Binding.Target() : (Binding.Target || 1);
+        const Target = Number.isFinite(RawTarget) ? RawTarget : 1;
         const Peak = Math.max(1e-4, Target * (Binding.Headroom || 1.15), ...Samples);
         const Right = Width - 42, Bottom = Height - 18, Top = 10;
-        const AtX = I => (I / Math.max(1, Binding.Capacity - 1)) * Right;
-        const AtY = V => Bottom - (Math.min(Peak, Math.max(0, V)) / Peak) * (Bottom - Top);
+        const AtX = I => (I / Math.max(1, (Binding.Capacity || Samples.length || 2) - 1)) * Right;
+        const AtY = V => Bottom - (Math.min(Peak, Math.max(0, Number.isFinite(V) ? V : 0)) / Peak) * (Bottom - Top);
 
         Svg.textContent = '';
         const Defs = ConstructSvg('defs');
@@ -693,11 +816,12 @@ export function CurvePlot(Host, Specification)
         }
         for (const Curve of Plot.Curves || [])
         {
-            if (!Curve.Points || Curve.Points.length < 2) continue;
-            const Path = Curve.Points.map(([X, Y], Pos) => `${Pos ? 'L' : 'M'}${AtX(X).toFixed(1)} ${AtY(Y).toFixed(1)}`).join(' ');
+            const Clean = (Curve.Points || []).filter(([X, Y]) => Number.isFinite(X) && Number.isFinite(Y));
+            if (Clean.length < 2) continue;
+            const Path = Clean.map(([X, Y], Pos) => `${Pos ? 'L' : 'M'}${AtX(X).toFixed(1)} ${AtY(Y).toFixed(1)}`).join(' ');
             if (Curve.Fill)
             {
-                const First = Curve.Points[0], Last = Curve.Points[Curve.Points.length - 1];
+                const First = Clean[0], Last = Clean[Clean.length - 1];
                 const BaseY = AtY(Math.max(Y0, Math.min(Y1, 0)));
                 Svg.append(ConstructSvg('path', { d: `${Path} L${AtX(Last[0]).toFixed(1)} ${BaseY} L${AtX(First[0]).toFixed(1)} ${BaseY} Z`, fill: Curve.Fill }));
             }
@@ -804,6 +928,8 @@ export function SmoothScroll(Scroller, Content)
         }
     };
 }
+
+export { ParticleInfographic, ForceFieldInfographic, DrawWindRoseInfographic } from './ParticleInfographics.js';
 
 export function Toast(Text)
 {

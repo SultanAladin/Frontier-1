@@ -102,53 +102,79 @@ export function ConstructLatticeReadback(Engine)
 //                                                ACCELERATION FIELDS
 //------------------------------------------------------------------------------------------------------------------------
 
-// 📝 shaders.js fieldAccel, line for line, on the same packed array the engine uploads (fields[0] = count, time; three vec4
-//    per field: centre + radius, type + strength + swirl + swallow, start + duration + period). The particle velocity is
-//    taken as zero, so the magnetic dipole shows its drive along the field lines without the cross-line damping.
+// Matches shaders.js evalFields() 4-vec4 layout (0 Attract / 1 Repel / 2 Lift / 3 Magnetic / 4 Orbit / 5 Gravity / 6 Drag)
 export function EvaluateFieldAcceleration(Fields, X, Y, Z, Out)
 {
     if (!Fields) return;
-    const Count = Fields[0] | 0, Now = Fields[1];
+    const Count = Math.min(Fields[0] | 0, 16);
     for (let Index = 0; Index < Count; ++Index)
     {
-        const A = (1 + 3 * Index) * 4, B = A + 4, Window = A + 8;
-        const Since = Now - Fields[Window];
-        if (Since < 0) continue;
-        if (Fields[Window + 2] > 0 ? (Since % Fields[Window + 2]) >= Fields[Window + 1] : Since >= Fields[Window + 1]) continue;
-        const DeltaX = Fields[A] - X, DeltaY = Fields[A + 1] - Y, DeltaZ = Fields[A + 2] - Z;
-        const Separation = Math.sqrt(DeltaX * DeltaX + DeltaY * DeltaY + DeltaZ * DeltaZ);
-        const Everywhere = Fields[A + 3] <= 0;
-        if (!Everywhere && Separation >= Fields[A + 3]) continue;
-        const Share = Everywhere ? 1 : Math.pow(Math.min(1, Math.max(0, 1 - Separation / Math.max(Fields[A + 3], 1e-3))), 2);
-        const Inverse = 1 / Math.max(Separation, 1e-3);
-        const DirectionX = DeltaX * Inverse, DirectionY = DeltaY * Inverse, DirectionZ = DeltaZ * Inverse;
+        const A = (1 + 4 * Index) * 4, B = A + 4, C = A + 8, D = A + 12;
+        if (Fields[D + 3] < 0.5) continue;
+        const Cx = Fields[A], Cy = Fields[A + 1], Cz = Fields[A + 2], Radius = Math.max(Fields[A + 3], 1e-4);
         const Type = Fields[B] | 0, Strength = Fields[B + 1], Swirl = Fields[B + 2];
-        if (Type === 0)
+        if (Type === 6) continue;
+        const ReachType = Fields[C] | 0, FalloffType = Fields[C + 1] | 0, BearingRad = Fields[C + 2], Height = Math.max(0.5, Fields[C + 3]);
+        const Dx = X - Cx, Dy = Y - Cy, Dz = Z - Cz;
+        let Share = 0;
+        const Falls = (FType, Dist, MaxR) =>
         {
-            let TangentX = DirectionZ + 1e-5, TangentZ = -DirectionX;
-            const Length = Math.hypot(TangentX, TangentZ) || 1;
-            TangentX /= Length; TangentZ /= Length;
-            Out[0] += (DirectionX * Strength + TangentX * Swirl) * Share;
-            Out[1] += DirectionY * Strength * Share;
-            Out[2] += (DirectionZ * Strength + TangentZ * Swirl) * Share;
-        }
-        else if (Type === 1)
+            if (FType === 3) return Dist <= MaxR ? 1 : 0;
+            const Q = Math.min(Math.max(Dist / Math.max(MaxR, 1e-4), 0), 1);
+            if (Q >= 1) return 0;
+            if (FType === 1) return 1 - Q;
+            if (FType === 2) return (1 - Q * Q) / (1 + 8 * Q * Q);
+            const S = 1 - Q * Q;
+            return S * S;
+        };
+        if (ReachType === 0)
         {
-            Out[0] -= DirectionX * Strength * Share;
-            Out[1] -= DirectionY * Strength * Share;
-            Out[2] -= DirectionZ * Strength * Share;
+            const Sep = Math.hypot(Dx, Dy, Dz);
+            if (Sep < Radius) Share = Falls(FalloffType, Sep, Radius);
         }
-        else if (Type === 2) Out[1] += Strength * Share;
+        else if (ReachType === 1)
+        {
+            if (Dy >= -Math.min(15, Height * 0.5) && Dy <= Height * 1.3)
+            {
+                const SepXZ = Math.hypot(Dx, Dz);
+                if (SepXZ < Radius)
+                {
+                    let Taper = 1;
+                    if (Dy > Height) { const T = Math.min(1, Math.max(0, (Dy - Height) / (0.3 * Height))); Taper = 1 - T * T * (3 - 2 * T); }
+                    Share = Falls(FalloffType, SepXZ, Radius) * Taper;
+                }
+            }
+        }
         else
         {
-            const RelativeX = -DeltaX, RelativeY = -DeltaY, RelativeZ = -DeltaZ;
-            const Clipped = Math.max(Math.hypot(RelativeX, RelativeY, RelativeZ), 0.4);
-            const UnitX = RelativeX / Clipped, UnitY = RelativeY / Clipped, UnitZ = RelativeZ / Clipped;
+            const Cs = Math.cos(BearingRad), Sn = Math.sin(BearingRad);
+            const Lx = Dx * Cs + Dz * Sn, Lz = -Dx * Sn + Dz * Cs + Fields[D + 2];
+            const Sy = Dy < 0 ? -Dy / Math.max(1.5, Height * 0.5) : Dy / Math.max(1, Height);
+            const Q = Math.max(Math.abs(Lx) / Math.max(0.25, Fields[D]), Math.abs(Lz) / Math.max(0.25, Fields[D + 1]), Sy);
+            if (Q < 1) Share = Falls(FalloffType, Q, 1);
+        }
+        if (Share <= 0) continue;
+        const Scale = Strength * Share;
+        if (Type === 2) { Out[1] += Scale; continue; }
+        if (Type === 5) { Out[1] -= Scale; continue; }
+        const Sep = Math.max(1e-3, Math.hypot(Dx, Dy, Dz));
+        const OutX = Dx / Sep, OutY = Dy / Sep, OutZ = Dz / Sep;
+        if (Type === 1) { Out[0] += OutX * Scale; Out[1] += OutY * Scale; Out[2] += OutZ * Scale; continue; }
+        if (Type === 3)
+        {
+            const Clipped = Math.max(Sep, 0.4);
+            const UnitX = Dx / Clipped, UnitY = Dy / Clipped, UnitZ = Dz / Clipped;
             const FieldX = 3 * UnitZ * UnitX, FieldY = 3 * UnitZ * UnitY, FieldZ = 3 * UnitZ * UnitZ - 1;
             const Length = Math.hypot(FieldX, FieldY, FieldZ) || 1;
-            Out[0] += FieldX / Length * Strength * Share;
-            Out[1] += FieldY / Length * Strength * Share;
-            Out[2] += FieldZ / Length * Strength * Share;
+            Out[0] += FieldX / Length * Scale; Out[1] += FieldY / Length * Scale; Out[2] += FieldZ / Length * Scale;
+            continue;
         }
+        const TLen = Math.hypot(OutZ, OutX) || 1;
+        const Tx = -OutZ / TLen, Tz = OutX / TLen;
+        if (Type === 4) { Out[0] += Tx * Scale; Out[2] += Tz * Scale; continue; }
+        const Turn = Swirl * Share;
+        Out[0] += -OutX * Scale + Tx * Turn;
+        Out[1] += -OutY * Scale;
+        Out[2] += -OutZ * Scale + Tz * Turn;
     }
 }

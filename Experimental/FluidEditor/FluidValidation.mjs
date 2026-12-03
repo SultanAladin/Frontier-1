@@ -52,7 +52,7 @@ for (const preset of ScenePresets)
     check(preset.Grid.Resolution.every((cells) => cells >= 8 && cells <= 160), `${preset.Name}: resolution inside solver limits`);
 }
 
-check(ParticleTemplates.length === 52 && ParticleCategories.length === 14 && Object.keys(PE.Presets).length === 52, `${ParticleTemplates.length} original Particle Studio presets across ${ParticleCategories.length} categories`);
+check(ParticleTemplates.length === 102 && ParticleCategories.length === 15 && PE.Presets.length === 102, `${ParticleTemplates.length} ParticleEditor Final presets across ${ParticleCategories.length} categories`);
 check(ParticleTemplates.every((template) => Array.isArray(template.Palette) && template.Palette.length >= 2 && template.Defaults && typeof template.Defaults.kind === 'number'), 'Every Particle Studio preset carries Defaults.kind and a preview palette');
 for (const preset of ScenePresets) for (const node of preset.Particles || []) check(ParticleTemplates.some((template) => template.Id === node.Template), `${preset.Name}: particle preset ${node.Template} resolves`);
 
@@ -478,7 +478,7 @@ console.log('\n[7] Layer specifications + gas layer stack');
     app.loadPreset('preset-campfire');
 }
 
-console.log('\n[8] Original Particle Studio WebGPU Port (ParticleCore, 52 Presets & Particle Scenes)');
+console.log('\n[8] ParticleEditor Final WebGPU Port (ParticleCore, 102 Presets & Particle Scenes)');
 {
     const Catalog = await import('./Engine/ParticleCatalog.js');
     const Presets = await import('./Engine/PresetScenes.js');
@@ -487,37 +487,58 @@ console.log('\n[8] Original Particle Studio WebGPU Port (ParticleCore, 52 Preset
 
     check(fs.readFileSync(PresetGenerator.PresetLibraryOutput, 'utf8') === PresetGenerator.generatePresetLibrary(), `Engine/PresetLibrary.js is up to date with Presets/*.toml · library ${Presets.PresetLibraryHash}`);
 
-    // Byte-for-byte parity of ParticleCore simulation/shader/preset/forcefield/lightning files vs reference ParticleEditor
+    // Byte-for-byte parity of ParticleCore simulation/shader/preset/forcefield/sampler files vs reference ParticleEditor Final
     const refDir = path.resolve(Folder, '../ParticleEditor/Engine');
     if (fs.existsSync(refDir))
     {
-        const parityFiles = ['pe.js', 'fibres.js', 'presets.js', 'shaders.js', 'forcefields.js', 'lightning.js'];
+        const parityFiles = [
+            'pe.js', 'presets.js', 'shaders.js', 'ForceFieldCatalogue.js',
+            'forcefields.js', 'ObjectSurfaceSampler.js', 'FireworkPatterns.js', 'VectorFieldLang.js',
+        ];
         const mismatches = parityFiles.filter((file) =>
             fs.readFileSync(path.join(refDir, file), 'utf8') !== fs.readFileSync(path.join(Folder, 'Engine/ParticleCore', file), 'utf8'));
         check(mismatches.length === 0, `All ${parityFiles.length} ParticleCore files match Experimental/ParticleEditor/Engine byte-for-byte`);
     }
 
-    // All 6 original Particle Studio scenes exist and validate cleanly
+    // Verify spiderwebs, bokeh ribbons, fireworks, cloth/foliage, and upgraded confetti burst
+    const requiredIds = [
+        'spiderweb-orb', 'spiderweb-cobweb', 'bokeh-stream-ribbons', 'bokeh-object-pulse',
+        'fireworks-spectacle', 'confetti', 'flag-banner', 'grass-wheat-field',
+        'ferrofluid-spikes', 'effector-hand-halftone', 'tesla-sphere-lightning', 'lightning-web-mesh',
+    ];
+    check(requiredIds.every((id) => Boolean(Catalog.ParticleTemplateById[id])), `All flagship ParticleEditor Final presets present (${requiredIds.length} verified)`);
+    const confettiPreset = Catalog.ParticleTemplateById['confetti'];
+    check(
+        confettiPreset
+        && confettiPreset.Defaults.leafMode === 1
+        && confettiPreset.Defaults.burstCount >= 600
+        && confettiPreset.Defaults.burstEvery > 0
+        && Array.isArray(confettiPreset.Defaults.colorStops)
+        && confettiPreset.Defaults.colorStops.length >= 7,
+        'Upgraded Confetti Burst uses multi-colour stepped burst cannon with tumbling paper cards'
+    );
+
+    // All 6 Particle Studio showcase scenes exist and validate cleanly
     const particleScenes = ScenePresets.filter((p) => p.Family === 'Particle Studio');
     check(particleScenes.length === 6 && Boolean(ScenePresetById['preset-particle-default']), `${particleScenes.length} Particle Studio showcase scenes registered`);
 
-    // Loading Particle Default matches original Particle Studio default scene: sparks, leaves, atoms, chemicals
+    // Loading Particle Default loads showcase: bokeh-stream-ribbons, confetti, sparks, leaves
     app.loadPreset('preset-particle-default');
     check(
-        app.scene.Particles.map((n) => n.Template).join(',') === 'sparks,leaves,atoms,chemicals',
-        'Default Particle Studio scene loads sparks, leaves, atoms, and chemicals'
+        app.scene.Particles.map((n) => n.Template).join(',') === 'bokeh-stream-ribbons,confetti,sparks,leaves',
+        'Default Particle Studio scene loads bokeh-stream-ribbons, confetti, sparks, and leaves'
     );
 
     // Parameter editing, burst, reset, lightning, wind environment, duplicate, TOML & JSON round-trips
-    const sparks = app.scene.Particles[0];
-    app.select(sparks.Id);
-    app.updateParticleParam(sparks.Id, 'rate', 1200);
-    check(sparks.Params.rate === 1200, 'updateParticleParam edits live PE params cleanly');
-    app.placeNode(sparks, [0.5, 1.25, -0.5]);
-    check(sparks.Position.join(',') === '0.5,1.25,-0.5' && sparks.Params.origin[0] === 0.5 && sparks.Params.origin[2] === -0.5, 'Moving a particle node updates Position and floor-aligned Params.origin');
+    const ribbons = app.scene.Particles[0];
+    app.select(ribbons.Id);
+    app.updateParticleParam(ribbons.Id, 'rate', 1200);
+    check(ribbons.Params.rate === 1200, 'updateParticleParam edits live PE params cleanly');
+    app.placeNode(ribbons, [0.5, 1.25, -0.5]);
+    check(ribbons.Position.join(',') === '0.5,1.25,-0.5' && ribbons.Params.origin[0] === 0.5 && ribbons.Params.origin[2] === -0.5, 'Moving a particle node updates Position and floor-aligned Params.origin');
     app.updateParticleEnvironment('WindScale', 1.75);
-    app.updateParticleForce(0, 'strength', 4.5);
-    check(app.particleEnvironment().WindScale === 1.75 && app.particleEnvironment().Forces[0].strength === 4.5, 'Particle wind and force environment controls update cleanly');
+    app.updateParticleForce(0, 'Strength', 4.5);
+    check(app.particleEnvironment().WindScale === 1.75 && app.particleEnvironment().Forces[0].Strength === 4.5, 'Particle wind and ForceFieldCatalogue environment controls update cleanly');
 
     const saved = parseToml(app.exportPresetToml({ Id: 'preset-particle-saved', Family: 'Custom' }));
     check(Presets.validatePresetDocument(saved).length === 0 && saved.Particle.length === 4 && saved.Particle[0].Params.rate === 1200, 'Save as preset writes original PE particle Params and ParticleEnvironment and validates cleanly');
@@ -529,8 +550,8 @@ console.log('\n[8] Original Particle Studio WebGPU Port (ParticleCore, 52 Preset
     const duplicate = app.duplicateNode(app.scene.Particles[0].Id);
     check(Boolean(duplicate) && duplicate.Id !== app.scene.Particles[0].Id && app.scene.Particles.length === 5, 'Duplicating a particle system clones its Params with a fresh id');
 
-    const swapped = app.replaceParticleTemplate(duplicate.Id, 'derez-cube');
-    check(swapped && swapped.Template === 'derez-cube' && swapped.Params.kind === 5 && Boolean(swapped.Params.transition), 'replaceParticleTemplate switches any system to another of the 52 original presets');
+    const swapped = app.replaceParticleTemplate(duplicate.Id, 'spiderweb-orb');
+    check(swapped && swapped.Template === 'spiderweb-orb' && swapped.Params.webMode === 1, 'replaceParticleTemplate switches any system to another of the 102 ParticleEditor Final presets');
 
     app.burstParticles(swapped.Id);
     app.resetParticles(swapped.Id);
@@ -904,13 +925,13 @@ console.log('\n[12] Zero-Default Overlays, Unlimited Particle Systems & Delete S
     // 1. Overlays & Gizmos strictly disabled by default — even after spawning particles!
     app.loadPreset('preset-blank');
     const spawnedDerez = app.addParticles('derez-cube');
-    const spawnedFibres = app.addParticles('light-streaks');
+    const spawnedRibbons = app.addParticles('bokeh-stream-ribbons');
     app.frame(7000); app.frame(7016);
     const vis = app.scene.Visualizers;
     const allDiagnosticsOff = !vis.VelocityVectors.Visible && !vis.ScalarSlice.Visible && !vis.Tracers.Visible && !vis.ForceVectors.Visible && !vis.ForceGizmos.Visible;
     const outlinerRowIds = refs.outliner.children[3].children.map((child) => child.getAttribute('data-outliner-row'));
     check(
-        spawnedDerez && spawnedFibres
+        spawnedDerez && spawnedRibbons
         && allDiagnosticsOff
         && app.renderer.lineVertexCount === 0
         && outlinerRowIds.every((id) => !String(id).includes('overlays')),
@@ -920,8 +941,8 @@ console.log('\n[12] Zero-Default Overlays, Unlimited Particle Systems & Delete S
     // 2. Unlimited Particle Clouds (> 4) + All Delete Surfaces (Inline Outliner, Inspector Scope Bar, Keyboard/Folder Delete).
     app.loadPreset('preset-blank');
     const eightIds = [
-        'derez-cube', 'melt-away', 'reverse-derez', 'voxel-explosion',
-        'glitch-dissolve', 'coin-stack', 'black-hole', 'light-streaks',
+        'derez-cube', 'spiderweb-orb', 'bokeh-stream-ribbons', 'confetti',
+        'fireworks-spectacle', 'flag-banner', 'black-hole', 'tesla-sphere-lightning',
     ];
     for (const tplId of eightIds) app.addParticles(tplId);
     const ninth = app.duplicateNode(app.scene.Particles[0].Id);
@@ -959,17 +980,17 @@ console.log('\n[12] Zero-Default Overlays, Unlimited Particle Systems & Delete S
 //                                  13. FULL PRESET & ORIGINAL PARTICLE CATALOGUE SWEEP
 //------------------------------------------------------------------------------------------------------------------------
 
-console.log('\n[13] Full Scene Preset (38) & Original Particle Preset (52) Live Sweep');
+console.log('\n[13] Full Scene Preset (38) & ParticleEditor Final Preset (102) Live Sweep');
 {
     const Catalog = await import('./Engine/ParticleCatalog.js');
     const appGl = app.context.gl;
 
-    // Verify zero duplicate template IDs/names across all 52 original presets
+    // Verify zero duplicate template IDs/names across all 102 ParticleEditor Final presets
     const templateIds = new Set(Catalog.ParticleTemplates.map((t) => t.Id));
     const templateNames = new Set(Catalog.ParticleTemplates.map((t) => t.Name.toLowerCase()));
     check(
-        templateIds.size === 52 && templateNames.size === 52,
-        `All ${Catalog.ParticleTemplates.length} original Particle Studio presets have unique IDs and names`
+        templateIds.size === 102 && templateNames.size === 102,
+        `All ${Catalog.ParticleTemplates.length} ParticleEditor Final presets have unique IDs and names`
     );
 
     // Load and render EVERY scene preset (38) through real frame() calls

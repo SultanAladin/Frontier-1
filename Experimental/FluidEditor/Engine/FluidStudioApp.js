@@ -174,7 +174,7 @@ export class FluidStudioApp
                 this.particles.update(this.scene, 0);
             }
             this.lastMatrices = this.renderer.render(this.scene, this.camera, this.selection, deltaTime);
-            this.particles.render(this.scene, this.camera, this.solver, stepping);
+            this.particles.render(this.scene, this.camera, this.solver, stepping, this.selection);
         }
         catch (error)
         {
@@ -671,7 +671,7 @@ export class FluidStudioApp
         this.particles.resetAll();
         for (const node of this.scene.Particles || [])
         {
-            if (node.WindLink) this.particles.applyWindLink(this.scene, { ...node.WindLink, origin: node.Params.origin });
+            this.particles.applyWindLink(this.scene, node.Template);
         }
         this.selectedLayer = null;
         this.seekTarget = null;
@@ -989,9 +989,9 @@ export class FluidStudioApp
         const node = createParticleSystem(templateId, {
             Name: existing > 0 ? `${template.Name} ${existing + 1}` : template.Name,
         });
-        if (node.WindLink && this.particles)
+        if (this.particles)
         {
-            this.particles.applyWindLink(this.scene, { ...node.WindLink, origin: node.Params.origin });
+            this.particles.applyWindLink(this.scene, node.Template);
         }
         if (this.scene.Visualizers && this.scene.Visualizers.ForceGizmos) this.scene.Visualizers.ForceGizmos.Visible = false;
         this.scene.Particles.push(node);
@@ -1014,18 +1014,18 @@ export class FluidStudioApp
         });
         replacement.Id = current.Id;
         this.scene.Particles[index] = replacement;
-        if (replacement.WindLink && this.particles)
+        if (this.particles)
         {
-            this.particles.applyWindLink(this.scene, { ...replacement.WindLink, origin: replacement.Params.origin });
+            this.particles.applyWindLink(this.scene, replacement.Template);
+            this.particles.reset(replacement.Id);
         }
-        if (this.particles) this.particles.reset(replacement.Id);
         this.selectedLayer = null;
         this.select(replacement.Id);
         return replacement;
     }
 
     /** Edits any field (including nested paths like 'fibre.thickness' or 'transition.holdBase') in a particle node's original PE Params. */
-    updateParticleParam(id, path, value)
+    updateParticleParam(id, path, value, structural = false)
     {
         const node = this.findNode(id);
         if (!node || node.Kind !== 'Particles' || !node.Params) return;
@@ -1040,7 +1040,7 @@ export class FluidStudioApp
         const leaf = parts[parts.length - 1];
         cursor[leaf] = value;
         syncParticleNode(node);
-        if (leaf === 'capacity' && this.particles) this.particles.reset(node.Id);
+        if ((structural || leaf === 'capacity') && this.particles) this.particles.reset(node.Id);
         this.notify();
     }
 
@@ -1058,10 +1058,10 @@ export class FluidStudioApp
         this.notify();
     }
 
-    strikeLightning()
+    strikeLightning(origin = null)
     {
         if (!this.particles || !this.scene) return null;
-        return this.particles.strikeLightning(this.scene);
+        return this.particles.strikeLightning(origin);
     }
 
     particleEnvironment()

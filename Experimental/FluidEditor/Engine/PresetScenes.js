@@ -126,13 +126,32 @@ function staticFold(scene)
 export function presetLibraryHash(documents = PresetDocuments) { return specificationHash(documents.map((document) => JSON.parse(canonicalJson(document)))); }
 
 /** An original Particle Studio system as a preset entry. */
-export function particleEntry(node)
+export function pruneNulls(value)
+{
+    if (Array.isArray(value))
+    {
+        return value.filter((item) => item !== null && item !== undefined).map(pruneNulls);
+    }
+    if (value && typeof value === 'object')
+    {
+        const out = {};
+        for (const [key, item] of Object.entries(value))
+        {
+            if (item === null || item === undefined) continue;
+            out[key] = pruneNulls(item);
+        }
+        return out;
+    }
+    return value;
+}
+
+function particleEntry(node)
 {
     const entry = { Template: node.Template, Name: node.Name };
     if (!node.Enabled) entry.Enabled = false;
     if (!node.Visible) entry.Visible = false;
     if (node.Params && Array.isArray(node.Params.origin)) entry.Origin = [...node.Params.origin];
-    if (node.Params) entry.Params = clone(node.Params);
+    if (node.Params) entry.Params = pruneNulls(clone(node.Params));
     for (const key of ['StartTime', 'Duration', 'Fade', 'Repeat']) if (node[key]) entry[key] = node[key];
     Object.assign(entry, trackEntry(node.Tracks));
     return entry;
@@ -159,7 +178,7 @@ export function sceneToDocument(scene, summary = {})
         Force: scene.Forces.map((force) => ({ ...strip(force, drop), ...trackEntry(force.Tracks) })),
         Collider: scene.Colliders.map((collider) => strip(collider, drop)),
         Particle: scene.Particles.map((node) => particleEntry(node)),
-        ...(scene.ParticleEnvironment ? { ParticleEnvironment: clone(scene.ParticleEnvironment) } : {}),
+        ...(scene.ParticleEnvironment ? { ParticleEnvironment: pruneNulls(clone(scene.ParticleEnvironment)) } : {}),
     };
     return document;
 }

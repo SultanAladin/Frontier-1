@@ -1,82 +1,194 @@
 //============================================================================================================================================
-//                                                     PARTICLEENGINEHOST.JS
-//        Exact Original Particle Studio WebGPU Engine Host Inside Fluid Studio — Composites Fluid WebGL2 Backdrop
-//       With 100% Unmodified Original PE Compute/Render Shaders, Fibres, Molecular LJ/Chemicals, Transitions,
-//                            Swarms, Black Hole / Heat Shimmer Lensing, Wind Lattice & Lightning
+//                                                        PARTICLEENGINEHOST.JS
 //============================================================================================================================================
+// Hosts the latest ParticleEditor Final WebGPU engine (`ParticleCore/engine.js`, `shaders.js`, `presets.js`,
+// `ForceFieldCatalogue.js`, `ObjectSurfaceSampler.js`, `FireworkPatterns.js`, `sceneGeometry.js`) plus its full
+// `SoftwarePreviewEngine.js` fallback inside Fluid Studio's viewport.
+//
+// Compositing architecture:
+//   - Overlay canvas (`#particle-canvas`) sits directly over Fluid Studio's WebGL2 canvas (`#fluid-canvas`).
+//   - In WebGPU mode, each active frame blits `#fluid-canvas` into the WebGPU colour attachment via `backdropPipe`
+//     before running ParticleEditor Final's unmodified compute, ribbon, particle, cube, mesh, arc, and lens passes.
+//   - In non-WebGPU environments, `SoftwarePreviewEngine` renders on a transparent 2D overlay canvas above `#fluid-canvas`.
+//   - When no particle systems or wind arrows are active, `#particle-canvas` is hidden so pure Fluid scenes have zero overhead.
 
-import { PE, syncParticleNode, createParticleEnvironment } from './ParticleCatalog.js';
-import { SoftwareParticleFallback } from './ParticleCore/softwareFallback.js';
+import { PE, createParticleEnvironment, ParticleTemplateById } from './ParticleCatalog.js';
+import { SoftwarePreviewEngine } from './ParticleCore/SoftwarePreviewEngine.js';
+import { SampleObjectAnchors } from './ParticleCore/ObjectSurfaceSampler.js';
+import { BuildFireworkSnapBuffer } from './ParticleCore/FireworkPatterns.js';
+import { constructParticleSceneGeometry } from './ParticleCore/sceneGeometry.js';
+import { nodeWeight } from './ForceGeneratorCatalog.js';
+import { Vec3 } from './OrbitCamera.js';
 
-const Clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const FlowKinds = ['prevailing', 'gust', 'tornado', 'outflow'];
+const PRECIP_IDS = ['rain', 'hail', 'snow', 'sandstorm', 'pollen', 'ash', 'aurora-borealis'];
+const DOMAIN_DEFAULT = { Minimum: [-6, 0, -6], Size: [12, 8, 12], Dimensions: [24, 12, 24] };
 
-function multiplyMat4(a, b)
+const isArcMode = (m) => m === 0 || m === 1 || m === 2 || m === 3;
+
+function isRibbonParams(p)
+{
+    if (!p || p.transition) return false;
+    return (p.curlMode || 0) === 3 || (p.trailMode || 0) > 0 || (p.webMode || 0) > 0 || (p.dynMode || 0) > 0
+        || (p.mudSplashMode || 0) > 0 || (p.beadsMode || 0) > 0 || (p.seedHeadMode || 0) > 0
+        || (p.jellyMode || 0) > 0 || (p.flareMode || 0) > 0 || (p.fireworkMode || 0) > 0;
+}
+
+function isPreseedEffect(presetId, p)
+{
+    if (!p) return false;
+    return PRECIP_IDS.includes(presetId)
+        || (p.curlMode || 0) > 0 || (p.webMode || 0) > 0 || (p.dynMode || 0) > 0 || (p.gridMode || 0) > 0
+        || (p.ferroMode || 0) > 0 || (p.crackMode || 0) > 0 || (p.mudSplashMode || 0) > 0
+        || (p.beadsMode || 0) > 0 || (p.seedHeadMode || 0) > 0 || (p.jellyMode || 0) > 0
+        || (p.flareMode || 0) > 0 || (p.fireworkMode || 0) > 0 || !!p.blackHole;
+}
+
+function seedBurstCountFor(presetId, p)
+{
+    if (!p) return 0;
+    if (isArcMode(p.arcMode)) return p.arcMode >= 2 ? 36 : (p.arcMode === 1 ? 24 : 52);
+    if (p.transition) return Math.max(1, p.burstCount || p.capacity || 384);
+    if (p.shape === 15 || p.shape === 16 || p.shape === 17) return Math.max(1, p.burstCount || (p.shape === 17 ? 6 : 1));
+    if (p.kind === 6) return Math.min(p.capacity || 64, 36);
+    if ((p.fireworkMode || 0) > 0) return Math.max(120, p.capacity || 1200);
+    if ((p.flareMode || 0) > 0) return Math.max(120, p.capacity || 480);
+    if ((p.crackMode || 0) > 0) return Math.max(48, p.capacity || 180);
+    if ((p.ferroMode || 0) > 0) return Math.max(128, p.capacity || 640);
+    if ((p.beadsMode || 0) > 0) return Math.max(48, p.capacity || 220);
+    if ((p.seedHeadMode || 0) > 0) return Math.max(120, p.capacity || 460);
+    if ((p.jellyMode || 0) > 0) return Math.max(120, p.capacity || 440);
+    if ((p.mudSplashMode || 0) > 0) return Math.min(p.capacity || 220, 72);
+    if ((p.gridMode || 0) > 0) return Math.max(64, p.capacity || 576);
+    if ((p.webMode || 0) > 0) return Math.max(64, p.capacity || 320);
+    if ((p.dynMode || 0) > 0) return Math.max(64, p.capacity || 64);
+    if (p.blackHole) return Math.min(p.capacity || 2000, Math.round((p.capacity || 2000) * 0.45));
+    if ((p.curlMode || 0) > 0) return Math.min(p.capacity || 4000, Math.round((p.capacity || 4000) * 0.45));
+    if (PRECIP_IDS.includes(presetId)) return Math.min(240, Math.round((p.capacity || 1000) * 0.14));
+    // Celebratory bursts (e.g. confetti cannon) pop immediately upon spawning!
+    if ((p.burstCount || 0) > 0 && p.burstAtOrigin) return Math.min(p.capacity || 600, p.burstCount);
+    if ((p.rate || 0) <= 0 && (p.burstEvery || 0) <= 0 && (p.burstCount || 0) > 0) return Math.min(p.capacity || 200, p.burstCount);
+    return 0;
+}
+
+/** WebGPU right-handed perspective matrix (clip Z in [0, 1]), matching ParticleEditor Final's ConstructPerspective. */
+function perspectiveWebGpu(fovY, aspect, near, far)
+{
+    const f = 1 / Math.tan(fovY * 0.5);
+    const out = new Float32Array(16);
+    out[0] = f / Math.max(aspect, 1e-4);
+    out[5] = f;
+    out[10] = far / (near - far);
+    out[11] = -1;
+    out[14] = (far * near) / (near - far);
+    return out;
+}
+
+/** Right-handed lookAt matrix matching ParticleEditor Final's ConstructLookAt. */
+function lookAtRH(eye, target, up)
+{
+    const f = Vec3.normalize(Vec3.sub(target, eye));
+    const s = Vec3.normalize(Vec3.cross(f, up));
+    const u = Vec3.cross(s, f);
+    return Float32Array.of(
+        s[0], u[0], -f[0], 0,
+        s[1], u[1], -f[1], 0,
+        s[2], u[2], -f[2], 0,
+        -Vec3.dot(s, eye), -Vec3.dot(u, eye), Vec3.dot(f, eye), 1,
+    );
+}
+
+function mulMat4(a, b)
 {
     const out = new Float32Array(16);
     for (let c = 0; c < 4; c += 1)
         for (let r = 0; r < 4; r += 1)
         {
-            let sum = 0;
-            for (let i = 0; i < 4; i += 1) sum += a[i * 4 + r] * b[c * 4 + i];
-            out[c * 4 + r] = sum;
+            let s = 0;
+            for (let k = 0; k < 4; k += 1) s += a[k * 4 + r] * b[c * 4 + k];
+            out[c * 4 + r] = s;
         }
     return out;
 }
 
-function lookAtMat4(eye, centre, up)
+/** Maps a Fluid Studio force generator into a ForceFieldCatalogue source entry so particles feel Fluid forces too. */
+function fluidForceToCatalogueSource(f, time, floorY)
 {
-    const fx = centre[0] - eye[0], fy = centre[1] - eye[1], fz = centre[2] - eye[2];
-    const fl = Math.hypot(fx, fy, fz) || 1;
-    const F = [fx / fl, fy / fl, fz / fl];
-    const sx = F[1] * up[2] - F[2] * up[1];
-    const sy = F[2] * up[0] - F[0] * up[2];
-    const sz = F[0] * up[1] - F[1] * up[0];
-    const sl = Math.hypot(sx, sy, sz) || 1;
-    const S = [sx / sl, sy / sl, sz / sl];
-    const U = [S[1] * F[2] - S[2] * F[1], S[2] * F[0] - S[0] * F[2], S[0] * F[1] - S[1] * F[0]];
-    const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-    return Float32Array.of(
-        S[0], U[0], -F[0], 0,
-        S[1], U[1], -F[1], 0,
-        S[2], U[2], -F[2], 0,
-        -dot(S, eye), -dot(U, eye), dot(F, eye), 1
-    );
-}
+    if (!f || !f.Enabled) return null;
+    const weight = nodeWeight(f, time);
+    if (weight <= 0.001) return null;
+    const strength = (f.Strength || 0) * weight;
+    if (Math.abs(strength) < 1e-4) return null;
 
-/** WebGPU perspective matrix (clip-space Z in [0, 1]), matching ParticleEditor.js ConstructPerspective. */
-function perspectiveWebGpu(fovY, aspect, near, far)
-{
-    const k = 1 / Math.tan(fovY * 0.5);
-    return Float32Array.of(
-        k / aspect, 0, 0, 0,
-        0, k, 0, 0,
-        0, 0, far / (near - far), -1,
-        0, 0, (near * far) / (near - far), 0
-    );
+    const pos = f.Position || [0, 0, 0];
+    const centre = [pos[0], pos[1] - floorY, pos[2]];
+    const dir = Vec3.normalise(f.Direction || [0, 1, 0]);
+    const radius = Math.max(0.5, f.Radius || 4.0);
+    const bearing = ((Math.atan2(dir[0], dir[2]) * 180 / Math.PI) + 360) % 360;
+
+    const typeMap = {
+        DirectionalWind: 'AmbientWind',
+        WindShear: 'WindShear',
+        FlowStream: 'FlowStream',
+        DirectionalBurst: 'DirectionalBurst',
+        PointAttractor: 'PointAttractor',
+        PointRepulsor: 'PointRepulsor',
+        AxisAttractor: 'AxisAttractor',
+        Orbit: 'Orbit',
+        Containment: 'Containment',
+        MagneticDipole: 'MagneticDipole',
+        VortexColumn: 'VortexColumn',
+        VortexRing: 'VortexRing',
+        Spin: 'Spin',
+        CurlNoiseTurbulence: 'Turbulence',
+        BrownianJitter: 'Turbulence',
+        RadialBurst: 'RadialBurst',
+        ShockwaveShell: 'Shockwave',
+        Implosion: 'PointAttractor',
+        DragBaffle: 'DragBaffle',
+        ThermalUpdraft: 'ThermalUpdraft',
+    };
+    const catType = typeMap[f.Type];
+    if (!catType) return null;
+
+    return {
+        Id: `fluid_${f.Id}`,
+        Type: catType,
+        Name: f.Name || catType,
+        Enabled: true,
+        Strength: f.Type === 'Implosion' ? Math.abs(strength) : strength,
+        Radius: radius,
+        Centre: centre,
+        Direction: dir,
+        Axis: dir,
+        Bearing: bearing,
+        Falloff: f.Falloff || 'Smooth',
+        Swirl: f.Swirl ?? 0.5,
+        Inflow: f.Inflow ?? 0.2,
+        Period: f.Repeat || 0,
+        Duration: f.Duration || 0,
+        StartTime: f.StartTime || 0,
+        Channels: [],
+    };
 }
 
 export class ParticleEngineHost
 {
     constructor(fluidCanvas)
     {
-        this.fluidCanvas = fluidCanvas;
+        this.fluidCanvas = fluidCanvas || null;
         this.hostElement = fluidCanvas ? fluidCanvas.parentElement : null;
         this.canvas = null;
         this.engine = null;
         this.isFallback = false;
         this.adapterName = 'Initialising…';
         this.ready = false;
-        this.initFailed = false;
         this.records = new Map(); // node.Id -> runtime record
         this.nextNumber = 1;
         this.time = 0;
         this.step = 0;
         this.pendingDelta = 0;
-        this.lightning = new PE.Lightning();
-        this.lightning.auto = false;
-        this.webNextAt = 0;
         this.floorY = 0;
+        this.ball = { Active: false, Pos: [0, 1.4, 0], Vel: [0, 0, 0], Radius: 0.42, Impulse: 1.0 };
         this.statistics = { systems: 0, particles: 0, alive: 0, adapter: 'Initialising…', fallback: false, ready: false };
         this.onReady = null;
 
@@ -114,15 +226,14 @@ export class ParticleEngineHost
         }
         catch (err)
         {
-            console.warn('[ParticleEngineHost] WebGPU unavailable, using transparent software fallback:', err && err.message ? err.message : err);
-            // Replace canvas so 2D context acquisition cannot collide with a prior webgpu context.
+            console.warn('[ParticleEngineHost] WebGPU unavailable, using ParticleEditor Final SoftwarePreviewEngine:', err && err.message ? err.message : err);
             if (this.canvas && this.canvas.parentElement) this.canvas.parentElement.removeChild(this.canvas);
             this.canvas = this.createOverlayCanvas();
-            const fallback = new SoftwareParticleFallback(this.canvas);
+            const fallback = new SoftwarePreviewEngine(this.canvas);
             const info = await fallback.init();
             this.engine = fallback;
             this.isFallback = true;
-            this.adapterName = info.adapter;
+            this.adapterName = info.adapter || 'Software 2D Preview';
             this.ready = true;
             this.statistics.adapter = this.adapterName;
             this.statistics.fallback = true;
@@ -134,11 +245,8 @@ export class ParticleEngineHost
     /** Computes Fluid Studio's floor Y so Particle Studio's y=0 sits flush on the Fluid floor. */
     computeFloorY(solver)
     {
-        if (!solver) return 0;
-        if (solver.sparse) return 0;
-        const c = solver.domainCentre || [0, 0, 0];
-        const h = solver.domainHalfExtent || [0, 0, 0];
-        return c[1] - h[1];
+        if (!solver || !solver.domainHalfExtent) return 0;
+        return solver.sparse ? 0 : (solver.domainCentre[1] - solver.domainHalfExtent[1]);
     }
 
     ensureEnvironment(scene)
@@ -148,87 +256,95 @@ export class ParticleEngineHost
         return scene.ParticleEnvironment;
     }
 
-    applyWindLink(scene, link)
+    /** Applies a preset's WindLink (if any) to the scene's ParticleEnvironment forces. */
+    applyWindLink(scene, templateId)
     {
-        if (!scene || !link) return;
+        const tpl = ParticleTemplateById[templateId];
+        if (!tpl || !tpl.WindLink) return;
         const env = this.ensureEnvironment(scene);
-        const kind = FlowKinds[link.type];
-        if (!kind) return;
-        let field = env.Forces.find((f) => f.Kind === kind);
-        if (!field)
+        if (!Array.isArray(env.Forces)) return;
+        const link = tpl.WindLink;
+        const idx = typeof link.idx === 'number' ? link.idx : 0;
+        const src = env.Forces[idx];
+        if (!src) return;
+        const ch = link.ch || {};
+        if (ch.radius !== undefined) src.Radius = Math.max(0.8, Math.min(6.0, ch.radius));
+        if (ch.strength !== undefined) src.Strength = ch.strength * (src.Type === 'Tornado' ? 2.2 : 1.5);
+        if (ch.bearing !== undefined && 'Bearing' in src) src.Bearing = ((ch.bearing % 360) + 360) % 360;
+        if (link.local && tpl.Defaults && Array.isArray(tpl.Defaults.origin) && Array.isArray(src.Centre))
         {
-            const flowCount = env.Forces.filter((f) => (PE.Forces.KindById(f.Kind) || {}).Give === PE.Forces.Contribution.Flow).length;
-            if (flowCount >= PE.WIND.maxComps) return;
-            field = {
-                ...PE.Forces.BaseField(kind),
-                Name: link.name,
-                Enabled: false,
-                Centre: [0, 0, 0],
-                Radius: 2,
-                Strength: 4,
-                Rate: 0,
-                Direction: PE.Forces.Along(0),
-            };
-            env.Forces.push(field);
+            src.Centre[0] = tpl.Defaults.origin[0];
+            src.Centre[2] = tpl.Defaults.origin[2];
         }
-        const ch = link.set || {};
-        if (ch.radius !== undefined) field.Radius = ch.radius;
-        if (ch.strength !== undefined) field.Strength = ch.strength;
-        if (ch.bearing !== undefined) field.Direction = PE.Forces.Along(ch.bearing);
-        if (ch.freq !== undefined) field.Rate = ch.freq;
-        if (link.local && link.origin)
-        {
-            field.Centre[0] = link.origin[0];
-            field.Centre[2] = link.origin[2];
-        }
-        field.Enabled = true;
+        src.Enabled = true;
     }
 
+    /** Ensures a GPU/software runtime record matches `node.Params` (rebuilding when cap, kind, or isRibbon changes). */
     ensureRecord(node)
     {
-        if (!this.ready || !this.engine) return null;
-        syncParticleNode(node);
+        if (!this.ready || !this.engine || !node || !node.Params) return null;
         const p = node.Params;
         const wantedCap = Math.max(64, Math.floor(p.capacity || 64));
-        const wantedKind = p.kind | 0;
+        const wantedKind = p.kind ?? 0;
+        const wantedRibbon = isRibbonParams(p);
         let rec = this.records.get(node.Id);
-        if (rec && (rec.cap !== wantedCap || rec.kind !== wantedKind))
+        if (rec && (rec.cap !== wantedCap || rec.kind !== wantedKind || rec.isRibbon !== wantedRibbon))
         {
-            if (rec.gpu) this.engine.destroySystem(rec.gpu);
-            rec = null;
+            this.engine.destroySystem(rec.gpu);
             this.records.delete(node.Id);
+            rec = null;
         }
         if (!rec)
         {
             const gpu = this.engine.createSystem(p);
+            const presetId = node.Template || 'sparks';
+            const preseed = isPreseedEffect(presetId, p);
+            const seedBurst = seedBurstCountFor(presetId, p);
+            const arc = isArcMode(p.arcMode);
+            const hasImmediateBurst = !!(p.transition || (p.shape >= 15 && p.burstEvery > 0) || (p.burstCount > 0 && p.burstAtOrigin));
+            const arcInterval = Math.max(0.14, p.arcInterval ?? (p.arcMode >= 2 ? 0.32 : (p.arcMode === 1 ? 0.55 : 1.40)));
             rec = {
-                id: node.Id,
-                number: this.nextNumber++,
+                Token: node.Id,
+                Number: this.nextNumber++,
+                PresetId: presetId,
+                Name: node.Name,
+                P: p,
+                Gpu: gpu,
+                gpu,
                 cap: gpu.cap,
                 kind: wantedKind,
-                gpu,
-                accumulated: 0,
-                pendingBurst: 0,
-                overrideOrigin: null,
-                needFill: true,
-                head: 0,
-                burstTimer: undefined,
+                isRibbon: wantedRibbon,
+                Accumulated: 0,
+                PendingBurst: seedBurst,
+                PreseedCurtain: preseed,
+                ArcStrikeAt: arc ? this.time : -99,
+                ArcSeed: Math.floor(Math.random() * 0x7fffffff) + 1,
+                ArcNextLoopAt: this.time + arcInterval,
+                CrackHit: null,
+                OverrideOrigin: null,
+                NeedFill: true,
+                Head: 0,
+                BurstTimer: hasImmediateBurst ? (p.burstEvery || undefined) : undefined,
+                _fwSnapCache: null,
             };
             this.records.set(node.Id, rec);
         }
-        else if (this.isFallback && rec.gpu)
+        else
         {
-            rec.gpu.P = p;
+            rec.P = p;
+            rec.PresetId = node.Template || rec.PresetId;
+            rec.Name = node.Name;
         }
         return rec;
     }
 
+    /** Removes records whose nodes no longer exist in `scene.Particles`. */
     prune(scene)
     {
-        const aliveIds = new Set((scene && scene.Particles ? scene.Particles : []).map((node) => node.Id));
+        const keep = new Set(((scene && scene.Particles) || []).map((n) => n.Id));
         for (const [id, rec] of this.records)
         {
-            if (!aliveIds.has(id))
+            if (!keep.has(id))
             {
                 if (this.engine && rec.gpu) this.engine.destroySystem(rec.gpu);
                 this.records.delete(id);
@@ -236,6 +352,7 @@ export class ParticleEngineHost
         }
     }
 
+    /** Resets a single particle system (destroys & recreates its buffers). */
     reset(nodeId)
     {
         const rec = this.records.get(nodeId);
@@ -244,234 +361,166 @@ export class ParticleEngineHost
         this.records.delete(nodeId);
     }
 
+    /** Resets all particle systems and resets the internal simulation clock. */
     resetAll()
     {
-        if (this.engine)
+        for (const rec of this.records.values())
         {
-            for (const rec of this.records.values())
-            {
-                if (rec.gpu) this.engine.destroySystem(rec.gpu);
-            }
+            if (this.engine && rec.gpu) this.engine.destroySystem(rec.gpu);
         }
         this.records.clear();
         this.time = 0;
         this.step = 0;
         this.pendingDelta = 0;
-        this.lightning.bolts = [];
-        this.lightning.flash = 0;
-        this.lightning.nextAt = 1.5;
-        this.webNextAt = 0;
     }
 
+    triggerArcStrike(rec, atTime = this.time)
+    {
+        if (!rec || !isArcMode(rec.P.arcMode)) return;
+        rec.ArcStrikeAt = atTime;
+        rec.ArcSeed = Math.floor(Math.random() * 0x7fffffff) + 1;
+        const burstCount = rec.P.arcMode >= 2 ? 36 : (rec.P.arcMode === 1 ? 24 : 52);
+        rec.PendingBurst = Math.min(rec.cap, (rec.PendingBurst || 0) + burstCount);
+        const strikePoint = rec.P.arcMode >= 2 ? rec.P.origin : (rec.P.targetPos || rec.P.origin);
+        for (const other of this.records.values())
+        {
+            if (other !== rec && other.P.visible !== false && (other.PresetId === 'strikeSparks' || other.P.strikeCoupled))
+            {
+                other.OverrideOrigin = [...strikePoint];
+                other.PendingBurst = Math.min(other.cap, (other.PendingBurst || 0) + 50);
+            }
+        }
+        const interval = Math.max(0.14, rec.P.arcInterval ?? (rec.P.arcMode >= 2 ? 0.32 : (rec.P.arcMode === 1 ? 0.55 : 1.40)));
+        rec.ArcNextLoopAt = atTime + interval * (0.82 + 0.36 * Math.random());
+    }
+
+    /** Fires a one-shot burst (or replays a transition / fires an arc) on one particle node. */
     burst(nodeId, countOverride = null)
     {
         const rec = this.records.get(nodeId);
-        if (!rec) return false;
-        const count = countOverride ?? Math.min(rec.cap, Math.max(120, Math.round(rec.cap * 0.4)));
-        rec.pendingBurst += count;
-        return true;
+        if (!rec) return;
+        const p = rec.P;
+        if (isArcMode(p.arcMode))
+        {
+            this.triggerArcStrike(rec, this.time);
+            return;
+        }
+        if (p.transition || (p.webMode || 0) > 0 || (p.dynMode || 0) > 0 || (p.gridMode || 0) > 0 || (p.ferroMode || 0) > 0 || (p.crackMode || 0) > 0)
+        {
+            this.reset(nodeId);
+            return;
+        }
+        const count = countOverride ?? (p.burstCount > 0 ? p.burstCount : Math.min(rec.cap, Math.max(160, Math.round(rec.cap * 0.4))));
+        rec.PendingBurst = Math.min(rec.cap, (rec.PendingBurst || 0) + count);
     }
 
+    /** Alias used by FluidStudioApp.burstParticles. */
     burstNode(node)
     {
-        if (!node || !node.Params) return false;
+        if (!node || !node.Params) return;
         const rec = this.ensureRecord(node);
-        if (!rec) return false;
-        const p = node.Params;
-        const count = p.burstCount > 0 ? p.burstCount : Math.min(rec.cap, Math.max(120, Math.round(rec.cap * 0.5)));
-        rec.pendingBurst += count;
-        if (p.kind === 5 && p.transition)
-        {
-            // Transitions restart their whole surface wave on burst.
-            rec.head = 0;
-            rec.pendingBurst = rec.cap;
-        }
-        return true;
+        if (rec) this.burst(node.Id);
     }
 
-    strikeLightning(scene)
+    /** Fires all dielectric/Tesla/plasma arcs and couples strikeSparks in the scene. */
+    strikeLightning(origin = null)
     {
-        const hit = this.lightning.strike(this.time);
-        this.receiveStrike(scene, hit);
-        return hit;
-    }
-
-    receiveStrike(scene, hit)
-    {
-        if (!scene || !hit) return;
-        for (const node of scene.Particles || [])
+        let fired = 0;
+        for (const rec of this.records.values())
         {
-            if (node.Template === 'strikeSparks' && node.Enabled && node.Visible)
+            if (isArcMode(rec.P.arcMode))
             {
-                const rec = this.records.get(node.Id);
-                if (rec)
-                {
-                    rec.overrideOrigin = [hit[0], 0.08, hit[2]];
-                    rec.pendingBurst += 500;
-                }
+                this.triggerArcStrike(rec, this.time);
+                fired += 1;
+            }
+            else if (rec.PresetId === 'strikeSparks' || rec.P.strikeCoupled)
+            {
+                if (Array.isArray(origin)) rec.OverrideOrigin = [...origin];
+                rec.PendingBurst = Math.min(rec.cap, (rec.PendingBurst || 0) + 120);
+                fired += 1;
             }
         }
+        return fired;
     }
 
+    /** Returns live statistics for one particle node (alive count, species, capacity, energy). */
     statsFor(nodeId)
     {
         const rec = this.records.get(nodeId);
         if (!rec || !rec.gpu) return null;
-        const s = rec.gpu.stats_;
+        const st = rec.gpu.stats_ || {};
         return {
-            alive: s ? s.alive : 0,
-            A: s ? s.A : 0,
-            B: s ? s.B : 0,
-            C: s ? s.C : 0,
-            energy: s ? s.energy : 0,
+            alive: st.alive || 0,
+            A: st.A || 0,
+            B: st.B || 0,
+            C: st.C || 0,
+            energy: st.energy || 0,
             cap: rec.cap,
             readbackMs: rec.gpu.readbackMs || 0,
         };
     }
 
-    /** Records the simulation step delta; actual GPU compute + render runs right after Fluid WebGL2 renders. */
-    update(scene, deltaTime)
+    /** Accumulates simulation delta from FluidStudioApp's fixed-timestep loop. */
+    update(scene, dt)
     {
-        if (!scene) return;
         this.prune(scene);
-        const dt = Math.max(0, Math.min(0.05, Number(deltaTime) || 0));
-        this.pendingDelta += dt;
+        if (dt > 0) this.pendingDelta += dt;
     }
 
-    /** Packs ParticleEnvironment forces + Fluid Studio scene.Forces into PE's 3D wind lattice and accelerate field buffer. */
-    packForcesAndWind(scene, env, floorY)
+    /** Builds the unified ForceFieldCatalogue scene combining ParticleEnvironment sources + Fluid Studio forces. */
+    buildFieldScene(scene, time, floorY)
     {
-        const gpu = PE.Forces.ForGpu(env.Forces, this.time);
-        const flowList = gpu.Lattice.slice(0, PE.WIND.maxComps);
-
-        // Bridge Fluid Studio scene.Forces into PE wind lattice (Flow) and fieldBuf (Accelerate)
-        const fluidAccel = [];
-        for (const f of scene.Forces || [])
+        const env = this.ensureEnvironment(scene);
+        const sources = [];
+        for (const src of (env.Forces || []))
         {
-            if (!f.Enabled) continue;
-            const pos = [f.Position[0], f.Position[1] - floorY, f.Position[2]];
-            const dir = f.Direction || [1, 0, 0];
-            const bearingDeg = (Math.atan2(dir[0], dir[2]) * 180) / Math.PI;
-            const t = f.Type;
-            if ((t === 'UniformWind' || t === 'WindGust' || t === 'DirectionalWind') && flowList.length < PE.WIND.maxComps)
-            {
-                flowList.push({
-                    x: pos[0], z: pos[2], radius: Math.max(1, f.Radius || 6),
-                    type: t === 'WindGust' ? 1 : 0,
-                    strength: f.Strength || 0,
-                    bearing: bearingDeg,
-                    freq: f.Frequency || 0.3,
-                    enabled: true,
-                });
-            }
-            else if ((t === 'VortexColumn' || t === 'Tornado') && flowList.length < PE.WIND.maxComps)
-            {
-                flowList.push({
-                    x: pos[0], z: pos[2], radius: Math.max(0.5, f.Radius || 2),
-                    type: 2,
-                    strength: f.Strength || 0,
-                    bearing: 0,
-                    freq: 0,
-                    enabled: true,
-                });
-            }
-            else if (t === 'RadialBlast' && flowList.length < PE.WIND.maxComps)
-            {
-                flowList.push({
-                    x: pos[0], z: pos[2], radius: Math.max(0.5, f.Radius || 3),
-                    type: 3,
-                    strength: f.Strength || 0,
-                    bearing: 0,
-                    freq: 0,
-                    enabled: true,
-                });
-            }
-            else if (t === 'PointAttractor' || t === 'Attractor')
-            {
-                fluidAccel.push({ type: 0, pos, radius: f.Radius || 4, strength: Math.abs(f.Strength || 0), swirl: f.Secondary || 0, swallow: 0, t0: 0, duration: 1e9, period: 0 });
-            }
-            else if (t === 'PointRepeller' || t === 'Repeller')
-            {
-                fluidAccel.push({ type: 0, pos, radius: f.Radius || 4, strength: -Math.abs(f.Strength || 0), swirl: 0, swallow: 0, t0: 0, duration: 1e9, period: 0 });
-            }
-            else if (t === 'BuoyancyPlume' || t === 'Updraft')
-            {
-                fluidAccel.push({ type: 2, pos, radius: f.Radius || 3, strength: f.Strength || 0, swirl: 0, swallow: 0, t0: 0, duration: 1e9, period: 0 });
-            }
+            if (src && src.Enabled) sources.push(src);
         }
-
-        const components = new Float32Array(PE.WIND.maxComps * 8);
-        flowList.slice(0, PE.WIND.maxComps).forEach((comp, i) =>
+        for (const f of ((scene && scene.Forces) || []))
         {
-            components.set([
-                comp.x, comp.z, Math.max(0.5, comp.radius), comp.type, comp.strength,
-                (comp.bearing * Math.PI) / 180, comp.freq || 0, comp.enabled ? 1 : 0,
-            ], i * 8);
-        });
-
-        // Pack fieldBuf (512 bytes = 128 floats): count/time, then up to 8 fields (3 vec4 each)
-        const fields = new Float32Array(128);
-        let count = 0;
-        const put = (type, pos, f) =>
-        {
-            if (count >= 8) return;
-            const o = (1 + 3 * count) * 4;
-            fields.set([pos[0], pos[1], pos[2], f.radius], o);
-            fields.set([type, f.strength, f.swirl || 0, f.swallow || 0], o + 4);
-            fields.set([f.t0 || 0, f.duration ?? 1e9, f.period || 0, 0], o + 8);
-            count += 1;
+            const mapped = fluidForceToCatalogueSource(f, time, floorY);
+            if (mapped) sources.push(mapped);
+        }
+        return {
+            Domain: DOMAIN_DEFAULT,
+            Sources: sources,
+            Visualization: { Solo: null },
         };
-        for (const node of scene.Particles || [])
-        {
-            if (!node.Visible || !node.Enabled || !node.Params) continue;
-            const a = node.Params.attractor;
-            if (a && a.enabled) put(0, node.Params.origin, { radius: a.radius, strength: a.strength, swirl: a.swirl, swallow: a.swallow, t0: 0, duration: 1e9, period: 0 });
-        }
-        for (const node of scene.Particles || [])
-        {
-            if (!node.Visible || !node.Enabled || !node.Params) continue;
-            const m = node.Params.magneticField;
-            if (m) put(3, node.Params.origin, { radius: m.radius, strength: m.strength, swirl: m.guide, swallow: 0, t0: 0, duration: 1e9, period: 0 });
-        }
-        for (const entry of gpu.Forces) put(entry.type, entry.pos, entry);
-        for (const entry of fluidAccel) put(entry.type, entry.pos, entry);
-        fields[0] = count;
-        fields[1] = this.time;
-
-        return { components, flowCount: flowList.length, fields };
     }
 
-    packLens(scene, viewProj, eye, aspect, fovY)
+    /** Packs black-hole Einstein ring lensing and heat-shimmer screen-space refraction. */
+    packLens(activeEffects, vp, eye, fovY, aspect)
     {
         const out = new Float32Array(32);
-        let holes = 0, shimmers = 0;
-        const scale = 0.5 / Math.tan(fovY * 0.5);
+        let holes = 0;
+        let shimmers = 0;
+        const scale = 0.5 / Math.tan((fovY || (Math.PI / 4)) * 0.5);
         const project = (origin) =>
         {
-            const clip = [0, 1, 2, 3].map((r) => viewProj[r] * origin[0] + viewProj[4 + r] * origin[1] + viewProj[8 + r] * origin[2] + viewProj[12 + r]);
+            const clip = [0, 1, 2, 3].map((r) => vp[r] * origin[0] + vp[4 + r] * origin[1] + vp[8 + r] * origin[2] + vp[12 + r]);
             if (clip[3] <= 0.01) return null;
             const dist = Math.hypot(origin[0] - eye[0], origin[1] - eye[1], origin[2] - eye[2]);
             return { u: (clip[0] / clip[3]) * 0.5 + 0.5, v: 0.5 - (clip[1] / clip[3]) * 0.5, k: scale / Math.max(dist, 0.01) };
         };
-        for (const node of scene.Particles || [])
+        for (const rec of activeEffects)
         {
-            if (!node.Visible || !node.Enabled || !node.Params) continue;
-            const hole = node.Params.blackHole;
+            const hole = rec.P.blackHole;
             if (!hole || holes >= 2) continue;
-            const pt = project(node.Params.origin);
+            const pt = project(rec.P.origin);
             if (!pt) continue;
-            out.set([pt.u, pt.v, hole.horizon * (hole.einstein || 0) * pt.k, hole.horizon * pt.k], holes * 4);
+            const horizon = hole.horizon ?? hole.radius ?? 0.55;
+            const einstein = hole.einstein ?? hole.lens ?? 0.7;
+            out.set([pt.u, pt.v, horizon * einstein * pt.k, horizon * pt.k], holes * 4);
             holes += 1;
         }
-        for (const node of scene.Particles || [])
+        for (const rec of activeEffects)
         {
-            if (!node.Visible || !node.Enabled || !node.Params) continue;
-            const sh = node.Params.heatShimmer;
+            const sh = rec.P.heatShimmer;
             if (!sh || shimmers >= 2) continue;
-            const pt = project(node.Params.origin);
+            const pt = project(rec.P.origin);
             if (!pt) continue;
-            out.set([pt.u, pt.v, sh.radius * pt.k, sh.strength], 12 + shimmers * 8);
-            out.set([this.time * sh.rate, sh.freq, 0, 0], 16 + shimmers * 8);
+            out.set([pt.u, pt.v, (sh.radius ?? 1.5) * pt.k, sh.strength ?? 0.016], 12 + shimmers * 8);
+            out.set([this.time * (sh.rate ?? 1.5), sh.freq ?? 14, 0, 0], 16 + shimmers * 8);
             shimmers += 1;
         }
         out[8] = holes;
@@ -481,170 +530,179 @@ export class ParticleEngineHost
         return { count: holes + shimmers, packed: out };
     }
 
-    /** Executes the exact original Particle Studio WebGPU compute + render frame composited with Fluid's backdrop. */
-    render(scene, camera, solver, playing = true)
+    /**
+     * Renders all active ParticleEditor Final systems onto `#particle-canvas`, composited cleanly over `#fluid-canvas`.
+     * Called right after `VolumeRenderer.render(...)` every animation frame.
+     */
+    render(scene, camera, solver, playing = true, selectedId = null)
     {
-        if (!scene || !this.canvas) return;
+        this.prune(scene);
         const env = this.ensureEnvironment(scene);
-        const activeNodes = (scene.Particles || []).filter((n) => n && n.Visible && n.Enabled && n.Params);
-        const hasLightning = Boolean(env.LightningAuto || env.WebArcsEnabled || this.lightning.bolts.length > 0);
-        const active = activeNodes.length > 0 || hasLightning || Boolean(env.ShowWindArrows);
+        const nodes = ((scene && scene.Particles) || []).filter((n) => n && n.Enabled && n.Visible !== false && n.Params);
+        const hasAnything = nodes.length > 0 || env.ShowWindArrows;
 
-        if (!active)
+        if (!this.canvas) return;
+        if (!hasAnything || !this.ready || !this.engine)
         {
-            if (this.canvas.style.display !== 'none') this.canvas.style.display = 'none';
-            this.pendingDelta = 0;
+            this.canvas.style.display = 'none';
             this.statistics.systems = 0;
             this.statistics.particles = 0;
             this.statistics.alive = 0;
+            this.pendingDelta = 0;
             return;
         }
 
-        if (!this.ready || !this.engine) return;
-
-        // Match Fluid canvas dimensions pixel-for-pixel so backdrop blit and camera aspect align 1:1.
-        const targetW = Math.max(1, this.fluidCanvas.width);
-        const targetH = Math.max(1, this.fluidCanvas.height);
-        if (this.canvas.width !== targetW || this.canvas.height !== targetH)
+        // Match overlay canvas backing-store resolution to #fluid-canvas pixel-for-pixel.
+        const w = (this.fluidCanvas && this.fluidCanvas.width) || this.canvas.width || 800;
+        const h = (this.fluidCanvas && this.fluidCanvas.height) || this.canvas.height || 600;
+        if (this.canvas.width !== w || this.canvas.height !== h)
         {
-            this.canvas.width = targetW;
-            this.canvas.height = targetH;
-            this.engine.resize(targetW, targetH);
+            this.canvas.width = w;
+            this.canvas.height = h;
+            if (this.engine.resize) this.engine.resize(w, h);
         }
-        if (this.canvas.style.display !== 'block') this.canvas.style.display = 'block';
+        this.canvas.style.display = 'block';
 
-        const dt = playing ? Math.min(0.05, this.pendingDelta) : 0;
+        const floorY = this.computeFloorY(solver);
+        this.floorY = floorY;
+
+        const dt = playing ? Math.min(0.05, this.pendingDelta > 0 ? this.pendingDelta : (1 / 60)) : 0;
         this.pendingDelta = 0;
         this.time += dt;
         this.step += 1;
 
-        this.floorY = this.computeFloorY(solver);
+        // Convert Fluid Studio's OrbitCamera into Particle Studio coordinates (floor aligned to y = 0, WebGPU Z in [0, 1]).
+        const rawEye = camera.eye;
+        const rawTarget = camera.target;
+        const eye = [rawEye[0], rawEye[1] - floorY, rawEye[2]];
+        const target = [rawTarget[0], rawTarget[1] - floorY, rawTarget[2]];
+        const aspect = w / Math.max(1, h);
+        const fovY = camera.fovY || 0.7853981633974483;
+        const view = lookAtRH(eye, target, [0, 1, 0]);
+        const proj = perspectiveWebGpu(fovY, aspect, camera.near || 0.08, camera.far || 120.0);
+        const vp = mulMat4(proj, view);
+        const right = [view[0], view[4], view[8]];
+        const up = [view[1], view[5], view[9]];
 
-        // Lightning & web arcs
-        this.lightning.auto = Boolean(env.LightningAuto);
-        this.lightning.intervalMin = env.LightningIntervalMin ?? 3;
-        this.lightning.intervalMax = env.LightningIntervalMax ?? 9;
-        this.lightning.amp = env.LightningAmp ?? 2.0;
-        this.lightning.branchChance = env.LightningBranchChance ?? 0.35;
-        if (dt > 0)
-        {
-            for (const hit of this.lightning.update(dt, this.time)) this.receiveStrike(scene, hit);
-            if (env.WebArcsEnabled && this.time >= this.webNextAt)
-            {
-                const origins = activeNodes.map((n) => [n.Params.origin[0], n.Params.origin[1], n.Params.origin[2]]);
-                if (origins.length >= 2) this.lightning.web(this.time, origins, { k: env.WebArcsLinks || 2, life: (env.WebArcsInterval || 0.6) * 0.9 });
-                this.webNextAt = this.time + Math.max(0.1, env.WebArcsInterval || 0.6);
-            }
-        }
+        // Build unified ForceFieldCatalogue scene + wind texture + packed force fields.
+        const fieldScene = this.buildFieldScene(scene, this.time, floorY);
+        const FC = PE.Forces;
+        const preparedField = FC && FC.Prepare ? FC.Prepare(fieldScene, this.time) : null;
 
-        // Camera shifted by -floorY so particle y=0 sits flush on Fluid's floor
-        const aspect = targetW / Math.max(1, targetH);
-        const camPos = camera.position;
-        const eye = [camPos[0], camPos[1] - this.floorY, camPos[2]];
-        const target = [camera.target[0], camera.target[1] - this.floorY, camera.target[2]];
-        const view = lookAtMat4(eye, target, [0, 1, 0]);
-        const proj = perspectiveWebGpu(camera.fovY, aspect, camera.near, camera.far);
-        const viewProj = multiplyMat4(proj, view);
-        const camRight = camera.right;
-        const camUp = camera.up;
-
-        const { components, flowCount, fields } = this.packForcesAndWind(scene, env, this.floorY);
-
-        const globalU = new Float32Array(52);
-        const off = PE.GLOB_OFF;
-        globalU.set(viewProj, off.viewProj);
-        globalU.set([camRight[0], camRight[1], camRight[2], 0], off.camRight);
-        globalU.set([camUp[0], camUp[1], camUp[2], 0], off.camUp);
-        globalU.set([eye[0], eye[1], eye[2], 1], off.camPos);
-        globalU.set([PE.WIND.min[0], PE.WIND.min[1], PE.WIND.min[2], 0], off.windMin);
-        globalU.set([PE.WIND.size[0], PE.WIND.size[1], PE.WIND.size[2], 0], off.windSize);
-        globalU.set([PE.WIND.dim[0], PE.WIND.dim[1], PE.WIND.dim[2], flowCount], off.windDim);
-        globalU.set([this.time, dt, this.step, env.WindScale ?? 1], off.timing);
-        globalU.set([env.ArrowRef ?? 6, 0.012, this.lightning.flash, env.Turbulence ?? 0.35], off.viz);
-        globalU.set([env.Swirl ?? 1.2, 0.45, 0.22, env.ArrowStride ?? 3], off.swirl);
-
-        const tanHalfFov = Math.tan(camera.fovY * 0.5);
-        const jobs = [];
-        let totalBudget = 0;
-        let totalAlive = 0;
-
-        for (const node of activeNodes)
+        // Ensure runtime records for all active particle nodes.
+        const activeRecords = [];
+        for (const node of nodes)
         {
             const rec = this.ensureRecord(node);
-            if (!rec) continue;
-            const p = node.Params;
+            if (rec) activeRecords.push(rec);
+        }
+
+        const packedFields = FC && FC.PackForceEntries
+            ? FC.PackForceEntries(fieldScene, preparedField, activeRecords, null, null)
+            : new Float32Array(260);
+        const windTexData = (!this.isFallback && FC && FC.SampleWindTexData)
+            ? FC.SampleWindTexData(fieldScene, preparedField, PE.WIND, env.WindScale ?? 1.0, null)
+            : null;
+
+        // Pack 240-byte (60 floats) Glob uniform identically to ParticleEditor Final.
+        const global = new Float32Array(PE.GLOB_OFF.sizeFloats || 60);
+        const Off = PE.GLOB_OFF;
+        global.set(vp, Off.viewProj);
+        global.set([right[0], right[1], right[2], 0], Off.camRight);
+        global.set([up[0], up[1], up[2], 0], Off.camUp);
+        global.set([eye[0], eye[1], eye[2], 1], Off.camPos);
+        global.set([DOMAIN_DEFAULT.Minimum[0], DOMAIN_DEFAULT.Minimum[1], DOMAIN_DEFAULT.Minimum[2], 0], Off.windMin);
+        global.set([DOMAIN_DEFAULT.Size[0], DOMAIN_DEFAULT.Size[1], DOMAIN_DEFAULT.Size[2], 0], Off.windSize);
+        global.set([DOMAIN_DEFAULT.Dimensions[0], DOMAIN_DEFAULT.Dimensions[1], DOMAIN_DEFAULT.Dimensions[2], fieldScene.Sources.length], Off.windDim);
+        global.set([this.time, dt, this.step, env.WindScale ?? 1.0], Off.timing);
+        global.set([4.0, 0, 0, env.Turbulence ?? 0.35], Off.viz);
+        global.set([env.Swirl ?? 0.0, 0.45, 0.22, 2], Off.swirl);
+        const ball = this.ball;
+        global.set(env.BallActive ? [ball.Pos[0], ball.Pos[1], ball.Pos[2], ball.Radius] : [0, 0, 0, -1], Off.ballPos);
+        global.set(env.BallActive ? [ball.Vel[0], ball.Vel[1], ball.Vel[2], ball.Impulse] : [0, 0, 0, 0], Off.ballVel);
+
+        const components = new Float32Array(PE.WIND.maxComps * 8);
+
+        // Build per-system GPU / software jobs identically to ParticleEditor.js Advance().
+        const jobs = [];
+        let totalCap = 0;
+        let totalAlive = 0;
+
+        for (const rec of activeRecords)
+        {
+            const p = rec.P;
             const gpu = rec.gpu;
-            totalBudget += p.kind === 7 && p.fibre ? (p.fibre.strands || 64) : rec.cap;
-            totalAlive += gpu.stats_ ? gpu.stats_.alive : (p.kind === 7 && p.fibre ? (p.fibre.strands || 64) : 0);
+            totalCap += rec.cap;
+            totalAlive += (gpu.stats_ && gpu.stats_.alive) || 0;
 
-            if (p.kind === 7 && p.fibre)
-            {
-                const fibre = p.fibre;
-                const key = fibre.pathShape + '|' + fibre.pathSize;
-                let pathData = null;
-                if (gpu.pathKey !== key)
-                {
-                    gpu.pathKey = key;
-                    pathData = PE.samplePath(fibre.pathShape, fibre.pathSize, PE.PATH_SAMPLES);
-                }
-                PE.fillFibre(gpu.fibreCpu, p, {
-                    lf: (this.time / Math.max(0.1, fibre.loopSeconds || 8)) % 1,
-                    projScale: (0.5 * targetH) / tanHalfFov,
-                    viewW: targetW,
-                    viewH: targetH,
-                });
-                jobs.push({
-                    gpu, cpu: gpu.fibreCpu, path: pathData, fibre: true,
-                    simulate: false, draw: false,
-                    strands: fibre.strands, segments: fibre.segments, sparks: fibre.sparks > 0,
-                    alpha: false, mol: false, emitN: 0, steps: 0, gd: 1,
-                });
-                continue;
-            }
-
-            const molecular = p.kind === 3 || p.kind === 4;
-            const simulate = playing && dt > 0;
+            const seedNow = rec.PendingBurst > 0 && (
+                (p.dynMode || 0) > 0 || (p.webMode || 0) > 0 || (p.gridMode || 0) > 0
+                || (p.ferroMode || 0) > 0 || (p.crackMode || 0) > 0 || (p.beadsMode || 0) > 0
+                || (p.seedHeadMode || 0) > 0 || (p.jellyMode || 0) > 0 || (p.flareMode || 0) > 0
+                || (p.fireworkMode || 0) > 0 || (p.burstCount > 0 && p.burstAtOrigin)
+            );
+            const simulate = (playing && dt > 0) || seedNow;
             let release = 0;
-            let steps = 0;
-            let stepDelta = dt;
-            let head = rec.head;
-            let origin = p.origin;
+            const stepDelta = dt > 0 ? dt : (seedNow ? 1 / 60 : 0);
+            const head = rec.Head;
+            let origin = Array.isArray(p.origin) ? p.origin : [0, 0.5, 0];
 
             if (simulate)
             {
-                if (p.burstEvery > 0)
+                if (isArcMode(p.arcMode) && p.arcLoop)
                 {
-                    rec.burstTimer = (rec.burstTimer ?? 0) - dt;
-                    if (rec.burstTimer <= 0)
+                    if (rec.ArcNextLoopAt === undefined || this.time >= rec.ArcNextLoopAt)
                     {
-                        rec.burstTimer = p.burstEvery * (0.7 + 0.6 * Math.random());
-                        rec.pendingBurst += p.burstCount;
-                        rec.overrideOrigin = p.burstAtOrigin
+                        this.triggerArcStrike(rec, this.time);
+                    }
+                }
+                if (p.burstEvery > 0 && !(p.flareMode > 0) && !(p.fireworkMode > 0))
+                {
+                    rec.BurstTimer = (rec.BurstTimer ?? 0) - stepDelta;
+                    if (rec.BurstTimer <= 0)
+                    {
+                        rec.BurstTimer = p.burstEvery * (0.75 + 0.5 * Math.random());
+                        rec.PendingBurst += (p.burstCount || 120);
+                        rec.OverrideOrigin = p.burstAtOrigin
                             ? null
                             : [-3 + 6 * Math.random(), 3.5 + 2.5 * Math.random(), -3 + 6 * Math.random()];
                     }
                 }
-                if (rec.overrideOrigin) { origin = rec.overrideOrigin; rec.overrideOrigin = null; }
-                if (molecular)
-                {
-                    steps = Clamp(Math.round(dt / p.simDt), 1, 8);
-                    stepDelta = Math.min(dt / steps, p.simDt * 1.25);
-                    if (rec.needFill) { release = gpu.cap; rec.needFill = false; head = 0; }
-                }
-                else
-                {
-                    rec.accumulated += (p.rate || 0) * dt;
-                    release = Math.floor(rec.accumulated);
-                    rec.accumulated -= release;
-                    release = Math.min(gpu.cap, release + rec.pendingBurst);
-                    rec.pendingBurst = 0;
-                    rec.head = (head + release) % gpu.cap;
-                }
+                if (rec.OverrideOrigin) { origin = rec.OverrideOrigin; rec.OverrideOrigin = null; }
+                rec.Accumulated += (p.rate || 0) * stepDelta;
+                release = Math.floor(rec.Accumulated);
+                rec.Accumulated -= release;
+                release = Math.min(gpu.cap, release + rec.PendingBurst);
+                rec.PendingBurst = 0;
+                rec.Head = (head + release) % gpu.cap;
             }
 
-            const half = p.boxHalf[0];
-            const cutoff = 2.5 * p.sigma;
-            const gridDim = molecular ? Clamp(Math.floor((2 * half) / cutoff), 1, PE.MAX_GD) : 1;
+            const preseedCurtain = !!rec.PreseedCurtain;
+            rec.PreseedCurtain = false;
+
+            let fireworkShellIdx = 0;
+            let fireworkBurstX = origin[0];
+            let fireworkBurstZ = origin[2];
+            let fireworkSnap = null;
+            if ((p.fireworkMode || 0) > 0)
+            {
+                const cycle = Math.max(2.2, p.burstEvery || 3.1);
+                fireworkShellIdx = Math.floor(this.time / cycle);
+                const hx = Math.sin(fireworkShellIdx * 19.37 + 1.7) * 43758.5453;
+                const hz = Math.sin(fireworkShellIdx * 31.13 + 4.3) * 43758.5453;
+                const rx = (hx - Math.floor(hx)) - 0.5;
+                const rz = (hz - Math.floor(hz)) - 0.5;
+                const spreadX = (p.fireworkMode === 2 || (p.fireworkShape || 0) === 1 || (p.fireworkShape || 0) === 9) ? 1.8 : 4.2;
+                const spreadZ = (p.fireworkMode === 2 || (p.fireworkShape || 0) === 1 || (p.fireworkShape || 0) === 9) ? 1.2 : 2.8;
+                fireworkBurstX = origin[0] + rx * spreadX;
+                fireworkBurstZ = origin[2] + rz * spreadZ;
+                const fwKey = `fw:${p.fireworkShape ?? 0}:${String(p.fireworkText || '2026').trim().toUpperCase().slice(0, 28)}:${gpu.cap}:${fireworkShellIdx}`;
+                if (!rec._fwSnapCache || rec._fwSnapCache.key !== fwKey)
+                {
+                    rec._fwSnapCache = BuildFireworkSnapBuffer(p.fireworkShape ?? 0, p.fireworkText || '2026', gpu.cap, fireworkShellIdx);
+                }
+                fireworkSnap = rec._fwSnapCache;
+            }
 
             PE.fillSys(gpu.cpu, p, {
                 origin,
@@ -654,53 +712,88 @@ export class ParticleEngineHost
                 cap: gpu.cap,
                 emitN: release,
                 head,
-                seed: (this.step * 7919 + rec.number * 104729) >>> 0,
-                mol: molecular,
-                gd: gridDim,
-                cellSize: molecular ? (2 * half) / gridDim : 1,
+                seed: (this.step * 7919 + rec.Number * 104729) >>> 0,
+                preseedCurtain,
+                crackHit: rec.CrackHit || null,
+                fireworkShellIdx,
+                fireworkBurstX,
+                fireworkBurstZ,
             });
+
+            const gShape = (p.gridMode || 0) > 0 ? Math.round(p.gridShape ?? 0) : -1;
+            const gSurf = (p.gridMode || 0) > 0 ? Math.round(p.gridSurface ?? 0) : -1;
+            const sampledAnchors = fireworkSnap || (gSurf >= 6 ? SampleObjectAnchors(p, gpu.cap) : null);
+            const ramp = PE.packColorRamp ? PE.packColorRamp(p) : null;
 
             jobs.push({
                 gpu,
                 cpu: gpu.cpu,
+                origin,
                 simulate,
-                mol: molecular,
                 emitN: release,
-                steps,
-                gd: gridDim,
-                swarm: p.kind === 6,
-                readStats: simulate && this.step % 3 === 0,
+                preseedCurtain,
+                kind: p.kind ?? 0,
+                readStats: simulate && (seedNow || this.step % 3 === 0),
                 draw: true,
                 alpha: p.blend === 'alpha',
-                cube: p.shape === 4,
-                shatter: Boolean(p.transition && p.transition.fragment),
-                fly: Boolean(p.transition && p.transition.after === 'butterfly'),
+                cube: p.shape === 4 || p.shape === 18 || gShape === 1 || gShape === 2 || (p.crackMode || 0) > 0 || (p.ferroMode || 0) > 0,
+                dualPrim: gShape === 6 || (p.crackMode || 0) > 0 || (p.ferroMode || 0) > 0 || (p.flareMode || 0) > 0 || (p.fireworkMode || 0) > 0,
+                curveSegs: (p.dynMode || 0) > 0 ? Math.max(2, Math.min(32, Math.round(p.dynSegs ?? 16))) : 19,
+                shatter: !!(p.transition && p.transition.fragment),
+                fly: !!(p.transition && p.transition.after === 'butterfly'),
+                rampData: ramp ? ramp.floats : null,
+                rampCount: ramp ? ramp.count : 0,
+                anchorSnapData: sampledAnchors ? sampledAnchors.snapBuffer : null,
+                anchorSnapKey: sampledAnchors ? sampledAnchors.key : null,
             });
         }
 
-        const segCount = this.lightning.pack(this.time);
-        const lens = this.packLens(scene, viewProj, eye, aspect, camera.fovY);
+        // Procedural 3D meshes, Tesla/plasma arcs, laser beams, rigging supports, fracture slabs, effector surfaces.
+        const sceneState = {
+            Time: this.time,
+            Effects: activeRecords,
+            Wind: { showDomain: false, windScale: env.WindScale ?? 1.0 },
+            FieldScene: fieldScene,
+            PreparedField: preparedField,
+            Overlay: { Enabled: false, Streamlines: false },
+            Probe: { Enabled: false, Position: [0, 1, 0] },
+            ProbeEnabled: false,
+            AnemometerDragging: false,
+            AnemometerHover: false,
+            AnemometerPlacing: false,
+            ArcDragging: null,
+            ArcHover: null,
+            Ball: { ...this.ball, Active: Boolean(env.BallActive) },
+        };
+        const geo = constructParticleSceneGeometry(sceneState, selectedId, DOMAIN_DEFAULT);
+        const lens = this.packLens(activeRecords, vp, eye, fovY, aspect);
 
         this.engine.render({
-            glob: globalU,
-            fields,
+            glob: global,
+            fields: packedFields,
             lensCount: lens.count,
             lens: lens.packed,
             comps: components,
-            clear: [0.035 + this.lightning.flash * 0.22, 0.037 + this.lightning.flash * 0.22, 0.045 + this.lightning.flash * 0.22],
-            floor: false,
+            windTexData,
+            fieldScene,
+            preparedField,
+            clear: [0.04, 0.045, 0.055],
+            transparentClear: this.isFallback,
+            backdropCanvas: this.isFallback ? null : this.fluidCanvas,
+            floor: Boolean(env.ShowFloor),
             arrows: Boolean(env.ShowWindArrows),
-            lines: null,
-            lineCount: 0,
-            segCount,
-            segData: this.lightning.dataBuf,
+            lines: geo.Lines,
+            lineCount: geo.Lines.length / 7,
+            meshes: geo.Meshes,
+            meshCount: geo.Meshes.length / 10,
+            arcSegs: geo.ArcSegs,
+            arcFlashes: geo.ArcFlashes,
             jobs,
             probe: null,
-            backdropCanvas: this.isFallback ? null : this.fluidCanvas,
         });
 
-        this.statistics.systems = activeNodes.length;
-        this.statistics.particles = totalAlive || totalBudget;
+        this.statistics.systems = activeRecords.length;
+        this.statistics.particles = totalAlive || totalCap;
         this.statistics.alive = totalAlive;
     }
 }

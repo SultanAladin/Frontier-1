@@ -1,223 +1,240 @@
 //============================================================================================================================================
-//                                                        PARTICLECATALOG.JS
-//        Original Particle Studio Catalog — Exact 1:1 Port of All 52 Original PE.Presets, Parameter Schema,
-//                                    Colour Conversion Helpers, and Scene Node Factory
+//                                                          PARTICLECATALOG.JS
 //============================================================================================================================================
+// Catalog wrapper around the latest ParticleEditor Final engine (Experimental/FluidEditor/Engine/ParticleCore/).
+// Exposes all 102 Particle Studio presets across all 15 VFX categories (including spiderwebs, bokeh ribbons,
+// cloth & rigging, foliage & flora, ferrofluid, fractures, motion grids, transitions, fireworks, black hole,
+// heat shimmer, shields & tech, and the upgraded celebratory confetti cannon burst).
 
 import { PE } from './ParticleCore/pe.js';
-import './ParticleCore/fibres.js';
 import './ParticleCore/presets.js';
 import './ParticleCore/shaders.js';
 import './ParticleCore/forcefields.js';
-import './ParticleCore/lightning.js';
 import './ParticleCore/engine.js';
+import { OBJECT_SURFACES, OBJECT_STYLES, OBJECT_SAMPLE_MODES } from './ParticleCore/ObjectSurfaceSampler.js';
+import { FIREWORK_SHAPES } from './ParticleCore/FireworkPatterns.js';
 
-import { allocateNodeId } from './ForceGeneratorCatalog.js';
-import { readTracks } from './KeyTracks.js';
+export { PE, OBJECT_SURFACES, OBJECT_STYLES, OBJECT_SAMPLE_MODES, FIREWORK_SHAPES };
 
-export { PE };
+export const MaximumParticleSystems = 32;
 
-export const MaximumParticleSystems = Infinity;
-export const HaltedParticleSystems = new WeakSet();
+const clone = (value) => JSON.parse(JSON.stringify(value));
 
-export const ParticleKindLabels = Object.freeze({
-    0: 'Streak / Point',
-    1: 'Wind-driven',
-    3: 'Molecular · LJ',
-    4: 'Molecular · Reactive',
-    5: 'VFX / Transition',
-    6: 'Swarm · Flocking',
-    7: 'Light Fibres',
-});
-
-export const ParticleShapeLabels = Object.freeze([
-    'Streak',
-    'Sphere',
-    'Leaf / Paper',
-    'Soft Glow',
-    'Cube',
-    'Coin',
-    'Bubble',
-]);
-
-export const ParticleEmitShapeLabels = Object.freeze([
-    'Point',
-    'Sphere',
-    'Disc',
-    'Box',
-    'Cube Surface',
-]);
-
-export const ParticleCategories = Object.freeze([
-    'VFX',
-    'Transitions',
-    'Light fibres',
-    'Wind-blown',
-    'Weather',
-    'Water',
-    'Effects',
-    'Physics',
-    'Fields',
-    'Ground',
-    'Ambient',
-    'Storms',
-    'Aircraft',
-    'Space',
-]);
-
-export function linearChannelToSrgb(c)
-{
-    const clamped = Math.max(0, Math.min(1, Number(c) || 0));
-    return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
-}
-
+/** Linear RGBA 0..1 -> sRGB hex `#rrggbb`. */
 export function linearToHex(rgba)
 {
     if (!Array.isArray(rgba) || rgba.length < 3) return '#ffffff';
-    return '#' + [0, 1, 2]
-        .map((ch) => Math.round(Math.max(0, Math.min(1, linearChannelToSrgb(rgba[ch]))) * 255).toString(16).padStart(2, '0'))
-        .join('');
+    const toByte = (c) =>
+    {
+        const clamped = Math.max(0, Math.min(1, Number(c) || 0));
+        const srgb = clamped <= 0.0031308 ? clamped * 12.92 : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+        return Math.round(Math.max(0, Math.min(1, srgb)) * 255).toString(16).padStart(2, '0');
+    };
+    return `#${toByte(rgba[0])}${toByte(rgba[1])}${toByte(rgba[2])}`;
 }
 
+/** sRGB hex `#rrggbb` -> linear RGBA 0..1. */
 export function hexToLinear(hex, alpha = 1)
 {
-    const clean = typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#ffffff';
-    const lin = PE.hexLinear(clean);
-    lin[3] = Math.max(0, Math.min(1, Number(alpha ?? 1)));
-    return lin;
+    const rgba = PE.hexLinear(hex || '#ffffff');
+    return [rgba[0], rgba[1], rgba[2], alpha];
 }
 
-function deepClone(value)
+// Upgraded Confetti Burst preset parameters: high-impulse celebratory cannon blast that brakes sharply via paper drag
+// and flutters down in vibrant stepped multi-colour metallic slips.
+const CONFETTI_BURST_UPGRADE = Object.freeze({
+    name: 'Confetti burst & streamers',
+    blurb: 'Explosive multi-colour confetti cannon burst with rapid aerodynamic braking, fluttering descent and wind drift.',
+    p: Object.freeze({
+        kind: 1,
+        shape: 2,
+        leafMode: 1,
+        blend: 'alpha',
+        capacity: 2600,
+        rate: 16,
+        emitShape: 2,
+        radius: 0.2,
+        origin: [0, 0.25, 0],
+        dir: [0, 1, 0],
+        spread: 0.62,
+        speedMin: 5.5,
+        speedMax: 13.5,
+        drag: 2.45,
+        gravity: 0.48,
+        lifeMin: 4.5,
+        lifeMax: 7.8,
+        sizeStart: 0.125,
+        sizeEnd: 0.105,
+        sizeScale: 1.0,
+        colA: [1.0, 0.03, 0.30, 1],
+        colB: [1.0, 0.68, 0.04, 1],
+        colC: [0.0, 0.78, 1.0, 1],
+        colorBy: 'random',
+        colorInterp: 'stepped',
+        colorStops: ['#ff2e93', '#ffd43b', '#00e5ff', '#4cff72', '#ff6b35', '#a855f7', '#fff8e7'],
+        windCoupling: 3.4,
+        bounce: 0.22,
+        flutter: 3.8,
+        burstEvery: 2.8,
+        burstCount: 620,
+        burstAtOrigin: true,
+    }),
+});
+
+function resolvePresetParams(preset)
 {
-    return JSON.parse(JSON.stringify(value));
+    const base = clone(preset.p);
+    if (preset.id === 'confetti')
+    {
+        return Object.assign(base, clone(CONFETTI_BURST_UPGRADE.p));
+    }
+    return base;
 }
 
-function presetSwatches(p)
+function previewPaletteOf(p)
 {
-    if (p.kind === 7 && p.fibre && Array.isArray(p.fibre.stops) && p.fibre.stops.length)
+    if (Array.isArray(p.colorStops) && p.colorStops.length >= 2)
     {
-        return p.fibre.stops.slice(0, 4).map((stop) => linearToHex(stop.col));
+        return p.colorStops.slice(0, 6).map((s) => (typeof s === 'string' ? s : linearToHex(s.color || s)));
     }
-    const list = [linearToHex(p.colA), linearToHex(p.colB)];
-    if (p.kind === 4 || (p.colC && (p.colC[0] !== 1 || p.colC[1] !== 1 || p.colC[2] !== 0.3)))
-    {
-        list.push(linearToHex(p.colC));
-    }
-    return list;
+    const cols = [];
+    if (p.colA) cols.push(linearToHex(p.colA));
+    if (p.colB) cols.push(linearToHex(p.colB));
+    if (p.colC) cols.push(linearToHex(p.colC));
+    return cols.length >= 2 ? cols : ['#38bdf8', '#ffffff'];
 }
 
-/** All 52 original Particle Studio presets, verbatim from ParticleCore/presets.js. */
-export const ParticleTemplates = Object.freeze(PE.Presets.map((preset) => Object.freeze({
-    Id: preset.id,
-    Name: preset.name,
-    Category: preset.group,
-    Summary: preset.blurb,
-    Kind: preset.p.kind,
-    KindLabel: ParticleKindLabels[preset.p.kind] || 'Particles',
-    Palette: Object.freeze(presetSwatches(preset.p)),
-    WindLink: preset.windLink || null,
-    Preset: preset,
-    Defaults: preset.p,
-})));
+export const ParticleCategoryMeta = Object.freeze([...PE.VFX_CATEGORIES]);
+export const ParticleCategories = Object.freeze(PE.VFX_CATEGORIES.map((c) => c.id));
 
-export const ParticleTemplateById = Object.freeze(
-    Object.fromEntries(ParticleTemplates.map((template) => [template.Id, template]))
+export const ParticleTemplates = Object.freeze(
+    PE.Presets.map((preset) =>
+    {
+        const resolved = resolvePresetParams(preset);
+        const category = PE.vfxCategoryOf ? PE.vfxCategoryOf(preset) : (preset.group || 'Effects');
+        const sublabel = PE.vfxSublabelOf ? PE.vfxSublabelOf(preset) : (preset.group || 'Particles');
+        const name = preset.id === 'confetti' ? CONFETTI_BURST_UPGRADE.name : preset.name;
+        const blurb = preset.id === 'confetti' ? CONFETTI_BURST_UPGRADE.blurb : (preset.blurb || '');
+        return Object.freeze({
+            Id: preset.id,
+            Name: name,
+            Category: category,
+            Sublabel: sublabel,
+            Group: preset.group || category,
+            Summary: blurb,
+            Palette: Object.freeze(previewPaletteOf(resolved)),
+            WindLink: preset.wind ? clone(preset.wind) : null,
+            Quarantined: PE.isQuarantined ? PE.isQuarantined(preset.id) : false,
+            Defaults: Object.freeze(resolved),
+        });
+    }),
 );
 
-function mergeDeepParams(base, patch)
+export const ParticleTemplateById = Object.freeze(
+    Object.fromEntries(ParticleTemplates.map((template) => [template.Id, template])),
+);
+
+export const ParticleColorByModes = PE.COLOR_BY_MODES || [];
+export const ParticleColorPalettes = PE.COLOR_PALETTES || [];
+
+let NextParticleId = 1;
+const uniqueParticleId = () => `particles-${(NextParticleId++).toString(36)}`;
+
+/** Deep-merges partial parameter overrides onto a fresh clone of the preset's PE params. */
+function mergeParams(base, patch)
 {
     if (!patch || typeof patch !== 'object') return base;
-    for (const [key, value] of Object.entries(patch))
+    for (const [k, v] of Object.entries(patch))
     {
-        if (value === undefined) continue;
-        if (value && typeof value === 'object' && !Array.isArray(value) && base[key] && typeof base[key] === 'object' && !Array.isArray(base[key]))
+        if (v === undefined) continue;
+        if (v && typeof v === 'object' && !Array.isArray(v) && base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]))
         {
-            mergeDeepParams(base[key], value);
+            mergeParams(base[k], v);
         }
         else
         {
-            base[key] = deepClone(value);
+            base[k] = clone(v);
         }
     }
     return base;
 }
 
 /**
- * Creates a Fluid Studio particle node holding the exact original Particle Studio parameter block (`node.Params`).
- * `node.Position` is kept in sync with `node.Params.origin` so viewport gizmo picking/dragging and scene saving work seamlessly.
+ * Creates a live Particle Studio node for Fluid Studio scenes.
+ * `node.Params` holds the exact PE parameter object consumed directly by ParticleCore's `PE.fillSys`,
+ * `PE.Engine`, `SoftwarePreviewEngine`, and `constructParticleSceneGeometry`.
  */
-export function createParticleSystem(templateId, overrides = {})
+export function createParticleSystem(templateId = 'sparks', overrides = {})
 {
-    const template = ParticleTemplateById[templateId] || ParticleTemplates[0];
-    const params = deepClone(template.Preset.p);
-    if (overrides.Params && typeof overrides.Params === 'object')
-    {
-        mergeDeepParams(params, overrides.Params);
-    }
-    if (Array.isArray(overrides.Origin) && overrides.Origin.length === 3)
-    {
-        params.origin = [Number(overrides.Origin[0]) || 0, Number(overrides.Origin[1]) || 0, Number(overrides.Origin[2]) || 0];
-    }
-    else if (Array.isArray(overrides.Position) && overrides.Position.length === 3)
-    {
-        params.origin = [Number(overrides.Position[0]) || 0, Number(overrides.Position[1]) || 0, Number(overrides.Position[2]) || 0];
-    }
-    if (overrides.Visible !== undefined) params.visible = Boolean(overrides.Visible);
+    const template = ParticleTemplateById[templateId] || ParticleTemplateById.sparks || ParticleTemplates[0];
+    const params = clone(template.Defaults);
 
-    const node = {
-        Id: overrides.Id || allocateNodeId('particles'),
+    if (overrides.Params) mergeParams(params, overrides.Params);
+    if (Array.isArray(overrides.Origin) && overrides.Origin.length === 3) params.origin = [...overrides.Origin];
+    else if (Array.isArray(overrides.Position) && overrides.Position.length === 3) params.origin = [...overrides.Position];
+    if (Array.isArray(overrides.Direction) && overrides.Direction.length === 3) params.dir = [...overrides.Direction];
+
+    const origin = Array.isArray(params.origin) ? [...params.origin] : [0, 0.5, 0];
+    const dir = Array.isArray(params.dir) ? [...params.dir] : [0, 1, 0];
+
+    return {
+        Id: uniqueParticleId(),
         Kind: 'Particles',
         Template: template.Id,
         Name: overrides.Name || template.Name,
-        Enabled: overrides.Enabled ?? true,
-        Visible: overrides.Visible ?? true,
-        Position: [...params.origin],
+        Enabled: overrides.Enabled !== undefined ? Boolean(overrides.Enabled) : true,
+        Visible: overrides.Visible !== undefined ? Boolean(overrides.Visible) : true,
+        Position: origin,
+        Direction: dir,
         Count: Math.max(64, Math.floor(params.capacity || 64)),
-        Mode: ParticleKindLabels[params.kind] || 'Particles',
+        StartTime: Number(overrides.StartTime) || 0,
+        Duration: Number(overrides.Duration) || 0,
+        Fade: Number(overrides.Fade) || 0,
+        Repeat: Number(overrides.Repeat) || 0,
+        Tracks: Array.isArray(overrides.Tracks) ? clone(overrides.Tracks) : [],
         Params: params,
-        WindLink: template.WindLink ? deepClone(template.WindLink) : null,
-        StartTime: overrides.StartTime ?? 0,
-        Duration: overrides.Duration ?? 0,
-        Fade: overrides.Fade ?? 0.15,
-        Repeat: overrides.Repeat ?? 0,
-        Tracks: readTracks(overrides.Tracks || overrides.Track),
     };
-    return node;
 }
 
-/** Synchronizes top-level convenience fields (`Position`, `Count`, `Mode`, `Params.visible`) from `node.Params`. */
+/** Keeps summary mirror fields (`Position`, `Direction`, `Count`) synchronized with `node.Params`. */
 export function syncParticleNode(node)
 {
     if (!node || !node.Params) return node;
     const p = node.Params;
-    if (!Array.isArray(p.origin) || p.origin.length !== 3) p.origin = [0, 0.5, 0];
-    node.Position = [p.origin[0], p.origin[1], p.origin[2]];
-    node.Count = p.kind === 7 && p.fibre ? Math.max(1, Math.round(p.fibre.strands || 64)) : Math.max(64, Math.floor(p.capacity || 64));
-    node.Mode = ParticleKindLabels[p.kind] || 'Particles';
-    p.visible = Boolean(node.Visible && node.Enabled);
+    if (!Array.isArray(p.origin)) p.origin = [0, 0.5, 0];
+    if (!Array.isArray(p.dir)) p.dir = [0, 1, 0];
+    node.Position = [Number(p.origin[0]) || 0, Number(p.origin[1]) || 0, Number(p.origin[2]) || 0];
+    node.Direction = [Number(p.dir[0]) || 0, Number(p.dir[1]) || 1, Number(p.dir[2]) || 0];
+    node.Count = Math.max(64, Math.floor(p.capacity || 64));
     return node;
 }
 
-/** Default original Particle Studio environment (wind + lightning + web arcs) stored on `scene.ParticleEnvironment`. */
+/**
+ * Default Particle Studio environment settings (wind scale, turbulence, ambient swirl, arrows,
+ * interactive 3D physics ball, and unified ForceFieldCatalogue wind/force sources).
+ */
 export function createParticleEnvironment(overrides = {})
 {
-    const baseWind = PE.defaultWind();
-    const base = {
-        WindScale: overrides.WindScale ?? baseWind.windScale,
-        Turbulence: overrides.Turbulence ?? baseWind.turbulence,
-        Swirl: overrides.Swirl ?? baseWind.swirl,
-        ShowWindArrows: overrides.ShowWindArrows ?? false,
-        ArrowStride: overrides.ArrowStride ?? 3,
-        ArrowRef: overrides.ArrowRef ?? baseWind.arrowRef,
-        Forces: overrides.Forces ? deepClone(overrides.Forces) : PE.Forces.DefaultForces(),
-        LightningAuto: overrides.LightningAuto ?? false,
-        LightningIntervalMin: overrides.LightningIntervalMin ?? 3,
-        LightningIntervalMax: overrides.LightningIntervalMax ?? 9,
-        LightningAmp: overrides.LightningAmp ?? 2.0,
-        LightningBranchChance: overrides.LightningBranchChance ?? 0.35,
-        WebArcsEnabled: overrides.WebArcsEnabled ?? false,
-        WebArcsInterval: overrides.WebArcsInterval ?? 0.6,
-        WebArcsLinks: overrides.WebArcsLinks ?? 2,
+    const baseSources = (PE.Forces && PE.Forces.ConstructDefaultField)
+        ? clone(PE.Forces.ConstructDefaultField().Sources).map((s) => ({ ...s, Enabled: false }))
+        : [];
+    const env = {
+        WindScale: overrides.WindScale ?? 1.0,
+        Turbulence: overrides.Turbulence ?? 0.35,
+        Swirl: overrides.Swirl ?? 0.0,
+        ShowWindArrows: Boolean(overrides.ShowWindArrows),
+        ShowFloor: Boolean(overrides.ShowFloor),
+        BallActive: Boolean(overrides.BallActive),
+        Forces: Array.isArray(overrides.Forces) ? clone(overrides.Forces) : baseSources,
+        Lightning: {
+            auto: false,
+            intervalMin: 1.5,
+            intervalMax: 5.0,
+            dispAmp: 1.1,
+            branchChance: 0.25,
+            web: false,
+            ...(overrides.Lightning || {}),
+        },
     };
-    return base;
+    return env;
 }
