@@ -1432,6 +1432,7 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/ComponentClass/ControlVehicleClassBuilder.cpp
     Engine/SimulationSpace/ForceFields/ForceModelRegistry.cpp
     Engine/SimulationSpace/ForceFields/ForceFieldSampler.cpp
+    Engine/SimulationSpace/ForceFields/BoundedForceModel.cpp
     Engine/SimulationSpace/ForceFields/KeyTrackSampler.cpp
     Engine/SimulationSpace/ForceFields/ForceFieldRegister.cpp
     Engine/SimulationSpace/ForceFields/ForceFieldGpuUploader.cpp

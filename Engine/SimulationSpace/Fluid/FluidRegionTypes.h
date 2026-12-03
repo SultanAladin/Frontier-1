@@ -131,6 +131,7 @@ struct FluidRegionParameters
     std::array<uint32_t, 3>  Resolution          { 48u, 96u, 48u };
     float                    CellSizeMeters      = 0.0625f;
     std::array<int32_t, 3>   GridOrigin          { 0, 0, 0 };
+    std::array<float, 3>     GridCentreMeters    { 0.0f, 0.0f, 0.0f };
     FluidFollowTargetOrdinal FollowTarget        = FluidFollowTargetOrdinal::None;
     bool                     FollowHeight        = false;
     float                    TileSizeMeters      = 2.0f;
@@ -244,14 +245,31 @@ inline void ResolveFluidRegionGrid(FluidRegionParameters& region) noexcept
     else ResolveFixedFluidRegion(region);
 }
 
-/// World-space centre of the Fixed/WorldGrid simulated window (ForceGeneratorCatalog.js L393-L397).
+/// World-space centre of the Fixed/WorldGrid simulated window (ForceGeneratorCatalog.js L393-L397 + 3D Gizmo GridCentreMeters).
 [[nodiscard]] inline std::array<float, 3> ComputeGridWindowCentre(const FluidRegionParameters& region) noexcept
 {
     return {
-        static_cast<float>(region.GridOrigin[0]) * static_cast<float>(region.TileCells[0]) * region.CellSizeMeters,
-        static_cast<float>(region.GridOrigin[1]) * static_cast<float>(region.TileCells[1]) * region.CellSizeMeters,
-        static_cast<float>(region.GridOrigin[2]) * static_cast<float>(region.TileCells[2]) * region.CellSizeMeters
+        region.GridCentreMeters[0] + static_cast<float>(region.GridOrigin[0]) * static_cast<float>(region.TileCells[0]) * region.CellSizeMeters,
+        region.GridCentreMeters[1] + static_cast<float>(region.GridOrigin[1]) * static_cast<float>(region.TileCells[1]) * region.CellSizeMeters,
+        region.GridCentreMeters[2] + static_cast<float>(region.GridOrigin[2]) * static_cast<float>(region.TileCells[2]) * region.CellSizeMeters
     };
+}
+
+/// Computes the exact world-space translation delta for moving a Fluid region to `targetCentreMeters` (1:1 moveFluidDomain).
+[[nodiscard]] inline std::array<float, 3> TranslateFluidRegionCentre(
+    FluidRegionParameters& region,
+    const std::array<float, 3>& targetCentreMeters) noexcept
+{
+    const std::array<float, 3> current = ComputeGridWindowCentre(region);
+    const std::array<float, 3> delta {
+        targetCentreMeters[0] - current[0],
+        targetCentreMeters[1] - current[1],
+        targetCentreMeters[2] - current[2]
+    };
+    region.GridCentreMeters[0] += delta[0];
+    region.GridCentreMeters[1] += delta[1];
+    region.GridCentreMeters[2] += delta[2];
+    return delta;
 }
 
 /// WorldGrid tile index containing a world position (ForceGeneratorCatalog.js L400-L403).
