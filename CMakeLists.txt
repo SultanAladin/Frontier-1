@@ -352,6 +352,12 @@ set(FRONTIER_UI_COMPONENT_SOURCES
     Engine/Workspaces/Fracture/FractureViewportHost.cpp
     Engine/Workspaces/Fracture/FractureInspectorPanel.cpp
     Engine/Workspaces/Fracture/FractureWorkspaceHost.cpp
+    Engine/Workspaces/Simulation/SimulationWorkspaceSession.cpp
+    Engine/Workspaces/Simulation/SimulationOutlinerPane.cpp
+    Engine/Workspaces/Simulation/SimulationInspectorPane.cpp
+    Engine/Workspaces/Simulation/SimulationTimelinePane.cpp
+    Engine/Workspaces/Simulation/SimulationDrawerPane.cpp
+    Engine/Workspaces/Simulation/SimulationWorkspaceHost.cpp
     Engine/Workspaces/ParametricSketcher/Interface/SketcherIcons.cpp
     Engine/Workspaces/ParametricSketcher/Interface/SketcherStyleSheet.cpp
     Engine/Workspaces/ParametricSketcher/Interface/SketcherOutliner.cpp
@@ -1432,6 +1438,7 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/ComponentClass/ControlVehicleClassBuilder.cpp
     Engine/SimulationSpace/ForceFields/ForceModelRegistry.cpp
     Engine/SimulationSpace/ForceFields/ForceFieldSampler.cpp
+    Engine/SimulationSpace/ForceFields/BoundedForceModel.cpp
     Engine/SimulationSpace/ForceFields/KeyTrackSampler.cpp
     Engine/SimulationSpace/ForceFields/ForceFieldRegister.cpp
     Engine/SimulationSpace/ForceFields/ForceFieldGpuUploader.cpp
@@ -1440,6 +1447,8 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/SimulationSpace/EffectLayers/SimulationCheckpointRing.cpp
     Engine/ParticleSpace/FireworkPatternSampler.cpp
     Engine/ParticleSpace/ParticleTemplateRegistry.cpp
+    Engine/ParticleSpace/ParticleUnifiedParameters.cpp
+    Engine/ParticleSpace/ParticleUnifiedSimulator.cpp
     Engine/ParticleSpace/CarrierSolidRegistry.cpp
     Engine/ParticleSpace/ParticleGpuSimulation.cpp
     Engine/ParticleSpace/ParticleGpuRenderer.cpp
