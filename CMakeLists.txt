@@ -352,6 +352,8 @@ set(FRONTIER_UI_COMPONENT_SOURCES
     Engine/Workspaces/Fracture/FractureViewportHost.cpp
     Engine/Workspaces/Fracture/FractureInspectorPanel.cpp
     Engine/Workspaces/Fracture/FractureWorkspaceHost.cpp
+    Engine/Workspaces/Simulation/SimulationWorkspaceSession.cpp
+    Engine/Workspaces/Simulation/SimulationWorkspaceRenderer.cpp
     Engine/Workspaces/ParametricSketcher/Interface/SketcherIcons.cpp
     Engine/Workspaces/ParametricSketcher/Interface/SketcherStyleSheet.cpp
     Engine/Workspaces/ParametricSketcher/Interface/SketcherOutliner.cpp
