@@ -1183,11 +1183,13 @@ set(FRONTIER_ENGINE_SOURCES
     Engine/Components/Instrumentation/GraphicalInterfaceWidgets.cpp
     Engine/Components/Instrumentation/InstrumentClusterEncoder.cpp
     Engine/Components/Instrumentation/InstrumentPrimitiveBuffer.cpp
+    Engine/Components/Instrumentation/InstrumentPrimitiveSoftwareRasterizer.cpp
     Engine/Components/Instrumentation/InstrumentSpringMotion.cpp
     Engine/Components/Instrumentation/ModularGaugeComponents.cpp
     Engine/Components/Instrumentation/ReusableClusterWidgets.cpp
     Engine/Components/Instrumentation/WindshieldOpticalHudEncoder.cpp
     Engine/GeometricRaster/Instrumentation/CockpitSurfaceRegister.cpp
+    Engine/GeometricRaster/Instrumentation/VulkanInstrumentSurfaceRasterizer.cpp
     Engine/Components/Camera/VisualEffects/CameraOpticsEncoder.cpp
     Engine/GeometrySpace/Network/PolygonNetwork.cpp
     Engine/GeometrySpace/Network/GeometryInstance.cpp

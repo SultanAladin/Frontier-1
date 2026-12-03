@@ -245,6 +245,9 @@ int main(int ArgumentCount, char** ArgumentVector)
     bool                  ExplicitRenderEngine = false;
     AutoSpace::HmiControlPanel HmiPanel   {};
     int32_t               AutoClickHmiBtnIdx  = -1;
+    std::string           InitialClusterTheme {};
+    std::string           InitialHmiPage      {};
+    bool                  TriggerInitialClusterBoot = false;
 
     for (int Idx = 1; Idx < ArgumentCount; ++Idx)
     {
@@ -379,6 +382,18 @@ int main(int ArgumentCount, char** ArgumentVector)
         else if (Arg.starts_with("--hmi-click="))
         {
             AutoClickHmiBtnIdx = static_cast<int32_t>(std::strtol(RawArg + 12, nullptr, 10));
+        }
+        else if (Arg.starts_with("--cluster-theme="))
+        {
+            InitialClusterTheme = std::string(Arg.substr(16u));
+        }
+        else if (Arg.starts_with("--hmi-page="))
+        {
+            InitialHmiPage = std::string(Arg.substr(11u));
+        }
+        else if (Arg == "--cluster-boot")
+        {
+            TriggerInitialClusterBoot = true;
         }
     }
 
@@ -615,10 +630,71 @@ int main(int ArgumentCount, char** ArgumentVector)
     uint32_t             LastCpuHeightPx = 0u;
 
     AutoSpace::VehicleCockpitInstrumentation CockpitUi {};
+    CockpitUi.ConfigureRepositoryRoot(RepositoryRoot);
+    {
+        using Frontier::Components::Instrumentation::ClusterDesignTheme;
+        using Frontier::Components::Instrumentation::HmiPageCategory;
+        if (!InitialClusterTheme.empty())
+        {
+            if (InitialClusterTheme == "sport")       CockpitUi.SetClusterTheme(ClusterDesignTheme::SportChronoGForce, TriggerInitialClusterBoot);
+            else if (InitialClusterTheme == "apex")   CockpitUi.SetClusterTheme(ClusterDesignTheme::ApexHockeyRibbon, TriggerInitialClusterBoot);
+            else if (InitialClusterTheme == "luxury") CockpitUi.SetClusterTheme(ClusterDesignTheme::LuxuryFiligreeMedallion, TriggerInitialClusterBoot);
+            else if (InitialClusterTheme == "cobalt") CockpitUi.SetClusterTheme(ClusterDesignTheme::CobaltDualDialShowcase, TriggerInitialClusterBoot);
+            else if (InitialClusterTheme == "gt")     CockpitUi.SetClusterTheme(ClusterDesignTheme::GrandTourerQuadWing, TriggerInitialClusterBoot);
+        }
+        else if (TriggerInitialClusterBoot)
+        {
+            CockpitUi.TriggerClusterBootSequence();
+        }
+        if (!InitialHmiPage.empty())
+        {
+            if (InitialHmiPage == "home")             CockpitUi.SetHmiPage(HmiPageCategory::AppLauncherHome);
+            else if (InitialHmiPage == "nav")         CockpitUi.SetHmiPage(HmiPageCategory::RouteNavigation);
+            else if (InitialHmiPage == "dynamics")    CockpitUi.SetHmiPage(HmiPageCategory::VehicleDynamics);
+            else if (InitialHmiPage == "climate")     CockpitUi.SetHmiPage(HmiPageCategory::CabinClimate);
+            else if (InitialHmiPage == "camera")      CockpitUi.SetHmiPage(HmiPageCategory::CameraTelemetry);
+            else if (InitialHmiPage == "media")       CockpitUi.SetHmiPage(HmiPageCategory::MediaAcoustics);
+            else if (InitialHmiPage == "customizer")  CockpitUi.SetHmiPage(HmiPageCategory::VehicleCustomizerApp);
+            else if (InitialHmiPage == "feed")        CockpitUi.SetHmiPage(HmiPageCategory::EditorialFeedApp);
+            else if (InitialHmiPage == "market")      CockpitUi.SetHmiPage(HmiPageCategory::ApplicationMarketApp);
+            else if (InitialHmiPage == "arcade")      CockpitUi.SetHmiPage(HmiPageCategory::ArcadeRacerApp);
+            else if (InitialHmiPage == "appearance")  CockpitUi.SetHmiPage(HmiPageCategory::AppearanceThemeApp);
+            else if (InitialHmiPage == "storage")     CockpitUi.SetHmiPage(HmiPageCategory::TelemetryStorageApp);
+            else if (InitialHmiPage == "recents")     CockpitUi.SetHmiPage(HmiPageCategory::RecentAppsOverview);
+            else if (InitialHmiPage == "messenger")   CockpitUi.SetHmiPage(HmiPageCategory::MessagingChatApp);
+        }
+    }
     const AutoSpace::VehicleCockpitAnchorLayout CockpitLayout = AutoSpace::QueryControlVehicleCockpitLayout();
     std::vector<uint8_t> HmiFeedRgba8 {};
     uint32_t             HmiFeedW = 0u;
     uint32_t             HmiFeedH = 0u;
+    bool                 DraggingTabletStudio = false;
+    float                LastTabletHitU       = 0.0f;
+    float                LastTabletHitV       = 0.0f;
+
+    auto ApplyHmiSyncDelta = [&](const AutoSpace::HmiVehicleSyncDelta& Delta)
+    {
+        if (Delta.WindshieldHudChanged)
+        {
+            HmiPanel.WindshieldHudEnabled = Delta.WindshieldHudEnabled;
+        }
+        if (Delta.CameraFeedChanged)
+        {
+            HmiPanel.FeedMode = Delta.NewFeedMode;
+        }
+        if (Delta.StabilityAssistChanged)
+        {
+            AssistModeIndex = Delta.StabilityAssistEnabled ? 0u : 1u;
+            Frontier::SimulationSpace::PhysicsSpace::VehicleControlDirective AssistCmd {};
+            AssistCmd.Category    = Frontier::SimulationSpace::PhysicsSpace::VehicleDirectiveCategory::AssignDriverAssists;
+            AssistCmd.AbsEnabled  = true;
+            AssistCmd.TcsCategory = Delta.StabilityAssistEnabled
+                ? Frontier::SimulationSpace::PhysicsSpace::TractionAssistCategory::Sport
+                : Frontier::SimulationSpace::PhysicsSpace::TractionAssistCategory::Off;
+            AssistCmd.EscEnabled  = Delta.StabilityAssistEnabled;
+            (void)Session.AccessLobbyLifecycle().SubmitHeroVehicleDirective(AssistCmd);
+        }
+    };
 
     auto TriggerHmiButtonCommand = [&](AutoSpace::HmiButtonId Btn)
     {
@@ -863,6 +939,26 @@ int main(int ArgumentCount, char** ArgumentVector)
         {
             HmiPanel.WindshieldHudEnabled = !HmiPanel.WindshieldHudEnabled;
         }
+        // Cockpit RPM Cluster Editor & Android Tablet HMI controls (K:Cluster B:Boot F:Font N:TabletApp)
+        if (ActiveLobby == AutoSpace::StudioLobbyId::StudioLobby4TrainingGround)
+        {
+            if (InputReading.QueryKeyPressed(Frontier::Input::InputLogicalKey::K))
+            {
+                CockpitUi.CycleClusterTheme(false);
+            }
+            if (InputReading.QueryKeyPressed(Frontier::Input::InputLogicalKey::B))
+            {
+                CockpitUi.TriggerClusterBootSequence();
+            }
+            if (InputReading.QueryKeyPressed(Frontier::Input::InputLogicalKey::F))
+            {
+                CockpitUi.CycleClusterTypeface();
+            }
+            if (InputReading.QueryKeyPressed(Frontier::Input::InputLogicalKey::N))
+            {
+                CockpitUi.CycleQuickHmiPage();
+            }
+        }
         if (InputReading.QueryKeyPressed(Frontier::Input::InputLogicalKey::F5))
         {
             ExplicitRenderEngine = true;
@@ -1082,11 +1178,13 @@ int main(int ArgumentCount, char** ArgumentVector)
                 std::snprintf(
                     TitleBuf,
                     sizeof(TitleBuf),
-                    "AutoSpace · Training Ground | %3.0f km/h | %s | %4.0f RPM | [%s] [TCS:%s]  (V:Cam H:HMI U:HUD)",
+                    "AutoSpace | %3.0f km/h | %s | %4.0f RPM | [%s] [CLU:%s] [HMI:%s] [TCS:%s] (V:Cam H:HMI K:Clu B:Boot N:App)",
                     Kph,
                     GearLabel,
                     Rpm,
                     kCamLabels[DrivingCamMode],
+                    AutoSpace::VehicleCockpitInstrumentation::ClusterThemeShortLabel(CockpitUi.QueryClusterTheme()),
+                    AutoSpace::VehicleCockpitInstrumentation::HmiPageShortLabel(CockpitUi.QueryHmiPage()),
                     kAssistLabels[AssistModeIndex % 3u]);
                 DesktopWindow->ApplyTitle(TitleBuf);
             }
@@ -1214,7 +1312,7 @@ int main(int ArgumentCount, char** ArgumentVector)
             ActiveCamera = CameraRig.ConstructCamera(RenderWidthPx, RenderHeightPx);
         }
 
-        // Interactive 3D Ray-Plane HMI Picking (Hover & Left-Click actuate live vehicle / 2nd-engine controls)
+        // Interactive 3D Ray-Plane Tablet HMI Picking (Hover, Left-Click & 3D Studio Turntable Drag on all 14 Android Apps)
         if (HmiPanel.ClickFlashSeconds > 0.0f)
         {
             HmiPanel.ClickFlashSeconds = std::max(0.0f, HmiPanel.ClickFlashSeconds - static_cast<float>(WallDt));
@@ -1228,11 +1326,45 @@ int main(int ArgumentCount, char** ArgumentVector)
             if (Hit.HitScreen)
             {
                 HmiPanel.HoveredButton = Hit.HoveredButton;
-                if (InputReading.QueryButtonPressed(0u) && Hit.HoveredButton != AutoSpace::HmiButtonId::None)
+                CockpitUi.SetHoveredTouchCommand(Hit.TouchCommand);
+
+                if (InputReading.QueryButtonPressed(0u))
                 {
-                    TriggerHmiButtonCommand(Hit.HoveredButton);
+                    if (Hit.TouchCommand != Frontier::Components::Instrumentation::HmiTouchCommand::None)
+                    {
+                        ApplyHmiSyncDelta(CockpitUi.ApplyHmiTouchCommand(Hit.TouchCommand));
+                    }
+                    else if (CockpitUi.QueryStudioViewportActive())
+                    {
+                        DraggingTabletStudio = true;
+                        LastTabletHitU       = Hit.U;
+                        LastTabletHitV       = Hit.V;
+                    }
+                }
+                else if (DraggingTabletStudio && InputReading.QueryButtonDown(0u))
+                {
+                    CockpitUi.ApplyHmiStudioDrag(Hit.U - LastTabletHitU, Hit.V - LastTabletHitV);
+                    LastTabletHitU = Hit.U;
+                    LastTabletHitV = Hit.V;
+                }
+                else
+                {
+                    DraggingTabletStudio = false;
                 }
             }
+            else
+            {
+                CockpitUi.SetHoveredTouchCommand(Frontier::Components::Instrumentation::HmiTouchCommand::None);
+                if (!InputReading.QueryButtonDown(0u))
+                {
+                    DraggingTabletStudio = false;
+                }
+            }
+        }
+        else
+        {
+            CockpitUi.SetHoveredTouchCommand(Frontier::Components::Instrumentation::HmiTouchCommand::None);
+            DraggingTabletStudio = false;
         }
 
         Frontier::GeometricRaster::WorldRenderConfiguration RenderConfiguration {};
@@ -1309,14 +1441,15 @@ int main(int ArgumentCount, char** ArgumentVector)
                 SyncedGpuThisCycle = true;
             }
 
-            // Render live secondary engine pass ONLY inside the cockpit / HMI view, throttled to ~15 Hz (66.7 ms)
-            // so synchronous readback never stalls 60+ FPS driving!
+            // Render live secondary engine pass ONLY when inside the cockpit AND the Tablet HMI Camera page is active,
+            // throttled to ~15 Hz (66.7 ms) so synchronous readback never stalls 60+ FPS driving!
             static double LastHmiFeedClockSec = -100.0;
             const double  HmiClockNowSec = std::chrono::duration<double>(
                 std::chrono::steady_clock::now().time_since_epoch()).count();
             const bool ShouldRenderHmiFeed =
                 GpuWorldReady &&
                 InteriorViewActive &&
+                CockpitUi.QueryCameraFeedActive() &&
                 (HmiFeedRgba8.empty() || ((HmiClockNowSec - LastHmiFeedClockSec) >= (1.0 / 15.0)));
             if (ShouldRenderHmiFeed)
             {
@@ -1368,6 +1501,7 @@ int main(int ArgumentCount, char** ArgumentVector)
             Tel.Handbrake01           = LastHandbrake01;
             Tel.SteerInput            = SmoothedSteerInput;
             Tel.VehicleYawDeg         = HeroYawWorldDeg;
+            Tel.DeltaTimeSeconds      = std::clamp(static_cast<float>(WallDt), 1.0f / 240.0f, 0.1f);
             Tel.StabilityAssistOn     = (AssistModeIndex != 1u);
             Tel.AutomaticTransmission = AutomaticShiftUi;
             Tel.InteriorViewActive    = InteriorViewActive;
@@ -1385,7 +1519,8 @@ int main(int ArgumentCount, char** ArgumentVector)
                 HmiFeedH,
                 HeroPosWorld,
                 HeroYawWorldDeg,
-                /*IncludeInCarDisplays=*/InteriorViewActive);
+                /*IncludeInCarDisplays=*/InteriorViewActive,
+                GpuWorldReady ? &GpuRenderer : nullptr);
         }
         else
         {
