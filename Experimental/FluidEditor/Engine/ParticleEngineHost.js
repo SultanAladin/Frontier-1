@@ -121,53 +121,55 @@ function fluidForceToCatalogueSource(f, time, floorY)
 
     const pos = f.Position || [0, 0, 0];
     const centre = [pos[0], pos[1] - floorY, pos[2]];
-    const dir = Vec3.normalise(f.Direction || [0, 1, 0]);
+    const dir = Vec3.normalize(f.Direction || [0, 1, 0]);
     const radius = Math.max(0.5, f.Radius || 4.0);
     const bearing = ((Math.atan2(dir[0], dir[2]) * 180 / Math.PI) + 360) % 360;
 
     const typeMap = {
-        DirectionalWind: 'AmbientWind',
-        WindShear: 'WindShear',
-        FlowStream: 'FlowStream',
-        DirectionalBurst: 'DirectionalBurst',
-        PointAttractor: 'PointAttractor',
-        PointRepulsor: 'PointRepulsor',
-        AxisAttractor: 'AxisAttractor',
+        DirectionalWind: 'WindGenerator',
+        WindShear: 'WindGenerator',
+        FlowStream: 'Jet',
+        DirectionalBurst: 'Puff',
+        PointAttractor: 'Attractor',
+        PointRepulsor: 'Repulsor',
+        AxisAttractor: 'Attractor',
         Orbit: 'Orbit',
-        Containment: 'Containment',
-        MagneticDipole: 'MagneticDipole',
-        VortexColumn: 'VortexColumn',
-        VortexRing: 'VortexRing',
-        Spin: 'Spin',
-        CurlNoiseTurbulence: 'Turbulence',
-        BrownianJitter: 'Turbulence',
-        RadialBurst: 'RadialBurst',
-        ShockwaveShell: 'Shockwave',
-        Implosion: 'PointAttractor',
-        DragBaffle: 'DragBaffle',
-        ThermalUpdraft: 'ThermalUpdraft',
+        Containment: 'Attractor',
+        MagneticDipole: 'Magnetic',
+        VortexColumn: 'Tornado',
+        VortexRing: 'Tornado',
+        Spin: 'Tornado',
+        CurlNoiseTurbulence: 'WindGenerator',
+        BrownianJitter: 'WindGenerator',
+        RadialBurst: 'Blast',
+        ShockwaveShell: 'Blast',
+        Implosion: 'Attractor',
+        DragBaffle: 'Drag',
+        ThermalUpdraft: 'Thermal',
     };
     const catType = typeMap[f.Type];
     if (!catType) return null;
 
+    const base = (PE.Forces && PE.Forces.ConstructSource)
+        ? PE.Forces.ConstructSource(catType, { Token: `fluid_${f.Id}`, Name: f.Name || catType })
+        : {};
     return {
-        Id: `fluid_${f.Id}`,
+        ...base,
+        Token: `fluid_${f.Id}`,
         Type: catType,
         Name: f.Name || catType,
         Enabled: true,
         Strength: f.Type === 'Implosion' ? Math.abs(strength) : strength,
         Radius: radius,
         Centre: centre,
-        Direction: dir,
-        Axis: dir,
+        Reach: (catType === 'Tornado' || catType === 'WindGenerator') ? 'Column' : 'Sphere',
+        Height: Math.max(4.5, radius * 1.6),
         Bearing: bearing,
-        Falloff: f.Falloff || 'Smooth',
-        Swirl: f.Swirl ?? 0.5,
-        Inflow: f.Inflow ?? 0.2,
-        Period: f.Repeat || 0,
-        Duration: f.Duration || 0,
-        StartTime: f.StartTime || 0,
-        Channels: [],
+        Falloff: 'Smooth',
+        Activation: 'Always',
+        Swirl: f.Swirl ?? base.Swirl ?? 0.5,
+        Inflow: f.Inflow ?? base.Inflow ?? 0.2,
+        Acts: [],
     };
 }
 
@@ -188,7 +190,17 @@ export class ParticleEngineHost
         this.step = 0;
         this.pendingDelta = 0;
         this.floorY = 0;
-        this.ball = { Active: false, Pos: [0, 1.4, 0], Vel: [0, 0, 0], Radius: 0.42, Impulse: 1.0 };
+        this.lastCamera = { eye: [4.5, 4.0, 9.5], target: [0, 1.4, 0] };
+        this.ball = {
+            Active: false,
+            Pos: [0, 1.8, 0],
+            Vel: [0, 0, 0],
+            Radius: 0.42,
+            Bounce: 0.68,
+            Gravity: 9.81,
+            ThrowSpeed: 10.5,
+            Impulse: 1.0,
+        };
         this.statistics = { systems: 0, particles: 0, alive: 0, adapter: 'Initialising…', fallback: false, ready: false };
         this.onReady = null;
 
@@ -405,13 +417,164 @@ export class ParticleEngineHost
             this.triggerArcStrike(rec, this.time);
             return;
         }
-        if (p.transition || (p.webMode || 0) > 0 || (p.dynMode || 0) > 0 || (p.gridMode || 0) > 0 || (p.ferroMode || 0) > 0 || (p.crackMode || 0) > 0)
+        if ((p.crackMode || 0) > 0)
+        {
+            this.triggerCrack(nodeId);
+            return;
+        }
+        if (p.transition || (p.webMode || 0) > 0 || (p.dynMode || 0) > 0 || (p.gridMode || 0) > 0 || (p.ferroMode || 0) > 0 || (p.beadsMode || 0) > 0 || (p.seedHeadMode || 0) > 0 || (p.jellyMode || 0) > 0)
         {
             this.reset(nodeId);
             return;
         }
         const count = countOverride ?? (p.burstCount > 0 ? p.burstCount : Math.min(rec.cap, Math.max(160, Math.round(rec.cap * 0.4))));
         rec.PendingBurst = Math.min(rec.cap, (rec.PendingBurst || 0) + count);
+    }
+
+    /** Triggers a Voronoi ground/ice fracture impact at the center (or custom XZ) of a crack effect. */
+    triggerCrack(nodeId, x = null, z = null)
+    {
+        const rec = this.records.get(nodeId);
+        if (!rec || !rec.P) return false;
+        const org = rec.P.origin || [0, 0, 0];
+        rec.CrackHit = { x: x ?? org[0], z: z ?? org[2], t: this.time };
+        return true;
+    }
+
+    /** Clears cached firework snap buffer so shape/text edits regenerate on the very next frame. */
+    invalidateFireworkCache(nodeId)
+    {
+        const rec = this.records.get(nodeId);
+        if (rec) rec._fwSnapCache = null;
+    }
+
+    /** Launches the interactive 3D physics ball from the viewport camera toward `targetPos` (particle space). */
+    throwBallAt(scene, targetPos = null, speed = null, loft = 1.6)
+    {
+        const env = this.ensureEnvironment(scene);
+        const B = this.ball;
+        const aim = Array.isArray(targetPos) ? targetPos : [0, 1.5, 0];
+        const eye = (this.lastCamera && this.lastCamera.eye) || [4.5, 4.0, 9.5];
+        const toTgt = Vec3.sub(aim, eye);
+        const dist = Math.hypot(toTgt[0], toTgt[1], toTgt[2]) || 1;
+        const dir = [toTgt[0] / dist, toTgt[1] / dist, toTgt[2] / dist];
+        const spd = speed ?? B.ThrowSpeed ?? 10.5;
+        B.Pos = [eye[0] + dir[0] * 1.4, Math.max(B.Radius + 0.25, eye[1] + dir[1] * 1.4), eye[2] + dir[2] * 1.4];
+        const flightT = Math.max(0.12, (dist - 1.4) / Math.max(2.0, spd));
+        B.Vel = [
+            dir[0] * spd,
+            dir[1] * spd + 0.5 * B.Gravity * flightT * 0.48 + loft * 0.25,
+            dir[2] * spd,
+        ];
+        B.Active = true;
+        env.BallActive = true;
+        return B;
+    }
+
+    /** Drops the interactive 3D physics ball directly above `targetPos` (particle space). */
+    dropBallAt(scene, targetPos = null)
+    {
+        const env = this.ensureEnvironment(scene);
+        const B = this.ball;
+        const aim = Array.isArray(targetPos) ? targetPos : [0, 0.5, 0];
+        B.Pos = [aim[0], aim[1] + 3.2, aim[2]];
+        B.Vel = [0, -5.5, 0];
+        B.Active = true;
+        env.BallActive = true;
+        return B;
+    }
+
+    /** Deactivates the interactive 3D ball. */
+    clearBall(scene)
+    {
+        const env = this.ensureEnvironment(scene);
+        this.ball.Active = false;
+        env.BallActive = false;
+    }
+
+    /** Advances 3D ball physics with floor bounce, arena bounds, ground fracture impact, and energy shield deflection. */
+    stepBallPhysics(dt, activeRecords)
+    {
+        const B = this.ball;
+        if (!B.Active || dt <= 0) return;
+        const keep = Math.exp(-0.14 * dt);
+        B.Vel[0] *= keep;
+        B.Vel[1] = B.Vel[1] * keep - B.Gravity * dt;
+        B.Vel[2] *= keep;
+        B.Pos[0] += B.Vel[0] * dt;
+        B.Pos[1] += B.Vel[1] * dt;
+        B.Pos[2] += B.Vel[2] * dt;
+        if (B.Pos[1] < B.Radius)
+        {
+            B.Pos[1] = B.Radius;
+            if (Math.abs(B.Vel[1]) > 0.35) B.Vel[1] = Math.abs(B.Vel[1]) * B.Bounce;
+            else B.Vel[1] = 0;
+            B.Vel[0] *= 0.92;
+            B.Vel[2] *= 0.92;
+        }
+        const arena = 7.4;
+        if (Math.abs(B.Pos[0]) > arena) { B.Pos[0] = Math.max(-arena, Math.min(arena, B.Pos[0])); B.Vel[0] = -B.Vel[0] * 0.72; }
+        if (Math.abs(B.Pos[2]) > arena) { B.Pos[2] = Math.max(-arena, Math.min(arena, B.Pos[2])); B.Vel[2] = -B.Vel[2] * 0.72; }
+
+        for (const E of activeRecords)
+        {
+            const P = E.P;
+            if (!P || P.visible === false) continue;
+            if ((P.crackMode || 0) > 0)
+            {
+                const O = P.origin || [0, 0, 0];
+                const ex = Math.max(1.2, (Array.isArray(P.boxHalf) ? P.boxHalf[0] : 3.4) || 3.4);
+                const ez = Math.max(1.2, (Array.isArray(P.boxHalf) ? P.boxHalf[2] : 3.4) || 3.4);
+                if (B.Pos[1] <= B.Radius + 0.16 && Math.abs(B.Pos[0] - O[0]) <= ex * 1.05 && Math.abs(B.Pos[2] - O[2]) <= ez * 1.05 && B.Vel[1] <= 0.15)
+                {
+                    const freshHit = !E.CrackHit || (this.time - E.CrackHit.t) > 0.24 || Math.hypot(B.Pos[0] - E.CrackHit.x, B.Pos[2] - E.CrackHit.z) > 0.45;
+                    if (freshHit)
+                    {
+                        E.CrackHit = { x: B.Pos[0], z: B.Pos[2], t: this.time };
+                        B.Vel[1] = Math.max(B.Vel[1], 3.2);
+                    }
+                }
+            }
+            if ((P.shape ?? 3) !== 16) continue;
+            const O = P.origin || [0, 1.5, 0];
+            const sForm = Math.round(P.shieldForm ?? 0);
+            const shR = (P.sizeStart || 3.1) * (P.sizeScale || 1) * 0.5;
+            const dx = B.Pos[0] - O[0], dy = B.Pos[1] - O[1], dz = B.Pos[2] - O[2];
+            if (sForm === 0)
+            {
+                const dist = Math.hypot(dx, dy, dz) || 1e-4;
+                const minD = shR + B.Radius;
+                if (dist < minD)
+                {
+                    const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+                    B.Pos[0] = O[0] + nx * minD; B.Pos[1] = O[1] + ny * minD; B.Pos[2] = O[2] + nz * minD;
+                    const vn = B.Vel[0] * nx + B.Vel[1] * ny + B.Vel[2] * nz;
+                    if (vn < 0)
+                    {
+                        const rest = 1 + Math.max(0.45, B.Bounce);
+                        B.Vel[0] -= rest * vn * nx; B.Vel[1] -= rest * vn * ny; B.Vel[2] -= rest * vn * nz;
+                    }
+                }
+            }
+            else
+            {
+                const [nx, ny, nz] = Vec3.normalize(P.dir || [0, 0, 1]);
+                const dn = dx * nx + dy * ny + dz * nz;
+                const tx = dx - dn * nx, ty = dy - dn * ny, tz = dz - dn * nz;
+                if (Math.abs(dn) < B.Radius + 0.10 && Math.hypot(tx, ty, tz) <= shR * 1.02)
+                {
+                    const sign = dn >= 0 ? 1 : -1;
+                    const push = (B.Radius + 0.10) - Math.abs(dn);
+                    B.Pos[0] += nx * sign * push; B.Pos[1] += ny * sign * push; B.Pos[2] += nz * sign * push;
+                    const vn = B.Vel[0] * nx + B.Vel[1] * ny + B.Vel[2] * nz;
+                    if (vn * sign < 0)
+                    {
+                        const rest = 1 + Math.max(0.45, B.Bounce);
+                        B.Vel[0] -= rest * vn * nx; B.Vel[1] -= rest * vn * ny; B.Vel[2] -= rest * vn * nz;
+                    }
+                }
+            }
+        }
     }
 
     /** Alias used by FluidStudioApp.burstParticles. */
@@ -467,22 +630,37 @@ export class ParticleEngineHost
         if (dt > 0) this.pendingDelta += dt;
     }
 
-    /** Builds the unified ForceFieldCatalogue scene combining ParticleEnvironment sources + Fluid Studio forces. */
+    /** Builds the unified ForceFieldCatalogue scene combining ambient Wind, ParticleEnvironment sources & Fluid forces. */
     buildFieldScene(scene, time, floorY)
     {
         const env = this.ensureEnvironment(scene);
         const sources = [];
         for (const src of (env.Forces || []))
         {
-            if (src && src.Enabled) sources.push(src);
+            if (src && (src.Enabled !== undefined ? src.Enabled : src.enabled)) sources.push(src);
         }
         for (const f of ((scene && scene.Forces) || []))
         {
             const mapped = fluidForceToCatalogueSource(f, time, floorY);
             if (mapped) sources.push(mapped);
         }
+        const defaults = (PE.Forces && PE.Forces.ConstructDefaultField) ? PE.Forces.ConstructDefaultField() : {};
+        const windScale = env.WindScale ?? 1.0;
+        const windCfg = {
+            ...(defaults.Wind || {}),
+            Enabled: windScale > 0.01,
+            Speed: Math.max(0, 2.2 * windScale),
+            Turbulence: Math.max(0, env.Turbulence ?? 0.35),
+        };
+        const fieldCfg = {
+            ...(defaults.Field || {}),
+            Enabled: true,
+            IncludeTurbulence: (env.Turbulence ?? 0.35) > 0.01,
+        };
         return {
             Domain: DOMAIN_DEFAULT,
+            Wind: windCfg,
+            Field: fieldCfg,
             Sources: sources,
             Visualization: { Solo: null },
         };
@@ -576,6 +754,7 @@ export class ParticleEngineHost
         const rawTarget = camera.target || [0, 0, 0];
         const eye = [rawEye[0], rawEye[1] - floorY, rawEye[2]];
         const target = [rawTarget[0], rawTarget[1] - floorY, rawTarget[2]];
+        this.lastCamera = { eye, target };
         const aspect = w / Math.max(1, h);
         const fovY = camera.fovY || 0.7853981633974483;
         const view = lookAtRH(eye, target, [0, 1, 0]);
@@ -596,6 +775,10 @@ export class ParticleEngineHost
             const rec = this.ensureRecord(node);
             if (rec) activeRecords.push(rec);
         }
+
+        // Advance Interactive 3D Ball physics (gravity, bounce, fracture impact, shield reflection).
+        this.ball.Active = Boolean(env.BallActive);
+        if (playing && dt > 0) this.stepBallPhysics(dt, activeRecords);
 
         const packedFields = FC && FC.PackForceEntries
             ? FC.PackForceEntries(fieldScene, preparedField, activeRecords, null, null)

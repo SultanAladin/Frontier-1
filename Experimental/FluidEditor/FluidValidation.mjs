@@ -573,12 +573,34 @@ console.log('\n[8] ParticleEditor Final WebGPU Port (ParticleCore, 102 Presets &
     }
     check(reservedHits.length === 0, 'All ParticleEditor Final WGSL shaders are free of reserved keywords');
 
-    // Verify ParticleEngineHost.render() works with a real OrbitCamera instance
+    // Verify ParticleEngineHost.render() works with a real OrbitCamera instance AND active Fluid Studio forces (Campfire)
     const { OrbitCamera } = await import('./Engine/OrbitCamera.js');
     const realCam = new OrbitCamera();
     realCam.setViewport(800, 600);
-    app.particles.render(app.scene, realCam, app.solver, true, fresh.Id);
-    check(true, 'ParticleEngineHost.render() succeeds against real OrbitCamera (camera.position & camera.target)');
+    app.loadPreset('preset-campfire');
+    const campfireConfetti = app.addParticles('confetti');
+    app.particles.render(app.scene, realCam, app.solver, true, campfireConfetti.Id);
+    check(true, 'ParticleEngineHost.render() succeeds against real OrbitCamera + active Fluid forces (Campfire)');
+
+    // Verify Interactive 3D Ball physics, Ground Fracture, Fireworks Sky Text, and ForceFieldCatalogue force addition
+    const crackNode = app.addParticles('ground-crack-quake');
+    app.throwParticleBall(crackNode.Params.origin);
+    check(app.particleBall().Active && app.particleEnvironment().BallActive, 'throwParticleBall launches interactive 3D ball');
+    app.dropParticleBall(crackNode.Params.origin);
+    app.fractureParticleGround(crackNode.Id);
+    app.particles.render(app.scene, realCam, app.solver, true, crackNode.Id);
+    app.clearParticleBall();
+    check(!app.particleBall().Active && !app.particleEnvironment().BallActive, 'clearParticleBall deactivates interactive 3D ball');
+
+    const fwNode = app.addParticles('fireworks-spectacle');
+    app.updateParticleParam(fwNode.Id, 'fireworkShape', 1);
+    app.updateParticleParam(fwNode.Id, 'fireworkText', 'ARENA');
+    app.particles.render(app.scene, realCam, app.solver, true, fwNode.Id);
+    check(fwNode.Params.fireworkText === 'ARENA' && fwNode.Params.fireworkShape === 1, 'Fireworks Sky Text and shell pattern update cleanly');
+
+    const beforeForces = app.particleEnvironment().Forces.length;
+    app.addParticleForce('Tornado');
+    check(app.particleEnvironment().Forces.length === beforeForces + 1, 'addParticleForce appends ForceFieldCatalogue bounded force');
 
     app.loadPreset('preset-campfire');
 }

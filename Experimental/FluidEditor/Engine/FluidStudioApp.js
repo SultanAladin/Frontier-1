@@ -11,7 +11,10 @@ import { VolumeRenderer } from './VolumeRenderer.js';
 import { OrbitCamera, Vec3 } from './OrbitCamera.js';
 import { createDomain, createEmitter, createForceGenerator, createCollider, createVisualizerSet, ForceTypeById, resolveDomainGrid, emitterTransform, gridWindowCentre, gridTileOf } from './ForceGeneratorCatalog.js';
 import { ParticleEngineHost } from './ParticleEngineHost.js';
-import { createParticleSystem, syncParticleNode, createParticleEnvironment, ParticleTemplateById, MaximumParticleSystems } from './ParticleCatalog.js';
+import {
+    PE, createParticleSystem, syncParticleNode, createParticleEnvironment, ParticleTemplateById, MaximumParticleSystems,
+    ParseCustomMeshFile, RegisterCustomMesh,
+} from './ParticleCatalog.js';
 import {
     convertSceneToGasStack, evaluateGasStack, applyGasEvaluation, owningLayer, createLayer, createLinkedSource, readGasStack, coerceAmount,
     LayerSpecificationByCode, SourceLayerCode, MaximumLayers, SpecificationHash, FloatKeys, insertLayerInPhaseOrder,
@@ -1024,7 +1027,7 @@ export class FluidStudioApp
         return replacement;
     }
 
-    /** Edits any field (including nested paths like 'fibre.thickness' or 'transition.holdBase') in a particle node's original PE Params. */
+    /** Edits any field (including nested paths like 'transition.holdBase') in a particle node's original PE Params. */
     updateParticleParam(id, path, value, structural = false)
     {
         const node = this.findNode(id);
@@ -1038,9 +1041,18 @@ export class FluidStudioApp
             cursor = cursor[key];
         }
         const leaf = parts[parts.length - 1];
-        cursor[leaf] = value;
+        if (value === undefined) delete cursor[leaf];
+        else cursor[leaf] = value;
         syncParticleNode(node);
-        if ((structural || leaf === 'capacity') && this.particles) this.particles.reset(node.Id);
+        if ((leaf === 'fireworkShape' || leaf === 'fireworkText') && this.particles)
+        {
+            this.particles.invalidateFireworkCache(node.Id);
+        }
+        const rebuildKeys = new Set([
+            'capacity', 'kind', 'dynMode', 'mudSplashMode', 'ferroMode', 'crackMode',
+            'beadsMode', 'seedHeadMode', 'jellyMode', 'curlMode', 'trailMode', 'webMode', 'gridMode',
+        ]);
+        if ((structural || rebuildKeys.has(leaf)) && this.particles) this.particles.reset(node.Id);
         this.notify();
     }
 
@@ -1058,10 +1070,71 @@ export class FluidStudioApp
         this.notify();
     }
 
+    fractureParticleGround(id)
+    {
+        if (!this.particles) return false;
+        const ok = this.particles.triggerCrack(id);
+        this.notify();
+        return ok;
+    }
+
     strikeLightning(origin = null)
     {
         if (!this.particles || !this.scene) return null;
         return this.particles.strikeLightning(origin);
+    }
+
+    particleBall()
+    {
+        return this.particles ? this.particles.ball : { Active: false, Pos: [0, 1.8, 0], Vel: [0, 0, 0], Radius: 0.42, ThrowSpeed: 10.5 };
+    }
+
+    throwParticleBall(targetPos = null, speed = null)
+    {
+        if (!this.particles || !this.scene) return null;
+        const res = this.particles.throwBallAt(this.scene, targetPos, speed);
+        this.notify();
+        return res;
+    }
+
+    dropParticleBall(targetPos = null)
+    {
+        if (!this.particles || !this.scene) return null;
+        const res = this.particles.dropBallAt(this.scene, targetPos);
+        this.notify();
+        return res;
+    }
+
+    clearParticleBall()
+    {
+        if (!this.particles || !this.scene) return;
+        this.particles.clearBall(this.scene);
+        this.notify();
+    }
+
+    updateParticleBall(property, value)
+    {
+        if (!this.particles) return;
+        this.particles.ball[property] = value;
+        if (property === 'Active' && this.scene) this.particleEnvironment().BallActive = Boolean(value);
+        this.notify();
+    }
+
+    importParticleCustomMesh(id, fileName, arrayBuffer)
+    {
+        const node = this.findNode(id);
+        if (!node || node.Kind !== 'Particles' || !node.Params) return null;
+        const mesh = ParseCustomMeshFile(fileName, arrayBuffer);
+        if (!mesh || !mesh.tris || !mesh.tris.length) return null;
+        const meshId = RegisterCustomMesh(mesh, fileName);
+        node.Params.customMeshId = meshId;
+        node.Params.customMeshName = fileName;
+        node.Params.gridSurface = 16;
+        if ((node.Params.radius || 0) < 0.8) node.Params.radius = 1.5;
+        syncParticleNode(node);
+        if (this.particles) this.particles.reset(node.Id);
+        this.notify();
+        return { meshId, triCount: mesh.tris.length };
     }
 
     particleEnvironment()
@@ -1074,7 +1147,14 @@ export class FluidStudioApp
     updateParticleEnvironment(key, value)
     {
         const env = this.particleEnvironment();
-        env[key] = value;
+        const parts = String(key).split('.');
+        let cursor = env;
+        for (let i = 0; i < parts.length - 1; i += 1)
+        {
+            if (!cursor[parts[i]] || typeof cursor[parts[i]] !== 'object') cursor[parts[i]] = {};
+            cursor = cursor[parts[i]];
+        }
+        cursor[parts[parts.length - 1]] = value;
         this.notify();
     }
 
@@ -1085,6 +1165,27 @@ export class FluidStudioApp
         if (!field) return;
         field[key] = value;
         this.notify();
+    }
+
+    addParticleForce(type = 'WindGenerator')
+    {
+        const env = this.particleEnvironment();
+        if (!Array.isArray(env.Forces)) env.Forces = [];
+        if (!PE.Forces || !PE.Forces.ConstructSource) return null;
+        const token = `src_${Date.now().toString(36)}_${env.Forces.length + 1}`;
+        const src = PE.Forces.ConstructSource(type, { Token: token, Enabled: true });
+        env.Forces.push(src);
+        this.notify();
+        return src;
+    }
+
+    removeParticleForce(index)
+    {
+        const env = this.particleEnvironment();
+        if (!Array.isArray(env.Forces) || index < 0 || index >= env.Forces.length) return false;
+        env.Forces.splice(index, 1);
+        this.notify();
+        return true;
     }
 
     particleStats(id)
@@ -1648,6 +1749,14 @@ export class FluidStudioApp
             if (event.code === 'Space') { event.preventDefault(); this.togglePlay(); }
             else if (event.key === 'f' || event.key === 'F') this.frameDomain();
             else if (event.key === 'r' || event.key === 'R') this.reset();
+            else if (event.key === 't' || event.key === 'T')
+            {
+                const node = this.findNode(this.selection);
+                const aim = (node && node.Kind === 'Particles' && node.Params && node.Params.origin)
+                    ? node.Params.origin
+                    : (this.scene && this.scene.Particles[0]?.Params?.origin) || [0, 1.5, 0];
+                this.throwParticleBall(aim);
+            }
             else if (event.key === 'Delete' || event.key === 'Backspace') { if (this.removeSelection()) event.preventDefault(); }
             else if (event.key === '.') this.stepOnce();
         });

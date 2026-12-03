@@ -11,10 +11,17 @@ import './ParticleCore/presets.js';
 import './ParticleCore/shaders.js';
 import './ParticleCore/forcefields.js';
 import './ParticleCore/engine.js';
-import { OBJECT_SURFACES, OBJECT_STYLES, OBJECT_SAMPLE_MODES } from './ParticleCore/ObjectSurfaceSampler.js';
+import {
+    OBJECT_SURFACES, OBJECT_STYLES, OBJECT_SAMPLE_MODES,
+    ParseCustomMeshFile, RegisterCustomMesh, GetCustomMeshEntry,
+} from './ParticleCore/ObjectSurfaceSampler.js';
 import { FIREWORK_SHAPES } from './ParticleCore/FireworkPatterns.js';
 
-export { PE, OBJECT_SURFACES, OBJECT_STYLES, OBJECT_SAMPLE_MODES, FIREWORK_SHAPES };
+export {
+    PE, OBJECT_SURFACES, OBJECT_STYLES, OBJECT_SAMPLE_MODES,
+    ParseCustomMeshFile, RegisterCustomMesh, GetCustomMeshEntry,
+    FIREWORK_SHAPES,
+};
 
 export const MaximumParticleSystems = 32;
 
