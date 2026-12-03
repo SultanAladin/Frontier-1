@@ -78,3 +78,14 @@ ctest --test-dir Build/Editor --output-on-failure
 | **`Threading/`** | Lock-free synchronization (`SpinLock`, `AtomicQueue`, `CompletionCounter`, `ThreadProgressionTracker`), 4-tier `TaskScheduler` / `ExecutionChannels`, and dedicated `WorkspaceThread` & `AudioThread`. |
 | **`Windowing/`** | Cross-platform window & surface abstractions across desktop (`Win32`, `X11`, `Wayland`) and headless validation (`PlatformWindowStub`). |
 | **`Workspaces/`** | Multi-document infrastructure (`WorkspaceExtension`, `WorkspaceCapabilityRegister`), branching DAG history ([`Revision/`](Engine/Workspaces/Revision/README.md)), and 7 native studio directories: [`UV/`](Engine/Workspaces/UV/README.md), [`Texturing/`](Engine/Workspaces/Texturing/README.md) (`Pattern` · `Stamp` · `Baking`), [`Fracture/`](Engine/Workspaces/Fracture/README.md), [`ParametricSketcher/`](Engine/Workspaces/ParametricSketcher/README.md), [`Material/`](Engine/Workspaces/Material/README.md), and [`ComponentEditor/`](Engine/Workspaces/ComponentEditor/README.md). |
+
+---
+
+## Vehicle Instrumentation & Cockpit HMI (merged from `1105643`)
+
+| Entry | Description |
+| :--- | :--- |
+| `Engine/Components/Instrumentation/` | C++20 `96 B` primitive encoders: `InstrumentClusterEncoder` (5 RPM cluster themes), `CenterConsoleHmiEncoder` (Android 14 Tablet HMI incl. `MessagingChatApp`), `DashboardWidgetOverlayEncoder`, `WindshieldOpticalHudEncoder` |
+| `Engine/Shaders/Instrumentation/` | `.slang` SDF/MSDF instrument primitive & cockpit surface rasterizers |
+| `Exhibits/VehicleInstrumentationValidation.cpp` | Deterministic `.png` proofs in `Exhibits/Images/VehicleInstrumentation/` |
+| `index.html` · `TabletHmi.html` · `ClusterEditor.html` | WebGL2 reference workbench, standalone Tablet HMI, RPM Cluster Editor (`python3 ServeWorkbench.py 8080`) |
