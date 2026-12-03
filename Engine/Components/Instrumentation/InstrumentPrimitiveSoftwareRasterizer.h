@@ -35,16 +35,26 @@ struct DecodedStudioFacetMesh
     std::vector<StudioFacetTriangle> Triangles {};
 };
 
+struct StudioWireEdge
+{
+    StudioVec3f A {};
+    StudioVec3f B {};
+};
+
 struct VehicleStudioAssets
 {
-    DecodedStudioFacetMesh Body         {};
-    DecodedStudioFacetMesh Rim          {};
-    DecodedStudioFacetMesh Tyre         {};
-    DecodedStudioFacetMesh SeatCushion  {};
-    DecodedStudioFacetMesh SeatBackrest {};
-    DecodedStudioFacetMesh CabinTub     {};
-    DecodedStudioFacetMesh UnitBoxMetal {};
-    DecodedStudioFacetMesh UnitBoxEmber {};
+    DecodedStudioFacetMesh        Body               {};
+    DecodedStudioFacetMesh        Rim                {};
+    DecodedStudioFacetMesh        Tyre               {};
+    DecodedStudioFacetMesh        SeatCushion        {};
+    DecodedStudioFacetMesh        SeatBackrest       {};
+    DecodedStudioFacetMesh        CabinTub           {};
+    DecodedStudioFacetMesh        UnitBoxMetal       {};
+    DecodedStudioFacetMesh        UnitBoxEmber       {};
+    DecodedStudioFacetMesh        CoilSpring         {};
+    DecodedStudioFacetMesh        UnitCylinder       {};
+    DecodedStudioFacetMesh        UnitCube           {};
+    std::vector<StudioWireEdge>   BodyWireframeEdges {};
 
     bool LoadFromDisk(const std::filesystem::path& RepositoryRoot = {});
     [[nodiscard]] bool QueryLoaded() const noexcept { return !Body.Triangles.empty(); }

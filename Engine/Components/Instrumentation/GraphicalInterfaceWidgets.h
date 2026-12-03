@@ -513,6 +513,31 @@ public:
         float                          AltitudeMeters,
         int                            RideHeightMm,
         double                         PhaseSeconds);
+
+    static void AppendWheelThermalGrid(
+        InstrumentPrimitiveBuffer&      OutBuffer,
+        const ProceduralTypefaceSheet&  Typeface,
+        float                           CenterX,
+        float                           CenterY,
+        float                           WidthPx,
+        float                           HeightPx,
+        std::string_view                TitleText,
+        std::string_view                BadgeText,
+        const VehicleInstrumentReading& Reading);
+
+    static void AppendCabinThermalHeatmap(
+        InstrumentPrimitiveBuffer&     OutBuffer,
+        const ProceduralTypefaceSheet& Typeface,
+        float                          CenterX,
+        float                          CenterY,
+        float                          WidthPx,
+        float                          HeightPx,
+        float                          DriverTempC,
+        float                          PassengerTempC,
+        float                          RearTempC,
+        uint32_t                       DriverSeatHeat,
+        uint32_t                       PassengerSeatHeat,
+        uint32_t                       FanLevel);
 };
 
 } // namespace Frontier::Components::Instrumentation

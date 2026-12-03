@@ -247,18 +247,11 @@ const kEditorialArticles = [
 
 const kMarketPackages = [
     { titleText: "Track Chrono Pro",     developerText: "Frontier Motorsport", ratingSizeText: "4.9     |  48 MB", categoryGroup: 1, iconMotif: ApplicationIconMotif.ChronoGauge },
-    { titleText: "Tidal Lossless HiFi",  developerText: "TIDAL Audio",         ratingSizeText: "4.8     |  64 MB", categoryGroup: 2, iconMotif: ApplicationIconMotif.HeadphoneAudio },
+    { titleText: "Aero Telemetry Pro",   developerText: "Frontier Dynamics",   ratingSizeText: "4.8     |  64 MB", categoryGroup: 2, iconMotif: ApplicationIconMotif.VehicleSliders },
     { titleText: "Alpine Weather Radar", developerText: "MeteoSwiss Labs",     ratingSizeText: "4.7     |  39 MB", categoryGroup: 1, iconMotif: ApplicationIconMotif.WeatherSunCloud },
-    { titleText: "Cinema Lounge HDR",    developerText: "Dolby Cabin Media",   ratingSizeText: "4.9     |  92 MB", categoryGroup: 2, iconMotif: ApplicationIconMotif.VideoCinema },
+    { titleText: "Thermal Cabin Lab",    developerText: "Climate Systems",     ratingSizeText: "4.9     |  42 MB", categoryGroup: 2, iconMotif: ApplicationIconMotif.ClimateBreeze },
     { titleText: "PlugShare Route EV",   developerText: "Recargo Network",     ratingSizeText: "4.8     |  51 MB", categoryGroup: 1, iconMotif: ApplicationIconMotif.ChargingBolt },
     { titleText: "V2X Hazard Shield",    developerText: "Autotalks Safety",    ratingSizeText: "4.9     |  34 MB", categoryGroup: 1, iconMotif: ApplicationIconMotif.RadarShield },
-];
-
-const kAudioPlaylist = [
-    { title: "Midnight City",    artist: "M83",              codec: "Lossless" },
-    { title: "Nightcall",        artist: "Kavinsky",         codec: "24-bit FLAC" },
-    { title: "Veridis Quo",      artist: "Daft Punk",        codec: "Dolby Atmos" },
-    { title: "Genesis",          artist: "Justice",          codec: "Hi-Res PCM" },
 ];
 
 function nextLcgSeed(seed)
@@ -775,9 +768,9 @@ export class CenterConsoleHmiEncoder
             {
                 const targets = [
                     HmiPageId.VehicleDynamics,
-                    HmiPageId.MediaAcoustics,
+                    HmiPageId.VehicleCustomizerApp,
                     HmiPageId.CabinClimate,
-                    HmiPageId.MediaAcoustics,
+                    HmiPageId.CabinClimate,
                     HmiPageId.RouteNavigation,
                     HmiPageId.CameraTelemetry,
                 ];
@@ -827,7 +820,7 @@ export class CenterConsoleHmiEncoder
             case HmiCommand.SelectPageDynamics:       navigateToPage(config, HmiPageId.VehicleDynamics); break;
             case HmiCommand.SelectPageClimate:        navigateToPage(config, HmiPageId.CabinClimate); break;
             case HmiCommand.SelectPageCamera:         navigateToPage(config, HmiPageId.CameraTelemetry); break;
-            case HmiCommand.SelectPageMedia:          navigateToPage(config, HmiPageId.MediaAcoustics); break;
+            case HmiCommand.SelectPageMedia:          navigateToPage(config, HmiPageId.AppLauncherHome); break;
             case HmiCommand.LaunchCarCustomizerApp:   navigateToPage(config, HmiPageId.VehicleCustomizerApp); break;
             case HmiCommand.LaunchEditorialFeedApp:   navigateToPage(config, HmiPageId.EditorialFeedApp); break;
             case HmiCommand.LaunchApplicationMarket:  navigateToPage(config, HmiPageId.ApplicationMarketApp); break;
@@ -1226,7 +1219,7 @@ export class CenterConsoleHmiEncoder
             case HmiPageId.VehicleDynamics:      this.encodeVehicleDynamicsPage(buf, typeface, reading, config, accent); break;
             case HmiPageId.CabinClimate:         this.encodeCabinClimatePage(buf, typeface, reading, config, accent); break;
             case HmiPageId.CameraTelemetry:      this.encodeCameraTelemetryPage(buf, typeface, reading, config, accent); break;
-            case HmiPageId.MediaAcoustics:       this.encodeMediaAcousticsPage(buf, typeface, reading, config, accent); break;
+            case HmiPageId.MediaAcoustics:       this.encodeAndroidHomeLauncher(buf, typeface, reading, config, accent); break;
             case HmiPageId.AppearanceThemeApp:   this.encodeAppearanceThemePage(buf, typeface, config, accent); break;
             case HmiPageId.TelemetryStorageApp:  this.encodeTelemetryStoragePage(buf, typeface, reading, config, accent); break;
             case HmiPageId.MessagingChatApp:     this.encodeMessagingChatPage(buf, typeface, reading, config); break;
@@ -1274,18 +1267,18 @@ export class CenterConsoleHmiEncoder
     encodeAndroidHomeLauncher(buf, typeface, reading, config, accent)
     {
         const homeApps = [
-            { motif: ApplicationIconMotif.VehicleSliders,     cmd: HmiCommand.LaunchCarCustomizerApp,  label: "Car settings",    notify: false },
+            { motif: ApplicationIconMotif.VehicleSliders,     cmd: HmiCommand.LaunchCarCustomizerApp,  label: "Suspension",      notify: false },
             { motif: ApplicationIconMotif.RoutePin,           cmd: HmiCommand.SelectPageNavigation,    label: "Maps",            notify: false },
             { motif: ApplicationIconMotif.PrismMarket,        cmd: HmiCommand.LaunchApplicationMarket, label: "Play Store",      notify: false },
             { motif: ApplicationIconMotif.EditorialLayers,    cmd: HmiCommand.LaunchEditorialFeedApp,  label: "Discover",        notify: true  },
             { motif: ApplicationIconMotif.ArcadeGamepad,      cmd: HmiCommand.LaunchArcadeGameApp,     label: "Game center",     notify: false },
-            { motif: ApplicationIconMotif.HeadphoneAudio,     cmd: HmiCommand.SelectPageMedia,         label: "Bluetooth music", notify: false },
+            { motif: ApplicationIconMotif.RadarShield,        cmd: HmiCommand.SelectPageCamera,        label: "Sensors",         notify: false },
             { motif: ApplicationIconMotif.ClimateBreeze,      cmd: HmiCommand.SelectPageClimate,       label: "Climate",         notify: false },
             { motif: ApplicationIconMotif.MessengerBubble,    cmd: HmiCommand.LaunchMessagingApp,      label: "Messenger",       notify: true  },
             { motif: ApplicationIconMotif.AppearanceSwatches, cmd: HmiCommand.LaunchAppearanceApp,     label: "Themes",          notify: false },
             { motif: ApplicationIconMotif.FolderDirectory,    cmd: HmiCommand.LaunchStorageFilesApp,   label: "Files",           notify: false },
-            { motif: ApplicationIconMotif.CameraAperture,     cmd: HmiCommand.SelectPageCamera,        label: "Cameras",         notify: false },
-            { motif: ApplicationIconMotif.ChronoGauge,        cmd: HmiCommand.SelectPageDynamics,      label: "Performance",     notify: false },
+            { motif: ApplicationIconMotif.CameraAperture,     cmd: HmiCommand.SelectPageCamera,        label: "360 Optics",      notify: false },
+            { motif: ApplicationIconMotif.ChronoGauge,        cmd: HmiCommand.SelectPageDynamics,      label: "Chassis",         notify: false },
         ];
 
         if (!config.launcherAllAppsOpen)
@@ -1299,21 +1292,21 @@ export class CenterConsoleHmiEncoder
                 buf, typeface, "Mon, Nov 30  ·  97.5 kPa  ·  36.4 M",
                 48.0, 104.0, 10.2, [0.58, 0.60, 0.66, 0.90], "left", 0.04);
 
-            // Top-right compact Ref 4 TPMS mini schematic (tap to open Chassis & Drivetrain)
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SelectPageDynamics, 1148.0, 134.0, 212.0, 138.0);
-            GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-                centerX: 1148.0, centerY: 134.0, widthPx: 212.0, heightPx: 138.0, cornerRadiusPx: 20.0,
-                outlineThicknessPx: config.hoveredCommand === HmiCommand.SelectPageDynamics ? 1.2 : 1.0,
-                primaryTint: [0.068, 0.071, 0.078, 0.88],
-                secondaryTint: config.hoveredCommand === HmiCommand.SelectPageDynamics ? [1.0, 1.0, 1.0, 0.16] : [1.0, 1.0, 1.0, 0.055],
-            });
-            GraphicalInterfaceWidgets.appendTopDownTpmsBlueprint(buf, typeface, {
-                centerX: 1148.0, centerY: 134.0, scale: 0.62,
-                showDrivetrain: false, amberTyres: true, showCallouts: true,
-                wheels: reading.wheels,
+            // Top-right compact 2x2 Tyre TPMS & Thermal telemetry card (tap to open 3D Ghost Wireframe Chassis)
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SelectPageDynamics, 1114.0, 146.0, 282.0, 180.0);
+            const wArr = reading.wheels || [];
+            GraphicalInterfaceWidgets.appendWheelThermalGrid(buf, typeface, {
+                centerX: 1114.0, centerY: 146.0, widthPx: 282.0, heightPx: 180.0,
+                title: "Tyre TPMS", badge: "AWD",
+                wheels: [
+                    { tag: "FL", kpa: wArr[0]?.pressureKpa ?? 238, tempC: wArr[0]?.tempC ?? 84, load01: 0.72 },
+                    { tag: "FR", kpa: wArr[1]?.pressureKpa ?? 238, tempC: wArr[1]?.tempC ?? 86, load01: 0.76 },
+                    { tag: "RL", kpa: wArr[2]?.pressureKpa ?? 235, tempC: wArr[2]?.tempC ?? 82, load01: 0.68 },
+                    { tag: "RR", kpa: wArr[3]?.pressureKpa ?? 236, tempC: wArr[3]?.tempC ?? 83, load01: 0.70 },
+                ],
             });
 
-            // Minimal obsidian quick pills below the 3D ControlVehicle stage
+            // Minimal obsidian quick pills below the 3D ControlVehicle stage (zero Media widgets!)
             const beamShort = ["Lights: Off", "Lights: Low", "Lights: Matrix", "Lights: Laser"];
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.CycleHeadlampMode, {
                 centerX: 190.0, centerY: 498.0, widthPx: 136.0, heightPx: 30.0,
@@ -1324,7 +1317,7 @@ export class CenterConsoleHmiEncoder
             });
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.SelectPageDynamics, {
                 centerX: 336.0, centerY: 498.0, widthPx: 136.0, heightPx: 30.0,
-                labelText: "Chassis & X-Ray",
+                labelText: "3D Wireframe",
                 hoveredFocus: config.hoveredCommand === HmiCommand.SelectPageDynamics,
                 textScalePx: 10.0,
             });
@@ -1336,12 +1329,11 @@ export class CenterConsoleHmiEncoder
                 : `ControlVehicle GT  ·  ${Math.round(speedKph)} km/h  ·  ${Math.round(reading.engineRpm ?? 0)} rpm`;
             GaugeComponents.appendText(buf, typeface, stageCaption, 640.0, 498.0, 10.0, [0.58, 0.60, 0.66, 0.88], "center", 0.04);
 
-            const track = kAudioPlaylist[(config.mediaTrackIndex ?? 0) % kAudioPlaylist.length];
-            GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.MediaPlayPause, {
-                centerX: 1056.0, centerY: 498.0, widthPx: 204.0, heightPx: 30.0,
-                labelText: `${config.mediaPlaying ? "Playing" : "Paused"}  ·  ${track.title}`,
-                selectedActive: config.mediaPlaying,
-                hoveredFocus: config.hoveredCommand === HmiCommand.MediaPlayPause,
+            GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.SelectPageClimate, {
+                centerX: 1056.0, centerY: 498.0, widthPx: 196.0, heightPx: 30.0,
+                labelText: `Thermal  ·  ${config.driverCabinCelsius.toFixed(1)}° / ${config.passengerCabinCelsius.toFixed(1)}°`,
+                selectedActive: false,
+                hoveredFocus: config.hoveredCommand === HmiCommand.SelectPageClimate,
                 textScalePx: 9.8,
             });
 
@@ -1468,24 +1460,26 @@ export class CenterConsoleHmiEncoder
             phaseSec: reading.elapsedSeconds ?? 0.0,
         });
 
-        // Right floating telemetry stack: Ref 4 TPMS Mini + Ref 5 Live Attitude Inclinometer
-        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 1126.0, centerY: 184.0, widthPx: 256.0, heightPx: 148.0, cornerRadiusPx: 20.0,
-            primaryTint: [0.068, 0.071, 0.078, 0.90],
-        });
-        GraphicalInterfaceWidgets.appendTopDownTpmsBlueprint(buf, typeface, {
-            centerX: 1126.0, centerY: 184.0, scale: 0.66,
-            showDrivetrain: (sec === 2), amberTyres: (sec !== 2), showCallouts: true,
-            wheels: reading.wheels,
+        // Right floating telemetry stack: Car-Free 2x2 Tyre TPMS + Vehicle-Free Live Attitude Inclinometer
+        const wCust = reading.wheels || [];
+        GraphicalInterfaceWidgets.appendWheelThermalGrid(buf, typeface, {
+            centerX: 1126.0, centerY: 184.0, widthPx: 256.0, heightPx: 168.0,
+            title: "Corner TPMS", badge: `${fmtMm(shownMm)} mm`,
+            wheels: [
+                { tag: "FL", kpa: wCust[0]?.pressureKpa ?? 238, tempC: wCust[0]?.tempC ?? 84, load01: 0.72 },
+                { tag: "FR", kpa: wCust[1]?.pressureKpa ?? 238, tempC: wCust[1]?.tempC ?? 86, load01: 0.76 },
+                { tag: "RL", kpa: wCust[2]?.pressureKpa ?? 235, tempC: wCust[2]?.tempC ?? 82, load01: 0.68 },
+                { tag: "RR", kpa: wCust[3]?.pressureKpa ?? 236, tempC: wCust[3]?.tempC ?? 83, load01: 0.70 },
+            ],
         });
 
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 1126.0, centerY: 356.0, widthPx: 256.0, heightPx: 172.0, cornerRadiusPx: 20.0,
+            centerX: 1126.0, centerY: 368.0, widthPx: 256.0, heightPx: 172.0, cornerRadiusPx: 20.0,
             primaryTint: [0.068, 0.071, 0.078, 0.90],
         });
         const livePitchRad = (shownMm / 45.0) * 0.08 + 0.03 * Math.sin((reading.elapsedSeconds ?? 0.0) * 0.8);
         GraphicalInterfaceWidgets.appendVehicleAttitudeInclinometer(buf, typeface, {
-            centerX: 1126.0, centerY: 356.0, radiusPx: 64.0,
+            centerX: 1126.0, centerY: 368.0, radiusPx: 64.0,
             angleRad: livePitchRad,
             mode: sec === 1 ? "pitch" : "roll",
         });
@@ -1636,7 +1630,7 @@ export class CenterConsoleHmiEncoder
             }
             GaugeComponents.appendText(
                 buf, typeface,
-                "Drag vertically over 3D vehicle to articulate height  ·  Drag horizontally to orbit",
+                "Live 3D helical coilover springs & ghost wireframe body  ·  Drag vertically to articulate height  ·  Drag horizontally to orbit",
                 640.0, 614.0, 9.0, [0.50, 0.52, 0.58, 0.88], "center", 0.04);
         }
         else
@@ -1828,7 +1822,7 @@ export class CenterConsoleHmiEncoder
             config.marketCategoryIndex === 1, config.hoveredCommand === HmiCommand.MarketFilterDriving, accent);
         GraphicalInterfaceWidgets.appendFilterChip(
             buf, this.hitRegions, typeface, HmiCommand.MarketFilterMedia,
-            1090.0, 64.0, 142.0, 30.0, "Media & audio",
+            1090.0, 64.0, 142.0, 30.0, "Chassis & Cabin",
             config.marketCategoryIndex === 2, config.hoveredCommand === HmiCommand.MarketFilterMedia, accent);
 
         // Featured Editors' Choice Banner
@@ -1837,11 +1831,11 @@ export class CenterConsoleHmiEncoder
             primaryTint: [0.082, 0.140, 0.210, 0.98], secondaryTint: [1.0, 1.0, 1.0, 0.08],
         });
         GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, null, typeface, HmiCommand.None, {
-            centerX: 88.0, centerY: 164.0, dimensionPx: 64.0, motif: ApplicationIconMotif.HeadphoneAudio,
+            centerX: 88.0, centerY: 164.0, dimensionPx: 64.0, motif: ApplicationIconMotif.VehicleSliders,
         });
-        GaugeComponents.appendText(buf, typeface, "Editors' Choice  ·  Spatial Cabin Audio", 138.0, 136.0, 9.8, [0.48, 0.86, 0.98, 0.94], "left", 0.12);
-        GaugeComponents.appendText(buf, typeface, "Tidal Lossless HiFi — 24-bit Studio Masters", 138.0, 162.0, 14.5, [0.96, 0.98, 1.0, 1.0], "left", 0.1);
-        GaugeComponents.appendText(buf, typeface, "Stream uncompressed FLAC & Dolby Atmos directly to the 24-channel soundstage.", 138.0, 186.0, 10.2, [0.74, 0.80, 0.90, 0.90], "left", 0.08);
+        GaugeComponents.appendText(buf, typeface, "Editors' Choice  ·  3D Suspension Telemetry", 138.0, 136.0, 9.8, [0.48, 0.86, 0.98, 0.94], "left", 0.12);
+        GaugeComponents.appendText(buf, typeface, "Aero Telemetry Pro — Live 3D Coilover & Chassis Studio", 138.0, 162.0, 14.5, [0.96, 0.98, 1.0, 1.0], "left", 0.1);
+        GaugeComponents.appendText(buf, typeface, "Real-time holographic chassis wireframe, helical coil springs & 4-zone cabin thermal map.", 138.0, 186.0, 10.2, [0.74, 0.80, 0.90, 0.90], "left", 0.08);
 
         const tidalInstalled   = (config.marketInstalledMask & (1 << 1)) !== 0;
         const tidalDownloading = (config.marketDownloadingSlot === 1);
@@ -2060,9 +2054,9 @@ export class CenterConsoleHmiEncoder
         GaugeComponents.appendText(buf, typeface, "Recent applications", 640.0, 74.0, 14.0, [0.94, 0.96, 0.99, 1.0], "center", 0.12);
 
         const recents = [
-            { cmd: HmiCommand.LaunchCarCustomizerApp,  motif: ApplicationIconMotif.VehicleSliders,  title: "Car settings", subtitle: "Lights, air suspension & cabin seats" },
-            { cmd: HmiCommand.LaunchMessagingApp,      motif: ApplicationIconMotif.MessengerBubble, title: "Messenger",    subtitle: "Scrollable chats, calls & media" },
-            { cmd: HmiCommand.LaunchApplicationMarket, motif: ApplicationIconMotif.PrismMarket,     title: "Play Store",   subtitle: "Android automotive apps & media" },
+            { cmd: HmiCommand.LaunchCarCustomizerApp,  motif: ApplicationIconMotif.VehicleSliders,  title: "Suspension",   subtitle: "3D coilover springs, lights & X-Ray" },
+            { cmd: HmiCommand.SelectPageDynamics,      motif: ApplicationIconMotif.ChronoGauge,     title: "Chassis",      subtitle: "3D ghost wireframe & TPMS telemetry" },
+            { cmd: HmiCommand.SelectPageClimate,       motif: ApplicationIconMotif.ClimateBreeze,   title: "Climate",      subtitle: "4-zone cabin thermal heatmap" },
             { cmd: HmiCommand.LaunchArcadeGameApp,     motif: ApplicationIconMotif.ArcadeGamepad,   title: "Apex GT Rush", subtitle: "3-lane highway arcade racer" },
         ];
         for (let i = 0; i < 4; i++)
@@ -2153,13 +2147,12 @@ export class CenterConsoleHmiEncoder
         //================================================================================================================
         // FLAGSHIP CHASSIS, DRIVETRAIN, WHEELS & SENSORS APPLICATION (Ref 0bab2767 + Refs 1, 2, 3, 4, 5)
         //================================================================================================================
-        // Top 0bab2767 Pill Navigation Bar (y = 58)
+        // Top 0bab2767 Pill Navigation Bar (y = 58 — zero Media tab!)
         GraphicalInterfaceWidgets.appendPillNavigationTabs(buf, this.hitRegions, typeface, 24.0, 58.0, [
             { label: "Chassis & Drivetrain", command: HmiCommand.SelectPageDynamics,     widthPx: 148.0 },
             { label: "Suspension",           command: HmiCommand.LaunchCarCustomizerApp, widthPx: 98.0 },
             { label: "Sensors",              command: HmiCommand.SelectPageCamera,       widthPx: 84.0 },
             { label: "Climate",              command: HmiCommand.SelectPageClimate,      widthPx: 82.0 },
-            { label: "Media",                command: HmiCommand.SelectPageMedia,        widthPx: 74.0 },
             { label: "Home",                 command: HmiCommand.OpenAndroidHomeScreen,  widthPx: 72.0 },
         ], 0, config.hoveredCommand);
 
@@ -2250,37 +2243,31 @@ export class CenterConsoleHmiEncoder
         });
 
         // Top & bottom subtle mode indicators inside the center stage
-        const isBlueprint = (config.driveProfile === 2 || config.driveProfile === 3);
         GaugeComponents.appendText(
             buf, typeface,
-            isBlueprint ? "HOLOGRAPHIC X-RAY DRIVETRAIN" : "ACTIVE LASER-SCAN CHASSIS",
-            640.0, 114.0, 9.2, [0.56, 0.58, 0.64, 0.90], "center", 0.14);
+            "3D HOLOGRAPHIC GHOST WIREFRAME CHASSIS",
+            640.0, 114.0, 9.2, [0.28, 0.88, 0.96, 0.92], "center", 0.14);
         GaugeComponents.appendText(
             buf, typeface,
-            "Drag to orbit 3D  ·  Select Track / Drift for full blueprint",
+            "Real 3D wireframe shell  ·  3D AWD drivetrain & coilovers  ·  Drag to orbit",
             640.0, 610.0, 9.0, [0.48, 0.50, 0.56, 0.88], "center", 0.04);
 
         //----------------------------------------------------------------------------------------------------------------
-        // RIGHT SCHEMATIC COLUMN (x = 904..1256) — Refs 2, 4, 5 (Emerald Drivetrain + TPMS + Pitch/Roll Inclinometers)
+        // RIGHT TELEMETRY COLUMN (x = 904..1256) — Car-Free Per-Wheel Thermal/TPMS Grid + Vehicle-Free Pitch/Roll Dials
         //----------------------------------------------------------------------------------------------------------------
-        // 1. Top Card: Ref 2 Holographic Emerald Drivetrain + Thermal TPMS Blueprint (y = 266)
-        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 1080.0, centerY: 266.0, widthPx: 352.0, heightPx: 356.0, cornerRadiusPx: 22.0,
-            primaryTint: [0.070, 0.073, 0.080, 0.98],
-        });
-        GaugeComponents.appendText(buf, typeface, "Drivetrain & Tyre Thermal", 924.0, 112.0, 11.2, [0.88, 0.90, 0.94, 0.96], "left", 0.04);
-        GaugeComponents.appendText(buf, typeface, "AWD", 1236.0, 112.0, 9.2, [0.24, 0.86, 0.62, 0.92], "right", 0.06);
-
-        GraphicalInterfaceWidgets.appendTopDownTpmsBlueprint(buf, typeface, {
-            centerX: 1080.0, centerY: 278.0, scale: 1.32,
-            showDrivetrain: true,
-            amberTyres: false,
-            showCallouts: true,
-            scanPhase: reading.elapsedSeconds ?? 0.0,
-            wheels: reading.wheels,
+        const wArr = reading.wheels || [];
+        GraphicalInterfaceWidgets.appendWheelThermalGrid(buf, typeface, {
+            centerX: 1080.0, centerY: 266.0, widthPx: 352.0, heightPx: 356.0,
+            title: "Tyre Thermal & TPMS", badge: "AWD 42:58",
+            wheels: [
+                { tag: "FL", kpa: wArr[0]?.pressureKpa ?? 238, tempC: wArr[0]?.tempC ?? 84, load01: 0.72 },
+                { tag: "FR", kpa: wArr[1]?.pressureKpa ?? 238, tempC: wArr[1]?.tempC ?? 86, load01: 0.76 },
+                { tag: "RL", kpa: wArr[2]?.pressureKpa ?? 235, tempC: wArr[2]?.tempC ?? 82, load01: 0.68 },
+                { tag: "RR", kpa: wArr[3]?.pressureKpa ?? 236, tempC: wArr[3]?.tempC ?? 83, load01: 0.70 },
+            ],
         });
 
-        // 2. Bottom Card: Ref 5 Dual Circular Pitch & Roll Attitude Inclinometers (y = 548)
+        // 2. Bottom Card: Precision Vehicle-Free Roll & Pitch Artificial-Horizon Inclinometers (y = 548)
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
             centerX: 1080.0, centerY: 548.0, widthPx: 352.0, heightPx: 176.0, cornerRadiusPx: 22.0,
             primaryTint: [0.070, 0.073, 0.080, 0.98],
@@ -2297,51 +2284,81 @@ export class CenterConsoleHmiEncoder
 
     encodeCabinClimatePage(buf, typeface, reading, config, accent)
     {
-        GraphicalInterfaceWidgets.appendApplicationTopBar(
-            buf, this.hitRegions, typeface, 28.0, 48.0, 1224.0,
-            "Cabin climate", "Dual-zone seat thermal arcs & 3D cabin airflow",
-            config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
+        //================================================================================================================
+        // FLAGSHIP CABIN THERMAL HEATMAP & DUAL-ZONE CLIMATE STUDIO (Ref 0bab2767 — Zero Fake Whirling Lines!)
+        //================================================================================================================
+        GraphicalInterfaceWidgets.appendPillNavigationTabs(buf, this.hitRegions, typeface, 24.0, 58.0, [
+            { label: "Cabin Climate",        command: HmiCommand.SelectPageClimate,      widthPx: 122.0 },
+            { label: "Chassis & Drivetrain", command: HmiCommand.SelectPageDynamics,     widthPx: 148.0 },
+            { label: "Suspension",           command: HmiCommand.LaunchCarCustomizerApp, widthPx: 98.0  },
+            { label: "Sensors",              command: HmiCommand.SelectPageCamera,       widthPx: 84.0  },
+            { label: "Home",                 command: HmiCommand.OpenAndroidHomeScreen,  widthPx: 72.0  },
+        ], 0, config.hoveredCommand);
 
-        GaugeComponents.appendStudioMeshViewport(buf, 640.0, 304.0, 600.0, 332.0, 26.0, false, 0.16);
+        const avgTemp = 0.5 * (config.driverCabinCelsius + config.passengerCabinCelsius);
+        GaugeComponents.appendText(
+            buf, typeface,
+            `4-Zone Thermal Map  ·  Cabin Avg ${avgTemp.toFixed(1)}°C  ·  HEPA Active`,
+            1256.0, 58.0, 9.8, [0.56, 0.58, 0.64, 0.90], "right", 0.04);
 
-        const tSec = reading.elapsedSeconds ?? 0.0;
-        for (let st = -1; st <= 1; st++)
-        {
-            const baseY = 304.0 + st * 44.0;
-            const wave  = 14.0 * Math.sin(tSec * 2.4 + st * 0.9);
-            GaugeComponents.appendQuadraticBezier(
-                buf, 420.0, baseY, 640.0, baseY + wave, 860.0, baseY - wave * 0.6,
-                2.4, [accent[0], accent[1], accent[2], 0.55], [0.95, 0.97, 1.0, 0.35]);
-        }
+        // Center Obsidian Stage: Top-Down 3D X-Ray Ghost Cabin Cutaway + Continuous 4-Zone Thermal Heatmap Overlay!
+        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
+            centerX: 640.0, centerY: 300.0, widthPx: 576.0, heightPx: 416.0, cornerRadiusPx: 22.0,
+            primaryTint: [0.052, 0.054, 0.060, 0.98],
+        });
+        GaugeComponents.appendStudioMeshViewport(buf, 640.0, 294.0, 548.0, 392.0, 16.0, true, 0.0);
 
+        GraphicalInterfaceWidgets.appendCabinThermalHeatmap(buf, typeface, {
+            centerX: 640.0, centerY: 300.0, widthPx: 548.0, heightPx: 396.0,
+            driverTempC: config.driverCabinCelsius,
+            passengerTempC: config.passengerCabinCelsius,
+            rearTempC: avgTemp,
+            driverSeatHeat: config.driverSeatHeatLevel,
+            passengerSeatHeat: config.passengerSeatHeatLevel,
+            fanLevel: config.blowerFanLevel,
+        });
+
+        // Left Driver Climate Medallion Card
+        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
+            centerX: 178.0, centerY: 300.0, widthPx: 308.0, heightPx: 416.0, cornerRadiusPx: 22.0,
+            primaryTint: [0.068, 0.071, 0.078, 0.98],
+        });
         GraphicalInterfaceWidgets.appendSeatClimateMedallion(
-            buf, this.hitRegions, typeface, 178.0, 316.0, 96.0,
+            buf, this.hitRegions, typeface, 178.0, 286.0, 96.0,
             config.driverCabinCelsius, config.driverSeatHeatLevel, config.blowerFanLevel,
             HmiCommand.DriverTempDown, HmiCommand.DriverTempUp, HmiCommand.ToggleSeatHeatLeft,
             config.hoveredCommand === HmiCommand.DriverTempDown,
             config.hoveredCommand === HmiCommand.DriverTempUp,
             accent);
-        GaugeComponents.appendText(buf, typeface, "Driver zone", 178.0, 442.0, 10.6, [0.70, 0.75, 0.82, 0.90], "center");
+        GaugeComponents.appendText(buf, typeface, "Driver Thermal Zone", 178.0, 424.0, 11.2, [0.88, 0.90, 0.94, 0.94], "center", 0.04);
+        GaugeComponents.appendText(buf, typeface, config.driverSeatHeatLevel > 0 ? `Seat Heater Level ${config.driverSeatHeatLevel}` : "Seat Heater Off", 178.0, 446.0, 9.4, [0.56, 0.58, 0.64, 0.88], "center", 0.04);
 
+        // Right Passenger Climate Medallion Card
+        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
+            centerX: 1102.0, centerY: 300.0, widthPx: 308.0, heightPx: 416.0, cornerRadiusPx: 22.0,
+            primaryTint: [0.068, 0.071, 0.078, 0.98],
+        });
         GraphicalInterfaceWidgets.appendSeatClimateMedallion(
-            buf, this.hitRegions, typeface, 1102.0, 316.0, 96.0,
+            buf, this.hitRegions, typeface, 1102.0, 286.0, 96.0,
             config.passengerCabinCelsius, config.passengerSeatHeatLevel, config.blowerFanLevel,
             HmiCommand.PassengerTempDown, HmiCommand.PassengerTempUp, HmiCommand.ToggleSeatHeatRight,
             config.hoveredCommand === HmiCommand.PassengerTempDown,
             config.hoveredCommand === HmiCommand.PassengerTempUp,
             accent);
-        GaugeComponents.appendText(buf, typeface, "Passenger zone", 1102.0, 442.0, 10.6, [0.70, 0.75, 0.82, 0.90], "center");
+        GaugeComponents.appendText(buf, typeface, "Passenger Thermal Zone", 1102.0, 424.0, 11.2, [0.88, 0.90, 0.94, 0.94], "center", 0.04);
+        GaugeComponents.appendText(buf, typeface, config.passengerSeatHeatLevel > 0 ? `Seat Heater Level ${config.passengerSeatHeatLevel}` : "Seat Heater Off", 1102.0, 446.0, 9.4, [0.56, 0.58, 0.64, 0.88], "center", 0.04);
 
-        appendRowSettingContainer(buf, typeface, 640.0, 566.0, 1224.0, 92.0, "HEPA cabin filtration & seat warmth", "Tap (-)/(+) on either seat dial or toggle heated bolsters");
+        // Bottom Obsidian Control Deck
+        appendRowSettingContainer(buf, typeface, 640.0, 578.0, 1232.0, 108.0, "HEPA Bioweapon Filtration & Thermal Controls", "Adjust zone setpoints or toggle seat bolster heating to update live thermal heatmap");
         const controls = [
-            { cmd: HmiCommand.ToggleSeatHeatLeft,  cx: 790.0,  w: 138.0, label: "Driver seat heat", on: config.driverSeatHeatLevel > 0, fill: false },
-            { cmd: HmiCommand.ToggleSeatHeatRight, cx: 946.0,  w: 138.0, label: "Pass seat heat",   on: config.passengerSeatHeatLevel > 0, fill: false },
-            { cmd: HmiCommand.FanSpeedStep,        cx: 1122.0, w: 152.0, label: `Blower (${config.blowerFanLevel})`, on: false, fill: true },
+            { cmd: HmiCommand.ToggleSeatHeatLeft,  cx: 790.0,  w: 142.0, label: `Driver Heat (${config.driverSeatHeatLevel})`, on: config.driverSeatHeatLevel > 0, fill: false },
+            { cmd: HmiCommand.ToggleSeatHeatRight, cx: 948.0,  w: 142.0, label: `Pass Heat (${config.passengerSeatHeatLevel})`,   on: config.passengerSeatHeatLevel > 0, fill: false },
+            { cmd: HmiCommand.FanSpeedStep,        cx: 1124.0, w: 156.0, label: `Blower Lv ${config.blowerFanLevel}`, on: false, fill: true },
         ];
         for (const c of controls)
         {
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, c.cmd, {
-                centerX: c.cx, centerY: 566.0, widthPx: c.w, heightPx: 34.0,
+                centerX: c.cx, centerY: 578.0, widthPx: c.w, heightPx: 36.0,
                 labelText: c.label, selectedActive: c.on, filledPrimary: c.fill,
                 hoveredFocus: config.hoveredCommand === c.cmd, accentTint: accent, textScalePx: 10.2,
             });
@@ -2461,100 +2478,6 @@ export class CenterConsoleHmiEncoder
             valueText: `${Math.round(obsDist)}`,
             unitText: "cm",
             showExpandArrow: false,
-        });
-    }
-
-    encodeMediaAcousticsPage(buf, typeface, reading, config, accent)
-    {
-        GraphicalInterfaceWidgets.appendApplicationTopBar(
-            buf, this.hitRegions, typeface, 28.0, 48.0, 1224.0,
-            "Entertainment", "Lossless Bluetooth studio & digital FM tuner",
-            config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
-
-        const track = kAudioPlaylist[config.mediaTrackIndex % kAudioPlaylist.length];
-
-        // Left: Matte-Obsidian Entertainment Medallion + 56-Bar Symmetric Soundwave
-        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 436.0, centerY: 374.0, widthPx: 816.0, heightPx: 540.0, cornerRadiusPx: 28.0,
-            primaryTint: [0.082, 0.085, 0.098, 0.98], secondaryTint: [0.052, 0.054, 0.064, 1.0],
-        });
-
-        GaugeComponents.appendRoundedPanel(buf, {
-            centerX: 436.0, centerY: 244.0, widthPx: 172.0, heightPx: 172.0, cornerRadiusPx: 86.0,
-            borderThicknessPx: 1.5, primaryColor: [0.130, 0.135, 0.152, 0.98], secondaryColor: [0.25, 0.26, 0.30, 0.72],
-        });
-        GaugeComponents.appendOrientedBar(buf, 430.0, 228.0, 430.0, 194.0, 2.0, [0.96, 0.97, 1.0, 0.96], 0.0);
-        GaugeComponents.appendOrientedBar(buf, 450.0, 223.0, 450.0, 189.0, 2.0, [0.96, 0.97, 1.0, 0.96], 0.0);
-        GaugeComponents.appendOrientedBar(buf, 430.0, 194.0, 450.0, 189.0, 2.8, [0.96, 0.97, 1.0, 0.96], 0.0);
-        GaugeComponents.appendRoundedPanel(buf, {
-            centerX: 425.0, centerY: 230.0, widthPx: 13.0, heightPx: 9.5, cornerRadiusPx: 4.7,
-            primaryColor: [0.96, 0.97, 1.0, 0.96], secondaryColor: [0.96, 0.97, 1.0, 0.96],
-        });
-        GaugeComponents.appendRoundedPanel(buf, {
-            centerX: 445.0, centerY: 225.0, widthPx: 13.0, heightPx: 9.5, cornerRadiusPx: 4.7,
-            primaryColor: [0.96, 0.97, 1.0, 0.96], secondaryColor: [0.96, 0.97, 1.0, 0.96],
-        });
-        GaugeComponents.appendText(buf, typeface, "15 Songs ( 1h : 2min )", 436.0, 278.0, 12.8, [0.80, 0.82, 0.88, 0.92], "center");
-
-        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.MediaPrevTrack, {
-            centerX: 256.0, centerY: 298.0, widthPx: 60.0, heightPx: 40.0,
-            labelText: "|<", hoveredFocus: config.hoveredCommand === HmiCommand.MediaPrevTrack, accentTint: accent,
-        });
-        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.MediaNextTrack, {
-            centerX: 616.0, centerY: 298.0, widthPx: 60.0, heightPx: 40.0,
-            labelText: ">|", hoveredFocus: config.hoveredCommand === HmiCommand.MediaNextTrack, accentTint: accent,
-        });
-
-        GaugeComponents.appendText(buf, typeface, `${track.title}  -  ${track.artist}`, 436.0, 372.0, 12.6, [0.95, 0.96, 0.99, 1.0], "center", 0.1);
-        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderMediaProgressScrub, 436.0, 398.0, 280.0, 28.0);
-        GaugeComponents.appendOrientedBar(buf, 296.0, 398.0, 576.0, 398.0, 1.4, [0.24, 0.25, 0.29, 0.90], 0.0);
-        GaugeComponents.appendOrientedBar(buf, 296.0, 398.0, 296.0 + 280.0 * (config.mediaTrackProgress01 ?? 0.38), 398.0, 2.0, [0.97, 0.98, 1.0, 1.0], 0.0);
-
-        GraphicalInterfaceWidgets.appendSymmetricSoundwaveStrip(
-            buf, 436.0, 468.0, 680.0, 68.0,
-            reading.elapsedSeconds ?? 0.0, config.mediaPlaying && !config.mediaMuted, accent);
-
-        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ToggleMediaShuffle, {
-            centerX: 228.0, centerY: 576.0, widthPx: 112.0, heightPx: 42.0,
-            labelText: "Shuffle", selectedActive: config.mediaShuffleEnabled,
-            hoveredFocus: config.hoveredCommand === HmiCommand.ToggleMediaShuffle, accentTint: accent,
-        });
-        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.MediaPlayPause, {
-            centerX: 380.0, centerY: 576.0, widthPx: 148.0, heightPx: 42.0,
-            labelText: config.mediaPlaying ? "Pause" : "Play", filledPrimary: true,
-            hoveredFocus: config.hoveredCommand === HmiCommand.MediaPlayPause, accentTint: accent,
-        });
-        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ToggleMediaMute, {
-            centerX: 524.0, centerY: 576.0, widthPx: 104.0, heightPx: 42.0,
-            labelText: config.mediaMuted ? "Muted" : "Mute", selectedActive: config.mediaMuted,
-            hoveredFocus: config.hoveredCommand === HmiCommand.ToggleMediaMute, accentTint: accent,
-        });
-        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ToggleMediaRepeat, {
-            centerX: 654.0, centerY: 576.0, widthPx: 112.0, heightPx: 42.0,
-            labelText: "Repeat", selectedActive: config.mediaRepeatEnabled,
-            hoveredFocus: config.hoveredCommand === HmiCommand.ToggleMediaRepeat, accentTint: accent,
-        });
-
-        // Right: FM Digital Radio Tuner
-        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 1058.0, centerY: 374.0, widthPx: 388.0, heightPx: 536.0, cornerRadiusPx: 18.0,
-            primaryTint: [0.082, 0.086, 0.100, 0.98], secondaryTint: [1.0, 1.0, 1.0, 0.065],
-        });
-        GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, null, typeface, HmiCommand.None, {
-            centerX: 1058.0, centerY: 196.0, dimensionPx: 64.0, motif: ApplicationIconMotif.RadioDial,
-        });
-        GaugeComponents.appendText(
-            buf, typeface, `${config.radioFrequencyMhz.toFixed(1)} MHz`,
-            1058.0, 286.0, 28.0, [0.97, 0.98, 1.0, 1.0], "center", 0.2);
-        GaugeComponents.appendText(buf, typeface, "DAB+ Digital  ·  Frontier Lounge FM", 1058.0, 326.0, 10.4, accent, "center", 0.1);
-
-        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.RadioStepStationDown, {
-            centerX: 980.0, centerY: 404.0, widthPx: 120.0, heightPx: 36.0,
-            labelText: "<  Seek", hoveredFocus: config.hoveredCommand === HmiCommand.RadioStepStationDown, accentTint: accent, textScalePx: 10.4,
-        });
-        GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.RadioStepStationUp, {
-            centerX: 1136.0, centerY: 404.0, widthPx: 120.0, heightPx: 36.0,
-            labelText: "Seek  >", hoveredFocus: config.hoveredCommand === HmiCommand.RadioStepStationUp, accentTint: accent, textScalePx: 10.4,
         });
     }
 

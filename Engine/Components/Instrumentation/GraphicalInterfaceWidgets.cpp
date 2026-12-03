@@ -3167,82 +3167,94 @@ void GraphicalInterfaceWidgets::AppendVehicleAttitudeInclinometer(
     bool                           IsPitchMode)
 {
     const float R = RadiusPx;
-    RadialArcParameters Ring {};
-    Ring.CenterX = CenterX; Ring.CenterY = CenterY;
-    Ring.InnerRadiusPx = R - 1.2f; Ring.OuterRadiusPx = R;
-    Ring.StartAngleRad = 0.0f; Ring.SweepAngleRad = 2.0f * PiConst;
-    Ring.StartColor = { 0.72f, 0.74f, 0.80f, 0.22f }; Ring.EndColor = Ring.StartColor;
-    ModularGaugeComponents::AppendRadialArc(OutBuffer, Ring);
+    const RgbaColor Accent = IsPitchMode
+        ? RgbaColor { 0.96f, 0.62f, 0.14f, 0.96f }
+        : RgbaColor { 0.92f, 0.18f, 0.28f, 0.96f };
 
-    // Crimson horizon line
-    ModularGaugeComponents::AppendOrientedBar(
-        OutBuffer, CenterX - R * 0.78f, CenterY + R * 0.18f, CenterX + R * 0.78f, CenterY + R * 0.18f,
-        1.4f, { 0.92f, 0.24f, 0.24f, 0.88f }, 0.8f);
+    // Matte obsidian instrument housing with hairline ring
+    PanelBoxParameters Housing {};
+    Housing.CenterX           = CenterX;
+    Housing.CenterY           = CenterY;
+    Housing.WidthPx           = R * 2.0f;
+    Housing.HeightPx          = R * 2.0f;
+    Housing.CornerRadiusPx    = R;
+    Housing.BorderThicknessPx = 1.0f;
+    Housing.PrimaryColor      = { 0.065f, 0.068f, 0.074f, 0.98f };
+    Housing.SecondaryColor    = { 1.0f, 1.0f, 1.0f, 0.075f };
+    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Housing);
 
-    // Tilted wireframe vehicle body along AngleRadians
+    // Subtle inner precision reticle ring
+    RadialArcParameters InnerRing {};
+    InnerRing.CenterX = CenterX; InnerRing.CenterY = CenterY;
+    InnerRing.InnerRadiusPx = R - 14.5f; InnerRing.OuterRadiusPx = R - 13.5f;
+    InnerRing.StartAngleRad = 0.0f; InnerRing.SweepAngleRad = 2.0f * PiConst;
+    InnerRing.StartColor = { 1.0f, 1.0f, 1.0f, 0.06f }; InnerRing.EndColor = InnerRing.StartColor;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, InnerRing);
+
+    // Left & right graduated degree tick scales (-30 deg .. +30 deg)
+    for (int Side = -1; Side <= 1; Side += 2)
+    {
+        for (int Ti = -6; Ti <= 6; ++Ti)
+        {
+            const float A = (Side < 0 ? PiConst : 0.0f) + static_cast<float>(Ti) * (5.0f * PiConst / 180.0f);
+            const bool  Maj = (Ti % 3 == 0);
+            const float R0  = R - (Ti == 0 ? 13.0f : (Maj ? 10.0f : 6.5f));
+            const float R1  = R - 2.0f;
+            ModularGaugeComponents::AppendOrientedBar(
+                OutBuffer,
+                CenterX + std::cos(A) * R0, CenterY + std::sin(A) * R0,
+                CenterX + std::cos(A) * R1, CenterY + std::sin(A) * R1,
+                Ti == 0 ? 1.4f : (Maj ? 1.0f : 0.7f),
+                Ti == 0 ? Accent : RgbaColor { 0.58f, 0.60f, 0.66f, Maj ? 0.52f : 0.26f }, 0.0f);
+        }
+    }
+
+    // Active tilt sweep arc from 0 deg datum to AngleRadians on both edges
+    if (std::fabs(AngleRadians) > 0.008f)
+    {
+        const float A0 = std::min(0.0f, AngleRadians);
+        const float Sw = std::fabs(AngleRadians);
+        RadialArcParameters Arc {};
+        Arc.CenterX = CenterX; Arc.CenterY = CenterY;
+        Arc.InnerRadiusPx = R - 13.5f; Arc.OuterRadiusPx = R - 9.0f;
+        Arc.StartAngleRad = A0; Arc.SweepAngleRad = Sw; Arc.RoundCapsEnabled = true;
+        Arc.StartColor = Accent; Arc.EndColor = Accent;
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, Arc);
+        Arc.StartAngleRad = PiConst + A0;
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, Arc);
+    }
+
+    // Fixed center datum crosshairs
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, CenterX - 8.0f, CenterY, CenterX + 8.0f, CenterY, 0.8f, { 1.0f, 1.0f, 1.0f, 0.24f }, 0.0f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, CenterX, CenterY - 8.0f, CenterX, CenterY + 8.0f, 0.8f, { 1.0f, 1.0f, 1.0f, 0.24f }, 0.0f);
+
+    // Dynamic tilting artificial-horizon bar with luminous end pointers (zero vehicle silhouette!)
     const float C = std::cos(AngleRadians);
     const float S = std::sin(AngleRadians);
-    auto Rot = [&](float lx, float ly, float& ox, float& oy)
-    {
-        ox = CenterX + lx * C - ly * S;
-        oy = (CenterY + R * 0.04f) + lx * S + ly * C;
-    };
+    const float HInner = 16.0f;
+    const float HOuter = R - 13.0f;
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, CenterX - C * HOuter, CenterY - S * HOuter, CenterX - C * HInner, CenterY - S * HInner,
+        1.7f, Accent, 0.4f);
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer, CenterX + C * HInner, CenterY + S * HInner, CenterX + C * HOuter, CenterY + S * HOuter,
+        1.7f, Accent, 0.4f);
+    AppendFilledDisc(OutBuffer, CenterX - C * HOuter, CenterY - S * HOuter, 2.3f, Accent);
+    AppendFilledDisc(OutBuffer, CenterX + C * HOuter, CenterY + S * HOuter, 2.3f, Accent);
 
-    const RgbaColor Wire { 0.88f, 0.90f, 0.95f, 0.92f };
-    if (IsPitchMode)
-    {
-        // Side-profile fastback silhouette
-        const float Pts[6][2] = {
-            { -R * 0.56f,  R * 0.10f },
-            { -R * 0.44f, -R * 0.12f },
-            { -R * 0.14f, -R * 0.28f },
-            {  R * 0.22f, -R * 0.26f },
-            {  R * 0.54f, -R * 0.06f },
-            {  R * 0.56f,  R * 0.10f },
-        };
-        for (int i = 0; i < 5; ++i)
-        {
-            float x0, y0, x1, y1;
-            Rot(Pts[i][0], Pts[i][1], x0, y0);
-            Rot(Pts[i + 1][0], Pts[i + 1][1], x1, y1);
-            ModularGaugeComponents::AppendOrientedBar(OutBuffer, x0, y0, x1, y1, 1.5f, Wire, 0.0f);
-        }
-        float bx0, by0, bx1, by1;
-        Rot(Pts[0][0], Pts[0][1], bx0, by0);
-        Rot(Pts[5][0], Pts[5][1], bx1, by1);
-        ModularGaugeComponents::AppendOrientedBar(OutBuffer, bx0, by0, bx1, by1, 1.3f, Wire, 0.0f);
-    }
-    else
-    {
-        // Rear-profile wide coupe silhouette
-        const float Pts[5][2] = {
-            { -R * 0.44f,  R * 0.10f },
-            { -R * 0.42f, -R * 0.10f },
-            { -R * 0.24f, -R * 0.28f },
-            {  R * 0.24f, -R * 0.28f },
-            {  R * 0.42f, -R * 0.10f },
-        };
-        for (int i = 0; i < 4; ++i)
-        {
-            float x0, y0, x1, y1;
-            Rot(Pts[i][0], Pts[i][1], x0, y0);
-            Rot(Pts[i + 1][0], Pts[i + 1][1], x1, y1);
-            ModularGaugeComponents::AppendOrientedBar(OutBuffer, x0, y0, x1, y1, 1.5f, Wire, 0.0f);
-        }
-        float x0, y0, x1, y1, xb, yb;
-        Rot(Pts[4][0], Pts[4][1], x0, y0);
-        Rot(R * 0.44f, R * 0.10f, x1, y1);
-        Rot(Pts[0][0], Pts[0][1], xb, yb);
-        ModularGaugeComponents::AppendOrientedBar(OutBuffer, x0, y0, x1, y1, 1.5f, Wire, 0.0f);
-        ModularGaugeComponents::AppendOrientedBar(OutBuffer, xb, yb, x1, y1, 1.3f, Wire, 0.0f);
-    }
-
+    // Crisp center numeric degree readout & mode label
     const int Deg = static_cast<int>(std::round(AngleRadians * (180.0f / PiConst)));
-    char DegBuf[20] {};
-    std::snprintf(DegBuf, sizeof(DegBuf), "%s %+d deg", IsPitchMode ? "Pitch" : "Roll", Deg);
+    char DegBuf[16] {};
+    std::snprintf(DegBuf, sizeof(DegBuf), "%+d deg", Deg);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, DegBuf, CenterX, CenterY + R * 0.56f, 9.6f,
-        { 0.90f, 0.92f, 0.96f, 0.94f }, TextHorizontalAlign::Center, 0.04f);
+        OutBuffer, Typeface, IsPitchMode ? "PITCH" : "ROLL", CenterX, CenterY - R * 0.46f, 8.2f,
+        { 0.54f, 0.56f, 0.62f, 0.90f }, TextHorizontalAlign::Center, 0.14f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, DegBuf, CenterX, CenterY + 5.0f, 16.0f,
+        { 0.96f, 0.97f, 0.99f, 1.0f }, TextHorizontalAlign::Center, 0.02f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "0 LEVEL", CenterX, CenterY + R * 0.54f, 7.6f,
+        { 0.44f, 0.46f, 0.52f, 0.82f }, TextHorizontalAlign::Center, 0.08f);
 }
 
 void GraphicalInterfaceWidgets::AppendTopographicElevationCard(
@@ -3315,6 +3327,214 @@ void GraphicalInterfaceWidgets::AppendTopographicElevationCard(
     ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Elevation", Left, Top + 226.0f, 8.8f, { 0.50f, 0.52f, 0.58f, 0.90f }, TextHorizontalAlign::Left, 0.04f);
     ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, AltBuf, Left, Top + 248.0f, 17.5f, { 0.96f, 0.62f, 0.18f, 0.98f }, TextHorizontalAlign::Left, 0.04f);
     ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, RideBuf, Left, Top + 282.0f, 10.2f, { 0.68f, 0.70f, 0.76f, 0.92f }, TextHorizontalAlign::Left, 0.04f);
+}
+
+void GraphicalInterfaceWidgets::AppendWheelThermalGrid(
+    InstrumentPrimitiveBuffer&      OutBuffer,
+    const ProceduralTypefaceSheet&  Typeface,
+    float                           CenterX,
+    float                           CenterY,
+    float                           WidthPx,
+    float                           HeightPx,
+    std::string_view                TitleText,
+    std::string_view                BadgeText,
+    const VehicleInstrumentReading& Reading)
+{
+    SurfaceContainerDescriptor Card {};
+    Card.CenterX        = CenterX;
+    Card.CenterY        = CenterY;
+    Card.WidthPx        = WidthPx;
+    Card.HeightPx       = HeightPx;
+    Card.CornerRadiusPx = 20.0f;
+    Card.PrimaryTint    = { 0.075f, 0.078f, 0.085f, 0.98f };
+    AppendSurfaceContainer(OutBuffer, Card);
+
+    const float Left = CenterX - 0.5f * WidthPx;
+    const float Top  = CenterY - 0.5f * HeightPx;
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, TitleText, Left + 18.0f, Top + 24.0f, 12.4f, { 0.94f, 0.95f, 0.97f, 1.0f }, TextHorizontalAlign::Left, 0.02f);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, BadgeText, Left + WidthPx - 18.0f, Top + 24.0f, 9.6f, { 0.22f, 0.86f, 0.66f, 0.95f }, TextHorizontalAlign::Right, 0.06f);
+
+    static constexpr const char* kTags[4] = { "FL", "FR", "RL", "RR" };
+    static constexpr float kDefKpa[4]     = { 238.0f, 238.0f, 235.0f, 236.0f };
+    static constexpr float kDefTemp[4]    = { 84.0f, 86.0f, 82.0f, 83.0f };
+
+    const float Gap     = 10.0f;
+    const float PadX    = 16.0f;
+    const float HeaderH = 38.0f;
+    const float CellW   = (WidthPx - PadX * 2.0f - Gap) * 0.5f;
+    const float CellH   = (HeightPx - HeaderH - 16.0f - Gap) * 0.5f;
+
+    for (size_t I = 0u; I < 4u; ++I)
+    {
+        const size_t Col = I % 2u;
+        const size_t Row = I / 2u;
+        const float CellCx = Left + PadX + CellW * 0.5f + static_cast<float>(Col) * (CellW + Gap);
+        const float CellCy = Top + HeaderH + CellH * 0.5f + static_cast<float>(Row) * (CellH + Gap);
+
+        const float Kpa   = (Reading.Corners[I].PressureBar > 0.5f) ? (Reading.Corners[I].PressureBar * 100.0f) : kDefKpa[I];
+        const float TempC = (Reading.Corners[I].TreadTemperatureCelsius > 25.0f) ? Reading.Corners[I].TreadTemperatureCelsius : kDefTemp[I];
+        const float T01   = std::clamp((TempC - 45.0f) / 55.0f, 0.0f, 1.0f);
+        const RgbaColor ThermalCol = (T01 > 0.65f)
+            ? RgbaColor { 0.96f, 0.54f, 0.16f, 0.96f }
+            : (T01 > 0.35f ? RgbaColor { 0.22f, 0.86f, 0.66f, 0.96f } : RgbaColor { 0.16f, 0.74f, 0.96f, 0.96f });
+
+        PanelBoxParameters Cell {};
+        Cell.CenterX           = CellCx;
+        Cell.CenterY           = CellCy;
+        Cell.WidthPx           = CellW;
+        Cell.HeightPx          = CellH;
+        Cell.CornerRadiusPx    = 14.0f;
+        Cell.BorderThicknessPx = 1.0f;
+        Cell.PrimaryColor      = { 0.105f, 0.110f, 0.120f, 0.96f };
+        Cell.SecondaryColor    = { 1.0f, 1.0f, 1.0f, 0.055f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Cell);
+
+        const float CLeft  = CellCx - CellW * 0.5f + 11.0f;
+        const float CRight = CellCx + CellW * 0.5f - 11.0f;
+        const bool  Compact = (CellH < 78.0f);
+        const float CTop   = CellCy - CellH * 0.5f + (Compact ? 14.0f : 18.0f);
+        char TempBuf[16] {};
+        char KpaBuf[16]  {};
+        std::snprintf(TempBuf, sizeof(TempBuf), "%d C", static_cast<int>(std::round(TempC)));
+        std::snprintf(KpaBuf,  sizeof(KpaBuf),  "%d kPa", static_cast<int>(std::round(Kpa)));
+
+        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, kTags[I], CLeft, CTop, Compact ? 8.4f : 9.6f, { 0.58f, 0.60f, 0.66f, 0.92f }, TextHorizontalAlign::Left, 0.08f);
+        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, TempBuf, CRight, CTop, Compact ? 8.8f : 10.2f, ThermalCol, TextHorizontalAlign::Right, 0.03f);
+        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, KpaBuf, CLeft, CellCy + (Compact ? 4.0f : 6.0f), Compact ? 11.6f : 14.6f, { 0.95f, 0.96f, 0.98f, 1.0f }, TextHorizontalAlign::Left, 0.02f);
+
+        const float BarW  = CellW - 22.0f;
+        const float BarY  = CellCy + CellH * 0.5f - (Compact ? 8.0f : 12.0f);
+        const float FillW = std::max(8.0f, BarW * std::clamp(T01, 0.18f, 1.0f));
+        PanelBoxParameters BgBar {};
+        BgBar.CenterX = CellCx; BgBar.CenterY = BarY; BgBar.WidthPx = BarW; BgBar.HeightPx = 4.0f; BgBar.CornerRadiusPx = 2.0f;
+        BgBar.PrimaryColor = { 0.18f, 0.19f, 0.21f, 0.92f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, BgBar);
+
+        PanelBoxParameters FgBar {};
+        FgBar.CenterX = CLeft + FillW * 0.5f; FgBar.CenterY = BarY; FgBar.WidthPx = FillW; FgBar.HeightPx = 4.0f; FgBar.CornerRadiusPx = 2.0f;
+        FgBar.PrimaryColor = ThermalCol;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, FgBar);
+    }
+}
+
+void GraphicalInterfaceWidgets::AppendCabinThermalHeatmap(
+    InstrumentPrimitiveBuffer&     OutBuffer,
+    const ProceduralTypefaceSheet& Typeface,
+    float                          CenterX,
+    float                          CenterY,
+    float                          WidthPx,
+    float                          HeightPx,
+    float                          DriverTempC,
+    float                          PassengerTempC,
+    float                          RearTempC,
+    uint32_t                       DriverSeatHeat,
+    uint32_t                       PassengerSeatHeat,
+    uint32_t                       FanLevel)
+{
+    const float Top   = CenterY - 0.5f * HeightPx;
+    const float Fan01 = std::clamp(static_cast<float>(FanLevel) / 7.0f, 0.15f, 1.0f);
+
+    auto TempToRgb = [](float Tc) -> RgbaColor
+    {
+        const float U = std::clamp((Tc - 16.0f) / 12.0f, 0.0f, 1.0f);
+        if (U < 0.35f)
+        {
+            const float K = U / 0.35f;
+            return { 0.06f + 0.08f * K, 0.62f + 0.22f * K, 0.96f - 0.04f * K, 1.0f };
+        }
+        if (U < 0.62f)
+        {
+            const float K = (U - 0.35f) / 0.27f;
+            return { 0.14f + 0.42f * K, 0.84f + 0.02f * K, 0.92f - 0.50f * K, 1.0f };
+        }
+        const float K = (U - 0.62f) / 0.38f;
+        return { 0.56f + 0.40f * K, 0.86f - 0.58f * K, 0.42f - 0.26f * K, 1.0f };
+    };
+
+    auto AppendPlume = [&](float Px, float Py, float RadiusPx, float Tc, float Intensity)
+    {
+        const RgbaColor Base = TempToRgb(Tc);
+        static constexpr float kScales[5] = { 1.00f, 0.78f, 0.56f, 0.36f, 0.19f };
+        static constexpr float kAlphas[5] = { 0.07f, 0.12f, 0.18f, 0.24f, 0.28f };
+        for (int Ri = 0; Ri < 5; ++Ri)
+        {
+            const float R = RadiusPx * kScales[Ri];
+            PanelBoxParameters Disc {};
+            Disc.CenterX        = Px;
+            Disc.CenterY        = Py;
+            Disc.WidthPx        = R * 2.0f;
+            Disc.HeightPx       = R * 1.75f;
+            Disc.CornerRadiusPx = R * 0.88f;
+            Disc.PrimaryColor   = { Base.Red, Base.Green, Base.Blue, kAlphas[Ri] * Intensity };
+            ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Disc);
+        }
+    };
+
+    const float ZFrontY = CenterY - HeightPx * 0.12f;
+    const float ZRearY  = CenterY + HeightPx * 0.20f;
+    const float ZLeftX  = CenterX - WidthPx * 0.18f;
+    const float ZRightX = CenterX + WidthPx * 0.18f;
+    const float BaseR   = std::min(WidthPx, HeightPx) * 0.30f;
+
+    AppendPlume(ZLeftX,  ZFrontY, BaseR * (0.95f + 0.20f * Fan01), DriverTempC,    1.0f);
+    AppendPlume(ZRightX, ZFrontY, BaseR * (0.95f + 0.20f * Fan01), PassengerTempC, 1.0f);
+    AppendPlume(ZLeftX,  ZRearY,  BaseR * 0.84f, 0.65f * DriverTempC    + 0.35f * RearTempC, 0.80f);
+    AppendPlume(ZRightX, ZRearY,  BaseR * 0.84f, 0.65f * PassengerTempC + 0.35f * RearTempC, 0.80f);
+
+    if (DriverSeatHeat > 0u)
+        AppendPlume(ZLeftX,  ZFrontY + 14.0f, BaseR * 0.44f, 24.5f + static_cast<float>(DriverSeatHeat) * 1.2f, 0.85f + static_cast<float>(DriverSeatHeat) * 0.15f);
+    if (PassengerSeatHeat > 0u)
+        AppendPlume(ZRightX, ZFrontY + 14.0f, BaseR * 0.44f, 24.5f + static_cast<float>(PassengerSeatHeat) * 1.2f, 0.85f + static_cast<float>(PassengerSeatHeat) * 0.15f);
+
+    auto DrawZonePill = [&](float Px, float Py, std::string_view Label, float TempVal, uint32_t HeatLvl)
+    {
+        const RgbaColor Col = TempToRgb(TempVal);
+        PanelBoxParameters Pill {};
+        Pill.CenterX           = Px;
+        Pill.CenterY           = Py;
+        Pill.WidthPx           = 98.0f;
+        Pill.HeightPx          = 44.0f;
+        Pill.CornerRadiusPx    = 14.0f;
+        Pill.BorderThicknessPx = 1.0f;
+        Pill.PrimaryColor      = { 0.06f, 0.065f, 0.072f, 0.82f };
+        Pill.SecondaryColor    = { Col.Red, Col.Green, Col.Blue, 0.55f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Pill);
+
+        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, Label, Px, Py - 7.0f, 8.2f, { 0.64f, 0.66f, 0.72f, 0.95f }, TextHorizontalAlign::Center, 0.08f);
+        char ValBuf[24] {};
+        if (HeatLvl > 0u)
+            std::snprintf(ValBuf, sizeof(ValBuf), "%.1f C  H%u", TempVal, HeatLvl);
+        else
+            std::snprintf(ValBuf, sizeof(ValBuf), "%.1f C", TempVal);
+        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, ValBuf, Px, Py + 11.0f, 11.8f, Col, TextHorizontalAlign::Center, 0.02f);
+    };
+
+    DrawZonePill(ZLeftX,  ZFrontY,        "DRIVER",    DriverTempC,    DriverSeatHeat);
+    DrawZonePill(ZRightX, ZFrontY,        "PASSENGER", PassengerTempC, PassengerSeatHeat);
+    DrawZonePill(ZLeftX,  ZRearY + 6.0f,  "REAR L",    0.65f * DriverTempC    + 0.35f * RearTempC, 0u);
+    DrawZonePill(ZRightX, ZRearY + 6.0f,  "REAR R",    0.65f * PassengerTempC + 0.35f * RearTempC, 0u);
+
+    // Bottom Thermal Spectrum Legend Bar (16 C -> 22 C -> 28 C)
+    const float LegW = std::min(WidthPx - 56.0f, 340.0f);
+    const float LegY = Top + HeightPx - 22.0f;
+    static constexpr int kSegs = 12;
+    const float SegW = LegW / static_cast<float>(kSegs);
+    for (int Si = 0; Si < kSegs; ++Si)
+    {
+        const float TSample = 16.0f + (static_cast<float>(Si) + 0.5f) * (12.0f / static_cast<float>(kSegs));
+        const RgbaColor Col = TempToRgb(TSample);
+        PanelBoxParameters Seg {};
+        Seg.CenterX        = CenterX - LegW * 0.5f + (static_cast<float>(Si) + 0.5f) * SegW;
+        Seg.CenterY        = LegY;
+        Seg.WidthPx        = SegW + 1.0f;
+        Seg.HeightPx       = 6.0f;
+        Seg.CornerRadiusPx = 3.0f;
+        Seg.PrimaryColor   = { Col.Red, Col.Green, Col.Blue, 0.92f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Seg);
+    }
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "16 C COOL",     CenterX - LegW * 0.5f, LegY - 11.0f, 8.2f, { 0.16f, 0.78f, 0.98f, 0.92f }, TextHorizontalAlign::Left,   0.06f);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "22 C BALANCED", CenterX,               LegY - 11.0f, 8.2f, { 0.34f, 0.88f, 0.68f, 0.92f }, TextHorizontalAlign::Center, 0.06f);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "28 C WARM",     CenterX + LegW * 0.5f, LegY - 11.0f, 8.2f, { 0.96f, 0.42f, 0.24f, 0.92f }, TextHorizontalAlign::Right,  0.06f);
 }
 
 } // namespace Frontier::Components::Instrumentation

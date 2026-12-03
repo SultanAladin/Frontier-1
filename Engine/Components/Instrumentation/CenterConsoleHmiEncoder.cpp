@@ -99,9 +99,9 @@ struct MarketPackageListing
 
 constexpr std::array<MarketPackageListing, 6u> kMarketPackages {{
     { "Track Chrono Pro",     "Frontier Motorsport",  "4.9     |  48 MB",  1u, ApplicationIconMotif::ChronoGauge },
-    { "Tidal Lossless HiFi",  "TIDAL Audio",          "4.8     |  64 MB",  2u, ApplicationIconMotif::HeadphoneAudio },
+    { "Aero Telemetry Pro",   "Frontier Dynamics",    "4.8     |  64 MB",  2u, ApplicationIconMotif::VehicleSliders },
     { "Alpine Weather Radar", "MeteoSwiss Labs",      "4.7     |  39 MB",  1u, ApplicationIconMotif::WeatherSunCloud },
-    { "Cinema Lounge HDR",    "Dolby Cabin Media",    "4.9     |  92 MB",  2u, ApplicationIconMotif::VideoCinema },
+    { "Thermal Cabin Lab",    "Climate Systems",      "4.9     |  42 MB",  2u, ApplicationIconMotif::ClimateBreeze },
     { "PlugShare Route EV",   "Recargo Network",      "4.8     |  51 MB",  1u, ApplicationIconMotif::ChargingBolt },
     { "V2X Hazard Shield",    "Autotalks Safety",     "4.9     |  34 MB",  1u, ApplicationIconMotif::RadarShield },
 }};
@@ -544,7 +544,7 @@ void CenterConsoleHmiEncoder::EncodeSurface(
             EncodeCameraTelemetryPage(OutBuffer, Typeface, Reading, Configuration);
             break;
         case HmiPageCategory::MediaAcoustics:
-            EncodeMediaAcousticsPage(OutBuffer, Typeface, Reading, Configuration);
+            EncodeAppLauncherPage(OutBuffer, Typeface, Reading, Configuration);
             break;
         case HmiPageCategory::VehicleDynamics:
         default:
@@ -625,19 +625,19 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
 
     static constexpr std::array<HomeIconEntry, 12u> kHomeApps {{
         // Row 0
-        { ApplicationIconMotif::VehicleSliders,     "Car settings",    HmiTouchCommand::LaunchCarCustomizerApp,  false },
+        { ApplicationIconMotif::VehicleSliders,     "Suspension",      HmiTouchCommand::LaunchCarCustomizerApp,  false },
         { ApplicationIconMotif::RoutePin,           "Maps",            HmiTouchCommand::SelectPageNavigation,    false },
         { ApplicationIconMotif::PrismMarket,        "Play Store",      HmiTouchCommand::LaunchApplicationMarket, false },
         { ApplicationIconMotif::EditorialLayers,    "Discover",        HmiTouchCommand::LaunchEditorialFeedApp,  true  },
         { ApplicationIconMotif::ArcadeGamepad,      "Game center",     HmiTouchCommand::LaunchArcadeGameApp,     false },
-        { ApplicationIconMotif::HeadphoneAudio,     "Bluetooth music", HmiTouchCommand::SelectPageMedia,         false },
+        { ApplicationIconMotif::RadarShield,        "Sensors",         HmiTouchCommand::SelectPageCamera,        false },
         // Row 1
         { ApplicationIconMotif::ClimateBreeze,      "Climate",         HmiTouchCommand::SelectPageClimate,       false },
         { ApplicationIconMotif::MessengerBubble,    "Messenger",       HmiTouchCommand::LaunchMessagingApp,      true  },
         { ApplicationIconMotif::AppearanceSwatches, "Themes",          HmiTouchCommand::LaunchAppearanceApp,     false },
         { ApplicationIconMotif::FolderDirectory,    "Files",           HmiTouchCommand::LaunchStorageFilesApp,   false },
-        { ApplicationIconMotif::CameraAperture,     "Cameras",         HmiTouchCommand::SelectPageCamera,        false },
-        { ApplicationIconMotif::ChronoGauge,        "Performance",     HmiTouchCommand::SelectPageDynamics,      false },
+        { ApplicationIconMotif::CameraAperture,     "360 Optics",      HmiTouchCommand::SelectPageCamera,        false },
+        { ApplicationIconMotif::ChronoGauge,        "Chassis",         HmiTouchCommand::SelectPageDynamics,      false },
     }};
 
     if (!Configuration.LauncherAllAppsOpen)
@@ -654,24 +654,12 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
             OutBuffer, Typeface, "Mon, Nov 30  |  97.5 kPa  |  36.4 M",
             48.0f, 104.0f, 10.2f, { 0.58f, 0.60f, 0.66f, 0.90f }, TextHorizontalAlign::Left, 0.04f);
 
-        // Top-right Ref 4 compact TPMS schematic card (tap to open Chassis & Drivetrain)
-        GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::SelectPageDynamics, 1148.0f, 134.0f, 212.0f, 138.0f);
-        SurfaceContainerDescriptor TpmsMini {};
-        TpmsMini.CenterX            = 1148.0f;
-        TpmsMini.CenterY            = 134.0f;
-        TpmsMini.WidthPx            = 212.0f;
-        TpmsMini.HeightPx           = 138.0f;
-        TpmsMini.CornerRadiusPx     = 20.0f;
-        TpmsMini.OutlineThicknessPx = (Configuration.HoveredCommand == HmiTouchCommand::SelectPageDynamics) ? 1.2f : 1.0f;
-        TpmsMini.PrimaryTint        = { 0.068f, 0.071f, 0.078f, 0.88f };
-        TpmsMini.SecondaryTint      = (Configuration.HoveredCommand == HmiTouchCommand::SelectPageDynamics)
-            ? RgbaColor{ 1.0f, 1.0f, 1.0f, 0.16f } : RgbaColor{ 1.0f, 1.0f, 1.0f, 0.055f };
-        GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, TpmsMini);
-        GraphicalInterfaceWidgets::AppendTopDownTpmsBlueprint(
-            OutBuffer, Typeface, 1148.0f, 134.0f, 0.62f,
-            false, true, true, Reading.ElapsedSeconds, Reading);
+        // Top-right car-free 2x2 Tyre TPMS & Thermal telemetry card (tap to open 3D Ghost Wireframe Chassis)
+        GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::SelectPageDynamics, 1114.0f, 146.0f, 282.0f, 180.0f);
+        GraphicalInterfaceWidgets::AppendWheelThermalGrid(
+            OutBuffer, Typeface, 1114.0f, 146.0f, 282.0f, 180.0f, "Tyre TPMS", "AWD", Reading);
 
-        // Minimal obsidian quick pills below the 3D ControlVehicle stage
+        // Minimal obsidian quick pills below the 3D ControlVehicle stage (zero Media widgets!)
         static constexpr std::array<const char*, 4u> kBeamShort {{
             "Lights: Off", "Lights: Low", "Lights: Matrix", "Lights: Laser"
         }};
@@ -693,7 +681,7 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
         ChassisPill.CenterY      = 498.0f;
         ChassisPill.WidthPx      = 136.0f;
         ChassisPill.HeightPx     = 30.0f;
-        ChassisPill.LabelText    = "Chassis & X-Ray";
+        ChassisPill.LabelText    = "3D Wireframe";
         ChassisPill.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::SelectPageDynamics);
         ChassisPill.AccentTint   = Accent;
         ChassisPill.TextScalePx  = 10.0f;
@@ -716,27 +704,24 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
             OutBuffer, Typeface, StageCaption,
             640.0f, 498.0f, 10.0f, { 0.58f, 0.60f, 0.66f, 0.88f }, TextHorizontalAlign::Center, 0.04f);
 
-        static constexpr std::array<const char*, 3u> kMiniTracks {{
-            "Midnight City", "Solaris Horizon", "Nightcall"
-        }};
-        char MediaMiniLabel[48] {};
+        char ClimateMiniLabel[48] {};
         std::snprintf(
-            MediaMiniLabel, sizeof(MediaMiniLabel), "%s  |  %s",
-            Configuration.MediaPlaying ? "Playing" : "Paused",
-            kMiniTracks[Configuration.MediaTrackIndex % 3u]);
+            ClimateMiniLabel, sizeof(ClimateMiniLabel), "Thermal  |  %.1f / %.1f C",
+            Configuration.DriverTempCelsius,
+            Configuration.PassengerTempCelsius);
 
-        CommandCapsuleDescriptor MediaPill {};
-        MediaPill.CenterX        = 1056.0f;
-        MediaPill.CenterY        = 498.0f;
-        MediaPill.WidthPx        = 204.0f;
-        MediaPill.HeightPx       = 30.0f;
-        MediaPill.LabelText      = MediaMiniLabel;
-        MediaPill.SelectedActive = Configuration.MediaPlaying;
-        MediaPill.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ToggleMediaPlayback);
-        MediaPill.AccentTint     = Accent;
-        MediaPill.TextScalePx    = 9.8f;
+        CommandCapsuleDescriptor ClimatePill {};
+        ClimatePill.CenterX        = 1056.0f;
+        ClimatePill.CenterY        = 498.0f;
+        ClimatePill.WidthPx        = 196.0f;
+        ClimatePill.HeightPx       = 30.0f;
+        ClimatePill.LabelText      = ClimateMiniLabel;
+        ClimatePill.SelectedActive = false;
+        ClimatePill.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::SelectPageClimate);
+        ClimatePill.AccentTint     = Accent;
+        ClimatePill.TextScalePx    = 9.8f;
         GraphicalInterfaceWidgets::AppendCommandCapsule(
-            OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ToggleMediaPlayback, MediaPill);
+            OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::SelectPageClimate, ClimatePill);
 
         // Interactive Home / All-Apps page indicator dots (y = 538)
         GraphicalInterfaceWidgets::RegisterInteractiveZone(
@@ -784,10 +769,10 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
         };
         static constexpr std::array<DockEntry, 6u> kDockItems {{
             { ApplicationIconMotif::RoutePin,        HmiTouchCommand::SelectPageNavigation,    392.0f, false },
-            { ApplicationIconMotif::VehicleSliders,  HmiTouchCommand::LaunchCarCustomizerApp,  482.0f, false },
-            { ApplicationIconMotif::PrismMarket,     HmiTouchCommand::LaunchApplicationMarket, 572.0f, false },
+            { ApplicationIconMotif::ChronoGauge,     HmiTouchCommand::SelectPageDynamics,      482.0f, false },
+            { ApplicationIconMotif::VehicleSliders,  HmiTouchCommand::LaunchCarCustomizerApp,  572.0f, false },
             { ApplicationIconMotif::MessengerBubble, HmiTouchCommand::LaunchMessagingApp,      662.0f, true  },
-            { ApplicationIconMotif::HeadphoneAudio,  HmiTouchCommand::SelectPageMedia,         752.0f, false },
+            { ApplicationIconMotif::CameraAperture,  HmiTouchCommand::SelectPageCamera,        752.0f, false },
             { ApplicationIconMotif::AppDrawerDots,   HmiTouchCommand::OpenAllAppsDrawer,       876.0f, false },
         }};
 
@@ -914,24 +899,22 @@ void CenterConsoleHmiEncoder::EncodeVehicleCustomizerPage(
         OutBuffer, Typeface, 154.0f, 274.0f, 256.0f, 332.0f,
         97.5f, 36.4f + static_cast<float>(ShownMm) * 0.01f, ShownMm, Reading.ElapsedSeconds);
 
-    // Right floating Ref 4 TPMS Mini + Ref 5 Live Attitude Inclinometer
-    SurfaceContainerDescriptor TpmsBox {};
-    TpmsBox.CenterX = 1126.0f; TpmsBox.CenterY = 184.0f;
-    TpmsBox.WidthPx = 256.0f;  TpmsBox.HeightPx = 148.0f;
-    TpmsBox.CornerRadiusPx = 20.0f;
-    TpmsBox.PrimaryTint = { 0.068f, 0.071f, 0.078f, 0.90f };
-    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, TpmsBox);
-    GraphicalInterfaceWidgets::AppendTopDownTpmsBlueprint(
-        OutBuffer, Typeface, 1126.0f, 184.0f, 0.66f,
-        (Sec == 2u), (Sec != 2u), true, Reading.ElapsedSeconds, Reading);
+    // Right floating Car-Free 2x2 Corner TPMS + Vehicle-Free Live Attitude Inclinometer
+    char RideBadge[20] {};
+    std::snprintf(RideBadge, sizeof(RideBadge), "%+d mm", ShownMm);
+    GraphicalInterfaceWidgets::AppendWheelThermalGrid(
+        OutBuffer, Typeface, 1126.0f, 184.0f, 256.0f, 168.0f, "Corner TPMS", RideBadge, Reading);
 
-    SurfaceContainerDescriptor AttBox = TpmsBox;
-    AttBox.CenterY = 356.0f; AttBox.HeightPx = 172.0f;
+    SurfaceContainerDescriptor AttBox {};
+    AttBox.CenterX = 1126.0f; AttBox.CenterY = 368.0f;
+    AttBox.WidthPx = 256.0f;  AttBox.HeightPx = 172.0f;
+    AttBox.CornerRadiusPx = 20.0f;
+    AttBox.PrimaryTint = { 0.068f, 0.071f, 0.078f, 0.90f };
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, AttBox);
     const float LivePitch = (static_cast<float>(ShownMm) / 45.0f) * 0.08f
         + 0.03f * std::sin(static_cast<float>(Reading.ElapsedSeconds) * 0.8f);
     GraphicalInterfaceWidgets::AppendVehicleAttitudeInclinometer(
-        OutBuffer, Typeface, 1126.0f, 356.0f, 64.0f, LivePitch, (Sec == 1u));
+        OutBuffer, Typeface, 1126.0f, 368.0f, 64.0f, LivePitch, (Sec == 1u));
 
     // BOTTOM OBSIDIAN CONTROL DECK (y = 486..636)
     SurfaceContainerDescriptor Deck {};
@@ -1356,7 +1339,7 @@ void CenterConsoleHmiEncoder::EncodeApplicationMarketPage(
         Configuration.MarketCategoryIndex == 1u, Configuration.HoveredCommand == HmiTouchCommand::MarketFilterDriving, Accent);
     GraphicalInterfaceWidgets::AppendFilterChip(
         OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::MarketFilterMedia,
-        1140.0f, 72.0f, 168.0f, 38.0f, "Media & audio",
+        1140.0f, 72.0f, 168.0f, 38.0f, "Chassis & Cabin",
         Configuration.MarketCategoryIndex == 2u, Configuration.HoveredCommand == HmiTouchCommand::MarketFilterMedia, Accent);
 
     // Featured Spotlight Banner (x = 28..1252, y = 108..232)
@@ -1374,17 +1357,17 @@ void CenterConsoleHmiEncoder::EncodeApplicationMarketPage(
     FeaturedIcon.CenterX     = 94.0f;
     FeaturedIcon.CenterY     = 170.0f;
     FeaturedIcon.DimensionPx = 76.0f;
-    FeaturedIcon.Motif       = ApplicationIconMotif::HeadphoneAudio;
+    FeaturedIcon.Motif       = ApplicationIconMotif::VehicleSliders;
     GraphicalInterfaceWidgets::AppendSquircleApplicationIcon(OutBuffer, nullptr, Typeface, HmiTouchCommand::None, FeaturedIcon);
 
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Editors' Choice  |  Spatial Cabin Audio",
+        OutBuffer, Typeface, "Editors' Choice  |  3D Suspension Telemetry",
         152.0f, 144.0f, 9.8f, { 0.52f, 0.84f, 0.94f, 0.92f }, TextHorizontalAlign::Left, 0.1f);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Tidal Lossless HiFi  -  24-bit Studio Masters",
+        OutBuffer, Typeface, "Aero Telemetry Pro  -  Live 3D Coilover & Chassis Studio",
         152.0f, 170.0f, 14.2f, { 0.96f, 0.97f, 0.99f, 1.0f }, TextHorizontalAlign::Left, 0.1f);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Stream uncompressed FLAC & Dolby Atmos directly to the 24-channel soundstage.",
+        OutBuffer, Typeface, "Real-time holographic chassis wireframe, helical coil springs & 4-zone cabin thermal map.",
         152.0f, 194.0f, 10.2f, { 0.68f, 0.74f, 0.84f, 0.90f }, TextHorizontalAlign::Left, 0.08f);
 
     const bool Slot1Installed   = (Configuration.MarketInstalledMask & (1u << 1u)) != 0u;
@@ -2613,16 +2596,15 @@ void CenterConsoleHmiEncoder::EncodeVehicleDynamicsPage(
     //================================================================================================================
     // FLAGSHIP CHASSIS, DRIVETRAIN, WHEELS & SENSORS APPLICATION (Ref 0bab2767 + Refs 1, 2, 3, 4, 5)
     //================================================================================================================
-    static constexpr GraphicalInterfaceWidgets::PillTabEntry kTabs[6] = {
+    static constexpr GraphicalInterfaceWidgets::PillTabEntry kTabs[5] = {
         { "Chassis & Drivetrain", HmiTouchCommand::SelectPageDynamics,     148.0f },
         { "Suspension",           HmiTouchCommand::LaunchCarCustomizerApp,  98.0f },
         { "Sensors",              HmiTouchCommand::SelectPageCamera,        84.0f },
         { "Climate",              HmiTouchCommand::SelectPageClimate,       82.0f },
-        { "Media",                HmiTouchCommand::SelectPageMedia,         74.0f },
         { "Home",                 HmiTouchCommand::OpenAndroidHomeScreen,   72.0f },
     };
     GraphicalInterfaceWidgets::AppendPillNavigationTabs(
-        OutBuffer, &HitRegions_, Typeface, 24.0f, 58.0f, kTabs, 6u, 0u, Configuration.HoveredCommand);
+        OutBuffer, &HitRegions_, Typeface, 24.0f, 58.0f, kTabs, 5u, 0u, Configuration.HoveredCommand);
 
     static constexpr const char* kModeNames[4] = { "Comfort", "Sport", "Track", "Drift" };
     static constexpr HmiTouchCommand kModeCmds[4] = {
@@ -2691,33 +2673,18 @@ void CenterConsoleHmiEncoder::EncodeVehicleDynamicsPage(
         OutBuffer, Typeface, 640.0f, 356.0f, 196.0f, 460.0f, 492.0f,
         TorqueFrac, GripFrac, "TORQUE", "TRACTION");
 
-    const bool IsBlueprint = (ModeIdx == 2u || ModeIdx == 3u);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface,
-        IsBlueprint ? "HOLOGRAPHIC X-RAY DRIVETRAIN" : "ACTIVE LASER-SCAN CHASSIS",
-        640.0f, 114.0f, 9.2f, { 0.56f, 0.58f, 0.64f, 0.90f }, TextHorizontalAlign::Center, 0.14f);
+        "3D HOLOGRAPHIC GHOST WIREFRAME CHASSIS",
+        640.0f, 114.0f, 9.2f, { 0.28f, 0.88f, 0.96f, 0.92f }, TextHorizontalAlign::Center, 0.14f);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Drag to orbit 3D  |  Select Track / Drift for full blueprint",
+        OutBuffer, Typeface, "Real 3D wireframe shell  |  3D AWD drivetrain & coilovers  |  Drag to orbit",
         640.0f, 610.0f, 9.0f, { 0.48f, 0.50f, 0.56f, 0.88f }, TextHorizontalAlign::Center, 0.04f);
 
-    // RIGHT SCHEMATIC COLUMN (Refs 2, 4, 5)
-    SurfaceContainerDescriptor TpmsCard {};
-    TpmsCard.CenterX = 1080.0f; TpmsCard.CenterY = 266.0f;
-    TpmsCard.WidthPx = 352.0f; TpmsCard.HeightPx = 356.0f;
-    TpmsCard.CornerRadiusPx = 22.0f;
-    TpmsCard.PrimaryTint = { 0.070f, 0.073f, 0.080f, 0.98f };
-    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, TpmsCard);
-
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Drivetrain & Tyre Thermal", 924.0f, 112.0f, 11.2f,
-        { 0.88f, 0.90f, 0.94f, 0.96f }, TextHorizontalAlign::Left, 0.04f);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "AWD", 1236.0f, 112.0f, 9.2f,
-        { 0.24f, 0.86f, 0.62f, 0.92f }, TextHorizontalAlign::Right, 0.06f);
-
-    GraphicalInterfaceWidgets::AppendTopDownTpmsBlueprint(
-        OutBuffer, Typeface, 1080.0f, 278.0f, 1.32f,
-        true, false, true, Reading.ElapsedSeconds, Reading);
+    // RIGHT TELEMETRY COLUMN — Car-Free Per-Wheel Thermal & TPMS Grid + Vehicle-Free Roll & Pitch Dials
+    GraphicalInterfaceWidgets::AppendWheelThermalGrid(
+        OutBuffer, Typeface, 1080.0f, 266.0f, 352.0f, 356.0f,
+        "Tyre Thermal & TPMS", "AWD 42:58", Reading);
 
     SurfaceContainerDescriptor AttCard {};
     AttCard.CenterX = 1080.0f; AttCard.CenterY = 548.0f;
@@ -2738,72 +2705,101 @@ void CenterConsoleHmiEncoder::EncodeCabinClimatePage(
     const VehicleInstrumentReading&    Reading,
     const HmiInteractiveConfiguration& Configuration)
 {
+    (void)Reading;
     const RgbaColor Accent = GraphicalInterfaceWidgets::QueryAmbientAccentTint(Configuration.CabinAmbientColorIndex);
-    GraphicalInterfaceWidgets::AppendApplicationTopBar(
-        OutBuffer, HitRegions_, Typeface, 28.0f, 48.0f, 1224.0f,
-        "Climate", "Dual-zone seat thermal arcs & 3D cabin airflow",
-        Configuration.HoveredCommand == HmiTouchCommand::AndroidNavigateBack, Accent);
 
-    // Center 3D ControlVehicle X-Ray Cabin Airflow Stage
+    static constexpr GraphicalInterfaceWidgets::PillTabEntry kTabs[5] = {
+        { "Cabin Climate",        HmiTouchCommand::SelectPageClimate,      122.0f },
+        { "Chassis & Drivetrain", HmiTouchCommand::SelectPageDynamics,     148.0f },
+        { "Suspension",           HmiTouchCommand::LaunchCarCustomizerApp,  98.0f },
+        { "Sensors",              HmiTouchCommand::SelectPageCamera,        84.0f },
+        { "Home",                 HmiTouchCommand::OpenAndroidHomeScreen,   72.0f },
+    };
+    GraphicalInterfaceWidgets::AppendPillNavigationTabs(
+        OutBuffer, &HitRegions_, Typeface, 24.0f, 58.0f, kTabs, 5u, 0u, Configuration.HoveredCommand);
+
+    const float AvgTemp = 0.5f * (Configuration.DriverTempCelsius + Configuration.PassengerTempCelsius);
+    char StatusBuf[64] {};
+    std::snprintf(StatusBuf, sizeof(StatusBuf), "4-Zone Thermal Map  |  Cabin Avg %.1f C  |  HEPA Active", AvgTemp);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, StatusBuf, 1256.0f, 58.0f, 9.8f,
+        { 0.56f, 0.58f, 0.64f, 0.90f }, TextHorizontalAlign::Right, 0.04f);
+
+    // Center Obsidian Stage: Top-Down 3D X-Ray Ghost Cabin Cutaway + Continuous 4-Zone Thermal Heatmap Overlay (zero fake whirling lines!)
+    SurfaceContainerDescriptor MapCard {};
+    MapCard.CenterX = 640.0f; MapCard.CenterY = 300.0f;
+    MapCard.WidthPx = 576.0f; MapCard.HeightPx = 416.0f;
+    MapCard.CornerRadiusPx = 22.0f;
+    MapCard.PrimaryTint = { 0.052f, 0.054f, 0.060f, 0.98f };
+    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, MapCard);
+
     ModularGaugeComponents::AppendStudioMeshViewport(
-        OutBuffer, 640.0f, 304.0f, 600.0f, 332.0f, 26.0f, false, 0.16f);
+        OutBuffer, 640.0f, 294.0f, 548.0f, 392.0f, 16.0f, true, 0.0f);
 
-    for (int Stream = -1; Stream <= 1; ++Stream)
-    {
-        const float BaseY = 304.0f + static_cast<float>(Stream) * 44.0f;
-        const float Wave  = 14.0f * static_cast<float>(std::sin(Reading.ElapsedSeconds * 2.4 + Stream * 0.9));
-        ModularGaugeComponents::AppendQuadraticBezier(
-            OutBuffer, 420.0f, BaseY, 640.0f, BaseY + Wave, 860.0f, BaseY - Wave * 0.6f,
-            2.4f, { Accent.Red, Accent.Green, Accent.Blue, 0.55f }, { 0.95f, 0.97f, 1.00f, 0.35f });
-    }
+    GraphicalInterfaceWidgets::AppendCabinThermalHeatmap(
+        OutBuffer, Typeface, 640.0f, 300.0f, 548.0f, 396.0f,
+        Configuration.DriverTempCelsius, Configuration.PassengerTempCelsius, AvgTemp,
+        Configuration.LeftSeatHeatLevel, Configuration.RightSeatHeatLevel, Configuration.CabinFanLevel);
 
-    // Left Driver & Right Passenger Sculpted Seat Climate Medallions
+    // Left Driver Climate Medallion Card
+    SurfaceContainerDescriptor DrvCard {};
+    DrvCard.CenterX = 178.0f; DrvCard.CenterY = 300.0f;
+    DrvCard.WidthPx = 308.0f; DrvCard.HeightPx = 416.0f;
+    DrvCard.CornerRadiusPx = 22.0f;
+    DrvCard.PrimaryTint = { 0.068f, 0.071f, 0.078f, 0.98f };
+    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, DrvCard);
+
     GraphicalInterfaceWidgets::AppendSeatClimateMedallion(
-        OutBuffer, &HitRegions_, Typeface, 178.0f, 316.0f, 96.0f,
+        OutBuffer, &HitRegions_, Typeface, 178.0f, 286.0f, 96.0f,
         Configuration.DriverTempCelsius, Configuration.LeftSeatHeatLevel, Configuration.CabinFanLevel,
         HmiTouchCommand::DriverTempDown, HmiTouchCommand::DriverTempUp, HmiTouchCommand::ToggleSeatHeatLeft,
         Configuration.HoveredCommand == HmiTouchCommand::DriverTempDown,
         Configuration.HoveredCommand == HmiTouchCommand::DriverTempUp,
         Accent);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Driver zone", 178.0f, 444.0f, 13.5f, { 0.72f, 0.76f, 0.84f, 0.90f }, TextHorizontalAlign::Center);
+        OutBuffer, Typeface, "Driver Thermal Zone", 178.0f, 424.0f, 11.2f, { 0.88f, 0.90f, 0.94f, 0.94f }, TextHorizontalAlign::Center, 0.04f);
+
+    // Right Passenger Climate Medallion Card
+    SurfaceContainerDescriptor PasCard = DrvCard;
+    PasCard.CenterX = 1102.0f;
+    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, PasCard);
 
     GraphicalInterfaceWidgets::AppendSeatClimateMedallion(
-        OutBuffer, &HitRegions_, Typeface, 1102.0f, 316.0f, 96.0f,
+        OutBuffer, &HitRegions_, Typeface, 1102.0f, 286.0f, 96.0f,
         Configuration.PassengerTempCelsius, Configuration.RightSeatHeatLevel, Configuration.CabinFanLevel,
         HmiTouchCommand::PassengerTempDown, HmiTouchCommand::PassengerTempUp, HmiTouchCommand::ToggleSeatHeatRight,
         Configuration.HoveredCommand == HmiTouchCommand::PassengerTempDown,
         Configuration.HoveredCommand == HmiTouchCommand::PassengerTempUp,
         Accent);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Passenger zone", 1102.0f, 444.0f, 13.5f, { 0.72f, 0.76f, 0.84f, 0.90f }, TextHorizontalAlign::Center);
+        OutBuffer, Typeface, "Passenger Thermal Zone", 1102.0f, 424.0f, 11.2f, { 0.88f, 0.90f, 0.94f, 0.94f }, TextHorizontalAlign::Center, 0.04f);
 
     AppendRowSettingContainer(
-        OutBuffer, Typeface, 640.0f, 566.0f, 1224.0f, 120.0f,
-        "HEPA cabin filtration & seat warmth", "Tap (-)/(+) on either seat dial or toggle heated bolsters");
+        OutBuffer, Typeface, 640.0f, 578.0f, 1232.0f, 108.0f,
+        "HEPA Bioweapon Filtration & Thermal Controls", "Adjust zone setpoints or toggle seat bolster heating to update live thermal heatmap");
 
     CommandCapsuleDescriptor HeatL {};
-    HeatL.CenterX        = 756.0f;
-    HeatL.CenterY        = 566.0f;
-    HeatL.WidthPx        = 156.0f;
-    HeatL.HeightPx       = 42.0f;
-    HeatL.LabelText      = "Driver seat heat";
+    HeatL.CenterX        = 790.0f;
+    HeatL.CenterY        = 578.0f;
+    HeatL.WidthPx        = 142.0f;
+    HeatL.HeightPx       = 36.0f;
+    HeatL.LabelText      = "Driver Heat";
     HeatL.SelectedActive = (Configuration.LeftSeatHeatLevel > 0u);
     HeatL.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ToggleSeatHeatLeft);
     HeatL.AccentTint     = Accent;
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ToggleSeatHeatLeft, HeatL);
 
     CommandCapsuleDescriptor HeatR = HeatL;
-    HeatR.CenterX        = 932.0f;
-    HeatR.LabelText      = "Pass seat heat";
+    HeatR.CenterX        = 948.0f;
+    HeatR.LabelText      = "Pass Heat";
     HeatR.SelectedActive = (Configuration.RightSeatHeatLevel > 0u);
     HeatR.HoveredFocus   = (Configuration.HoveredCommand == HmiTouchCommand::ToggleSeatHeatRight);
     GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::ToggleSeatHeatRight, HeatR);
 
     CommandCapsuleDescriptor FanStep = HeatL;
-    FanStep.CenterX       = 1122.0f;
-    FanStep.WidthPx       = 176.0f;
-    FanStep.LabelText     = "Step blower speed";
+    FanStep.CenterX       = 1124.0f;
+    FanStep.WidthPx       = 156.0f;
+    FanStep.LabelText     = "Step Blower";
     FanStep.FilledPrimary = true;
     FanStep.HoveredFocus  = (Configuration.HoveredCommand == HmiTouchCommand::FanSpeedStep);
     FanStep.AccentTint    = Accent;
@@ -3306,7 +3302,7 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::SelectPageMedia:
-            InOutConfiguration.ActivePage          = HmiPageCategory::MediaAcoustics;
+            InOutConfiguration.ActivePage          = HmiPageCategory::AppLauncherHome;
             InOutConfiguration.LauncherAllAppsOpen = false;
             break;
         case HmiTouchCommand::OpenAppLauncherGrid:
@@ -3617,7 +3613,7 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             if ((InOutConfiguration.MarketInstalledMask & Bit) != 0u)
             {
                 if (Slot == 0u)      InOutConfiguration.ActivePage = HmiPageCategory::VehicleDynamics;
-                else if (Slot == 1u) InOutConfiguration.ActivePage = HmiPageCategory::MediaAcoustics;
+                else if (Slot == 1u) InOutConfiguration.ActivePage = HmiPageCategory::VehicleCustomizerApp;
                 else if (Slot == 2u) InOutConfiguration.ActivePage = HmiPageCategory::CabinClimate;
                 else                 InOutConfiguration.MarketInstalledMask &= static_cast<uint8_t>(~Bit);
             }

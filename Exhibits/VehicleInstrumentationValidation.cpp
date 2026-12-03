@@ -772,8 +772,11 @@ int main()
             return 1;
         }
 
-        // Also capture upgraded Climate (dual SeatClimateMedallions + 3D ControlVehicle) & Entertainment (56-bar Soundwave)
+        // Capture upgraded Climate 4-Zone Cabin Thermal Heatmap + Top-Down 3D X-Ray Ghost Cutaway
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectPageClimate, AppCfg);
+        AppCfg.DriverTempCelsius    = 18.0f;
+        AppCfg.PassengerTempCelsius = 25.5f;
+        AppCfg.RightSeatHeatLevel   = 2u;
         AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
         RenderControlVehicleStudioRgba8(StudioAssets, AppRead, AppCfg, StudioW, StudioH, StudioRgba);
         RasterizePrimitiveStreamReference(
@@ -784,13 +787,11 @@ int main()
             return 1;
         }
 
+        // Verify SelectPageMedia safely redirects to AppLauncherHome (Media / Music completely removed)
         CenterConsoleHmiEncoder::ApplyTouchCommand(HmiTouchCommand::SelectPageMedia, AppCfg);
-        AppHmi.EncodeSurface(HmiBuffer, AndroidTypeface, AppRead, AppCfg);
-        RasterizePrimitiveStreamReference(
-            HmiBuffer, AndroidTypeface, AppHmi.InspectWaveformTexelsRgba8(),
-            { 0.02f, 0.025f, 0.03f, 1.0f }, RgbaOut);
-        if (!WriteUncompressedRgbaPng("/tmp/hmi_media.png", HmiBuffer.QueryWidthPx(), HmiBuffer.QueryHeightPx(), RgbaOut))
+        if (AppCfg.ActivePage != HmiPageCategory::AppLauncherHome)
         {
+            std::cerr << "[FAIL] SelectPageMedia must redirect to AppLauncherHome!\n";
             return 1;
         }
 

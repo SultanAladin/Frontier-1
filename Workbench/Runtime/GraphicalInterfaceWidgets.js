@@ -2054,89 +2054,278 @@ export const GraphicalInterfaceWidgets = {
         appendFilledDisc(buf, cx, compY + 1.0, 3.0, crimson);
     },
 
-    // Ref 5 (f4a32b90): Circular Pitch / Roll Vehicle Attitude Inclinometer with crimson horizon & tilting vehicle silhouette
+    // Precision Vehicle-Free Artificial-Horizon Pitch / Roll Inclinometer (clean graduated scale, tilting horizon, sweep arc)
     appendVehicleAttitudeInclinometer(buf, typeface, desc)
     {
         const cx = desc.centerX, cy = desc.centerY;
-        const r  = desc.radiusPx ?? 56.0;
+        const r  = desc.radiusPx ?? 58.0;
         const angleRad = desc.angleRad ?? 0.0;
         const isPitch  = desc.mode === "pitch";
-        const crimson  = [0.92, 0.16, 0.26, 0.96];
+        const crimson  = [0.92, 0.18, 0.28, 0.96];
+        const accent   = isPitch ? [0.96, 0.62, 0.14, 0.96] : crimson;
 
-        // Subtle obsidian dial disc
+        // Matte obsidian instrument housing with hairline ring
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: cx, centerY: cy, widthPx: r * 2.0, heightPx: r * 2.0, cornerRadiusPx: r,
             borderThicknessPx: 1.0,
-            primaryColor: [0.065, 0.068, 0.074, 0.96], secondaryColor: [1.0, 1.0, 1.0, 0.065],
+            primaryColor: [0.065, 0.068, 0.074, 0.98], secondaryColor: [1.0, 1.0, 1.0, 0.075],
         });
 
-        // Left & right graduated angle tick arcs
+        // Subtle inner precision reticle ring
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: r - 14.5, outerRadiusPx: r - 13.5,
+            startAngleRad: 0.0, sweepAngleRad: Math.PI * 2.0, roundCaps: false,
+            startColor: [1.0, 1.0, 1.0, 0.06], endColor: [1.0, 1.0, 1.0, 0.06],
+        });
+
+        // Graduated left & right degree tick scales (-30 deg .. +30 deg, major at 0 / +-15 / +-30)
         for (let side = -1; side <= 1; side += 2)
         {
-            for (let ti = -5; ti <= 5; ti++)
+            for (let ti = -6; ti <= 6; ti++)
             {
-                const a = (side < 0 ? Math.PI : 0.0) + ti * 0.10;
-                const r0 = r - (ti === 0 ? 11.0 : 7.0);
+                const a = (side < 0 ? Math.PI : 0.0) + ti * (5.0 * Math.PI / 180.0);
+                const maj = (ti % 3 === 0);
+                const r0 = r - (ti === 0 ? 13.0 : (maj ? 10.0 : 6.5));
                 const r1 = r - 2.0;
                 GaugeComponents.appendOrientedBar(
                     buf,
                     cx + Math.cos(a) * r0, cy + Math.sin(a) * r0,
                     cx + Math.cos(a) * r1, cy + Math.sin(a) * r1,
-                    ti === 0 ? 1.3 : 0.8, ti === 0 ? crimson : [0.55, 0.58, 0.64, 0.42], 0.0);
+                    ti === 0 ? 1.4 : (maj ? 1.0 : 0.7),
+                    ti === 0 ? accent : [0.58, 0.60, 0.66, maj ? 0.52 : 0.26], 0.0);
             }
         }
 
-        // Tilting crimson artificial horizon line across dial
+        // Active tilt sweep arc from 0 deg datum to live angleRad on both edges
+        if (Math.abs(angleRad) > 0.008)
+        {
+            const a0 = Math.min(0.0, angleRad);
+            const sw = Math.abs(angleRad);
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: cx, centerY: cy, innerRadiusPx: r - 13.5, outerRadiusPx: r - 9.0,
+                startAngleRad: a0, sweepAngleRad: sw, roundCaps: true,
+                startColor: accent, endColor: accent,
+            });
+            GaugeComponents.appendCircularArc(buf, {
+                centerX: cx, centerY: cy, innerRadiusPx: r - 13.5, outerRadiusPx: r - 9.0,
+                startAngleRad: Math.PI + a0, sweepAngleRad: sw, roundCaps: true,
+                startColor: accent, endColor: accent,
+            });
+        }
+
+        // Fixed center datum crosshair & zero-reference ticks
+        GaugeComponents.appendOrientedBar(buf, cx - 8.0, cy, cx + 8.0, cy, 0.8, [1.0, 1.0, 1.0, 0.24], 0.0);
+        GaugeComponents.appendOrientedBar(buf, cx, cy - 8.0, cx, cy + 8.0, 0.8, [1.0, 1.0, 1.0, 0.24], 0.0);
+
+        // Dynamic tilting artificial horizon bar with luminous end pointers (no vehicle silhouette!)
         const c = Math.cos(angleRad), s = Math.sin(angleRad);
-        const hLen = r - 11.0;
+        const hInner = 16.0;
+        const hOuter = r - 13.0;
         GaugeComponents.appendOrientedBar(
-            buf, cx - c * hLen, cy - s * hLen, cx + c * hLen, cy + s * hLen,
-            1.2, crimson, 0.0);
+            buf, cx - c * hOuter, cy - s * hOuter, cx - c * hInner, cy - s * hInner,
+            1.7, accent, 0.4);
+        GaugeComponents.appendOrientedBar(
+            buf, cx + c * hInner, cy + s * hInner, cx + c * hOuter, cy + s * hOuter,
+            1.7, accent, 0.4);
+        appendFilledDisc(buf, cx - c * hOuter, cy - s * hOuter, 2.3, accent);
+        appendFilledDisc(buf, cx + c * hOuter, cy + s * hOuter, 2.3, accent);
 
-        // Helper to draw rotated wireframe line segment in vehicle local coordinates
-        const seg = (x0, y0, x1, y1, th = 1.2, col = [0.90, 0.92, 0.96, 0.92]) => {
-            GaugeComponents.appendOrientedBar(
-                buf,
-                cx + x0 * c - y0 * s, cy + x0 * s + y0 * c,
-                cx + x1 * c - y1 * s, cy + x1 * s + y1 * c,
-                th, col, 0.4);
-        };
-
-        if (isPitch)
-        {
-            // Side-profile coupe wireframe silhouette
-            seg(-28,  4,  28,  4, 1.3);
-            seg(-26,  4, -22, -6, 1.2);
-            seg(-22, -6,  -8, -14, 1.2);
-            seg( -8, -14, 10, -14, 1.2);
-            seg( 10, -14, 24,  -4, 1.2);
-            seg( 24,  -4, 28,   4, 1.2);
-            // Wheels
-            appendFilledDisc(buf, cx - 16 * c - 5 * s, cy - 16 * s + 5 * c, 5.2, [0.85, 0.88, 0.92, 0.92]);
-            appendFilledDisc(buf, cx + 16 * c - 5 * s, cy + 16 * s + 5 * c, 5.2, [0.85, 0.88, 0.92, 0.92]);
-            appendFilledDisc(buf, cx - 16 * c - 5 * s, cy - 16 * s + 5 * c, 2.4, [0.08, 0.09, 0.10, 1.0]);
-            appendFilledDisc(buf, cx + 16 * c - 5 * s, cy + 16 * s + 5 * c, 2.4, [0.08, 0.09, 0.10, 1.0]);
-        }
-        else
-        {
-            // Rear-profile coupe wireframe silhouette (Roll)
-            seg(-21,  6,  21,  6, 1.4);
-            seg(-21,  6, -19, -5, 1.2);
-            seg(-19, -5, -12, -14, 1.2);
-            seg(-12, -14, 12, -14, 1.2);
-            seg( 12, -14, 19,  -5, 1.2);
-            seg( 19,  -5, 21,   6, 1.2);
-            // Taillight bar & wheel haunches
-            seg(-16, -2, -7, -2, 1.8, crimson);
-            seg(  7, -2, 16, -2, 1.8, crimson);
-            seg(-18,  6, -18, 12, 4.2, [0.78, 0.80, 0.85, 0.90]);
-            seg( 18,  6,  18, 12, 4.2, [0.78, 0.80, 0.85, 0.90]);
-        }
-
+        // Crisp center numeric degree readout & mode label
         const degVal = Math.round(angleRad * 180.0 / Math.PI);
         GaugeComponents.appendText(
-            buf, typeface, `${isPitch ? "Pitch" : "Roll"}  ${degVal >= 0 ? "+" : ""}${degVal}°`,
-            cx, cy + r - 14.0, 8.2, [0.64, 0.66, 0.72, 0.92], "center", 0.04);
+            buf, typeface, isPitch ? "PITCH" : "ROLL",
+            cx, cy - r * 0.46, 8.2, [0.54, 0.56, 0.62, 0.90], "center", 0.14);
+        GaugeComponents.appendText(
+            buf, typeface, `${degVal >= 0 ? "+" : ""}${degVal}°`,
+            cx, cy + 5.0, 18.0, [0.96, 0.97, 0.99, 1.0], "center", 0.02);
+        GaugeComponents.appendText(
+            buf, typeface, "0° LEVEL",
+            cx, cy + r * 0.54, 7.6, [0.44, 0.46, 0.52, 0.82], "center", 0.08);
+    },
+
+    // Clean Obsidian 2x2 Per-Wheel Tyre Thermal & TPMS Telemetry Grid (replaces 2D car silhouette diagrams!)
+    appendWheelThermalGrid(buf, typeface, desc)
+    {
+        const cx = desc.centerX, cy = desc.centerY, w = desc.widthPx, h = desc.heightPx;
+        this.appendSurfaceContainer(buf, {
+            centerX: cx, centerY: cy, widthPx: w, heightPx: h, cornerRadiusPx: 20.0,
+            primaryTint: [0.075, 0.078, 0.085, 0.98],
+        });
+
+        const left = cx - 0.5 * w;
+        const top  = cy - 0.5 * h;
+        const title = desc.title ?? "Tyre Thermal & TPMS";
+        const badge = desc.badge ?? "AWD 42:58";
+        GaugeComponents.appendText(buf, typeface, title, left + 18.0, top + 24.0, 12.6, [0.94, 0.95, 0.97, 1.0], "left", 0.02);
+        GaugeComponents.appendText(buf, typeface, badge, left + w - 18.0, top + 24.0, 9.6, [0.22, 0.86, 0.66, 0.95], "right", 0.06);
+
+        const wheels = desc.wheels ?? [
+            { tag: "FL", kpa: 238, tempC: 84, load01: 0.72 },
+            { tag: "FR", kpa: 238, tempC: 86, load01: 0.76 },
+            { tag: "RL", kpa: 235, tempC: 82, load01: 0.68 },
+            { tag: "RR", kpa: 236, tempC: 83, load01: 0.70 },
+        ];
+
+        const gap = 10.0;
+        const padX = 16.0;
+        const headerH = 38.0;
+        const cellW = (w - padX * 2.0 - gap) * 0.5;
+        const cellH = (h - headerH - 16.0 - gap) * 0.5;
+
+        for (let i = 0; i < 4; i++)
+        {
+            const col = i % 2;
+            const row = Math.floor(i / 2);
+            const cellCx = left + padX + cellW * 0.5 + col * (cellW + gap);
+            const cellCy = top + headerH + cellH * 0.5 + row * (cellH + gap);
+            const item = wheels[i];
+            const t01 = Math.max(0.0, Math.min(1.0, ((item.tempC ?? 78) - 45.0) / 55.0));
+            const thermalCol = t01 > 0.65
+                ? [0.96, 0.54, 0.16, 0.96]
+                : (t01 > 0.35 ? [0.22, 0.86, 0.66, 0.96] : [0.16, 0.74, 0.96, 0.96]);
+
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: cellCx, centerY: cellCy, widthPx: cellW, heightPx: cellH, cornerRadiusPx: 14.0,
+                borderThicknessPx: 1.0,
+                primaryColor: [0.105, 0.110, 0.120, 0.96], secondaryColor: [1.0, 1.0, 1.0, 0.055],
+            });
+
+            const cLeft  = cellCx - cellW * 0.5 + 11.0;
+            const cRight = cellCx + cellW * 0.5 - 11.0;
+            const compact = (cellH < 78.0);
+            const tagY   = cellCy - cellH * 0.5 + (compact ? 14.0 : 18.0);
+            const valY   = compact ? (cellCy + 4.0) : (cellCy + 6.0);
+            const valSz  = compact ? 11.8 : 15.0;
+            GaugeComponents.appendText(buf, typeface, item.tag, cLeft, tagY, compact ? 8.4 : 9.6, [0.58, 0.60, 0.66, 0.92], "left", 0.08);
+            GaugeComponents.appendText(buf, typeface, `${Math.round(item.tempC ?? 82)}°C`, cRight, tagY, compact ? 8.8 : 10.2, thermalCol, "right", 0.03);
+            GaugeComponents.appendText(buf, typeface, `${Math.round(item.kpa ?? 238)} kPa`, cLeft, valY, valSz, [0.95, 0.96, 0.98, 1.0], "left", 0.02);
+
+            // Clean thermal load indicator bar
+            const barW = cellW - 22.0;
+            const barY = cellCy + cellH * 0.5 - (compact ? 8.0 : 12.0);
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: cellCx, centerY: barY, widthPx: barW, heightPx: 4.0, cornerRadiusPx: 2.0,
+                borderThicknessPx: 0.0, primaryColor: [0.18, 0.19, 0.21, 0.92], secondaryColor: [0, 0, 0, 0],
+            });
+            const fillW = Math.max(8.0, barW * Math.max(0.18, Math.min(1.0, item.load01 ?? t01)));
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: cLeft + fillW * 0.5, centerY: barY, widthPx: fillW, heightPx: 4.0, cornerRadiusPx: 2.0,
+                borderThicknessPx: 0.0, primaryColor: thermalCol, secondaryColor: [0, 0, 0, 0],
+            });
+        }
+    },
+
+    // Smooth Multi-Zone Cabin Thermal Heatmap Overlay (16°C Arctic Cyan -> 21°C Neutral Emerald -> 28°C Warm Amber/Crimson)
+    appendCabinThermalHeatmap(buf, typeface, desc)
+    {
+        const cx = desc.centerX, cy = desc.centerY, w = desc.widthPx, h = desc.heightPx;
+        const left = cx - 0.5 * w;
+        const top  = cy - 0.5 * h;
+
+        const driverC    = desc.driverTempC ?? 20.5;
+        const passengerC = desc.passengerTempC ?? 21.5;
+        const rearC      = desc.rearTempC ?? (0.5 * (driverC + passengerC));
+        const drvHeat    = desc.driverSeatHeat ?? 0;
+        const pasHeat    = desc.passengerSeatHeat ?? 0;
+        const fan01      = Math.max(0.15, Math.min(1.0, (desc.fanLevel ?? 3) / 7.0));
+
+        // Continuous physical thermal color ramp: 16°C (deep cyan) -> 20°C (aqua) -> 22°C (emerald) -> 25°C (amber) -> 28°C (coral-red)
+        const tempToRgb = (tC) => {
+            const u = Math.max(0.0, Math.min(1.0, (tC - 16.0) / 12.0));
+            if (u < 0.35)
+            {
+                const k = u / 0.35;
+                return [0.06 + 0.08 * k, 0.62 + 0.22 * k, 0.96 - 0.04 * k];
+            }
+            if (u < 0.62)
+            {
+                const k = (u - 0.35) / 0.27;
+                return [0.14 + 0.42 * k, 0.84 + 0.02 * k, 0.92 - 0.50 * k];
+            }
+            const k = (u - 0.62) / 0.38;
+            return [0.56 + 0.40 * k, 0.86 - 0.58 * k, 0.42 - 0.26 * k];
+        };
+
+        const appendThermalPlume = (px, py, radiusPx, tC, intensity) => {
+            const rgb = tempToRgb(tC);
+            const rings = [
+                { r: radiusPx * 1.00, a: 0.07 * intensity },
+                { r: radiusPx * 0.78, a: 0.12 * intensity },
+                { r: radiusPx * 0.56, a: 0.18 * intensity },
+                { r: radiusPx * 0.36, a: 0.24 * intensity },
+                { r: radiusPx * 0.19, a: 0.28 * intensity },
+            ];
+            for (const rg of rings)
+            {
+                GaugeComponents.appendRoundedPanel(buf, {
+                    centerX: px, centerY: py, widthPx: rg.r * 2.0, heightPx: rg.r * 1.75, cornerRadiusPx: rg.r * 0.88,
+                    borderThicknessPx: 0.0,
+                    primaryColor: [rgb[0], rgb[1], rgb[2], rg.a],
+                    secondaryColor: [0, 0, 0, 0],
+                });
+            }
+        };
+
+        // 4 Cabin Thermal Zones overlaid directly onto the top-down 3D X-Ray cabin cutaway
+        const zFrontY = cy - h * 0.12;
+        const zRearY  = cy + h * 0.20;
+        const zLeftX  = cx - w * 0.18;
+        const zRightX = cx + w * 0.18;
+        const baseR   = Math.min(w, h) * 0.30;
+
+        // Driver Front Zone
+        appendThermalPlume(zLeftX, zFrontY, baseR * (0.95 + 0.20 * fan01), driverC, 1.0);
+        // Passenger Front Zone
+        appendThermalPlume(zRightX, zFrontY, baseR * (0.95 + 0.20 * fan01), passengerC, 1.0);
+        // Rear Left & Rear Right Blended Cabin Zones
+        appendThermalPlume(zLeftX, zRearY, baseR * 0.84, 0.65 * driverC + 0.35 * rearC, 0.80);
+        appendThermalPlume(zRightX, zRearY, baseR * 0.84, 0.65 * passengerC + 0.35 * rearC, 0.80);
+
+        // Radiant Seat Heater Core Plumes when active
+        if (drvHeat > 0)
+            appendThermalPlume(zLeftX, zFrontY + 14.0, baseR * 0.44, 24.5 + drvHeat * 1.2, 0.85 + drvHeat * 0.15);
+        if (pasHeat > 0)
+            appendThermalPlume(zRightX, zFrontY + 14.0, baseR * 0.44, 24.5 + pasHeat * 1.2, 0.85 + pasHeat * 0.15);
+
+        // Clean Zone Thermal Callout Pills
+        const drawZonePill = (px, py, label, tempVal, heatLvl) => {
+            const rgb = tempToRgb(tempVal);
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: px, centerY: py, widthPx: 98.0, heightPx: 44.0, cornerRadiusPx: 14.0,
+                borderThicknessPx: 1.0,
+                primaryColor: [0.06, 0.065, 0.072, 0.82],
+                secondaryColor: [rgb[0], rgb[1], rgb[2], 0.55],
+            });
+            GaugeComponents.appendText(buf, typeface, label, px, py - 7.0, 8.2, [0.64, 0.66, 0.72, 0.95], "center", 0.08);
+            const heatTxt = heatLvl > 0 ? ` · H${heatLvl}` : "";
+            GaugeComponents.appendText(buf, typeface, `${tempVal.toFixed(1)}°C${heatTxt}`, px, py + 11.0, 12.2, [rgb[0], rgb[1], rgb[2], 1.0], "center", 0.02);
+        };
+
+        drawZonePill(zLeftX, zFrontY, "DRIVER", driverC, drvHeat);
+        drawZonePill(zRightX, zFrontY, "PASSENGER", passengerC, pasHeat);
+        drawZonePill(zLeftX, zRearY + 6.0, "REAR L", 0.65 * driverC + 0.35 * rearC, 0);
+        drawZonePill(zRightX, zRearY + 6.0, "REAR R", 0.65 * passengerC + 0.35 * rearC, 0);
+
+        // Bottom Thermal Spectrum Legend Bar (16°C -> 22°C -> 28°C)
+        const legW = Math.min(w - 56.0, 340.0);
+        const legY = top + h - 22.0;
+        const segCount = 12;
+        const segW = legW / segCount;
+        for (let si = 0; si < segCount; si++)
+        {
+            const tSample = 16.0 + (si + 0.5) * (12.0 / segCount);
+            const rgb = tempToRgb(tSample);
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: cx - legW * 0.5 + (si + 0.5) * segW, centerY: legY,
+                widthPx: segW + 1.0, heightPx: 6.0, cornerRadiusPx: 3.0,
+                borderThicknessPx: 0.0,
+                primaryColor: [rgb[0], rgb[1], rgb[2], 0.92],
+                secondaryColor: [0, 0, 0, 0],
+            });
+        }
+        GaugeComponents.appendText(buf, typeface, "16°C COOL", cx - legW * 0.5, legY - 11.0, 8.2, [0.16, 0.78, 0.98, 0.92], "left", 0.06);
+        GaugeComponents.appendText(buf, typeface, "22°C BALANCED", cx, legY - 11.0, 8.2, [0.34, 0.88, 0.68, 0.92], "center", 0.06);
+        GaugeComponents.appendText(buf, typeface, "28°C WARM", cx + legW * 0.5, legY - 11.0, 8.2, [0.96, 0.42, 0.24, 0.92], "right", 0.06);
     },
 
     // Ref 4 (91eb6771): Topographic Wireframe Elevation Ridge + Barometric / Altitude Telemetry Card

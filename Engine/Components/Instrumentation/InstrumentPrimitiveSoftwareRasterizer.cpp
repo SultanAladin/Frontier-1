@@ -827,6 +827,120 @@ bool VehicleStudioAssets::LoadFromDisk(const std::filesystem::path& RepositoryRo
 
     AppendRoundedBoxTriangles(UnitBoxMetal.Triangles, 0.0f, 0.0f, 0.0f, 0.08f, 0.08f, 0.14f, 0.0f, 10u);
     AppendRoundedBoxTriangles(UnitBoxEmber.Triangles, 0.0f, 0.0f, 0.0f, 0.10f, 0.10f, 0.14f, 0.0f, 23u);
+    AppendRoundedBoxTriangles(UnitCube.Triangles,     0.0f, 0.0f, 0.0f, 0.50f, 0.50f, 0.50f, 0.0f, 25u);
+
+    // Real 3D Helical Coil Spring Mesh (6.5 turns, unit height Z = -0.5..+0.5, radius R = 0.125 m, wire r = 0.024 m)
+    CoilSpring.Triangles.clear();
+    {
+        constexpr int   Steps     = 64;
+        constexpr int   RingSides = 6;
+        constexpr float Turns     = 6.5f;
+        constexpr float CoilR     = 0.125f;
+        constexpr float WireR     = 0.024f;
+        constexpr float TwoPi     = 6.2831853f;
+        struct RingPt { Vec3f P; Vec3f N; };
+        std::vector<std::array<RingPt, RingSides>> Rings(Steps + 1);
+        for (int I = 0; I <= Steps; ++I)
+        {
+            const float U     = static_cast<float>(I) / static_cast<float>(Steps);
+            const float Theta = U * Turns * TwoPi;
+            const float Rx    = std::cos(Theta);
+            const float Ry    = std::sin(Theta);
+            const float Cx    = Rx * CoilR;
+            const float Cy    = Ry * CoilR;
+            const float Cz    = -0.5f + U;
+            for (int S = 0; S < RingSides; ++S)
+            {
+                const float Phi = (static_cast<float>(S) / static_cast<float>(RingSides)) * TwoPi;
+                const float Cp  = std::cos(Phi);
+                const float Sp  = std::sin(Phi);
+                const Vec3f Nrm { Rx * Cp, Ry * Cp, Sp };
+                Rings[static_cast<std::size_t>(I)][static_cast<std::size_t>(S)] = {
+                    { Cx + Nrm.X * WireR, Cy + Nrm.Y * WireR, Cz + Nrm.Z * WireR },
+                    Nrm
+                };
+            }
+        }
+        for (int I = 0; I < Steps; ++I)
+        {
+            const auto& R0 = Rings[static_cast<std::size_t>(I)];
+            const auto& R1 = Rings[static_cast<std::size_t>(I + 1)];
+            for (int S = 0; S < RingSides; ++S)
+            {
+                const int Sn = (S + 1) % RingSides;
+                CoilSpring.Triangles.push_back({ { R0[S].P, R1[S].P, R1[Sn].P }, { R0[S].N, R1[S].N, R1[Sn].N }, 24u });
+                CoilSpring.Triangles.push_back({ { R0[S].P, R1[Sn].P, R0[Sn].P }, { R0[S].N, R1[Sn].N, R0[Sn].N }, 24u });
+            }
+        }
+    }
+
+    // Real 3D Unit Cylinder Mesh (radius 0.5, height Z = -0.5..+0.5) for Twin-Tube Dampers, Piston Rods, Perches & Driveshaft
+    UnitCylinder.Triangles.clear();
+    {
+        constexpr int   Segs  = 12;
+        constexpr float TwoPi = 6.2831853f;
+        for (int S = 0; S < Segs; ++S)
+        {
+            const float A0 = (static_cast<float>(S) / static_cast<float>(Segs)) * TwoPi;
+            const float A1 = (static_cast<float>(S + 1) / static_cast<float>(Segs)) * TwoPi;
+            const float C0 = std::cos(A0), S0 = std::sin(A0);
+            const float C1 = std::cos(A1), S1 = std::sin(A1);
+            const Vec3f P00 { 0.5f * C0, 0.5f * S0, -0.5f };
+            const Vec3f P01 { 0.5f * C1, 0.5f * S1, -0.5f };
+            const Vec3f P10 { 0.5f * C0, 0.5f * S0,  0.5f };
+            const Vec3f P11 { 0.5f * C1, 0.5f * S1,  0.5f };
+            const Vec3f N0  { C0, S0, 0.0f };
+            const Vec3f N1  { C1, S1, 0.0f };
+            UnitCylinder.Triangles.push_back({ { P00, P01, P11 }, { N0, N1, N1 }, 25u });
+            UnitCylinder.Triangles.push_back({ { P00, P11, P10 }, { N0, N1, N0 }, 25u });
+        }
+    }
+
+    // Extract 3D architectural crease & silhouette wireframe edges from ControlVehicleBody for Ghost Holographic Wireframe mode
+    BodyWireframeEdges.clear();
+    {
+        // Spatial quantized edge deduplication with dihedral crease filtering (~22 deg)
+        struct QuantPt { int32_t X, Y, Z; };
+        auto Quant = [](Vec3f P) -> uint64_t
+        {
+            const uint64_t Qx = static_cast<uint64_t>(static_cast<int32_t>(std::lround(P.X * 500.0f)) + 32768) & 0xFFFFFu;
+            const uint64_t Qy = static_cast<uint64_t>(static_cast<int32_t>(std::lround(P.Y * 500.0f)) + 32768) & 0xFFFFFu;
+            const uint64_t Qz = static_cast<uint64_t>(static_cast<int32_t>(std::lround(P.Z * 500.0f)) + 32768) & 0xFFFFFu;
+            return (Qx << 40u) | (Qy << 20u) | Qz;
+        };
+        struct EdgeInfo { Vec3f A; Vec3f B; Vec3f N; bool Keep; uint32_t Count; };
+        std::vector<std::pair<std::pair<uint64_t, uint64_t>, EdgeInfo>> EdgeList;
+        EdgeList.reserve(Body.Triangles.size() * 3u);
+        for (const auto& Tri : Body.Triangles)
+        {
+            const Vec3f Fn = Normalize3(Cross3(Sub3(Tri.P[1], Tri.P[0]), Sub3(Tri.P[2], Tri.P[0])));
+            for (int E = 0; E < 3; ++E)
+            {
+                const Vec3f A = Tri.P[E];
+                const Vec3f B = Tri.P[(E + 1) % 3];
+                const uint64_t Ka = Quant(A);
+                const uint64_t Kb = Quant(B);
+                const auto Key = (Ka < Kb) ? std::make_pair(Ka, Kb) : std::make_pair(Kb, Ka);
+                EdgeList.push_back({ Key, { A, B, Fn, false, 1u } });
+            }
+        }
+        std::sort(EdgeList.begin(), EdgeList.end(), [](const auto& L, const auto& R) { return L.first < R.first; });
+        for (std::size_t I = 0u; I < EdgeList.size(); )
+        {
+            std::size_t J = I + 1u;
+            bool Keep = false;
+            while (J < EdgeList.size() && EdgeList[J].first == EdgeList[I].first)
+            {
+                if (Dot3(EdgeList[I].second.N, EdgeList[J].second.N) < 0.91f) Keep = true;
+                ++J;
+            }
+            if (Keep || (J - I) == 1u)
+            {
+                BodyWireframeEdges.push_back({ EdgeList[I].second.A, EdgeList[I].second.B });
+            }
+            I = J;
+        }
+    }
     return true;
 }
 
@@ -869,14 +983,15 @@ void RenderControlVehicleStudioRgba8(
     else if (Config.HeadlampMode == ExteriorHeadlampMode::MatrixAuto) HeadPower = 0.78f;
     else if (Config.HeadlampMode == ExteriorHeadlampMode::LaserHigh)  HeadPower = 1.18f;
 
-    int   FloorMode  = 2;
-    bool  XrayCabin  = false;
-    float Yaw        = 0.58f + Config.VehicleStudioYawRad;
-    float Pitch      = 0.22f + Config.VehicleStudioPitchRad;
-    float Dist       = 8.65f;
-    Vec3f Target     { 0.06f, 0.0f, 0.74f };
-    float FovDeg     = 25.0f;
-    float ViewAspect = static_cast<float>(OutW) / static_cast<float>(OutH);
+    int   FloorMode      = 2;
+    bool  XrayCabin      = false;
+    bool  GhostWireframe = false;
+    float Yaw            = 0.58f + Config.VehicleStudioYawRad;
+    float Pitch          = 0.22f + Config.VehicleStudioPitchRad;
+    float Dist           = 8.65f;
+    Vec3f Target         { 0.06f, 0.0f, 0.74f };
+    float FovDeg         = 25.0f;
+    float ViewAspect     = static_cast<float>(OutW) / static_cast<float>(OutH);
 
     if (Config.ActivePage == HmiPageCategory::AppLauncherHome)
     {
@@ -890,7 +1005,7 @@ void RenderControlVehicleStudioRgba8(
     }
     else if (Config.ActivePage == HmiPageCategory::VehicleCustomizerApp)
     {
-        ViewAspect = 952.0f / 304.0f;
+        ViewAspect = 1232.0f / 388.0f;
         if (Config.CustomizerSection == VehicleCustomizerSection::ExteriorCabinLighting)
         {
             FloorMode = 2;
@@ -902,12 +1017,13 @@ void RenderControlVehicleStudioRgba8(
         }
         else if (Config.CustomizerSection == VehicleCustomizerSection::AdaptiveAirSuspension)
         {
-            FloorMode = 3;
-            Yaw       = 1.38f + Config.VehicleStudioYawRad;
-            Pitch     = std::clamp(0.09f + Config.VehicleStudioPitchRad, 0.03f, 0.58f);
-            Dist      = 7.95f;
-            Target    = { 0.04f, 0.0f, 0.78f };
-            FovDeg    = 21.0f;
+            FloorMode      = 3;
+            GhostWireframe = true;
+            Yaw            = 1.26f + Config.VehicleStudioYawRad;
+            Pitch          = std::clamp(0.16f + Config.VehicleStudioPitchRad, 0.05f, 0.62f);
+            Dist           = 7.85f;
+            Target         = { 0.04f, 0.0f, 0.74f };
+            FovDeg         = 21.5f;
         }
         else
         {
@@ -922,25 +1038,26 @@ void RenderControlVehicleStudioRgba8(
     }
     else if (Config.ActivePage == HmiPageCategory::CabinClimate)
     {
-        FloorMode  = 6;
-        XrayCabin  = true;
-        Yaw        = 1.32f + Config.VehicleStudioYawRad;
-        Pitch      = 0.42f;
-        Dist       = 7.40f;
-        Target     = { -0.02f, 0.0f, 0.88f };
-        FovDeg     = 22.5f;
-        ViewAspect = 600.0f / 332.0f;
+        FloorMode      = 6;
+        XrayCabin      = true;
+        GhostWireframe = true;
+        Yaw            = 3.14159265f + Config.VehicleStudioYawRad;
+        Pitch          = std::clamp(1.30f + Config.VehicleStudioPitchRad, 0.25f, 1.48f);
+        Dist           = 11.4f;
+        Target         = { 0.0f, 0.0f, 0.65f };
+        FovDeg         = 25.0f;
+        ViewAspect     = 548.0f / 392.0f;
     }
     else if (Config.ActivePage == HmiPageCategory::VehicleDynamics)
     {
-        FloorMode  = 0;
-        XrayCabin  = (Config.DriveProfile == VehicleDriveProfile::Track || Config.DriveProfile == VehicleDriveProfile::Drift);
-        Yaw        = 3.14159265f + Config.VehicleStudioYawRad;
-        Pitch      = std::clamp(1.38f + Config.VehicleStudioPitchRad, 0.25f, 1.48f);
-        Dist       = 13.4f;
-        Target     = { 0.0f, 0.0f, 0.55f };
-        FovDeg     = 28.0f;
-        ViewAspect = 420.0f / 440.0f;
+        FloorMode      = 0;
+        GhostWireframe = true;
+        Yaw            = 3.14159265f + Config.VehicleStudioYawRad;
+        Pitch          = std::clamp(1.26f + Config.VehicleStudioPitchRad, 0.25f, 1.48f);
+        Dist           = 12.6f;
+        Target         = { 0.0f, 0.0f, 0.55f };
+        FovDeg         = 28.0f;
+        ViewAspect     = 420.0f / 440.0f;
     }
     else if (Config.ActivePage == HmiPageCategory::CameraTelemetry)
     {
@@ -1211,42 +1328,53 @@ void RenderControlVehicleStudioRgba8(
         float PitchInst,
         Vec3f BodyPaintOverride,
         bool  UseBodyOverride,
-        bool  ApplyXrayCutaway)
+        bool  ApplyXrayCutaway,
+        Vec3f ScaleVec         = { 1.0f, 1.0f, 1.0f },
+        bool  GhostTransparent = false,
+        float RollXInst        = 0.0f)
     {
         const float Cy = std::cos(YawInst), Sy = std::sin(YawInst);
         const float Cr = std::cos(RollSpin), Sr = std::sin(RollSpin);
         const float Cp = std::cos(PitchInst), Sp = std::sin(PitchInst);
+        const float Cx = std::cos(RollXInst), SxR = std::sin(RollXInst);
 
         auto TransformPos = [&](Vec3f P) -> Vec3f
         {
-            P.Y *= MirrorY;
-            // Pitch around Y (for seat recline or wheel spin!)
-            const float X1 = P.X * Cp + P.Z * Sp;
-            const float Z1 = -P.X * Sp + P.Z * Cp;
+            P.X *= ScaleVec.X;
+            P.Y *= ScaleVec.Y * MirrorY;
+            P.Z *= ScaleVec.Z;
+            // Roll around X (for horizontal axles & wishbone arms)
+            const float Y0 = P.Y * Cx - P.Z * SxR;
+            const float Z0 = P.Y * SxR + P.Z * Cx;
+            // Pitch around Y (for seat recline, driveshaft, or wheel spin)
+            const float X1 = P.X * Cp + Z0 * Sp;
+            const float Z1 = -P.X * Sp + Z0 * Cp;
             // Wheel spin around Y if RollSpin != 0
             const float X2 = X1 * Cr - Z1 * Sr;
             const float Z2 = X1 * Sr + Z1 * Cr;
             // Yaw around Z
-            const float X3 = X2 * Cy - P.Y * Sy;
-            const float Y3 = X2 * Sy + P.Y * Cy;
+            const float X3 = X2 * Cy - Y0 * Sy;
+            const float Y3 = X2 * Sy + Y0 * Cy;
             return { X3 + Translate.X, Y3 + Translate.Y, Z2 + Translate.Z };
         };
         auto TransformNrm = [&](Vec3f N) -> Vec3f
         {
             N.Y *= MirrorY;
-            const float X1 = N.X * Cp + N.Z * Sp;
-            const float Z1 = -N.X * Sp + N.Z * Cp;
+            const float Y0 = N.Y * Cx - N.Z * SxR;
+            const float Z0 = N.Y * SxR + N.Z * Cx;
+            const float X1 = N.X * Cp + Z0 * Sp;
+            const float Z1 = -N.X * Sp + Z0 * Cp;
             const float X2 = X1 * Cr - Z1 * Sr;
             const float Z2 = X1 * Sr + Z1 * Cr;
-            const float X3 = X2 * Cy - N.Y * Sy;
-            const float Y3 = X2 * Sy + N.Y * Cy;
+            const float X3 = X2 * Cy - Y0 * Sy;
+            const float Y3 = X2 * Sy + Y0 * Cy;
             return Normalize3({ X3, Y3, Z2 });
         };
 
         for (const StudioTriangle& SrcTri : Mesh.Triangles)
         {
             const uint32_t Fam = SrcTri.Family;
-            if (ApplyXrayCutaway && (Fam == 6u || Fam == 7u || Fam == 9u))
+            if (ApplyXrayCutaway && !GhostTransparent && (Fam == 6u || Fam == 7u || Fam == 9u))
             {
                 const float AvgZ = (SrcTri.P[0].Z + SrcTri.P[1].Z + SrcTri.P[2].Z) / 3.0f;
                 const float AvgX = (SrcTri.P[0].X + SrcTri.P[1].X + SrcTri.P[2].X) / 3.0f;
@@ -1278,7 +1406,6 @@ void RenderControlVehicleStudioRgba8(
 
             const float Area2 = (Sx[1] - Sx[0]) * (SyPx[2] - SyPx[0]) - (SyPx[1] - SyPx[0]) * (Sx[2] - Sx[0]);
             if (std::fabs(Area2) < 1.0e-4f) continue;
-            // Allow double-sided rendering in X-ray cutaway so inner B-pillar/door shell shades cleanly; cull backfaces otherwise
             if (!ApplyXrayCutaway && Area2 < 0.0f) continue;
             const float InvArea2 = 1.0f / Area2;
 
@@ -1303,7 +1430,6 @@ void RenderControlVehicleStudioRgba8(
                     const float HitDist = 1.0f / InvZ;
                     const std::size_t PIdx = static_cast<std::size_t>(Py) * SsW + static_cast<std::size_t>(Px);
                     if (HitDist >= DepthSs[PIdx]) continue;
-                    DepthSs[PIdx] = HitDist;
 
                     const float B0 = (W0 / CamZ[0]) * HitDist;
                     const float B1 = (W1 / CamZ[1]) * HitDist;
@@ -1313,6 +1439,25 @@ void RenderControlVehicleStudioRgba8(
                     Vec3f N = Normalize3(Add3(Scale3(Wn[0], B0), Add3(Scale3(Wn[1], B1), Scale3(Wn[2], B2))));
                     const Vec3f V = Normalize3(Sub3(Eye, WorldP));
                     if (Dot3(N, V) < 0.0f) N = Scale3(N, -1.0f);
+
+                    if (GhostTransparent)
+                    {
+                        // Translucent Fresnel holographic ghost shell (lets 3D coilovers & AWD drivetrain shine right through!)
+                        const float NdV = std::max(Dot3(N, V), 0.02f);
+                        const float Fres = std::pow(1.0f - NdV, 2.6f);
+                        const float Alpha = std::clamp(0.08f + Fres * 0.34f, 0.06f, 0.44f);
+                        const float Gr = 0.14f + 0.18f * Fres;
+                        const float Gg = 0.62f + 0.32f * Fres;
+                        const float Gb = 0.78f + 0.22f * Fres;
+                        const float InvA = 1.0f - Alpha;
+                        ColorSs[PIdx * 4u + 0u] = std::min(1.0f, ColorSs[PIdx * 4u + 0u] * InvA + Gr * Alpha);
+                        ColorSs[PIdx * 4u + 1u] = std::min(1.0f, ColorSs[PIdx * 4u + 1u] * InvA + Gg * Alpha);
+                        ColorSs[PIdx * 4u + 2u] = std::min(1.0f, ColorSs[PIdx * 4u + 2u] * InvA + Gb * Alpha);
+                        ColorSs[PIdx * 4u + 3u] = std::max(ColorSs[PIdx * 4u + 3u], Alpha);
+                        continue;
+                    }
+
+                    DepthSs[PIdx] = HitDist;
 
                     Vec3f Albedo { 0.18f, 0.24f, 0.34f };
                     float Rough = 0.28f;
@@ -1394,6 +1539,18 @@ void RenderControlVehicleStudioRgba8(
                         Rough  = 0.12f; Metal = 0.25f; Coat = 1.0f;
                         Emiss  = Scale3(AmbientCol, 1.15f);
                     }
+                    else if (Fam == 24u) // Real 3D Helical Coilover Spring (motorsport amber/titanium!)
+                    {
+                        Albedo = UseBodyOverride ? BodyPaintOverride : Vec3f { 0.96f, 0.56f, 0.14f };
+                        Rough  = 0.20f; Metal = 0.72f; Coat = 0.92f;
+                        Emiss  = Scale3(Albedo, 0.34f);
+                    }
+                    else if (Fam == 25u) // Twin-Tube Damper, Wishbone A-Arms & Internal 3D AWD Drivetrain
+                    {
+                        Albedo = UseBodyOverride ? BodyPaintOverride : Vec3f { 0.62f, 0.68f, 0.76f };
+                        Rough  = 0.22f; Metal = 0.78f; Coat = 0.65f;
+                        Emiss  = UseBodyOverride ? Scale3(BodyPaintOverride, 0.22f) : Vec3f { 0.0f, 0.0f, 0.0f };
+                    }
 
                     const float NdL1  = std::max(Dot3(N, KeyDir), 0.0f);
                     const float NdL2  = std::max(Dot3(N, FillDir), 0.0f);
@@ -1434,17 +1591,64 @@ void RenderControlVehicleStudioRgba8(
         }
     };
 
-    auto DrawCompleteVehicle = [&](Vec3f Pos, float CarYaw, float RideZ, float WheelSpin, Vec3f PaintCol, bool UseOverride, bool Cutaway, float BodyPitch = 0.0f, bool ShowStruts = false)
+    auto RasterizeWireframeEdges = [&](Vec3f Translate, float YawInst, float PitchInst)
     {
-        RasterizeMeshInstance(Assets.Body, { Pos.X, Pos.Y, Pos.Z + RideZ }, CarYaw, 0.0f, 1.0f, BodyPitch, PaintCol, UseOverride, Cutaway);
+        const float Cy = std::cos(YawInst), Sy = std::sin(YawInst);
+        const float Cp = std::cos(PitchInst), Sp = std::sin(PitchInst);
+        auto ProjectEdgePt = [&](Vec3f P, float& OutX, float& OutY, float& OutCz) -> bool
+        {
+            const float X1 = P.X * Cp + P.Z * Sp;
+            const float Z1 = -P.X * Sp + P.Z * Cp;
+            const float X2 = X1 * Cy - P.Y * Sy + Translate.X;
+            const float Y2 = X1 * Sy + P.Y * Cy + Translate.Y;
+            const float Z2 = Z1 + Translate.Z;
+            const Vec3f Rel = Sub3({ X2, Y2, Z2 }, Eye);
+            const float Cz = Dot3(Rel, CamFwd);
+            if (Cz <= 0.22f) return false;
+            OutCz = Cz;
+            const float NdcX = Dot3(Rel, CamRight) / (Cz * TanHalfFovX);
+            const float NdcY = Dot3(Rel, CamUp)    / (Cz * TanHalfFovY);
+            OutX = (NdcX * 0.5f + 0.5f) * static_cast<float>(SsW);
+            OutY = (NdcY * 0.5f + 0.5f) * static_cast<float>(SsH);
+            return true;
+        };
 
-        static constexpr struct { float X; float Y; float Z; float MirrorY; } Hubs[4] = {
-            {  1.7274f,  1.0475f, 0.50855f,  1.0f },
-            {  1.7274f, -1.0475f, 0.50855f, -1.0f },
-            { -1.6686f,  1.0475f, 0.50855f,  1.0f },
-            { -1.6686f, -1.0475f, 0.50855f, -1.0f },
+        for (const StudioWireEdge& E : Assets.BodyWireframeEdges)
+        {
+            float X0, Y0, Z0, X1, Y1, Z1;
+            if (!ProjectEdgePt(E.A, X0, Y0, Z0) || !ProjectEdgePt(E.B, X1, Y1, Z1)) continue;
+            const float Dx = X1 - X0, Dy = Y1 - Y0;
+            const float Len = std::hypot(Dx, Dy);
+            if (Len < 0.5f || Len > 2600.0f) continue;
+            const int Steps = std::min(1600, static_cast<int>(std::ceil(Len * 1.15f)));
+            for (int S = 0; S <= Steps; ++S)
+            {
+                const float T = static_cast<float>(S) / static_cast<float>(Steps);
+                const int Px = static_cast<int>(std::lround(X0 + Dx * T));
+                const int Py = static_cast<int>(std::lround(Y0 + Dy * T));
+                if (Px < 0 || Py < 0 || Px >= static_cast<int>(SsW) || Py >= static_cast<int>(SsH)) continue;
+                const float EdgeZ = Z0 + (Z1 - Z0) * T;
+                const std::size_t PIdx = static_cast<std::size_t>(Py) * SsW + static_cast<std::size_t>(Px);
+                const float Vis = (EdgeZ <= DepthSs[PIdx] + 0.28f) ? 0.62f : 0.18f;
+                ColorSs[PIdx * 4u + 0u] = std::min(1.0f, ColorSs[PIdx * 4u + 0u] * (1.0f - Vis * 0.5f) + 0.24f * Vis);
+                ColorSs[PIdx * 4u + 1u] = std::min(1.0f, ColorSs[PIdx * 4u + 1u] * (1.0f - Vis * 0.5f) + 0.88f * Vis);
+                ColorSs[PIdx * 4u + 2u] = std::min(1.0f, ColorSs[PIdx * 4u + 2u] * (1.0f - Vis * 0.5f) + 0.98f * Vis);
+                ColorSs[PIdx * 4u + 3u] = std::max(ColorSs[PIdx * 4u + 3u], Vis);
+            }
+        }
+    };
+
+    auto DrawCompleteVehicle = [&](Vec3f Pos, float CarYaw, float RideZ, float WheelSpin, Vec3f PaintCol, bool UseOverride, bool Cutaway, float BodyPitch = 0.0f, bool ShowStruts = false, bool GhostMode = false)
+    {
+        static constexpr struct { float X; float Y; float Z; float MirrorY; bool Front; } Hubs[4] = {
+            {  1.7274f,  1.0475f, 0.50855f,  1.0f, true  },
+            {  1.7274f, -1.0475f, 0.50855f, -1.0f, true  },
+            { -1.6686f,  1.0475f, 0.50855f,  1.0f, false },
+            { -1.6686f, -1.0475f, 0.50855f, -1.0f, false },
         };
         const float Cy = std::cos(CarYaw), Sy = std::sin(CarYaw);
+
+        // 1. 4 Sculpted 3D Wheels planted on Z = 0
         for (const auto& H : Hubs)
         {
             const Vec3f HubWorld {
@@ -1454,25 +1658,85 @@ void RenderControlVehicleStudioRgba8(
             };
             RasterizeMeshInstance(Assets.Tyre, HubWorld, CarYaw, WheelSpin, H.MirrorY, 0.0f, PaintCol, false, false);
             RasterizeMeshInstance(Assets.Rim,  HubWorld, CarYaw, WheelSpin, H.MirrorY, 0.0f, PaintCol, false, false);
+        }
 
-            if (ShowStruts)
+        // 2. Real 3D Helical Coilover Springs + Twin-Tube Dampers + Double-Wishbone A-Arms + Internal 3D AWD Drivetrain
+        if (ShowStruts)
+        {
+            const float AxleFrontX = Hubs[0].X;
+            const float AxleRearX  = Hubs[2].X;
+            const float AxleZ      = Pos.Z + 0.44f + RideZ * 0.35f;
+            const float DriveLen   = std::fabs(AxleFrontX - AxleRearX);
+            const float DriveMidX  = 0.5f * (AxleFrontX + AxleRearX);
+            const Vec3f DriveCol   = GhostMode ? Vec3f { 0.16f, 0.92f, 0.70f } : Vec3f { 0.56f, 0.62f, 0.70f };
+            const Vec3f AxleCol    = GhostMode ? Vec3f { 0.14f, 0.84f, 0.78f } : Vec3f { 0.52f, 0.56f, 0.64f };
+
+            // Central torque-tube driveshaft
+            RasterizeMeshInstance(Assets.UnitCylinder, { Pos.X + DriveMidX * Cy, Pos.Y + DriveMidX * Sy, AxleZ + 0.04f },
+                CarYaw, 0.0f, 1.0f, 1.5707963f, DriveCol, true, false, { 0.11f, 0.11f, DriveLen }, false, 0.0f);
+            // Front & Rear half-shafts
+            for (float AxX : { AxleFrontX, AxleRearX })
             {
-                const float StrutY = H.Y - H.MirrorY * 0.18f;
-                const Vec3f StrutBase {
-                    Pos.X + (H.X * Cy - StrutY * Sy),
-                    Pos.Y + (H.X * Sy + StrutY * Cy),
-                    Pos.Z + H.Z + 0.14f
+                RasterizeMeshInstance(Assets.UnitCylinder, { Pos.X + AxX * Cy, Pos.Y + AxX * Sy, AxleZ },
+                    CarYaw, 0.0f, 1.0f, 0.0f, AxleCol, true, false, { 0.09f, 0.09f, 1.88f }, false, 1.5707963f);
+            }
+            // Engine & Front Transaxle + Rear Differential
+            RasterizeMeshInstance(Assets.UnitCube, { Pos.X + (AxleFrontX - 0.16f) * Cy, Pos.Y + (AxleFrontX - 0.16f) * Sy, AxleZ + 0.20f },
+                CarYaw, 0.0f, 1.0f, 0.0f, GhostMode ? Vec3f { 0.14f, 0.76f, 0.58f } : Vec3f { 0.36f, 0.40f, 0.46f }, true, false, { 0.86f, 0.62f, 0.42f });
+            RasterizeMeshInstance(Assets.UnitCube, { Pos.X + AxleRearX * Cy, Pos.Y + AxleRearX * Sy, AxleZ + 0.05f },
+                CarYaw, 0.0f, 1.0f, 0.0f, DriveCol, true, false, { 0.42f, 0.40f, 0.28f });
+
+            for (const auto& H : Hubs)
+            {
+                const float SignY  = H.MirrorY;
+                const float HubZ   = H.Z;
+                const float TopZ   = std::max(HubZ + 0.24f, 1.04f + RideZ + (H.Front ? -BodyPitch : BodyPitch) * 1.7f);
+                const float SpanZ  = std::max(0.22f, TopZ - HubZ);
+                const float StrutY = H.Y - SignY * 0.22f;
+                const float Comp01 = std::clamp((0.76f - SpanZ) / 0.44f, 0.0f, 1.0f);
+                const Vec3f CoilCol { 0.96f, 0.60f - 0.26f * Comp01, 0.14f };
+
+                auto WorldPt = [&](float Lx, float Ly, float Lz) -> Vec3f
+                {
+                    return { Pos.X + (Lx * Cy - Ly * Sy), Pos.Y + (Lx * Sy + Ly * Cy), Pos.Z + Lz };
                 };
-                const Vec3f StrutTop {
-                    StrutBase.X,
-                    StrutBase.Y,
-                    std::max(Pos.Z + H.Z + 0.22f, Pos.Z + 0.82f + RideZ)
-                };
-                RasterizeMeshInstance(Assets.UnitBoxMetal, StrutBase, CarYaw, 0.0f, 1.0f, 0.0f, PaintCol, false, false);
-                RasterizeMeshInstance(Assets.UnitBoxEmber, StrutTop,  CarYaw, 0.0f, 1.0f, 0.0f, PaintCol, false, false);
+
+                // Lower twin-tube damper & telescoping chrome piston rod
+                RasterizeMeshInstance(Assets.UnitCylinder, WorldPt(H.X, StrutY, HubZ + SpanZ * 0.26f),
+                    CarYaw, 0.0f, 1.0f, 0.0f, { 0.28f, 0.31f, 0.36f }, true, false, { 0.11f, 0.11f, SpanZ * 0.52f });
+                RasterizeMeshInstance(Assets.UnitCylinder, WorldPt(H.X, StrutY, HubZ + SpanZ * 0.68f),
+                    CarYaw, 0.0f, 1.0f, 0.0f, { 0.88f, 0.91f, 0.96f }, true, false, { 0.055f, 0.055f, SpanZ * 0.62f });
+
+                // Upper & lower CNC spring perches
+                const float CoilBotZ = HubZ + SpanZ * 0.18f;
+                const float CoilTopZ = TopZ - SpanZ * 0.08f;
+                const float CoilMidZ = 0.5f * (CoilBotZ + CoilTopZ);
+                const float CoilLen  = std::max(0.14f, CoilTopZ - CoilBotZ);
+                for (float Pz : { CoilBotZ, CoilTopZ })
+                {
+                    RasterizeMeshInstance(Assets.UnitCylinder, WorldPt(H.X, StrutY, Pz),
+                        CarYaw, 0.0f, 1.0f, 0.0f, { 0.72f, 0.76f, 0.82f }, true, false, { 0.28f, 0.28f, 0.045f });
+                }
+
+                // REAL 3D HELICAL COIL SPRING (compresses & extends live with RideZ!)
+                RasterizeMeshInstance(Assets.CoilSpring, WorldPt(H.X, StrutY, CoilMidZ),
+                    CarYaw, 0.0f, 1.0f, 0.0f, CoilCol, true, false, { 1.0f, 1.0f, CoilLen });
+
+                // Articulated Double-Wishbone Lower & Upper Control Arms
+                const float InnerY   = StrutY - SignY * 0.42f;
+                const float MidArmY  = 0.5f * (StrutY + InnerY);
+                const float ArmSpanY = std::fabs(StrutY - InnerY);
+                const float ArmDropZ = RideZ * 0.55f;
+                const float ArmTiltX = std::atan2(ArmDropZ, ArmSpanY) * SignY;
+                for (float ZOff : { -0.08f, 0.22f })
+                {
+                    RasterizeMeshInstance(Assets.UnitCube, WorldPt(H.X, MidArmY, HubZ + ZOff + ArmDropZ * 0.5f),
+                        CarYaw, 0.0f, 1.0f, 0.0f, { 0.62f, 0.66f, 0.74f }, true, false, { 0.18f, ArmSpanY, 0.042f }, false, ArmTiltX);
+                }
             }
         }
 
+        // 3. Optional Articulating 3D Cabin Interior Seats
         if (Cutaway)
         {
             RasterizeMeshInstance(Assets.CabinTub, { Pos.X, Pos.Y, Pos.Z + RideZ }, CarYaw, 0.0f, 1.0f, 0.0f, PaintCol, false, false);
@@ -1481,7 +1745,7 @@ void RenderControlVehicleStudioRgba8(
             const float FrontX     = 0.08f - SlideM;
             for (float SideY : { 0.43f, -0.43f })
             {
-                RasterizeMeshInstance(Assets.SeatCushion,  { Pos.X + FrontX,        Pos.Y + SideY, Pos.Z + RideZ + 0.50f }, CarYaw, 0.0f, 1.0f, 0.0f,       PaintCol, false, false);
+                RasterizeMeshInstance(Assets.SeatCushion,  { Pos.X + FrontX,         Pos.Y + SideY, Pos.Z + RideZ + 0.50f }, CarYaw, 0.0f, 1.0f, 0.0f,       PaintCol, false, false);
                 RasterizeMeshInstance(Assets.SeatBackrest, { Pos.X + FrontX - 0.21f, Pos.Y + SideY, Pos.Z + RideZ + 0.55f }, CarYaw, 0.0f, 1.0f, ReclineRad, PaintCol, false, false);
             }
             const float RearRec = -0.30f;
@@ -1490,6 +1754,17 @@ void RenderControlVehicleStudioRgba8(
                 RasterizeMeshInstance(Assets.SeatCushion,  { Pos.X - 0.84f, Pos.Y + SideY, Pos.Z + RideZ + 0.53f }, CarYaw, 0.0f, 1.0f, 0.0f,    PaintCol, false, false);
                 RasterizeMeshInstance(Assets.SeatBackrest, { Pos.X - 1.05f, Pos.Y + SideY, Pos.Z + RideZ + 0.58f }, CarYaw, 0.0f, 1.0f, RearRec, PaintCol, false, false);
             }
+        }
+
+        // 4. 3D ControlVehicle Chassis Body (either solid studio clearcoat OR translucent Ghost Holographic Wireframe!)
+        if (GhostMode)
+        {
+            RasterizeMeshInstance(Assets.Body, { Pos.X, Pos.Y, Pos.Z + RideZ }, CarYaw, 0.0f, 1.0f, BodyPitch, PaintCol, UseOverride, true, { 1.0f, 1.0f, 1.0f }, true);
+            RasterizeWireframeEdges({ Pos.X, Pos.Y, Pos.Z + RideZ }, CarYaw, BodyPitch);
+        }
+        else
+        {
+            RasterizeMeshInstance(Assets.Body, { Pos.X, Pos.Y, Pos.Z + RideZ }, CarYaw, 0.0f, 1.0f, BodyPitch, PaintCol, UseOverride, Cutaway);
         }
     };
 
@@ -1547,9 +1822,10 @@ void RenderControlVehicleStudioRgba8(
     }
     else
     {
+        const bool ShowStruts = (FloorMode == 3 || Config.ActivePage == HmiPageCategory::VehicleDynamics);
         DrawCompleteVehicle(
             { 0.0f, 0.0f, 0.0f }, 0.0f, RideHeightM, 0.0f,
-            {}, false, XrayCabin, Config.SuspensionPitchRad, (FloorMode == 3));
+            {}, false, XrayCabin, Config.SuspensionPitchRad, ShowStruts, GhostWireframe);
     }
 
     // 3. SSAA Box Downsample into OutRgba8 (OpenGL bottom-up row order)

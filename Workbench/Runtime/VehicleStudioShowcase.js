@@ -766,6 +766,74 @@ function buildSculptedSeatMeshes()
     const emissiveBar = [];
     appendStudioBox(emissiveBar, 0.0, 0.0, 0.0, 0.5, 0.5, 0.5, [0.96, 0.36, 0.16, -1.0], 0.0);
 
+    // Real 3D Helical Coil Spring Mesh (6.5 turns, unit height Z = -0.5..+0.5, radius R = 0.125 m, wire r = 0.024 m)
+    const coilSpring = [];
+    {
+        const turns = 6.5;
+        const steps = 78;
+        const ringSides = 6;
+        const coilR = 0.125;
+        const wireR = 0.024;
+        const springCol = [0.96, 0.58, 0.14, 0.22];
+        const rings = [];
+        for (let i = 0; i <= steps; i++)
+        {
+            const u = i / steps;
+            const theta = u * turns * Math.PI * 2.0;
+            const cx = Math.cos(theta) * coilR;
+            const cy = Math.sin(theta) * coilR;
+            const cz = -0.5 + u;
+            const rx = Math.cos(theta);
+            const ry = Math.sin(theta);
+            // Frenet-like radial (rx, ry, 0) and vertical (0, 0, 1) frame
+            const ring = [];
+            for (let s = 0; s < ringSides; s++)
+            {
+                const phi = (s / ringSides) * Math.PI * 2.0;
+                const cp = Math.cos(phi), sp = Math.sin(phi);
+                const nx = rx * cp;
+                const ny = ry * cp;
+                const nz = sp;
+                ring.push({
+                    p: [cx + nx * wireR, cy + ny * wireR, cz + nz * wireR],
+                    n: [nx, ny, nz],
+                });
+            }
+            rings.push(ring);
+        }
+        for (let i = 0; i < steps; i++)
+        {
+            const r0 = rings[i], r1 = rings[i + 1];
+            for (let s = 0; s < ringSides; s++)
+            {
+                const sn = (s + 1) % ringSides;
+                pushStudioTri(coilSpring, r0[s].p, r1[s].p, r1[sn].p, r0[s].n, r1[s].n, r1[sn].n, springCol, 6.0);
+                pushStudioTri(coilSpring, r0[s].p, r1[sn].p, r0[sn].p, r0[s].n, r1[sn].n, r0[sn].n, springCol, 6.0);
+            }
+        }
+    }
+
+    // Real 3D Unit Cylinder Mesh (radius 0.5, height Z = -0.5..+0.5) for Twin-Tube Dampers, Piston Rods, Perches & Driveshaft
+    const unitCylinder = [];
+    {
+        const segs = 14;
+        const cylCol = [0.76, 0.80, 0.86, 0.16];
+        for (let s = 0; s < segs; s++)
+        {
+            const a0 = (s / segs) * Math.PI * 2.0;
+            const a1 = ((s + 1) / segs) * Math.PI * 2.0;
+            const c0 = Math.cos(a0), s0 = Math.sin(a0);
+            const c1 = Math.cos(a1), s1 = Math.sin(a1);
+            const p00 = [0.5 * c0, 0.5 * s0, -0.5], p01 = [0.5 * c1, 0.5 * s1, -0.5];
+            const p10 = [0.5 * c0, 0.5 * s0,  0.5], p11 = [0.5 * c1, 0.5 * s1,  0.5];
+            const n0  = [c0, s0, 0.0], n1 = [c1, s1, 0.0];
+            pushStudioTri(unitCylinder, p00, p01, p11, n0, n1, n1, cylCol, 6.0);
+            pushStudioTri(unitCylinder, p00, p11, p10, n0, n1, n0, cylCol, 6.0);
+            pushStudioTri(unitCylinder, [0, 0,  0.5], p10, p11, [0, 0,  1], [0, 0,  1], [0, 0,  1], cylCol, 6.0);
+            pushStudioTri(unitCylinder, [0, 0, -0.5], p01, p00, [0, 0, -1], [0, 0, -1], [0, 0, -1], cylCol, 6.0);
+        }
+    }
+
     return {
         seatCushion:  new Float32Array(cushion),
         seatBackrest: new Float32Array(backrest),
@@ -774,6 +842,8 @@ function buildSculptedSeatMeshes()
         floorQuad:    new Float32Array(floorVerts),
         unitColumn:   new Float32Array(unitColumn),
         emissiveBar:  new Float32Array(emissiveBar),
+        coilSpring:   new Float32Array(coilSpring),
+        unitCylinder: new Float32Array(unitCylinder),
     };
 }
 
@@ -958,19 +1028,76 @@ export class VehicleStudioShowcase
             return new Float32Array(out);
         };
 
+        // Extract crisp 3D architectural wireframe crease edges from ControlVehicleBody.face (ghost holographic wireframe!)
+        const bodyWireVerts = [];
+        {
+            const edgeMap = new Map();
+            for (let f = 0; f < body.faceCount; f++)
+            {
+                const a = body.faces[f * 3], b = body.faces[f * 3 + 1], c = body.faces[f * 3 + 2];
+                const ax = body.positions[a * 3], ay = body.positions[a * 3 + 1], az = body.positions[a * 3 + 2];
+                const bx = body.positions[b * 3], by = body.positions[b * 3 + 1], bz = body.positions[b * 3 + 2];
+                const cx = body.positions[c * 3], cy = body.positions[c * 3 + 1], cz = body.positions[c * 3 + 2];
+                const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+                const e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+                let nx = e1y * e2z - e1z * e2y;
+                let ny = e1z * e2x - e1x * e2z;
+                let nz = e1x * e2y - e1y * e2x;
+                const nl = Math.hypot(nx, ny, nz) || 1.0;
+                nx /= nl; ny /= nl; nz /= nl;
+
+                const pairs = [[a, b], [b, c], [c, a]];
+                for (const [u, v] of pairs)
+                {
+                    const lo = u < v ? u : v;
+                    const hi = u < v ? v : u;
+                    const key = lo * 100000 + hi;
+                    const prev = edgeMap.get(key);
+                    if (!prev)
+                    {
+                        edgeMap.set(key, { lo, hi, nx, ny, nz, keep: false, count: 1 });
+                    }
+                    else
+                    {
+                        prev.count++;
+                        const dot = prev.nx * nx + prev.ny * ny + prev.nz * nz;
+                        if (dot < 0.90) prev.keep = true; // Keep dihedral creases > ~25 deg
+                    }
+                }
+            }
+            for (const e of edgeMap.values())
+            {
+                if (!e.keep && e.count >= 2) continue;
+                for (const vi of [e.lo * 3, e.hi * 3])
+                {
+                    bodyWireVerts.push(
+                        body.positions[vi],
+                        body.positions[vi + 1],
+                        body.positions[vi + 2] - VehicleHeightRebase + VehicleGroundLift,
+                        0.0, 0.0, 1.0,
+                        0.28, 0.90, 0.98, -1.0, // roughness < 0 => pure luminous holographic wireframe!
+                        0.0
+                    );
+                }
+            }
+        }
+
         const props = buildSculptedSeatMeshes();
         this.meshes = {
-            bodySolid:    uploadStudioMesh(gl, new Float32Array(bodySolidVerts)),
-            bodyCanopy:   uploadStudioMesh(gl, new Float32Array(bodyCanopyVerts)),
-            wheelLeft:    uploadStudioMesh(gl, buildWheelVerts(false)),
-            wheelRight:   uploadStudioMesh(gl, buildWheelVerts(true)),
-            seatCushion:  uploadStudioMesh(gl, props.seatCushion),
-            seatBackrest: uploadStudioMesh(gl, props.seatBackrest),
-            cabinDeck:    uploadStudioMesh(gl, props.cabinDeck),
-            bonusOrb:     uploadStudioMesh(gl, props.bonusOrb),
-            floorQuad:    uploadStudioMesh(gl, props.floorQuad),
-            unitColumn:   uploadStudioMesh(gl, props.unitColumn),
-            emissiveBar:  uploadStudioMesh(gl, props.emissiveBar),
+            bodySolid:     uploadStudioMesh(gl, new Float32Array(bodySolidVerts)),
+            bodyCanopy:    uploadStudioMesh(gl, new Float32Array(bodyCanopyVerts)),
+            bodyWireframe: uploadStudioMesh(gl, new Float32Array(bodyWireVerts)),
+            wheelLeft:     uploadStudioMesh(gl, buildWheelVerts(false)),
+            wheelRight:    uploadStudioMesh(gl, buildWheelVerts(true)),
+            seatCushion:   uploadStudioMesh(gl, props.seatCushion),
+            seatBackrest:  uploadStudioMesh(gl, props.seatBackrest),
+            cabinDeck:     uploadStudioMesh(gl, props.cabinDeck),
+            bonusOrb:      uploadStudioMesh(gl, props.bonusOrb),
+            floorQuad:     uploadStudioMesh(gl, props.floorQuad),
+            unitColumn:    uploadStudioMesh(gl, props.unitColumn),
+            emissiveBar:   uploadStudioMesh(gl, props.emissiveBar),
+            coilSpring:    uploadStudioMesh(gl, props.coilSpring),
+            unitCylinder:  uploadStudioMesh(gl, props.unitCylinder),
         };
 
         this.ready = true;
@@ -992,7 +1119,7 @@ export class VehicleStudioShowcase
     drawVehicleInstance(
         uModelLoc, uPaintLoc, uAlphaLoc,
         pos, yawRad, rollRad, bodyLiftZ, wheelSpin, paintOverride, xrayShell,
-        pitchRad = 0.0, frontSteerRad = 0.0, showSuspensionStruts = false)
+        pitchRad = 0.0, frontSteerRad = 0.0, showSuspensionStruts = false, wireframeGhost = false)
     {
         const gl = this.gl;
         const wheelGroundBase = mat4Multiply(mat4Translate(pos[0], pos[1], pos[2]), mat4RotateZ(yawRad));
@@ -1012,52 +1139,125 @@ export class VehicleStudioShowcase
             gl.drawArrays(gl.TRIANGLES, 0, wMesh.vertexCount);
         }
 
-        // Optional 3D Telescoping Pneumatic Air-Spring Struts + Live Sill Clearance Laser Datum
+        // REAL 3D HELICAL COILOVER SUSPENSION + DOUBLE-WISHBONE CONTROL ARMS + INTERNAL 3D AWD DRIVETRAIN
         if (showSuspensionStruts)
         {
-            for (const axle of StudioAxleMounts)
+            const rotY90 = mat4RotateY(Math.PI * 0.5);
+            const rotX90 = mat4RotateX(Math.PI * 0.5);
+
+            // 1. Real 3D Internal AWD Drivetrain & Chassis Subframe (visible through ghost wireframe chassis!)
+            const axleFrontX = StudioAxleMounts[0].mount[0];
+            const axleRearX  = StudioAxleMounts[2].mount[0];
+            const axleZ      = 0.44 + bodyLiftZ * 0.35;
+            const driveLen   = Math.abs(axleFrontX - axleRearX);
+            const driveMidX  = 0.5 * (axleFrontX + axleRearX);
+
+            // Glowing emerald-cyan central torque-tube driveshaft
+            let shaftM = mat4Multiply(wheelGroundBase, mat4Translate(driveMidX, 0.0, axleZ + 0.04));
+            shaftM     = mat4Multiply(shaftM, rotY90);
+            shaftM     = mat4Multiply(shaftM, mat4Scale(0.11, 0.11, driveLen));
+            gl.uniform3fv(uPaintLoc, wireframeGhost ? [0.18, 0.94, 0.72] : [0.58, 0.64, 0.72]);
+            gl.uniformMatrix4fv(uModelLoc, false, shaftM);
+            gl.bindVertexArray(this.meshes.unitCylinder.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitCylinder.vertexCount);
+
+            // Front & Rear Half-Shafts / Subframe Crossmembers
+            for (const axX of [axleFrontX, axleRearX])
             {
-                const signY  = axle.mirror ? -1.0 : 1.0;
-                const hubZ   = axle.mount[2];
-                const topZ   = Math.max(hubZ + 0.16, 0.94 + bodyLiftZ + (axle.front ? -pitchRad : pitchRad) * 1.7);
-                const spanZ  = Math.max(0.12, topZ - hubZ);
-                const midZ   = 0.5 * (hubZ + topZ);
-                const strutY = axle.mount[1] - signY * 0.18;
-
-                // Lower titanium damper housing
-                let lowM = mat4Multiply(wheelGroundBase, mat4Translate(axle.mount[0], strutY, hubZ + spanZ * 0.25));
-                lowM     = mat4Multiply(lowM, mat4Scale(0.11, 0.11, spanZ * 0.52));
-                gl.uniform3fv(uPaintLoc, [0.72, 0.76, 0.84]);
-                gl.uniformMatrix4fv(uModelLoc, false, lowM);
-                gl.bindVertexArray(this.meshes.unitColumn.vao);
-                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
-
-                // Glowing pneumatic air spring sleeve (compresses/extends dynamically with bodyLiftZ!)
-                let airM = mat4Multiply(wheelGroundBase, mat4Translate(axle.mount[0], strutY, midZ + spanZ * 0.16));
-                airM     = mat4Multiply(airM, mat4Scale(0.16, 0.16, spanZ * 0.44));
-                gl.uniformMatrix4fv(uModelLoc, false, airM);
-                gl.bindVertexArray(this.meshes.emissiveBar.vao);
-                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.emissiveBar.vertexCount);
+                let axM = mat4Multiply(wheelGroundBase, mat4Translate(axX, 0.0, axleZ));
+                axM     = mat4Multiply(axM, rotX90);
+                axM     = mat4Multiply(axM, mat4Scale(0.09, 0.09, 1.88));
+                gl.uniform3fv(uPaintLoc, wireframeGhost ? [0.16, 0.86, 0.76] : [0.52, 0.56, 0.64]);
+                gl.uniformMatrix4fv(uModelLoc, false, axM);
+                gl.bindVertexArray(this.meshes.unitCylinder.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitCylinder.vertexCount);
             }
 
-            // Live glowing sill-height laser bar vs fixed ground reference bar on camera-facing flank
-            for (const sideY of [1.30, -1.30])
-            {
-                // Fixed 0-mm baseline datum bar on floor (Z = 0.02 m)
-                let refM = mat4Multiply(wheelGroundBase, mat4Translate(0.03, sideY, 0.02));
-                refM     = mat4Multiply(refM, mat4Scale(2.35, 0.03, 0.02));
-                gl.uniform3fv(uPaintLoc, [0.55, 0.60, 0.68]);
-                gl.uniformMatrix4fv(uModelLoc, false, refM);
-                gl.bindVertexArray(this.meshes.unitColumn.vao);
-                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
+            // Engine & Front Transaxle Block + Rear Differential Housing
+            let engM = mat4Multiply(wheelGroundBase, mat4Translate(axleFrontX - 0.16, 0.0, axleZ + 0.20));
+            engM     = mat4Multiply(engM, mat4Scale(0.86, 0.62, 0.42));
+            gl.uniform3fv(uPaintLoc, wireframeGhost ? [0.14, 0.78, 0.60] : [0.36, 0.40, 0.46]);
+            gl.uniformMatrix4fv(uModelLoc, false, engM);
+            gl.bindVertexArray(this.meshes.unitColumn.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
 
-                // Moving rocker-sill clearance laser bar (rises & drops with bodyLiftZ!)
-                const sillZ = Math.max(0.08, 0.31 + bodyLiftZ);
-                let sillM = mat4Multiply(wheelGroundBase, mat4Translate(0.03, sideY, sillZ));
-                sillM     = mat4Multiply(sillM, mat4Scale(2.35, 0.035, 0.025));
-                gl.uniformMatrix4fv(uModelLoc, false, sillM);
-                gl.bindVertexArray(this.meshes.emissiveBar.vao);
-                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.emissiveBar.vertexCount);
+            let diffM = mat4Multiply(wheelGroundBase, mat4Translate(axleRearX, 0.0, axleZ + 0.05));
+            diffM     = mat4Multiply(diffM, mat4Scale(0.42, 0.40, 0.28));
+            gl.uniform3fv(uPaintLoc, wireframeGhost ? [0.18, 0.90, 0.68] : [0.42, 0.46, 0.52]);
+            gl.uniformMatrix4fv(uModelLoc, false, diffM);
+            gl.bindVertexArray(this.meshes.unitColumn.vao);
+            gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
+
+            // 2. Real 3D Helical Coilover Springs + Twin-Tube Dampers + Double-Wishbone Control Arms on all 4 corners!
+            for (const axle of StudioAxleMounts)
+            {
+                const signY   = axle.mirror ? -1.0 : 1.0;
+                const hubZ    = axle.mount[2];
+                const topZ    = Math.max(hubZ + 0.24, 1.04 + bodyLiftZ + (axle.front ? -pitchRad : pitchRad) * 1.7);
+                const spanZ   = Math.max(0.22, topZ - hubZ);
+                const strutY  = axle.mount[1] - signY * 0.22;
+
+                // Compression ratio [0..1] tints the real 3D coil spring from cool titanium-amber to hot motorsport orange!
+                const comp01  = Math.max(0.0, Math.min(1.0, (0.76 - spanZ) / 0.44));
+                const coilRgb = wireframeGhost
+                    ? [0.96, 0.56 - 0.16 * comp01, 0.16]
+                    : [0.96, 0.62 - 0.28 * comp01, 0.14];
+
+                // Central lower twin-tube damper body (fixed to upright)
+                let damLow = mat4Multiply(wheelGroundBase, mat4Translate(axle.mount[0], strutY, hubZ + spanZ * 0.26));
+                damLow     = mat4Multiply(damLow, mat4Scale(0.11, 0.11, spanZ * 0.52));
+                gl.uniform3fv(uPaintLoc, [0.28, 0.31, 0.36]);
+                gl.uniformMatrix4fv(uModelLoc, false, damLow);
+                gl.bindVertexArray(this.meshes.unitCylinder.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitCylinder.vertexCount);
+
+                // Telescoping chrome damper piston rod (extends/retracts inside cylinder)
+                let damRod = mat4Multiply(wheelGroundBase, mat4Translate(axle.mount[0], strutY, hubZ + spanZ * 0.68));
+                damRod     = mat4Multiply(damRod, mat4Scale(0.055, 0.055, spanZ * 0.62));
+                gl.uniform3fv(uPaintLoc, [0.88, 0.91, 0.96]);
+                gl.uniformMatrix4fv(uModelLoc, false, damRod);
+                gl.bindVertexArray(this.meshes.unitCylinder.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitCylinder.vertexCount);
+
+                // Upper & Lower CNC Spring Perch Collars
+                const coilBotZ = hubZ + spanZ * 0.18;
+                const coilTopZ = topZ - spanZ * 0.08;
+                const coilMidZ = 0.5 * (coilBotZ + coilTopZ);
+                const coilLen  = Math.max(0.14, coilTopZ - coilBotZ);
+                for (const pZ of [coilBotZ, coilTopZ])
+                {
+                    let perchM = mat4Multiply(wheelGroundBase, mat4Translate(axle.mount[0], strutY, pZ));
+                    perchM     = mat4Multiply(perchM, mat4Scale(0.28, 0.28, 0.045));
+                    gl.uniform3fv(uPaintLoc, [0.72, 0.76, 0.82]);
+                    gl.uniformMatrix4fv(uModelLoc, false, perchM);
+                    gl.bindVertexArray(this.meshes.unitCylinder.vao);
+                    gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitCylinder.vertexCount);
+                }
+
+                // REAL 3D HELICAL COIL SPRING (scales along Z so all 6.5 physical helical turns compress & expand live!)
+                let coilM = mat4Multiply(wheelGroundBase, mat4Translate(axle.mount[0], strutY, coilMidZ));
+                coilM     = mat4Multiply(coilM, mat4Scale(1.0, 1.0, coilLen));
+                gl.uniform3fv(uPaintLoc, coilRgb);
+                gl.uniformMatrix4fv(uModelLoc, false, coilM);
+                gl.bindVertexArray(this.meshes.coilSpring.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, this.meshes.coilSpring.vertexCount);
+
+                // Articulated Double-Wishbone Lower & Upper Control Arms linking hub to chassis subframe
+                const innerY = strutY - signY * 0.42;
+                const midArmY = 0.5 * (strutY + innerY);
+                const armSpanY = Math.abs(strutY - innerY);
+                const armDropZ = (bodyLiftZ * 0.55);
+                const armTiltX = Math.atan2(armDropZ, armSpanY) * signY;
+                for (const zOff of [-0.08, 0.22])
+                {
+                    let armM = mat4Multiply(wheelGroundBase, mat4Translate(axle.mount[0], midArmY, hubZ + zOff + armDropZ * 0.5));
+                    armM     = mat4Multiply(armM, mat4RotateX(armTiltX));
+                    armM     = mat4Multiply(armM, mat4Scale(0.18, armSpanY, 0.042));
+                    gl.uniform3fv(uPaintLoc, [0.62, 0.66, 0.74]);
+                    gl.uniformMatrix4fv(uModelLoc, false, armM);
+                    gl.bindVertexArray(this.meshes.unitColumn.vao);
+                    gl.drawArrays(gl.TRIANGLES, 0, this.meshes.unitColumn.vertexCount);
+                }
             }
         }
 
@@ -1071,7 +1271,7 @@ export class VehicleStudioShowcase
         gl.uniformMatrix4fv(uModelLoc, false, bodyMat);
         gl.uniform3fv(uPaintLoc, paintOverride || [-1, -1, -1]);
 
-        if (xrayShell)
+        if (xrayShell || wireframeGhost)
         {
             gl.enable(gl.BLEND);
             gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -1079,13 +1279,23 @@ export class VehicleStudioShowcase
             gl.enable(gl.CULL_FACE);
             gl.cullFace(gl.BACK);
 
-            gl.uniform1f(uAlphaLoc, 0.20);
+            // Translucent ghost Fresnel holographic chassis shell
+            gl.uniform1f(uAlphaLoc, wireframeGhost ? 0.14 : 0.20);
             gl.bindVertexArray(this.meshes.bodySolid.vao);
             gl.drawArrays(gl.TRIANGLES, 0, this.meshes.bodySolid.vertexCount);
 
-            gl.uniform1f(uAlphaLoc, 0.14);
+            gl.uniform1f(uAlphaLoc, wireframeGhost ? 0.10 : 0.14);
             gl.bindVertexArray(this.meshes.bodyCanopy.vao);
             gl.drawArrays(gl.TRIANGLES, 0, this.meshes.bodyCanopy.vertexCount);
+
+            // Real 3D Holographic Wireframe Chassis Crease Lines (gl.LINES)
+            if (wireframeGhost && this.meshes.bodyWireframe)
+            {
+                gl.disable(gl.CULL_FACE);
+                gl.uniform1f(uAlphaLoc, 0.72);
+                gl.bindVertexArray(this.meshes.bodyWireframe.vao);
+                gl.drawArrays(gl.LINES, 0, this.meshes.bodyWireframe.vertexCount);
+            }
 
             gl.disable(gl.CULL_FACE);
             gl.depthMask(true);
@@ -1181,6 +1391,7 @@ export class VehicleStudioShowcase
         const userYaw   = config.vehicleStudioYawRad ?? 0.0;
         const userPitch = config.vehicleStudioPitchRad ?? 0.0;
 
+        let wireframeGhost = false;
         if (page === HmiPageId.AppLauncherHome)
         {
             floorMode      = 1; // Transparent alpha-composited Android Home centerpiece
@@ -1193,20 +1404,21 @@ export class VehicleStudioShowcase
         }
         else if (page === HmiPageId.VehicleDynamics)
         {
-            // Refs 1, 2, 3: Top-down nose-up holographic obsidian / laser-scan X-ray studio stage (drag to orbit 3D!)
+            // Real 3D Ghost Holographic Wireframe Chassis + 3D AWD Drivetrain + 3D Coilover Springs!
             floorMode      = 1;
+            wireframeGhost = true;
             goalYaw        = Math.PI + userYaw;
-            goalPitch      = Math.max(0.18, Math.min(1.48, 1.38 + userPitch));
-            goalDist       = 13.4;
+            goalPitch      = Math.max(0.18, Math.min(1.48, 1.26 + userPitch));
+            goalDist       = 12.6;
             goalTarget     = [0.0, 0.0, 0.55];
             fovDeg         = 28.0;
             viewportAspect = 420.0 / 440.0;
-            scanMode       = (config.driveProfile === 2 || config.driveProfile === 3) ? 2.0 : 1.0;
+            scanMode       = 2.0;
         }
         else if (page === HmiPageId.VehicleCustomizerApp)
         {
             const sec      = config.customizerSection ?? 0;
-            viewportAspect = 952.0 / 304.0;
+            viewportAspect = 1232.0 / 388.0;
             if (sec === 0)
             {
                 floorMode  = 2; // Lighting studio
@@ -1218,12 +1430,13 @@ export class VehicleStudioShowcase
             }
             else if (sec === 1)
             {
-                floorMode  = 3; // Air Suspension low side-quarter profile showing wheel-arch travel & 3D air struts!
-                goalYaw    = 1.38 + userYaw;
-                goalPitch  = Math.max(0.03, Math.min(0.58, 0.09 + userPitch));
-                goalDist   = 7.95;
-                goalTarget = [0.04, 0.0, 0.78];
-                fovDeg     = 21.0;
+                floorMode      = 3; // Air Suspension: ghost translucent body + real 3D helical coil springs & double-wishbones!
+                wireframeGhost = true;
+                goalYaw        = 1.26 + userYaw;
+                goalPitch      = Math.max(0.05, Math.min(0.62, 0.16 + userPitch));
+                goalDist       = 7.85;
+                goalTarget     = [0.04, 0.0, 0.74];
+                fovDeg         = 21.5;
             }
             else
             {
@@ -1239,14 +1452,16 @@ export class VehicleStudioShowcase
         }
         else if (page === HmiPageId.CabinClimate)
         {
+            // Top-down ghost X-Ray cabin cutaway aligned beneath the Cabin Thermal Heatmap!
             floorMode      = 6;
             xrayCabin      = true;
-            goalYaw        = 1.32 + userYaw;
-            goalPitch      = 0.42;
-            goalDist       = 7.40;
-            goalTarget     = [-0.02, 0.0, 0.88];
-            fovDeg         = 22.5;
-            viewportAspect = 600.0 / 332.0;
+            wireframeGhost = true;
+            goalYaw        = Math.PI + userYaw;
+            goalPitch      = Math.max(0.25, Math.min(1.48, 1.30 + userPitch));
+            goalDist       = 11.4;
+            goalTarget     = [0.0, 0.0, 0.65];
+            fovDeg         = 25.0;
+            viewportAspect = 560.0 / 430.0;
         }
         else if (page === HmiPageId.CameraTelemetry)
         {
@@ -1585,11 +1800,11 @@ export class VehicleStudioShowcase
             {
                 this.drawArticulatedCabinInterior(uModelLoc, uPaintLoc, uAlphaLoc, this.bodyRideZ, config);
             }
-            const showStruts = (floorMode === 3);
+            const showStruts = (floorMode === 3 || page === HmiPageId.VehicleDynamics);
             this.drawVehicleInstance(
                 uModelLoc, uPaintLoc, uAlphaLoc,
                 [0.0, 0.0, 0.0], 0.0, 0.0, this.bodyRideZ, this.wheelSpinRad,
-                null, xrayCabin, bodyPitch, 0.0, showStruts);
+                null, xrayCabin, bodyPitch, 0.0, showStruts, wireframeGhost);
         }
 
         // Resolve 4x MSAA renderbuffer -> outputTex
