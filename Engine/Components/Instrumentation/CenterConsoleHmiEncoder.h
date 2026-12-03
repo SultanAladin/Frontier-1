@@ -12,6 +12,7 @@
 #include "Engine/Components/Instrumentation/VehicleInstrumentReading.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -48,6 +49,12 @@ public:
         HmiInteractiveConfiguration& InOutConfiguration) noexcept;
 
     [[nodiscard]] std::span<const uint8_t> InspectWaveformTexelsRgba8() const noexcept;
+
+    static constexpr std::size_t MessengerDraftCapacity = 52u; // [chars] - Composer limit (TabletHmiStandaloneApp.js parity)
+
+    // Physical keyboard composer for the Messenger app: printable ASCII appends, Backspace erases, Enter sends
+    static void AppendMessengerDraftCharacter(char Character, HmiInteractiveConfiguration& InOutConfiguration) noexcept;
+    static void EraseMessengerDraftCharacter(HmiInteractiveConfiguration& InOutConfiguration) noexcept;
 
 private:
     void EncodeRouteNavigationPage(

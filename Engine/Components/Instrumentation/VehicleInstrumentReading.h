@@ -437,6 +437,8 @@ struct HmiInteractiveConfiguration
     bool                       MessengerVoiceCallActive = false;
     bool                       MessengerVideoCallActive = false;
     float                      MessengerCallTimerSec    = 0.0f;
+    std::string                MessengerDraftText       {};      // [<= 52 chars] Live keyboard composer text (Enter sends)
+    std::string                MessengerLastSentText    {};      // Last typed outgoing message (empty = canned quick reply)
 };
 
 struct VehicleInstrumentReading

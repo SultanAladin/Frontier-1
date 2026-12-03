@@ -9,6 +9,8 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <string_view>
 
 namespace Frontier::Components::Instrumentation
 {
@@ -1970,7 +1972,7 @@ void CenterConsoleHmiEncoder::EncodeRecentAppsOverviewPage(
 void CenterConsoleHmiEncoder::EncodeMessagingChatPage(
     InstrumentPrimitiveBuffer&         OutBuffer,
     const ProceduralTypefaceSheet&     Typeface,
-    const VehicleInstrumentReading&    /*Reading*/,
+    const VehicleInstrumentReading&    Reading,
     const HmiInteractiveConfiguration& Configuration)
 {
     static constexpr std::array<RgbaColor, 5u> kConversationTints {{
@@ -2338,9 +2340,13 @@ void CenterConsoleHmiEncoder::EncodeMessagingChatPage(
             "Parked downstairs in bay 2 - heading up now!  [Heart]",
             "Telemetry synced - see everyone in five minutes!  [Bolt]"
         }};
-        const char* LiveMsg = kQuickSent[(Configuration.MessengerSentMessageCount - 1u + Configuration.MessengerEmojiIndex) % 4u];
-        AppendBubbleBox(468.0f, 540.0f, 446.0f, 36.0f, ChatAccent);
-        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, LiveMsg, 486.0f, 540.0f, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
+        // 📝 Typed messages win over canned quick replies; bubble width tracks text length, right-aligned at x = 914 px
+        const std::string_view LiveMsg = Configuration.MessengerLastSentText.empty()
+            ? std::string_view(kQuickSent[(Configuration.MessengerSentMessageCount - 1u + Configuration.MessengerEmojiIndex) % 4u])
+            : std::string_view(Configuration.MessengerLastSentText);
+        const float BubbleW = std::min(486.0f, std::max(190.0f, static_cast<float>(LiveMsg.size()) * 7.5f + 42.0f)); // [px]
+        AppendBubbleBox(914.0f - BubbleW, 540.0f, BubbleW, 36.0f, ChatAccent);
+        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, LiveMsg, 914.0f - BubbleW + 18.0f, 540.0f, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
         GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 936.0f, 546.0f, 12.0f, 0u, false, SurfaceBg);
         ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Message sent just now", 912.0f, 570.0f, 8.8f, SubtleText, TextHorizontalAlign::Right, 0.08f);
     }
@@ -2384,9 +2390,14 @@ void CenterConsoleHmiEncoder::EncodeMessagingChatPage(
     InputWell.PrimaryColor   = InputWellFill;
     InputWell.SecondaryColor = InputWellFill;
     ModularGaugeComponents::AppendRoundedPanel(OutBuffer, InputWell);
+    const bool        DraftPresent = !Configuration.MessengerDraftText.empty();
+    const bool        CursorLit    = std::sin(static_cast<float>(Reading.ElapsedSeconds) * 6.0f) > 0.0f;
+    const std::string DraftLine    = DraftPresent
+        ? (Configuration.MessengerDraftText + (CursorLit ? "|" : ""))
+        : std::string("Type something here...");
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Type something here...",
-        448.0f, 629.0f, 10.2f, MutedText, TextHorizontalAlign::Left, 0.1f);
+        OutBuffer, Typeface, DraftLine,
+        448.0f, 629.0f, 10.2f, DraftPresent ? PrimaryText : MutedText, TextHorizontalAlign::Left, 0.1f);
 
     // Right Smiley + Quick-Reaction Send Button
     RadialArcParameters SmileRing = PlusRing;
@@ -3620,6 +3631,7 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             InOutConfiguration.MessengerSelectedThread = static_cast<uint8_t>(
                 static_cast<uint8_t>(Command) - static_cast<uint8_t>(HmiTouchCommand::MessengerSelectThread0));
             InOutConfiguration.MessengerSentMessageCount = 0u;
+            InOutConfiguration.MessengerLastSentText.clear();
             break;
         case HmiTouchCommand::MessengerToggleLightTheme:
             InOutConfiguration.MessengerLightTheme = !InOutConfiguration.MessengerLightTheme;
@@ -3631,8 +3643,22 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             InOutConfiguration.MessengerEmojiIndex = static_cast<uint8_t>((InOutConfiguration.MessengerEmojiIndex + 1u) % 4u);
             break;
         case HmiTouchCommand::MessengerSendQuickMessage:
+        {
+            const std::string& Draft = InOutConfiguration.MessengerDraftText;
+            const std::size_t  First = Draft.find_first_not_of(" \t");
+            if (First != std::string::npos)
+            {
+                const std::size_t Last = Draft.find_last_not_of(" \t");
+                InOutConfiguration.MessengerLastSentText = Draft.substr(First, Last - First + 1u);
+                InOutConfiguration.MessengerDraftText.clear();
+            }
+            else
+            {
+                InOutConfiguration.MessengerLastSentText.clear();
+            }
             InOutConfiguration.MessengerSentMessageCount = static_cast<uint8_t>(InOutConfiguration.MessengerSentMessageCount + 1u);
             break;
+        }
         case HmiTouchCommand::MessengerToggleVoiceCall:
             InOutConfiguration.MessengerVoiceCallActive = !InOutConfiguration.MessengerVoiceCallActive;
             if (InOutConfiguration.MessengerVoiceCallActive) InOutConfiguration.MessengerVideoCallActive = false;
@@ -3661,6 +3687,28 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
 std::span<const uint8_t> CenterConsoleHmiEncoder::InspectWaveformTexelsRgba8() const noexcept
 {
     return WaveformTexelsRgba8_;
+}
+
+//------------------------------------------------------------------------------------------------------------------------
+//                                     MESSENGER PHYSICAL KEYBOARD COMPOSER
+//------------------------------------------------------------------------------------------------------------------------
+
+void CenterConsoleHmiEncoder::AppendMessengerDraftCharacter(char Character, HmiInteractiveConfiguration& InOutConfiguration) noexcept
+{
+    const bool Printable = (Character >= 0x20) && (Character <= 0x7E);
+    if (!Printable || InOutConfiguration.MessengerDraftText.size() >= MessengerDraftCapacity)
+    {
+        return;
+    }
+    InOutConfiguration.MessengerDraftText.push_back(Character);
+}
+
+void CenterConsoleHmiEncoder::EraseMessengerDraftCharacter(HmiInteractiveConfiguration& InOutConfiguration) noexcept
+{
+    if (!InOutConfiguration.MessengerDraftText.empty())
+    {
+        InOutConfiguration.MessengerDraftText.pop_back();
+    }
 }
 
 } // namespace Frontier::Components::Instrumentation
