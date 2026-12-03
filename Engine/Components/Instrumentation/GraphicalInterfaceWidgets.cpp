@@ -2802,10 +2802,10 @@ void GraphicalInterfaceWidgets::AppendOperationalEfficiencyChart(
             1.0f, { 0.44f, 0.46f, 0.52f, 0.45f }, 0.0f);
     }
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, TargetLabel, Right - 36.0f, TargetY - 12.0f, 9.2f,
+        OutBuffer, Typeface, TargetLabel, Right - 36.0f, ChartTop - 8.0f, 9.2f,
         { 0.48f, 0.50f, 0.56f, 0.90f }, TextHorizontalAlign::Right, 0.04f);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, TargetValue, Right, TargetY - 12.0f, 9.6f,
+        OutBuffer, Typeface, TargetValue, Right, ChartTop - 8.0f, 9.6f,
         { 0.92f, 0.94f, 0.97f, 0.95f }, TextHorizontalAlign::Right, 0.04f);
 
     static constexpr int kPts = 22;
@@ -3076,85 +3076,145 @@ void GraphicalInterfaceWidgets::AppendUltrasonicSensorRadar(
 {
     (void)PhaseSeconds;
     const float R = RadiusPx;
+    const RgbaColor Crimson { 0.92f, 0.16f, 0.26f, 0.96f };
 
-    // 4 concentric range rings: 25cm, 50cm, 75cm, 100cm (Ref 5)
+    // 4 full 360° concentric ultrasonic range rings orbiting the REAL 3D top-down wireframe vehicle (no fake 2D car!)
     static constexpr const char* kRingLabels[4] = { "25cm", "50cm", "75cm", "100cm" };
-    for (int i = 0; i < 4; ++i)
+    static constexpr float kRingFracs[4]        = { 0.46f, 0.64f, 0.82f, 1.00f };
+    for (int I = 0; I < 4; ++I)
     {
-        const float RingR = R * (0.34f + static_cast<float>(i) * 0.21f);
+        const float RingR = R * kRingFracs[I];
         RadialArcParameters Ring {};
         Ring.CenterX = CenterX; Ring.CenterY = CenterY;
         Ring.InnerRadiusPx = RingR - 0.9f; Ring.OuterRadiusPx = RingR;
         Ring.StartAngleRad = 0.0f; Ring.SweepAngleRad = 2.0f * PiConst;
         Ring.RoundCapsEnabled = false;
-        Ring.StartColor = { 0.72f, 0.75f, 0.80f, 0.16f };
+        Ring.StartColor = { 0.64f, 0.74f, 0.82f, 0.14f + static_cast<float>(I) * 0.03f };
         Ring.EndColor   = Ring.StartColor;
         ModularGaugeComponents::AppendRadialArc(OutBuffer, Ring);
 
+        const float LblAng = 0.62f;
         ModularGaugeComponents::AppendCharacterRun(
-            OutBuffer, Typeface, kRingLabels[i], CenterX + 2.0f, CenterY - RingR + 7.0f,
-            7.8f, { 0.50f, 0.52f, 0.58f, 0.86f }, TextHorizontalAlign::Center, 0.04f);
+            OutBuffer, Typeface, kRingLabels[I],
+            CenterX + std::cos(LblAng) * RingR + 8.0f,
+            CenterY + std::sin(LblAng) * RingR,
+            8.4f, { 0.58f, 0.64f, 0.72f, 0.90f }, TextHorizontalAlign::Left, 0.04f);
     }
 
-    // Top Steer graduation arc & crimson sweep (Ref 5)
-    const float SteerArcR = R * 1.12f;
-    const float SteerRad  = std::clamp(SteerDegrees, -35.0f, 35.0f) * DegToRad;
-    RadialArcParameters SteerBase {};
-    SteerBase.CenterX = CenterX; SteerBase.CenterY = CenterY;
-    SteerBase.InnerRadiusPx = SteerArcR - 2.0f; SteerBase.OuterRadiusPx = SteerArcR;
-    SteerBase.StartAngleRad = -PiConst * 0.74f; SteerBase.SweepAngleRad = PiConst * 0.48f;
-    SteerBase.StartColor = { 0.36f, 0.38f, 0.42f, 0.45f }; SteerBase.EndColor = SteerBase.StartColor;
-    ModularGaugeComponents::AppendRadialArc(OutBuffer, SteerBase);
+    // Subtle cardinal bearing ticks around outer 100cm ring
+    for (int Ai = 0; Ai < 12; ++Ai)
+    {
+        const float A  = static_cast<float>(Ai) * (PiConst / 6.0f);
+        const float R0 = R * 0.96f;
+        const float R1 = R * 1.01f;
+        ModularGaugeComponents::AppendOrientedBar(
+            OutBuffer,
+            CenterX + std::cos(A) * R0, CenterY + std::sin(A) * R0,
+            CenterX + std::cos(A) * R1, CenterY + std::sin(A) * R1,
+            0.8f, { 0.58f, 0.64f, 0.72f, 0.32f }, 0.0f);
+    }
 
-    RadialArcParameters SteerFill {};
-    SteerFill.CenterX = CenterX; SteerFill.CenterY = CenterY;
-    SteerFill.InnerRadiusPx = SteerArcR - 3.2f; SteerFill.OuterRadiusPx = SteerArcR + 0.6f;
-    SteerFill.StartAngleRad = (SteerRad >= 0.0f) ? (-PiConst * 0.5f) : (-PiConst * 0.5f + SteerRad);
-    SteerFill.SweepAngleRad = std::max(0.03f, std::fabs(SteerRad));
-    SteerFill.StartColor = { 0.94f, 0.24f, 0.24f, 0.95f }; SteerFill.EndColor = SteerFill.StartColor;
-    ModularGaugeComponents::AppendRadialArc(OutBuffer, SteerFill);
+    // Top graduated Steer XX deg arc + crimson sweep & radial steering ray
+    const float SteerR = R * 1.08f;
+    for (int Ti = 0; Ti < 29; ++Ti)
+    {
+        const float Frac = (static_cast<float>(Ti) / 28.0f) * 2.0f - 1.0f;
+        const float Ang  = -PiConst * 0.5f + Frac * 0.58f;
+        const bool  Maj  = (Ti % 4 == 0);
+        const float R0   = SteerR - (Maj ? 7.5f : 4.2f);
+        const float R1   = SteerR + 2.0f;
+        ModularGaugeComponents::AppendOrientedBar(
+            OutBuffer,
+            CenterX + std::cos(Ang) * R0, CenterY + std::sin(Ang) * R0,
+            CenterX + std::cos(Ang) * R1, CenterY + std::sin(Ang) * R1,
+            Maj ? 1.1f : 0.7f, { 0.66f, 0.70f, 0.76f, Maj ? 0.54f : 0.28f }, 0.0f);
+    }
+
+    const float SteerSweep = (std::clamp(SteerDegrees, -35.0f, 35.0f) / 35.0f) * 0.54f;
+    if (std::fabs(SteerSweep) > 0.01f)
+    {
+        RadialArcParameters SteerFill {};
+        SteerFill.CenterX = CenterX; SteerFill.CenterY = CenterY;
+        SteerFill.InnerRadiusPx = SteerR - 8.5f; SteerFill.OuterRadiusPx = SteerR + 1.0f;
+        SteerFill.StartAngleRad = (SteerSweep >= 0.0f) ? (-PiConst * 0.5f) : (-PiConst * 0.5f + SteerSweep);
+        SteerFill.SweepAngleRad = std::fabs(SteerSweep);
+        SteerFill.StartColor = Crimson; SteerFill.EndColor = { 0.98f, 0.24f, 0.34f, 0.96f };
+        ModularGaugeComponents::AppendRadialArc(OutBuffer, SteerFill);
+    }
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, CenterX, CenterY - SteerR - 8.0f, CenterX, CenterY - SteerR + 6.0f, 1.4f, Crimson, 0.0f);
+    const float NeedleAng = -PiConst * 0.5f + SteerSweep;
+    ModularGaugeComponents::AppendOrientedBar(
+        OutBuffer,
+        CenterX + std::cos(NeedleAng) * (R * 0.54f), CenterY + std::sin(NeedleAng) * (R * 0.54f),
+        CenterX + std::cos(NeedleAng) * (SteerR + 2.0f), CenterY + std::sin(NeedleAng) * (SteerR + 2.0f),
+        1.3f, Crimson, 0.0f);
 
     char SteerTxt[24] {};
-    std::snprintf(SteerTxt, sizeof(SteerTxt), "Steer %d deg", static_cast<int>(SteerDegrees));
+    std::snprintf(SteerTxt, sizeof(SteerTxt), "Steer %d deg", static_cast<int>(std::round(std::fabs(SteerDegrees))));
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, SteerTxt, CenterX, CenterY - SteerArcR - 14.0f, 10.2f,
-        { 0.94f, 0.95f, 0.98f, 0.96f }, TextHorizontalAlign::Center, 0.04f);
+        OutBuffer, Typeface, SteerTxt, CenterX, CenterY - SteerR - 18.0f, 11.0f,
+        { 0.94f, 0.95f, 0.98f, 0.98f }, TextHorizontalAlign::Center, 0.04f);
 
-    // Hatched crimson rear obstacle proximity sector (Ref 5)
-    const float ObsFrac = std::clamp(ObstacleDistCm / 100.0f, 0.18f, 0.95f);
-    const float ObsInR  = R * 0.34f;
-    const float ObsOutR = R * (0.34f + ObsFrac * 0.62f);
+    // Forward emerald LiDAR clear-zone cone
+    RadialArcParameters FrontFill {};
+    FrontFill.CenterX = CenterX; FrontFill.CenterY = CenterY;
+    FrontFill.InnerRadiusPx = R * 0.56f; FrontFill.OuterRadiusPx = R * 0.94f;
+    FrontFill.StartAngleRad = -PiConst * 0.66f; FrontFill.SweepAngleRad = PiConst * 0.32f;
+    FrontFill.StartColor = { 0.16f, 0.86f, 0.60f, 0.14f }; FrontFill.EndColor = { 0.16f, 0.86f, 0.60f, 0.06f };
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, FrontFill);
+
+    RadialArcParameters FrontRim = FrontFill;
+    FrontRim.InnerRadiusPx = R * 0.93f; FrontRim.OuterRadiusPx = R * 0.955f;
+    FrontRim.StartColor = { 0.18f, 0.90f, 0.64f, 0.72f }; FrontRim.EndColor = FrontRim.StartColor;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, FrontRim);
+
+    // Front-left crimson ultrasonic obstacle detection sector
+    const float ObsProx = std::clamp(1.0f - (ObstacleDistCm - 15.0f) / 95.0f, 0.18f, 0.95f);
+    const float ObsR0   = R * 0.54f;
+    const float ObsR1   = R * (0.60f + 0.32f * ObsProx);
     RadialArcParameters ObsSector {};
     ObsSector.CenterX = CenterX; ObsSector.CenterY = CenterY;
-    ObsSector.InnerRadiusPx = ObsInR; ObsSector.OuterRadiusPx = ObsOutR;
-    ObsSector.StartAngleRad = PiConst * 0.34f; ObsSector.SweepAngleRad = PiConst * 0.32f;
-    ObsSector.StartColor = { 0.94f, 0.22f, 0.22f, 0.38f };
-    ObsSector.EndColor   = { 0.94f, 0.22f, 0.22f, 0.16f };
+    ObsSector.InnerRadiusPx = ObsR0; ObsSector.OuterRadiusPx = ObsR1;
+    ObsSector.StartAngleRad = -PiConst * 0.86f; ObsSector.SweepAngleRad = 0.42f;
+    ObsSector.StartColor = { 0.88f, 0.14f, 0.22f, 0.22f };
+    ObsSector.EndColor   = { 0.96f, 0.20f, 0.30f, 0.38f };
     ModularGaugeComponents::AppendRadialArc(OutBuffer, ObsSector);
 
-    // Subtle front green/cyan clear arc
-    RadialArcParameters FrontClear {};
-    FrontClear.CenterX = CenterX; FrontClear.CenterY = CenterY;
-    FrontClear.InnerRadiusPx = R * 0.52f; FrontClear.OuterRadiusPx = R * 0.56f;
-    FrontClear.StartAngleRad = -PiConst * 0.68f; FrontClear.SweepAngleRad = PiConst * 0.36f;
-    FrontClear.StartColor = { 0.24f, 0.84f, 0.56f, 0.45f }; FrontClear.EndColor = FrontClear.StartColor;
-    ModularGaugeComponents::AppendRadialArc(OutBuffer, FrontClear);
+    RadialArcParameters ObsRim = ObsSector;
+    ObsRim.InnerRadiusPx = ObsR1 - 2.0f; ObsRim.OuterRadiusPx = ObsR1;
+    ObsRim.StartColor = Crimson; ObsRim.EndColor = Crimson;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, ObsRim);
 
-    // Top-down vehicle silhouette at radar center
-    PanelBoxParameters Car {};
-    Car.CenterX = CenterX; Car.CenterY = CenterY;
-    Car.WidthPx = 36.0f; Car.HeightPx = 76.0f; Car.CornerRadiusPx = 13.0f;
-    Car.BorderThicknessPx = 1.2f;
-    Car.PrimaryColor   = { 0.11f, 0.115f, 0.125f, 0.98f };
-    Car.SecondaryColor = { 0.72f, 0.75f, 0.80f, 0.42f };
-    ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Car);
+    // Rear amber proximity sensor arc
+    RadialArcParameters RearSec {};
+    RearSec.CenterX = CenterX; RearSec.CenterY = CenterY;
+    RearSec.InnerRadiusPx = R * 0.54f; RearSec.OuterRadiusPx = R * 0.76f;
+    RearSec.StartAngleRad = PiConst * 0.35f; RearSec.SweepAngleRad = PiConst * 0.30f;
+    RearSec.StartColor = { 0.96f, 0.58f, 0.16f, 0.24f };
+    RearSec.EndColor   = { 0.96f, 0.58f, 0.16f, 0.12f };
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, RearSec);
 
-    // Bottom compass badge (Ref 5: 117° SE)
+    RadialArcParameters RearRim = RearSec;
+    RearRim.InnerRadiusPx = R * 0.75f; RearRim.OuterRadiusPx = R * 0.77f;
+    RearRim.StartColor = { 0.96f, 0.60f, 0.16f, 0.86f }; RearRim.EndColor = RearRim.StartColor;
+    ModularGaugeComponents::AppendRadialArc(OutBuffer, RearRim);
+
+    // Bottom linear compass heading (117 deg SE) positioned cleanly below outer ring
+    const float CompY = CenterY + R + 24.0f;
     char HeadBuf[24] {};
     std::snprintf(HeadBuf, sizeof(HeadBuf), "%d deg SE", static_cast<int>(HeadingDegrees));
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, HeadBuf, CenterX, CenterY + R + 20.0f, 10.6f,
-        { 0.86f, 0.88f, 0.92f, 0.94f }, TextHorizontalAlign::Center, 0.04f);
+        OutBuffer, Typeface, HeadBuf, CenterX, CompY - 14.0f, 11.0f,
+        { 0.95f, 0.96f, 0.98f, 1.0f }, TextHorizontalAlign::Center, 0.06f);
+    for (int Ci = -12; Ci <= 12; ++Ci)
+    {
+        const float Tx  = CenterX + static_cast<float>(Ci) * 10.5f;
+        const bool  Maj = (Ci % 4 == 0);
+        ModularGaugeComponents::AppendOrientedBar(
+            OutBuffer, Tx, CompY - (Maj ? 5.5f : 2.8f), Tx, CompY + 3.0f,
+            Maj ? 1.1f : 0.7f, { 0.58f, 0.60f, 0.66f, Maj ? 0.55f : 0.28f }, 0.0f);
+    }
+    AppendFilledDisc(OutBuffer, CenterX, CompY + 1.0f, 3.0f, Crimson);
 }
 
 void GraphicalInterfaceWidgets::AppendVehicleAttitudeInclinometer(

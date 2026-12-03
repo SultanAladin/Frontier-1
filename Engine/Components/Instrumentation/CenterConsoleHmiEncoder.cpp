@@ -2622,28 +2622,28 @@ void CenterConsoleHmiEncoder::EncodeVehicleDynamicsPage(
         OutBuffer, Typeface, HeaderStatus, 1256.0f, 58.0f, 10.0f,
         { 0.56f, 0.58f, 0.64f, 0.90f }, TextHorizontalAlign::Right, 0.04f);
 
-    // LEFT BENTO STACK (0bab2767)
+    // LEFT BENTO STACK (0bab2767 — compact 304px rail so Center 3D Wireframe Chassis expands to 592px!)
     for (size_t m = 0u; m < 4u; ++m)
     {
         GraphicalInterfaceWidgets::AppendFilterChip(
             OutBuffer, &HitRegions_, Typeface, kModeCmds[m],
-            66.0f + static_cast<float>(m) * 89.0f, 104.0f, 82.0f, 30.0f, kModeNames[m],
+            60.0f + static_cast<float>(m) * 77.33f, 104.0f, 72.0f, 30.0f, kModeNames[m],
             ModeIdx == m, Configuration.HoveredCommand == kModeCmds[m], Accent);
     }
 
-    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ToggleStabilityEsc, 109.0f, 178.0f, 170.0f, 96.0f);
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ToggleStabilityEsc, 97.0f, 178.0f, 146.0f, 96.0f);
     GraphicalInterfaceWidgets::AppendPrecisionKpiCard(
-        OutBuffer, Typeface, 109.0f, 178.0f, 170.0f, 96.0f,
+        OutBuffer, Typeface, 97.0f, 178.0f, 146.0f, 96.0f,
         Configuration.StabilityEscEnabled ? 0u : 1u,
         Configuration.StabilityEscEnabled ? "ESC Online" : "ESC Off",
         Configuration.StabilityEscEnabled ? "12" : "0", "ch", false);
 
-    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ToggleAeroWing, 291.0f, 178.0f, 170.0f, 96.0f);
+    GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, HmiTouchCommand::ToggleAeroWing, 255.0f, 178.0f, 146.0f, 96.0f);
     char PowBuf[16] {};
     const int PowerKw = std::max(0, static_cast<int>(std::lround(Reading.EnginePowerKw)));
     std::snprintf(PowBuf, sizeof(PowBuf), "%d", PowerKw > 0 ? PowerKw : 428);
     GraphicalInterfaceWidgets::AppendPrecisionKpiCard(
-        OutBuffer, Typeface, 291.0f, 178.0f, 170.0f, 96.0f,
+        OutBuffer, Typeface, 255.0f, 178.0f, 146.0f, 96.0f,
         Configuration.ActiveAeroEnabled ? 0u : 2u,
         Configuration.ActiveAeroEnabled ? "Aero Active" : "Aero Stowed",
         PowBuf, "kW", true);
@@ -2654,49 +2654,49 @@ void CenterConsoleHmiEncoder::EncodeVehicleDynamicsPage(
     std::snprintf(EffMaj, sizeof(EffMaj), "%d", static_cast<int>(EffVal));
     std::snprintf(EffMin, sizeof(EffMin), ".%d", static_cast<int>((EffVal - std::floor(EffVal)) * 10.0f));
     GraphicalInterfaceWidgets::AppendOperationalEfficiencyChart(
-        OutBuffer, Typeface, 200.0f, 438.0f, 352.0f, 396.0f,
+        OutBuffer, Typeface, 176.0f, 438.0f, 304.0f, 396.0f,
         "Powertrain Efficiency", EffMaj, EffMin, "%", "Target:", ">80%", Reading.ElapsedSeconds);
 
-    // CENTER HERO STAGE (Refs 1, 2, 3)
+    // EXPANDED CENTER HERO STAGE — 592px Wide Real 3D Holographic Ghost Wireframe Chassis
     SurfaceContainerDescriptor StageCard {};
     StageCard.CenterX = 640.0f; StageCard.CenterY = 362.0f;
-    StageCard.WidthPx = 496.0f; StageCard.HeightPx = 548.0f;
+    StageCard.WidthPx = 592.0f; StageCard.HeightPx = 548.0f;
     StageCard.CornerRadiusPx = 22.0f;
     StageCard.PrimaryTint = { 0.048f, 0.050f, 0.055f, 0.98f };
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, StageCard);
 
-    ModularGaugeComponents::AppendStudioMeshViewport(OutBuffer, 640.0f, 356.0f, 420.0f, 440.0f, 12.0f, true, 0.0f);
+    ModularGaugeComponents::AppendStudioMeshViewport(OutBuffer, 640.0f, 358.0f, 560.0f, 492.0f, 14.0f, true, 0.0f);
 
     const float TorqueFrac = std::clamp(Reading.EngineTorqueNm / 680.0f, 0.18f, 1.0f);
     const float GripFrac   = std::clamp(0.84f - std::fabs(Reading.SteeringNormalized) * 0.25f, 0.25f, 1.0f);
     GraphicalInterfaceWidgets::AppendCircularHudReticleStage(
-        OutBuffer, Typeface, 640.0f, 356.0f, 196.0f, 460.0f, 492.0f,
+        OutBuffer, Typeface, 640.0f, 358.0f, 224.0f, 556.0f, 504.0f,
         TorqueFrac, GripFrac, "TORQUE", "TRACTION");
 
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface,
         "3D HOLOGRAPHIC GHOST WIREFRAME CHASSIS",
-        640.0f, 114.0f, 9.2f, { 0.28f, 0.88f, 0.96f, 0.92f }, TextHorizontalAlign::Center, 0.14f);
+        640.0f, 112.0f, 9.4f, { 0.28f, 0.88f, 0.96f, 0.92f }, TextHorizontalAlign::Center, 0.14f);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "Real 3D wireframe shell  |  3D AWD drivetrain & coilovers  |  Drag to orbit",
-        640.0f, 610.0f, 9.0f, { 0.48f, 0.50f, 0.56f, 0.88f }, TextHorizontalAlign::Center, 0.04f);
+        640.0f, 614.0f, 9.0f, { 0.48f, 0.50f, 0.56f, 0.88f }, TextHorizontalAlign::Center, 0.04f);
 
     // RIGHT TELEMETRY COLUMN — Car-Free Per-Wheel Thermal & TPMS Grid + Vehicle-Free Roll & Pitch Dials
     GraphicalInterfaceWidgets::AppendWheelThermalGrid(
-        OutBuffer, Typeface, 1080.0f, 266.0f, 352.0f, 356.0f,
+        OutBuffer, Typeface, 1104.0f, 266.0f, 304.0f, 356.0f,
         "Tyre Thermal & TPMS", "AWD 42:58", Reading);
 
     SurfaceContainerDescriptor AttCard {};
-    AttCard.CenterX = 1080.0f; AttCard.CenterY = 548.0f;
-    AttCard.WidthPx = 352.0f; AttCard.HeightPx = 176.0f;
+    AttCard.CenterX = 1104.0f; AttCard.CenterY = 548.0f;
+    AttCard.WidthPx = 304.0f;  AttCard.HeightPx = 176.0f;
     AttCard.CornerRadiusPx = 22.0f;
     AttCard.PrimaryTint = { 0.070f, 0.073f, 0.080f, 0.98f };
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, AttCard);
 
     const float LiveRoll  = Reading.SteeringNormalized * 0.16f + 0.04f * std::sin(static_cast<float>(Reading.ElapsedSeconds) * 0.8f);
     const float LivePitch = 0.03f * std::cos(static_cast<float>(Reading.ElapsedSeconds) * 0.6f);
-    GraphicalInterfaceWidgets::AppendVehicleAttitudeInclinometer(OutBuffer, Typeface, 992.0f, 548.0f, 66.0f, LiveRoll, false);
-    GraphicalInterfaceWidgets::AppendVehicleAttitudeInclinometer(OutBuffer, Typeface, 1168.0f, 548.0f, 66.0f, LivePitch, true);
+    GraphicalInterfaceWidgets::AppendVehicleAttitudeInclinometer(OutBuffer, Typeface, 1030.0f, 548.0f, 60.0f, LiveRoll, false);
+    GraphicalInterfaceWidgets::AppendVehicleAttitudeInclinometer(OutBuffer, Typeface, 1178.0f, 548.0f, 60.0f, LivePitch, true);
 }
 
 void CenterConsoleHmiEncoder::EncodeCabinClimatePage(
@@ -2725,62 +2725,62 @@ void CenterConsoleHmiEncoder::EncodeCabinClimatePage(
         OutBuffer, Typeface, StatusBuf, 1256.0f, 58.0f, 9.8f,
         { 0.56f, 0.58f, 0.64f, 0.90f }, TextHorizontalAlign::Right, 0.04f);
 
-    // Center Obsidian Stage: Top-Down 3D X-Ray Ghost Cabin Cutaway + Continuous 4-Zone Thermal Heatmap Overlay (zero fake whirling lines!)
+    // EXPANDED Center Obsidian Stage: 688px Wide Top-Down 3D X-Ray Ghost Cabin Cutaway + Continuous 4-Zone Thermal Heatmap Overlay
     SurfaceContainerDescriptor MapCard {};
-    MapCard.CenterX = 640.0f; MapCard.CenterY = 300.0f;
-    MapCard.WidthPx = 576.0f; MapCard.HeightPx = 416.0f;
+    MapCard.CenterX = 640.0f; MapCard.CenterY = 304.0f;
+    MapCard.WidthPx = 688.0f; MapCard.HeightPx = 432.0f;
     MapCard.CornerRadiusPx = 22.0f;
     MapCard.PrimaryTint = { 0.052f, 0.054f, 0.060f, 0.98f };
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, MapCard);
 
     ModularGaugeComponents::AppendStudioMeshViewport(
-        OutBuffer, 640.0f, 294.0f, 548.0f, 392.0f, 16.0f, true, 0.0f);
+        OutBuffer, 640.0f, 300.0f, 656.0f, 412.0f, 16.0f, true, 0.0f);
 
     GraphicalInterfaceWidgets::AppendCabinThermalHeatmap(
-        OutBuffer, Typeface, 640.0f, 300.0f, 548.0f, 396.0f,
+        OutBuffer, Typeface, 640.0f, 304.0f, 656.0f, 412.0f,
         Configuration.DriverTempCelsius, Configuration.PassengerTempCelsius, AvgTemp,
         Configuration.LeftSeatHeatLevel, Configuration.RightSeatHeatLevel, Configuration.CabinFanLevel);
 
-    // Left Driver Climate Medallion Card
+    // Left Driver Climate Medallion Card (streamlined 256px)
     SurfaceContainerDescriptor DrvCard {};
-    DrvCard.CenterX = 178.0f; DrvCard.CenterY = 300.0f;
-    DrvCard.WidthPx = 308.0f; DrvCard.HeightPx = 416.0f;
+    DrvCard.CenterX = 152.0f; DrvCard.CenterY = 304.0f;
+    DrvCard.WidthPx = 256.0f; DrvCard.HeightPx = 432.0f;
     DrvCard.CornerRadiusPx = 22.0f;
     DrvCard.PrimaryTint = { 0.068f, 0.071f, 0.078f, 0.98f };
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, DrvCard);
 
     GraphicalInterfaceWidgets::AppendSeatClimateMedallion(
-        OutBuffer, &HitRegions_, Typeface, 178.0f, 286.0f, 96.0f,
+        OutBuffer, &HitRegions_, Typeface, 152.0f, 286.0f, 86.0f,
         Configuration.DriverTempCelsius, Configuration.LeftSeatHeatLevel, Configuration.CabinFanLevel,
         HmiTouchCommand::DriverTempDown, HmiTouchCommand::DriverTempUp, HmiTouchCommand::ToggleSeatHeatLeft,
         Configuration.HoveredCommand == HmiTouchCommand::DriverTempDown,
         Configuration.HoveredCommand == HmiTouchCommand::DriverTempUp,
         Accent);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Driver Thermal Zone", 178.0f, 424.0f, 11.2f, { 0.88f, 0.90f, 0.94f, 0.94f }, TextHorizontalAlign::Center, 0.04f);
+        OutBuffer, Typeface, "Driver Thermal Zone", 152.0f, 430.0f, 10.6f, { 0.88f, 0.90f, 0.94f, 0.94f }, TextHorizontalAlign::Center, 0.04f);
 
-    // Right Passenger Climate Medallion Card
+    // Right Passenger Climate Medallion Card (streamlined 256px)
     SurfaceContainerDescriptor PasCard = DrvCard;
-    PasCard.CenterX = 1102.0f;
+    PasCard.CenterX = 1128.0f;
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, PasCard);
 
     GraphicalInterfaceWidgets::AppendSeatClimateMedallion(
-        OutBuffer, &HitRegions_, Typeface, 1102.0f, 286.0f, 96.0f,
+        OutBuffer, &HitRegions_, Typeface, 1128.0f, 286.0f, 86.0f,
         Configuration.PassengerTempCelsius, Configuration.RightSeatHeatLevel, Configuration.CabinFanLevel,
         HmiTouchCommand::PassengerTempDown, HmiTouchCommand::PassengerTempUp, HmiTouchCommand::ToggleSeatHeatRight,
         Configuration.HoveredCommand == HmiTouchCommand::PassengerTempDown,
         Configuration.HoveredCommand == HmiTouchCommand::PassengerTempUp,
         Accent);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Passenger Thermal Zone", 1102.0f, 424.0f, 11.2f, { 0.88f, 0.90f, 0.94f, 0.94f }, TextHorizontalAlign::Center, 0.04f);
+        OutBuffer, Typeface, "Passenger Thermal Zone", 1128.0f, 430.0f, 10.6f, { 0.88f, 0.90f, 0.94f, 0.94f }, TextHorizontalAlign::Center, 0.04f);
 
     AppendRowSettingContainer(
-        OutBuffer, Typeface, 640.0f, 578.0f, 1232.0f, 108.0f,
+        OutBuffer, Typeface, 640.0f, 584.0f, 1232.0f, 100.0f,
         "HEPA Bioweapon Filtration & Thermal Controls", "Adjust zone setpoints or toggle seat bolster heating to update live thermal heatmap");
 
     CommandCapsuleDescriptor HeatL {};
     HeatL.CenterX        = 790.0f;
-    HeatL.CenterY        = 578.0f;
+    HeatL.CenterY        = 584.0f;
     HeatL.WidthPx        = 142.0f;
     HeatL.HeightPx       = 36.0f;
     HeatL.LabelText      = "Driver Heat";
@@ -2812,8 +2812,6 @@ void CenterConsoleHmiEncoder::EncodeCameraTelemetryPage(
     const VehicleInstrumentReading&    Reading,
     const HmiInteractiveConfiguration& Configuration)
 {
-    const RgbaColor Accent = GraphicalInterfaceWidgets::QueryAmbientAccentTint(Configuration.CabinAmbientColorIndex);
-
     static constexpr GraphicalInterfaceWidgets::PillTabEntry kTabs[5] = {
         { "Sensors & Radar",      HmiTouchCommand::SelectPageCamera,       132.0f },
         { "Chassis & Drivetrain", HmiTouchCommand::SelectPageDynamics,     148.0f },
@@ -2824,88 +2822,58 @@ void CenterConsoleHmiEncoder::EncodeCameraTelemetryPage(
     GraphicalInterfaceWidgets::AppendPillNavigationTabs(
         OutBuffer, &HitRegions_, Typeface, 24.0f, 58.0f, kTabs, 5u, 0u, Configuration.HoveredCommand);
 
-    static constexpr const char* kCamNames[3] = { "Rear Trajectory", "Front Wide", "360 Top-Down" };
-    char CamHdr[64] {};
-    std::snprintf(CamHdr, sizeof(CamHdr), "12 Ultrasonic Channels  |  %s", kCamNames[static_cast<size_t>(Configuration.CameraSource) % 3u]);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, CamHdr, 1256.0f, 58.0f, 9.8f,
+        OutBuffer, Typeface, "12 Ultrasonic Channels  |  360 Top-Down 3D Sensor Range", 1256.0f, 58.0f, 9.8f,
         { 0.56f, 0.58f, 0.64f, 0.90f }, TextHorizontalAlign::Right, 0.04f);
 
-    // LEFT COLUMN: Ref 5 Ultrasonic Proximity Radar + Steer Arc + Compass
-    SurfaceContainerDescriptor RadarCard {};
-    RadarCard.CenterX = 209.0f; RadarCard.CenterY = 362.0f;
-    RadarCard.WidthPx = 370.0f; RadarCard.HeightPx = 548.0f;
-    RadarCard.CornerRadiusPx = 22.0f;
-    RadarCard.PrimaryTint = { 0.068f, 0.071f, 0.078f, 0.98f };
-    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, RadarCard);
+    // UNIFIED EXPANSIVE TOP-DOWN 3D SENSOR RANGE HERO STAGE (932 x 548 px — real 3D wireframe ControlVehicle + 3D sensor cones + HUD rings)
+    SurfaceContainerDescriptor SensorStage {};
+    SensorStage.CenterX = 490.0f; SensorStage.CenterY = 362.0f;
+    SensorStage.WidthPx = 932.0f; SensorStage.HeightPx = 548.0f;
+    SensorStage.CornerRadiusPx = 22.0f;
+    SensorStage.PrimaryTint = { 0.044f, 0.048f, 0.056f, 0.98f };
+    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, SensorStage);
+
+    ModularGaugeComponents::AppendStudioMeshViewport(OutBuffer, 490.0f, 362.0f, 900.0f, 536.0f, 16.0f, true, 0.0f);
 
     const float SteerDeg = Reading.SteeringNormalized * 32.0f + 18.0f * std::cos(static_cast<float>(Reading.ElapsedSeconds) * 0.4f);
     const float ObsDist  = 25.0f + 18.0f * (0.5f + 0.5f * std::sin(static_cast<float>(Reading.ElapsedSeconds) * 0.9f));
     GraphicalInterfaceWidgets::AppendUltrasonicSensorRadar(
-        OutBuffer, Typeface, 209.0f, 368.0f, 152.0f, SteerDeg, 117.0f, ObsDist, Reading.ElapsedSeconds);
+        OutBuffer, Typeface, 490.0f, 364.0f, 196.0f, SteerDeg, 117.0f, ObsDist, Reading.ElapsedSeconds);
 
-    // CENTER STAGE: Live 3D Surround Camera + Corner Brackets + Trajectory Arcs
-    SurfaceContainerDescriptor CamCard {};
-    CamCard.CenterX = 688.0f; CamCard.CenterY = 332.0f;
-    CamCard.WidthPx = 556.0f; CamCard.HeightPx = 488.0f;
-    CamCard.CornerRadiusPx = 22.0f;
-    CamCard.PrimaryTint = { 0.048f, 0.050f, 0.055f, 0.98f };
-    GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, CamCard);
+    // Corner telemetry labels inside unified sensor stage (no fake camera buttons, no fake trajectory lines)
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "TOP-DOWN 3D WIREFRAME SENSOR STAGE", 48.0f, 114.0f, 9.2f,
+        { 0.28f, 0.88f, 0.96f, 0.90f }, TextHorizontalAlign::Left, 0.12f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Forward LiDAR  |  Front-Left Alert  |  Rear Arc", 48.0f, 132.0f, 8.6f,
+        { 0.56f, 0.60f, 0.68f, 0.88f }, TextHorizontalAlign::Left, 0.04f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Drag 3D viewport to inspect sensor coverage", 48.0f, 616.0f, 8.6f,
+        { 0.48f, 0.52f, 0.60f, 0.86f }, TextHorizontalAlign::Left, 0.04f);
 
-    ModularGaugeComponents::AppendStudioMeshViewport(OutBuffer, 688.0f, 332.0f, 536.0f, 468.0f, 14.0f, true, 0.0f);
-
-    const RgbaColor BCol { 1.0f, 1.0f, 1.0f, 0.22f };
-    const float bL = 432.0f, bR = 944.0f, bT = 110.0f, bB = 554.0f, bLen = 18.0f;
-    ModularGaugeComponents::AppendOrientedBar(OutBuffer, bL, bT, bL + bLen, bT, 1.2f, BCol, 0.0f);
-    ModularGaugeComponents::AppendOrientedBar(OutBuffer, bL, bT, bL, bT + bLen, 1.2f, BCol, 0.0f);
-    ModularGaugeComponents::AppendOrientedBar(OutBuffer, bR - bLen, bT, bR, bT, 1.2f, BCol, 0.0f);
-    ModularGaugeComponents::AppendOrientedBar(OutBuffer, bR, bT, bR, bT + bLen, 1.2f, BCol, 0.0f);
-    ModularGaugeComponents::AppendOrientedBar(OutBuffer, bL, bB, bL + bLen, bB, 1.2f, BCol, 0.0f);
-    ModularGaugeComponents::AppendOrientedBar(OutBuffer, bL, bB - bLen, bL, bB, 1.2f, BCol, 0.0f);
-    ModularGaugeComponents::AppendOrientedBar(OutBuffer, bR - bLen, bB, bR, bB, 1.2f, BCol, 0.0f);
-    ModularGaugeComponents::AppendOrientedBar(OutBuffer, bR, bB - bLen, bR, bB, 1.2f, BCol, 0.0f);
-
-    const float SteerOff = Reading.SteeringNormalized * 90.0f;
-    ModularGaugeComponents::AppendQuadraticBezier(
-        OutBuffer, 548.0f, 536.0f, 586.0f + SteerOff * 0.45f, 412.0f, 624.0f + SteerOff, 304.0f,
-        2.4f, { 0.94f, 0.28f, 0.28f, 0.85f }, { 0.96f, 0.68f, 0.24f, 0.45f });
-    ModularGaugeComponents::AppendQuadraticBezier(
-        OutBuffer, 828.0f, 536.0f, 790.0f + SteerOff * 0.45f, 412.0f, 752.0f + SteerOff, 304.0f,
-        2.4f, { 0.94f, 0.28f, 0.28f, 0.85f }, { 0.96f, 0.68f, 0.24f, 0.45f });
-
-    CommandCapsuleDescriptor SwitchCam {};
-    SwitchCam.CenterX      = 688.0f;
-    SwitchCam.CenterY      = 610.0f;
-    SwitchCam.WidthPx      = 240.0f;
-    SwitchCam.HeightPx     = 34.0f;
-    SwitchCam.LabelText    = "Cycle Surround Angle";
-    SwitchCam.SelectedActive = true;
-    SwitchCam.HoveredFocus = (Configuration.HoveredCommand == HmiTouchCommand::CycleCameraSource);
-    SwitchCam.AccentTint   = Accent;
-    GraphicalInterfaceWidgets::AppendCommandCapsule(OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::CycleCameraSource, SwitchCam);
-
-    // RIGHT COLUMN: Ref 5 Dual Circular Roll & Pitch Inclinometers + 0bab2767 Proximity KPI
+    // SLIM RIGHT TELEMETRY RAIL (284px): Vehicle-Free Roll & Pitch Inclinometers + Proximity Clearance KPI
     SurfaceContainerDescriptor RollCard {};
-    RollCard.CenterX = 1119.0f; RollCard.CenterY = 194.0f;
-    RollCard.WidthPx = 274.0f;  RollCard.HeightPx = 212.0f;
+    RollCard.CenterX = 1114.0f; RollCard.CenterY = 190.0f;
+    RollCard.WidthPx = 284.0f;  RollCard.HeightPx = 204.0f;
     RollCard.CornerRadiusPx = 22.0f;
     RollCard.PrimaryTint = { 0.068f, 0.071f, 0.078f, 0.98f };
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, RollCard);
     const float LiveRoll  = Reading.SteeringNormalized * 0.22f + 0.05f * std::sin(static_cast<float>(Reading.ElapsedSeconds) * 0.7f);
     const float LivePitch = 0.06f * std::cos(static_cast<float>(Reading.ElapsedSeconds) * 0.55f);
-    GraphicalInterfaceWidgets::AppendVehicleAttitudeInclinometer(OutBuffer, Typeface, 1119.0f, 194.0f, 82.0f, LiveRoll, false);
+    GraphicalInterfaceWidgets::AppendVehicleAttitudeInclinometer(OutBuffer, Typeface, 1114.0f, 190.0f, 74.0f, LiveRoll, false);
 
     SurfaceContainerDescriptor PitchCard = RollCard;
-    PitchCard.CenterY = 422.0f;
+    PitchCard.CenterY = 410.0f;
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, PitchCard);
-    GraphicalInterfaceWidgets::AppendVehicleAttitudeInclinometer(OutBuffer, Typeface, 1119.0f, 422.0f, 82.0f, LivePitch, true);
+    GraphicalInterfaceWidgets::AppendVehicleAttitudeInclinometer(OutBuffer, Typeface, 1114.0f, 410.0f, 74.0f, LivePitch, true);
 
     char DistBuf[12] {};
     std::snprintf(DistBuf, sizeof(DistBuf), "%d", static_cast<int>(ObsDist + 0.5f));
     GraphicalInterfaceWidgets::AppendPrecisionKpiCard(
-        OutBuffer, Typeface, 1119.0f, 590.0f, 274.0f, 92.0f,
+        OutBuffer, Typeface, 1114.0f, 582.0f, 284.0f, 108.0f,
         (ObsDist < 35.0f) ? 1u : 0u,
-        (ObsDist < 35.0f) ? "Rear Alert" : "All Clear",
+        (ObsDist < 35.0f) ? "Obstacle Alert" : "All Clear",
         DistBuf, "cm", false);
 }
 

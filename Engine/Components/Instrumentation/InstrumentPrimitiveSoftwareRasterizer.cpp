@@ -1046,28 +1046,30 @@ void RenderControlVehicleStudioRgba8(
         Dist           = 11.4f;
         Target         = { 0.0f, 0.0f, 0.65f };
         FovDeg         = 25.0f;
-        ViewAspect     = 548.0f / 392.0f;
+        ViewAspect     = 656.0f / 412.0f;
     }
     else if (Config.ActivePage == HmiPageCategory::VehicleDynamics)
     {
         FloorMode      = 0;
         GhostWireframe = true;
         Yaw            = 3.14159265f + Config.VehicleStudioYawRad;
-        Pitch          = std::clamp(1.26f + Config.VehicleStudioPitchRad, 0.25f, 1.48f);
-        Dist           = 12.6f;
+        Pitch          = std::clamp(1.24f + Config.VehicleStudioPitchRad, 0.25f, 1.48f);
+        Dist           = 13.8f;
         Target         = { 0.0f, 0.0f, 0.55f };
         FovDeg         = 28.0f;
-        ViewAspect     = 420.0f / 440.0f;
+        ViewAspect     = 560.0f / 492.0f;
     }
     else if (Config.ActivePage == HmiPageCategory::CameraTelemetry)
     {
-        FloorMode  = 4;
-        Yaw        = 3.14159265f - 0.42f;
-        Pitch      = 0.24f;
-        Dist       = 8.20f;
-        Target     = { -0.40f, 0.0f, 0.72f };
-        FovDeg     = 28.0f;
-        ViewAspect = 536.0f / 468.0f;
+        // ONE Unified Top-Down 3D Holographic Wireframe Vehicle + Ground Sensor Range Stage!
+        FloorMode      = 4;
+        GhostWireframe = true;
+        Yaw            = 3.14159265f + Config.VehicleStudioYawRad;
+        Pitch          = std::clamp(1.46f + Config.VehicleStudioPitchRad, 0.25f, 1.52f);
+        Dist           = 21.8f;
+        Target         = { 0.0f, 0.0f, 0.45f };
+        FovDeg         = 27.0f;
+        ViewAspect     = 900.0f / 536.0f;
     }
     else if (Config.ActivePage == HmiPageCategory::ArcadeRacerApp)
     {
@@ -1275,6 +1277,48 @@ void RenderControlVehicleStudioRgba8(
                             // Ride height ground laser datum line
                             const float Laser = std::clamp(1.0f - std::fabs(Wy + 1.30f) / 0.032f, 0.0f, 1.0f) * std::clamp(1.0f - std::fabs(Wx) / 3.4f, 0.0f, 1.0f);
                             Fr += 0.20f * Laser; Fg += 0.88f * Laser; Fb += 1.00f * Laser;
+                        }
+                        if (FloorMode == 4)
+                        {
+                            // Top-Down 3D Ultrasonic & LiDAR Ground Sensor Range Cones + Concentric Rings!
+                            const float RadCar = std::hypot(Wx * 0.88f, Wy * 1.05f);
+                            for (int Ri = 1; Ri <= 4; ++Ri)
+                            {
+                                const float TargetR  = 2.85f + static_cast<float>(Ri) * 1.15f;
+                                const float RingMask = std::clamp(1.0f - std::fabs(RadCar - TargetR) / 0.055f, 0.0f, 1.0f);
+                                const float W        = 0.30f - static_cast<float>(Ri) * 0.035f;
+                                Fr += 0.26f * RingMask * W;
+                                Fg += 0.72f * RingMask * W;
+                                Fb += 0.86f * RingMask * W;
+                            }
+                            const float Ang = std::atan2(Wy, Wx);
+                            // Forward emerald long-range LiDAR cone (+X is nose)
+                            if (RadCar > 2.55f && RadCar < 7.60f && std::fabs(Ang) < 0.62f)
+                            {
+                                const float ConeEdge = std::clamp((0.62f - std::fabs(Ang)) / 0.24f, 0.0f, 1.0f);
+                                const float FadeOut  = std::clamp((7.60f - RadCar) / 5.00f, 0.0f, 1.0f);
+                                Fr += 0.14f * ConeEdge * FadeOut * 0.38f;
+                                Fg += 0.88f * ConeEdge * FadeOut * 0.38f;
+                                Fb += 0.62f * ConeEdge * FadeOut * 0.38f;
+                            }
+                            // Front-left crimson ultrasonic obstacle detection sector
+                            const float AngFL = std::fabs(Ang - 0.92f);
+                            if (RadCar > 2.55f && RadCar < 5.60f && AngFL < 0.38f)
+                            {
+                                const float ObsCone = std::clamp((0.38f - AngFL) / 0.14f, 0.0f, 1.0f) * std::clamp((5.60f - RadCar) / 3.05f, 0.0f, 1.0f);
+                                Fr += 0.96f * ObsCone * 0.52f;
+                                Fg += 0.18f * ObsCone * 0.52f;
+                                Fb += 0.26f * ObsCone * 0.52f;
+                            }
+                            // Rear amber proximity sector
+                            const float AngRear = std::fabs(std::fabs(Ang) - 3.14159265f);
+                            if (RadCar > 2.55f && RadCar < 5.30f && AngRear < 0.48f)
+                            {
+                                const float RearCone = std::clamp((0.48f - AngRear) / 0.16f, 0.0f, 1.0f) * std::clamp((5.30f - RadCar) / 2.75f, 0.0f, 1.0f);
+                                Fr += 0.96f * RearCone * 0.36f;
+                                Fg += 0.56f * RearCone * 0.36f;
+                                Fb += 0.14f * RearCone * 0.36f;
+                            }
                         }
                         if (HeadPower > 0.05f && Wx > 2.7f)
                         {

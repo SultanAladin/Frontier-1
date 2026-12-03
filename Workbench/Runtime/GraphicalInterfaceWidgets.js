@@ -1949,107 +1949,132 @@ export const GraphicalInterfaceWidgets = {
         }
     },
 
-    // Ref 5 (f4a32b90): Ultrasonic Proximity Sensor Radar (25/50/75/100cm rings + Steer XX° crimson arc + obstacle hatch + compass)
+    // Pure 360° Ultrasonic Sensor Range & Steering Arc HUD Overlay around the REAL 3D Top-Down Wireframe Vehicle (no fake 2D car!)
     appendUltrasonicSensorRadar(buf, typeface, desc)
     {
         const cx = desc.centerX, cy = desc.centerY;
-        const r  = desc.radiusPx ?? 138.0;
-        const steerDeg = Math.max(-35.0, Math.min(35.0, desc.steerDegrees ?? 14.0));
+        const r  = desc.radiusPx ?? 206.0;
+        const steerDeg = Math.max(-35.0, Math.min(35.0, desc.steerDeg ?? desc.steerDegrees ?? 14.0));
+        const obsDist  = desc.obstacleDistCm ?? 40.0;
+        const obsProx  = Math.max(0.18, Math.min(0.95, 1.0 - (obsDist - 15.0) / 95.0));
 
-        // 4 concentric dark proximity range rings (25cm, 50cm, 75cm, 100cm)
-        const ringRadii = [0.36, 0.56, 0.76, 0.96];
+        // 4 full 360° concentric ultrasonic range rings (25cm, 50cm, 75cm, 100cm) orbiting the real 3D vehicle!
+        const ringRadii = [0.46, 0.64, 0.82, 1.00];
         const ringText  = ["25cm", "50cm", "75cm", "100cm"];
         for (let i = 0; i < 4; i++)
         {
             const rr = r * ringRadii[i];
             GaugeComponents.appendCircularArc(buf, {
-                centerX: cx, centerY: cy, innerRadiusPx: rr - 0.8, outerRadiusPx: rr,
-                startAngleRad: -Math.PI * 0.92, sweepAngleRad: Math.PI * 0.84, roundCaps: false,
-                startColor: [0.68, 0.72, 0.78, 0.14 + i * 0.04], endColor: [0.68, 0.72, 0.78, 0.14 + i * 0.04],
+                centerX: cx, centerY: cy, innerRadiusPx: rr - 0.9, outerRadiusPx: rr,
+                startAngleRad: 0.0, sweepAngleRad: Math.PI * 2.0, roundCaps: false,
+                startColor: [0.64, 0.74, 0.82, 0.14 + i * 0.03], endColor: [0.64, 0.74, 0.82, 0.14 + i * 0.03],
             });
+            const lblAng = 0.62;
             GaugeComponents.appendText(
-                buf, typeface, ringText[i], cx, cy - rr + 7.0, 7.6, [0.46, 0.48, 0.54, 0.86], "center", 0.04);
+                buf, typeface, ringText[i],
+                cx + Math.cos(lblAng) * rr + 8.0,
+                cy + Math.sin(lblAng) * rr,
+                8.4, [0.58, 0.64, 0.72, 0.90], "left", 0.04);
         }
 
-        // Top graduated steering angle arc + crimson active steering wedge & pointer needle
-        const steerR = r * 1.04;
+        // Subtle cardinal bearing ticks around outer 100cm ring
+        for (let ai = 0; ai < 12; ai++)
+        {
+            const a = ai * (Math.PI / 6.0);
+            const r0 = r * 0.96, r1 = r * 1.01;
+            GaugeComponents.appendOrientedBar(
+                buf, cx + Math.cos(a) * r0, cy + Math.sin(a) * r0,
+                cx + Math.cos(a) * r1, cy + Math.sin(a) * r1,
+                0.8, [0.58, 0.64, 0.72, 0.32], 0.0);
+        }
+
+        // Top graduated steering angle arc + crimson active steering sweep & radial pointer ray
+        const steerR = r * 1.08;
         const tickCount = 29;
         for (let ti = 0; ti < tickCount; ti++)
         {
-            const frac = (ti / (tickCount - 1)) * 2.0 - 1.0; // -1..+1
-            const ang  = -Math.PI * 0.5 + frac * 0.62;
+            const frac = (ti / (tickCount - 1)) * 2.0 - 1.0;
+            const ang  = -Math.PI * 0.5 + frac * 0.58;
             const major = (ti % 4 === 0);
-            const r0 = steerR - (major ? 7.0 : 4.0);
+            const r0 = steerR - (major ? 7.5 : 4.2);
             const r1 = steerR + 2.0;
             GaugeComponents.appendOrientedBar(
                 buf,
                 cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0,
                 cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1,
-                major ? 1.1 : 0.7, [0.66, 0.70, 0.76, major ? 0.52 : 0.28], 0.0);
+                major ? 1.1 : 0.7, [0.66, 0.70, 0.76, major ? 0.54 : 0.28], 0.0);
         }
 
-        const steerSweep = (steerDeg / 35.0) * 0.58;
-        const crimson = [0.92, 0.14, 0.24, 0.96];
+        const steerSweep = (steerDeg / 35.0) * 0.54;
+        const crimson = [0.92, 0.16, 0.26, 0.96];
         if (Math.abs(steerSweep) > 0.01)
         {
             GaugeComponents.appendCircularArc(buf, {
-                centerX: cx, centerY: cy, innerRadiusPx: steerR - 8.0, outerRadiusPx: steerR + 1.0,
+                centerX: cx, centerY: cy, innerRadiusPx: steerR - 8.5, outerRadiusPx: steerR + 1.0,
                 startAngleRad: steerSweep > 0 ? -Math.PI * 0.5 : -Math.PI * 0.5 + steerSweep,
                 sweepAngleRad: Math.abs(steerSweep), roundCaps: false,
                 startColor: crimson, endColor: [0.98, 0.24, 0.34, 0.96],
             });
         }
-        // Center zero marker & active pointer ray
         GaugeComponents.appendOrientedBar(buf, cx, cy - steerR - 8.0, cx, cy - steerR + 6.0, 1.4, crimson, 0.0);
         const needleAng = -Math.PI * 0.5 + steerSweep;
         GaugeComponents.appendOrientedBar(
             buf,
-            cx + Math.cos(needleAng) * (r * 0.50), cy + Math.sin(needleAng) * (r * 0.50),
+            cx + Math.cos(needleAng) * (r * 0.54), cy + Math.sin(needleAng) * (r * 0.54),
             cx + Math.cos(needleAng) * (steerR + 2.0), cy + Math.sin(needleAng) * (steerR + 2.0),
-            1.2, crimson, 0.0);
+            1.3, crimson, 0.0);
 
         // Top Steer XX° readout
-        GaugeComponents.appendText(buf, typeface, "Steer", cx - 10.0, cy - steerR - 18.0, 9.2, [0.60, 0.62, 0.68, 0.90], "right", 0.04);
-        GaugeComponents.appendText(buf, typeface, `${Math.round(Math.abs(steerDeg))}°`, cx + 8.0, cy - steerR - 18.0, 13.5, [0.96, 0.97, 0.99, 1.0], "left", 0.04);
+        GaugeComponents.appendText(buf, typeface, "Steer", cx - 10.0, cy - steerR - 18.0, 9.6, [0.60, 0.62, 0.68, 0.92], "right", 0.04);
+        GaugeComponents.appendText(buf, typeface, `${Math.round(Math.abs(steerDeg))}°`, cx + 8.0, cy - steerR - 18.0, 14.0, [0.96, 0.97, 0.99, 1.0], "left", 0.04);
 
-        // Hatched crimson ultrasonic obstacle wedge on front-left sector when obstacle is within range
-        const obsProx = desc.obstacleProximity01 ?? 0.62;
-        if (obsProx > 0.15)
-        {
-            const obsR0 = r * 0.52;
-            const obsR1 = r * (0.56 + 0.24 * obsProx);
-            GaugeComponents.appendCircularArc(buf, {
-                centerX: cx, centerY: cy, innerRadiusPx: obsR0, outerRadiusPx: obsR1,
-                startAngleRad: -Math.PI * 0.78, sweepAngleRad: 0.42, roundCaps: false,
-                startColor: [0.85, 0.12, 0.20, 0.26], endColor: [0.95, 0.18, 0.28, 0.42],
-            });
-            GaugeComponents.appendCircularArc(buf, {
-                centerX: cx, centerY: cy, innerRadiusPx: obsR1 - 1.5, outerRadiusPx: obsR1,
-                startAngleRad: -Math.PI * 0.78, sweepAngleRad: 0.42, roundCaps: false,
-                startColor: crimson, endColor: crimson,
-            });
-        }
-
-        // Top-down vehicle nose silhouette at center-bottom of radar
-        GaugeComponents.appendRoundedPanel(buf, {
-            centerX: cx, centerY: cy + 32.0, widthPx: 74.0, heightPx: 112.0, cornerRadiusPx: 30.0,
-            borderThicknessPx: 1.2, gradientMode: 1.0,
-            primaryColor: [0.36, 0.38, 0.42, 0.92], secondaryColor: [0.10, 0.11, 0.13, 0.95],
+        // Forward emerald LiDAR & clear-zone arc
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: r * 0.56, outerRadiusPx: r * 0.94,
+            startAngleRad: -Math.PI * 0.66, sweepAngleRad: Math.PI * 0.32, roundCaps: false,
+            startColor: [0.16, 0.86, 0.60, 0.14], endColor: [0.16, 0.86, 0.60, 0.06],
         });
-        GaugeComponents.appendRoundedPanel(buf, {
-            centerX: cx, centerY: cy + 44.0, widthPx: 54.0, heightPx: 60.0, cornerRadiusPx: 16.0,
-            borderThicknessPx: 1.0, primaryColor: [0.06, 0.065, 0.075, 0.92], secondaryColor: [0.75, 0.78, 0.84, 0.24],
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: r * 0.93, outerRadiusPx: r * 0.955,
+            startAngleRad: -Math.PI * 0.66, sweepAngleRad: Math.PI * 0.32, roundCaps: false,
+            startColor: [0.18, 0.90, 0.64, 0.72], endColor: [0.18, 0.90, 0.64, 0.72],
         });
 
-        // Bottom linear compass heading (117° SE)
+        // Active crimson ultrasonic obstacle detection wedge on front-left sector
+        const obsR0 = r * 0.54;
+        const obsR1 = r * (0.60 + 0.32 * obsProx);
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: obsR0, outerRadiusPx: obsR1,
+            startAngleRad: -Math.PI * 0.86, sweepAngleRad: 0.42, roundCaps: false,
+            startColor: [0.88, 0.14, 0.22, 0.22], endColor: [0.96, 0.20, 0.30, 0.38],
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: obsR1 - 2.0, outerRadiusPx: obsR1,
+            startAngleRad: -Math.PI * 0.86, sweepAngleRad: 0.42, roundCaps: false,
+            startColor: crimson, endColor: crimson,
+        });
+
+        // Rear amber proximity sensor arc
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: r * 0.54, outerRadiusPx: r * 0.76,
+            startAngleRad: Math.PI * 0.35, sweepAngleRad: Math.PI * 0.30, roundCaps: false,
+            startColor: [0.96, 0.58, 0.16, 0.24], endColor: [0.96, 0.58, 0.16, 0.12],
+        });
+        GaugeComponents.appendCircularArc(buf, {
+            centerX: cx, centerY: cy, innerRadiusPx: r * 0.75, outerRadiusPx: r * 0.77,
+            startAngleRad: Math.PI * 0.35, sweepAngleRad: Math.PI * 0.30, roundCaps: false,
+            startColor: [0.96, 0.60, 0.16, 0.86], endColor: [0.96, 0.60, 0.16, 0.86],
+        });
+
+        // Bottom linear compass heading (117° SE) positioned cleanly below outer ring (zero overlap with 3D vehicle!)
         const heading = Math.round(desc.headingDeg ?? 117);
-        GaugeComponents.appendText(buf, typeface, `${heading}° SE`, cx, cy + 72.0, 11.4, [0.95, 0.96, 0.98, 1.0], "center", 0.06);
-        const compY = cy + 92.0;
-        for (let ci = -10; ci <= 10; ci++)
+        const compY = cy + r + 24.0;
+        GaugeComponents.appendText(buf, typeface, `${heading}° SE`, cx, compY - 14.0, 11.0, [0.95, 0.96, 0.98, 1.0], "center", 0.06);
+        for (let ci = -12; ci <= 12; ci++)
         {
-            const tx = cx + ci * 9.5;
-            const maj = (ci % 5 === 0);
-            GaugeComponents.appendOrientedBar(buf, tx, compY - (maj ? 6.0 : 3.0), tx, compY + 3.0, maj ? 1.1 : 0.7, [0.58, 0.60, 0.66, maj ? 0.55 : 0.28], 0.0);
+            const tx = cx + ci * 10.5;
+            const maj = (ci % 4 === 0);
+            GaugeComponents.appendOrientedBar(buf, tx, compY - (maj ? 5.5 : 2.8), tx, compY + 3.0, maj ? 1.1 : 0.7, [0.58, 0.60, 0.66, maj ? 0.55 : 0.28], 0.0);
         }
         appendFilledDisc(buf, cx, compY + 1.0, 3.0, crimson);
     },

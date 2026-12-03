@@ -2169,22 +2169,22 @@ export class CenterConsoleHmiEncoder
             1256.0, 58.0, 10.0, [0.56, 0.58, 0.64, 0.90], "right", 0.04);
 
         //----------------------------------------------------------------------------------------------------------------
-        // LEFT BENTO STACK (x = 24..376) — Exact 0bab2767 Obsidian Dashboard Language
+        // LEFT BENTO STACK (x = 24..328) — Streamlined 304px Rail so Center 3D Wireframe Chassis expands to 592px!
         //----------------------------------------------------------------------------------------------------------------
         // 1. Drive Mode Filter Pill Strip (y = 104)
         for (let m = 0; m < 4; m++)
         {
             GraphicalInterfaceWidgets.appendFilterChip(
                 buf, this.hitRegions, typeface, modeCmds[m],
-                66.0 + m * 89.0, 104.0, 82.0, 30.0, modeNames[m],
+                60.0 + m * 77.33, 104.0, 72.0, 30.0, modeNames[m],
                 (config.driveProfile ?? 1) === m,
                 config.hoveredCommand === modeCmds[m], accent);
         }
 
         // 2. Two-Up Precision Status KPI Cards (y = 178): ESC/Traction & Active Aero / Power
-        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.ToggleStabilityEsc, 109.0, 178.0, 170.0, 96.0);
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.ToggleStabilityEsc, 97.0, 178.0, 146.0, 96.0);
         GraphicalInterfaceWidgets.appendPrecisionKpiCard(buf, typeface, {
-            centerX: 109.0, centerY: 178.0, widthPx: 170.0, heightPx: 96.0,
+            centerX: 97.0, centerY: 178.0, widthPx: 146.0, heightPx: 96.0,
             statusKind: config.stabilityControlEnabled ? "ok" : "warn",
             labelText: config.stabilityControlEnabled ? "ESC Online" : "ESC Off",
             valueText: config.stabilityControlEnabled ? "12" : "0",
@@ -2192,10 +2192,10 @@ export class CenterConsoleHmiEncoder
             showExpandArrow: false,
         });
 
-        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.ToggleAeroWing, 291.0, 178.0, 170.0, 96.0);
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.ToggleAeroWing, 255.0, 178.0, 146.0, 96.0);
         const powerKw = Math.max(0, Math.round(reading.enginePowerKw ?? 0));
         GraphicalInterfaceWidgets.appendPrecisionKpiCard(buf, typeface, {
-            centerX: 291.0, centerY: 178.0, widthPx: 170.0, heightPx: 96.0,
+            centerX: 255.0, centerY: 178.0, widthPx: 146.0, heightPx: 96.0,
             statusKind: config.activeAeroEnabled ? "ok" : "amber",
             labelText: config.activeAeroEnabled ? "Aero Active" : "Aero Stowed",
             valueText: `${powerKw > 0 ? powerKw : 428}`,
@@ -2203,12 +2203,12 @@ export class CenterConsoleHmiEncoder
             showExpandArrow: true,
         });
 
-        // 3. Precision Operational Efficiency Chart Card (y = 436) — 1:1 Ref 0bab2767
+        // 3. Precision Operational Efficiency Chart Card (y = 438) — 1:1 Ref 0bab2767
         const effVal = 78.3 + 4.2 * Math.sin((reading.elapsedSeconds ?? 0.0) * 0.35);
         const effMajor = `${Math.floor(effVal)}`;
         const effMinor = `.${Math.floor((effVal - Math.floor(effVal)) * 10)}`;
         GraphicalInterfaceWidgets.appendOperationalEfficiencyChart(buf, typeface, {
-            centerX: 200.0, centerY: 438.0, widthPx: 352.0, heightPx: 396.0,
+            centerX: 176.0, centerY: 438.0, widthPx: 304.0, heightPx: 396.0,
             titleText: "Powertrain Efficiency",
             majorValueText: effMajor,
             minorValueText: effMinor,
@@ -2220,22 +2220,22 @@ export class CenterConsoleHmiEncoder
         });
 
         //----------------------------------------------------------------------------------------------------------------
-        // CENTER HERO STAGE (x = 392..888, y = 88..636) — Refs 1, 2, 3 (3D Holographic X-Ray + Circular HUD Reticle)
+        // EXPANDED CENTER HERO STAGE (x = 344..936, 592px wide) — 3D Holographic Ghost Wireframe Chassis + HUD Reticle
         //----------------------------------------------------------------------------------------------------------------
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 640.0, centerY: 362.0, widthPx: 496.0, heightPx: 548.0, cornerRadiusPx: 22.0,
+            centerX: 640.0, centerY: 362.0, widthPx: 592.0, heightPx: 548.0, cornerRadiusPx: 22.0,
             primaryTint: [0.048, 0.050, 0.055, 0.98],
         });
 
-        // Live 3D ControlVehicle top-down / orbitable Laser-Scan X-Ray viewport
-        GaugeComponents.appendStudioMeshViewport(buf, 640.0, 356.0, 420.0, 440.0, 12.0, true, 0.0);
+        // Live 3D ControlVehicle Holographic Ghost Wireframe viewport (560 x 492 px)
+        GaugeComponents.appendStudioMeshViewport(buf, 640.0, 358.0, 560.0, 492.0, 14.0, true, 0.0);
 
-        // Ref 1 concentric thin HUD rings + symmetrical curved brushed-metallic flank gauges + amber pointers + Ref 3 brackets
+        // Concentric thin HUD rings + symmetrical curved brushed-metallic flank gauges + amber pointers
         const torqueFrac = Math.min(1.0, Math.max(0.18, (reading.engineTorqueNm ?? 320.0) / 680.0));
         const gripFrac   = Math.min(1.0, Math.max(0.25, 0.84 - Math.abs(reading.steeringNormalized ?? 0.0) * 0.25));
         GraphicalInterfaceWidgets.appendCircularHudReticleStage(buf, typeface, {
-            centerX: 640.0, centerY: 356.0, radiusPx: 196.0,
-            frameWidthPx: 460.0, frameHeightPx: 492.0,
+            centerX: 640.0, centerY: 358.0, radiusPx: 224.0,
+            frameWidthPx: 556.0, frameHeightPx: 504.0,
             leftArcFrac01: torqueFrac,
             rightArcFrac01: gripFrac,
             leftLabel: "TORQUE",
@@ -2246,18 +2246,18 @@ export class CenterConsoleHmiEncoder
         GaugeComponents.appendText(
             buf, typeface,
             "3D HOLOGRAPHIC GHOST WIREFRAME CHASSIS",
-            640.0, 114.0, 9.2, [0.28, 0.88, 0.96, 0.92], "center", 0.14);
+            640.0, 112.0, 9.4, [0.28, 0.88, 0.96, 0.92], "center", 0.14);
         GaugeComponents.appendText(
             buf, typeface,
             "Real 3D wireframe shell  ·  3D AWD drivetrain & coilovers  ·  Drag to orbit",
-            640.0, 610.0, 9.0, [0.48, 0.50, 0.56, 0.88], "center", 0.04);
+            640.0, 614.0, 9.0, [0.48, 0.50, 0.56, 0.88], "center", 0.04);
 
         //----------------------------------------------------------------------------------------------------------------
-        // RIGHT TELEMETRY COLUMN (x = 904..1256) — Car-Free Per-Wheel Thermal/TPMS Grid + Vehicle-Free Pitch/Roll Dials
+        // RIGHT TELEMETRY COLUMN (x = 952..1256, 304px) — Car-Free Per-Wheel Thermal/TPMS Grid + Vehicle-Free Pitch/Roll
         //----------------------------------------------------------------------------------------------------------------
         const wArr = reading.wheels || [];
         GraphicalInterfaceWidgets.appendWheelThermalGrid(buf, typeface, {
-            centerX: 1080.0, centerY: 266.0, widthPx: 352.0, heightPx: 356.0,
+            centerX: 1104.0, centerY: 266.0, widthPx: 304.0, heightPx: 356.0,
             title: "Tyre Thermal & TPMS", badge: "AWD 42:58",
             wheels: [
                 { tag: "FL", kpa: wArr[0]?.pressureKpa ?? 238, tempC: wArr[0]?.tempC ?? 84, load01: 0.72 },
@@ -2269,16 +2269,16 @@ export class CenterConsoleHmiEncoder
 
         // 2. Bottom Card: Precision Vehicle-Free Roll & Pitch Artificial-Horizon Inclinometers (y = 548)
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 1080.0, centerY: 548.0, widthPx: 352.0, heightPx: 176.0, cornerRadiusPx: 22.0,
+            centerX: 1104.0, centerY: 548.0, widthPx: 304.0, heightPx: 176.0, cornerRadiusPx: 22.0,
             primaryTint: [0.070, 0.073, 0.080, 0.98],
         });
         const liveRollRad  = (reading.steeringNormalized ?? 0.0) * 0.16 + 0.04 * Math.sin((reading.elapsedSeconds ?? 0.0) * 0.8);
         const livePitchRad = (config.suspensionPitchRad ?? 0.0) + 0.03 * Math.cos((reading.elapsedSeconds ?? 0.0) * 0.6);
         GraphicalInterfaceWidgets.appendVehicleAttitudeInclinometer(buf, typeface, {
-            centerX: 992.0, centerY: 548.0, radiusPx: 66.0, angleRad: liveRollRad, mode: "roll",
+            centerX: 1030.0, centerY: 548.0, radiusPx: 60.0, angleRad: liveRollRad, mode: "roll",
         });
         GraphicalInterfaceWidgets.appendVehicleAttitudeInclinometer(buf, typeface, {
-            centerX: 1168.0, centerY: 548.0, radiusPx: 66.0, angleRad: livePitchRad, mode: "pitch",
+            centerX: 1178.0, centerY: 548.0, radiusPx: 60.0, angleRad: livePitchRad, mode: "pitch",
         });
     }
 
@@ -2301,15 +2301,15 @@ export class CenterConsoleHmiEncoder
             `4-Zone Thermal Map  ·  Cabin Avg ${avgTemp.toFixed(1)}°C  ·  HEPA Active`,
             1256.0, 58.0, 9.8, [0.56, 0.58, 0.64, 0.90], "right", 0.04);
 
-        // Center Obsidian Stage: Top-Down 3D X-Ray Ghost Cabin Cutaway + Continuous 4-Zone Thermal Heatmap Overlay!
+        // EXPANDED Center Obsidian Stage (688 x 432 px): Top-Down 3D X-Ray Ghost Cabin Cutaway + Continuous 4-Zone Thermal Heatmap
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 640.0, centerY: 300.0, widthPx: 576.0, heightPx: 416.0, cornerRadiusPx: 22.0,
+            centerX: 640.0, centerY: 304.0, widthPx: 688.0, heightPx: 432.0, cornerRadiusPx: 22.0,
             primaryTint: [0.052, 0.054, 0.060, 0.98],
         });
-        GaugeComponents.appendStudioMeshViewport(buf, 640.0, 294.0, 548.0, 392.0, 16.0, true, 0.0);
+        GaugeComponents.appendStudioMeshViewport(buf, 640.0, 300.0, 656.0, 412.0, 16.0, true, 0.0);
 
         GraphicalInterfaceWidgets.appendCabinThermalHeatmap(buf, typeface, {
-            centerX: 640.0, centerY: 300.0, widthPx: 548.0, heightPx: 396.0,
+            centerX: 640.0, centerY: 304.0, widthPx: 656.0, heightPx: 412.0,
             driverTempC: config.driverCabinCelsius,
             passengerTempC: config.passengerCabinCelsius,
             rearTempC: avgTemp,
@@ -2318,38 +2318,38 @@ export class CenterConsoleHmiEncoder
             fanLevel: config.blowerFanLevel,
         });
 
-        // Left Driver Climate Medallion Card
+        // Left Driver Climate Medallion Card (streamlined 256px)
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 178.0, centerY: 300.0, widthPx: 308.0, heightPx: 416.0, cornerRadiusPx: 22.0,
+            centerX: 152.0, centerY: 304.0, widthPx: 256.0, heightPx: 432.0, cornerRadiusPx: 22.0,
             primaryTint: [0.068, 0.071, 0.078, 0.98],
         });
         GraphicalInterfaceWidgets.appendSeatClimateMedallion(
-            buf, this.hitRegions, typeface, 178.0, 286.0, 96.0,
+            buf, this.hitRegions, typeface, 152.0, 286.0, 86.0,
             config.driverCabinCelsius, config.driverSeatHeatLevel, config.blowerFanLevel,
             HmiCommand.DriverTempDown, HmiCommand.DriverTempUp, HmiCommand.ToggleSeatHeatLeft,
             config.hoveredCommand === HmiCommand.DriverTempDown,
             config.hoveredCommand === HmiCommand.DriverTempUp,
             accent);
-        GaugeComponents.appendText(buf, typeface, "Driver Thermal Zone", 178.0, 424.0, 11.2, [0.88, 0.90, 0.94, 0.94], "center", 0.04);
-        GaugeComponents.appendText(buf, typeface, config.driverSeatHeatLevel > 0 ? `Seat Heater Level ${config.driverSeatHeatLevel}` : "Seat Heater Off", 178.0, 446.0, 9.4, [0.56, 0.58, 0.64, 0.88], "center", 0.04);
+        GaugeComponents.appendText(buf, typeface, "Driver Thermal Zone", 152.0, 430.0, 10.6, [0.88, 0.90, 0.94, 0.94], "center", 0.04);
+        GaugeComponents.appendText(buf, typeface, config.driverSeatHeatLevel > 0 ? `Seat Heater Level ${config.driverSeatHeatLevel}` : "Seat Heater Off", 152.0, 452.0, 9.2, [0.56, 0.58, 0.64, 0.88], "center", 0.04);
 
-        // Right Passenger Climate Medallion Card
+        // Right Passenger Climate Medallion Card (streamlined 256px)
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 1102.0, centerY: 300.0, widthPx: 308.0, heightPx: 416.0, cornerRadiusPx: 22.0,
+            centerX: 1128.0, centerY: 304.0, widthPx: 256.0, heightPx: 432.0, cornerRadiusPx: 22.0,
             primaryTint: [0.068, 0.071, 0.078, 0.98],
         });
         GraphicalInterfaceWidgets.appendSeatClimateMedallion(
-            buf, this.hitRegions, typeface, 1102.0, 286.0, 96.0,
+            buf, this.hitRegions, typeface, 1128.0, 286.0, 86.0,
             config.passengerCabinCelsius, config.passengerSeatHeatLevel, config.blowerFanLevel,
             HmiCommand.PassengerTempDown, HmiCommand.PassengerTempUp, HmiCommand.ToggleSeatHeatRight,
             config.hoveredCommand === HmiCommand.PassengerTempDown,
             config.hoveredCommand === HmiCommand.PassengerTempUp,
             accent);
-        GaugeComponents.appendText(buf, typeface, "Passenger Thermal Zone", 1102.0, 424.0, 11.2, [0.88, 0.90, 0.94, 0.94], "center", 0.04);
-        GaugeComponents.appendText(buf, typeface, config.passengerSeatHeatLevel > 0 ? `Seat Heater Level ${config.passengerSeatHeatLevel}` : "Seat Heater Off", 1102.0, 446.0, 9.4, [0.56, 0.58, 0.64, 0.88], "center", 0.04);
+        GaugeComponents.appendText(buf, typeface, "Passenger Thermal Zone", 1128.0, 430.0, 10.6, [0.88, 0.90, 0.94, 0.94], "center", 0.04);
+        GaugeComponents.appendText(buf, typeface, config.passengerSeatHeatLevel > 0 ? `Seat Heater Level ${config.passengerSeatHeatLevel}` : "Seat Heater Off", 1128.0, 452.0, 9.2, [0.56, 0.58, 0.64, 0.88], "center", 0.04);
 
         // Bottom Obsidian Control Deck
-        appendRowSettingContainer(buf, typeface, 640.0, 578.0, 1232.0, 108.0, "HEPA Bioweapon Filtration & Thermal Controls", "Adjust zone setpoints or toggle seat bolster heating to update live thermal heatmap");
+        appendRowSettingContainer(buf, typeface, 640.0, 584.0, 1232.0, 100.0, "HEPA Bioweapon Filtration & Thermal Controls", "Adjust zone setpoints or toggle seat bolster heating to update live thermal heatmap");
         const controls = [
             { cmd: HmiCommand.ToggleSeatHeatLeft,  cx: 790.0,  w: 142.0, label: `Driver Heat (${config.driverSeatHeatLevel})`, on: config.driverSeatHeatLevel > 0, fill: false },
             { cmd: HmiCommand.ToggleSeatHeatRight, cx: 948.0,  w: 142.0, label: `Pass Heat (${config.passengerSeatHeatLevel})`,   on: config.passengerSeatHeatLevel > 0, fill: false },
@@ -2358,7 +2358,7 @@ export class CenterConsoleHmiEncoder
         for (const c of controls)
         {
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, c.cmd, {
-                centerX: c.cx, centerY: 578.0, widthPx: c.w, heightPx: 36.0,
+                centerX: c.cx, centerY: 584.0, widthPx: c.w, heightPx: 36.0,
                 labelText: c.label, selectedActive: c.on, filledPrimary: c.fill,
                 hoveredFocus: config.hoveredCommand === c.cmd, accentTint: accent, textScalePx: 10.2,
             });
@@ -2368,9 +2368,8 @@ export class CenterConsoleHmiEncoder
     encodeCameraTelemetryPage(buf, typeface, reading, config, accent)
     {
         //================================================================================================================
-        // FLAGSHIP SENSORS, ULTRASONIC PROXIMITY RADAR & 360 OPTICS (Ref 0bab2767 + Refs 3 & 5)
+        // UNIFIED TOP-DOWN 3D SENSOR RANGE & ULTRASONIC RADAR STAGE (Real 3D Wireframe ControlVehicle + Live Sensor Cones)
         //================================================================================================================
-        // Top 0bab2767 Pill Navigation Bar (y = 58)
         GraphicalInterfaceWidgets.appendPillNavigationTabs(buf, this.hitRegions, typeface, 24.0, 58.0, [
             { label: "Sensors & Radar",      command: HmiCommand.SelectPageCamera,       widthPx: 132.0 },
             { label: "Chassis & Drivetrain", command: HmiCommand.SelectPageDynamics,     widthPx: 148.0 },
@@ -2379,102 +2378,63 @@ export class CenterConsoleHmiEncoder
             { label: "Home",                 command: HmiCommand.OpenAndroidHomeScreen,  widthPx: 72.0  },
         ], 0, config.hoveredCommand);
 
-        const viewLabels = ["Front Wide", "Rear Trajectory", "360 Top-Down"];
         GaugeComponents.appendText(
             buf, typeface,
-            `12 Ultrasonic Channels  ·  ${viewLabels[(config.cameraSource ?? 0) % 3]}`,
+            "12 Ultrasonic Channels  ·  360° Top-Down 3D Sensor Range",
             1256.0, 58.0, 9.8, [0.56, 0.58, 0.64, 0.90], "right", 0.04);
 
         //----------------------------------------------------------------------------------------------------------------
-        // LEFT COLUMN (x = 24..394, y = 88..636) — Ref 5 Ultrasonic Proximity Radar + Steer Arc + Compass
+        // UNIFIED EXPANSIVE TOP-DOWN 3D SENSOR RANGE HERO STAGE (x = 24..956, 932 x 548 px)
         //----------------------------------------------------------------------------------------------------------------
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 209.0, centerY: 362.0, widthPx: 370.0, heightPx: 548.0, cornerRadiusPx: 22.0,
-            primaryTint: [0.068, 0.071, 0.078, 0.98],
+            centerX: 490.0, centerY: 362.0, widthPx: 932.0, heightPx: 548.0, cornerRadiusPx: 22.0,
+            primaryTint: [0.044, 0.048, 0.056, 0.98],
         });
+
+        // Real 3D Top-Down Wireframe ControlVehicle + 3D ground ultrasonic cones & rings (900 x 536 px)
+        GaugeComponents.appendStudioMeshViewport(buf, 490.0, 362.0, 900.0, 536.0, 16.0, true, 0.0);
+
+        // Pure transparent 360° Ultrasonic Sensor Range & Steering HUD Overlay orbiting the real 3D car (no fake 2D car!)
         const steerDeg = Math.round((reading.steeringNormalized ?? 0.0) * 32.0 + 18.0 * Math.cos((reading.elapsedSeconds ?? 0.0) * 0.4));
         const obsDist  = 25.0 + 18.0 * (0.5 + 0.5 * Math.sin((reading.elapsedSeconds ?? 0.0) * 0.9));
         GraphicalInterfaceWidgets.appendUltrasonicSensorRadar(buf, typeface, {
-            centerX: 209.0, centerY: 368.0, radiusPx: 152.0,
+            centerX: 490.0, centerY: 364.0, radiusPx: 196.0,
             steerDeg,
             headingDeg: 117.0,
             obstacleDistCm: obsDist,
             phaseSec: reading.elapsedSeconds ?? 0.0,
         });
 
+        // Corner status captions (no fake camera angle switchers, no fake orange trajectory lines)
+        GaugeComponents.appendText(buf, typeface, "TOP-DOWN 3D WIREFRAME SENSOR STAGE", 48.0, 114.0, 9.2, [0.28, 0.88, 0.96, 0.90], "left", 0.12);
+        GaugeComponents.appendText(buf, typeface, "Forward LiDAR  ·  Front-Left Alert  ·  Rear Arc", 48.0, 132.0, 8.6, [0.56, 0.60, 0.68, 0.88], "left", 0.04);
+        GaugeComponents.appendText(buf, typeface, "Drag 3D viewport to inspect sensor coverage", 48.0, 616.0, 8.6, [0.48, 0.52, 0.60, 0.86], "left", 0.04);
+
         //----------------------------------------------------------------------------------------------------------------
-        // CENTER STAGE (x = 410..966, y = 88..636) — Live 3D Surround Camera + Trajectory Arcs + View Switcher
+        // SLIM RIGHT TELEMETRY RAIL (x = 972..1256, 284px) — Vehicle-Free Roll & Pitch Dials + Proximity Clearance KPI
         //----------------------------------------------------------------------------------------------------------------
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 688.0, centerY: 332.0, widthPx: 556.0, heightPx: 488.0, cornerRadiusPx: 22.0,
-            primaryTint: [0.048, 0.050, 0.055, 0.98],
-        });
-        GaugeComponents.appendStudioMeshViewport(buf, 688.0, 332.0, 536.0, 468.0, 14.0, true, 0.0);
-
-        // Ref 3 corner brackets framing surround camera feed
-        const bL = 432.0, bR = 944.0, bT = 110.0, bB = 554.0, bLen = 18.0;
-        const bCol = [1.0, 1.0, 1.0, 0.22];
-        GaugeComponents.appendOrientedBar(buf, bL, bT, bL + bLen, bT, 1.2, bCol, 0.0);
-        GaugeComponents.appendOrientedBar(buf, bL, bT, bL, bT + bLen, 1.2, bCol, 0.0);
-        GaugeComponents.appendOrientedBar(buf, bR - bLen, bT, bR, bT, 1.2, bCol, 0.0);
-        GaugeComponents.appendOrientedBar(buf, bR, bT, bR, bT + bLen, 1.2, bCol, 0.0);
-        GaugeComponents.appendOrientedBar(buf, bL, bB, bL + bLen, bB, 1.2, bCol, 0.0);
-        GaugeComponents.appendOrientedBar(buf, bL, bB - bLen, bL, bB, 1.2, bCol, 0.0);
-        GaugeComponents.appendOrientedBar(buf, bR - bLen, bB, bR, bB, 1.2, bCol, 0.0);
-        GaugeComponents.appendOrientedBar(buf, bR, bB - bLen, bR, bB, 1.2, bCol, 0.0);
-
-        // Steering trajectory guidelines (crimson/amber high-contrast HUD lines)
-        const steerOff = (reading.steeringNormalized ?? 0.0) * 90.0;
-        GaugeComponents.appendQuadraticBezier(
-            buf, 548.0, 536.0, 586.0 + steerOff * 0.45, 412.0, 624.0 + steerOff, 304.0,
-            2.4, [0.94, 0.28, 0.28, 0.85], [0.96, 0.68, 0.24, 0.45]);
-        GaugeComponents.appendQuadraticBezier(
-            buf, 828.0, 536.0, 790.0 + steerOff * 0.45, 412.0, 752.0 + steerOff, 304.0,
-            2.4, [0.94, 0.28, 0.28, 0.85], [0.96, 0.68, 0.24, 0.45]);
-
-        // Camera angle pills below the viewport
-        const views = [
-            { src: 0, cmd: HmiCommand.CameraSourceFront,    label: "Front Wide" },
-            { src: 1, cmd: HmiCommand.CameraSourceRear,     label: "Rear Trajectory" },
-            { src: 2, cmd: HmiCommand.CameraSourceBirdsEye, label: "360 Top-Down" },
-        ];
-        for (let i = 0; i < 3; i++)
-        {
-            const v = views[i];
-            GraphicalInterfaceWidgets.appendFilterChip(
-                buf, this.hitRegions, typeface, v.cmd,
-                502.0 + i * 186.0, 610.0, 174.0, 34.0, v.label,
-                config.cameraSource === v.src, config.hoveredCommand === v.cmd, accent);
-        }
-
-        //----------------------------------------------------------------------------------------------------------------
-        // RIGHT COLUMN (x = 982..1256, y = 88..636) — Ref 5 Dual Circular Pitch & Roll Inclinometers + 0bab2767 KPIs
-        //----------------------------------------------------------------------------------------------------------------
-        // Top Card: Roll Inclinometer (Ref 5)
-        GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 1119.0, centerY: 194.0, widthPx: 274.0, heightPx: 212.0, cornerRadiusPx: 22.0,
+            centerX: 1114.0, centerY: 190.0, widthPx: 284.0, heightPx: 204.0, cornerRadiusPx: 22.0,
             primaryTint: [0.068, 0.071, 0.078, 0.98],
         });
         const liveRollRad  = (reading.steeringNormalized ?? 0.0) * 0.22 + 0.05 * Math.sin((reading.elapsedSeconds ?? 0.0) * 0.7);
         const livePitchRad = 0.06 * Math.cos((reading.elapsedSeconds ?? 0.0) * 0.55);
         GraphicalInterfaceWidgets.appendVehicleAttitudeInclinometer(buf, typeface, {
-            centerX: 1119.0, centerY: 194.0, radiusPx: 82.0, angleRad: liveRollRad, mode: "roll",
+            centerX: 1114.0, centerY: 190.0, radiusPx: 74.0, angleRad: liveRollRad, mode: "roll",
         });
 
-        // Middle Card: Pitch Inclinometer (Ref 5)
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 1119.0, centerY: 422.0, widthPx: 274.0, heightPx: 212.0, cornerRadiusPx: 22.0,
+            centerX: 1114.0, centerY: 410.0, widthPx: 284.0, heightPx: 204.0, cornerRadiusPx: 22.0,
             primaryTint: [0.068, 0.071, 0.078, 0.98],
         });
         GraphicalInterfaceWidgets.appendVehicleAttitudeInclinometer(buf, typeface, {
-            centerX: 1119.0, centerY: 422.0, radiusPx: 82.0, angleRad: livePitchRad, mode: "pitch",
+            centerX: 1114.0, centerY: 410.0, radiusPx: 74.0, angleRad: livePitchRad, mode: "pitch",
         });
 
-        // Bottom KPI: Proximity Alert / Clearance (Ref 0bab2767)
         GraphicalInterfaceWidgets.appendPrecisionKpiCard(buf, typeface, {
-            centerX: 1119.0, centerY: 590.0, widthPx: 274.0, heightPx: 92.0,
+            centerX: 1114.0, centerY: 582.0, widthPx: 284.0, heightPx: 108.0,
             statusKind: obsDist < 35.0 ? "warn" : "ok",
-            labelText: obsDist < 35.0 ? "Rear Alert" : "All Clear",
+            labelText: obsDist < 35.0 ? "Obstacle Alert" : "All Clear",
             valueText: `${Math.round(obsDist)}`,
             unitText: "cm",
             showExpandArrow: false,

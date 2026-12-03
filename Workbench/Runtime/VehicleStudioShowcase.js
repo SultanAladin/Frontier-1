@@ -429,13 +429,47 @@ void main()
         }
         else if (uFloorMode == 4)
         {
-            // Surround camera proving-ground lane
-            float absLat = abs(p.y);
-            if (absLat < 4.6)
+            // Top-Down 3D Ultrasonic & LiDAR Sensor Range Stage (glowing ground range rings + emerald/crimson detection cones!)
+            vec2 g = abs(fract(p * 0.5) - 0.5);
+            float gMask = (1.0 - smoothstep(0.0, 0.015, min(g.x, g.y))) * exp(-radial * 0.22);
+            baseFloor = vec3(0.042, 0.044, 0.050) + vec3(0.18, 0.22, 0.28) * gMask * 0.35;
+
+            // Concentric elliptical/circular 3D sensor range rings around the ControlVehicle (25cm..100cm bands)
+            float radCar = length(p * vec2(0.88, 1.05));
+            for (int ri = 1; ri <= 4; ri++)
             {
-                baseFloor = vec3(0.072, 0.080, 0.096);
-                float laneEdge = smoothstep(4.30, 4.42, absLat) * (1.0 - smoothstep(4.48, 4.58, absLat));
-                baseFloor = mix(baseFloor, vec3(0.84, 0.88, 0.94), laneEdge * 0.75);
+                float targetR = 2.85 + float(ri) * 1.15;
+                float ringMask = 1.0 - smoothstep(0.015, 0.055, abs(radCar - targetR));
+                baseFloor += vec3(0.26, 0.72, 0.86) * ringMask * (0.30 - float(ri) * 0.035);
+            }
+
+            // Animated expanding radar sweep pulse ring
+            float sweepR = 2.85 + fract(uScanTime * 0.34) * 4.75;
+            float sweepRing = (1.0 - smoothstep(0.0, 0.16, abs(radCar - sweepR))) * (1.0 - (sweepR - 2.85) / 4.75);
+            baseFloor += vec3(0.18, 0.84, 0.96) * sweepRing * 0.36;
+
+            // Front emerald long-range LiDAR & forward ultrasonic fan (+X is vehicle nose)
+            float ang = atan(p.y, p.x);
+            if (radCar > 2.55 && radCar < 7.60 && abs(ang) < 0.62)
+            {
+                float coneEdge = 1.0 - smoothstep(0.38, 0.62, abs(ang));
+                float fadeOut  = 1.0 - smoothstep(2.60, 7.60, radCar);
+                baseFloor += vec3(0.14, 0.88, 0.62) * coneEdge * fadeOut * 0.38;
+            }
+
+            // Front-left & rear crimson ultrasonic obstacle detection sectors
+            float angFL = abs(ang - 0.92);
+            if (radCar > 2.55 && radCar < 5.60 && angFL < 0.38)
+            {
+                float obsCone = (1.0 - smoothstep(0.24, 0.38, angFL)) * (1.0 - smoothstep(2.55, 5.60, radCar));
+                float pulse = 0.78 + 0.22 * sin(uScanTime * 4.5);
+                baseFloor += vec3(0.96, 0.18, 0.26) * obsCone * pulse * 0.54;
+            }
+            float angRear = abs(abs(ang) - 3.14159);
+            if (radCar > 2.55 && radCar < 5.30 && angRear < 0.48)
+            {
+                float rearCone = (1.0 - smoothstep(0.32, 0.48, angRear)) * (1.0 - smoothstep(2.40, 4.35, radCar));
+                baseFloor += vec3(0.96, 0.56, 0.14) * rearCone * 0.34;
             }
         }
 
@@ -1408,11 +1442,11 @@ export class VehicleStudioShowcase
             floorMode      = 1;
             wireframeGhost = true;
             goalYaw        = Math.PI + userYaw;
-            goalPitch      = Math.max(0.18, Math.min(1.48, 1.26 + userPitch));
-            goalDist       = 12.6;
+            goalPitch      = Math.max(0.18, Math.min(1.48, 1.24 + userPitch));
+            goalDist       = 13.8;
             goalTarget     = [0.0, 0.0, 0.55];
             fovDeg         = 28.0;
-            viewportAspect = 420.0 / 440.0;
+            viewportAspect = 560.0 / 492.0;
             scanMode       = 2.0;
         }
         else if (page === HmiPageId.VehicleCustomizerApp)
@@ -1461,17 +1495,20 @@ export class VehicleStudioShowcase
             goalDist       = 11.4;
             goalTarget     = [0.0, 0.0, 0.65];
             fovDeg         = 25.0;
-            viewportAspect = 560.0 / 430.0;
+            viewportAspect = 656.0 / 412.0;
         }
         else if (page === HmiPageId.CameraTelemetry)
         {
+            // ONE Unified Top-Down 3D Holographic Wireframe Vehicle + Ground Sensor Range Stage!
             floorMode      = 4;
-            viewportAspect = 836.0 / 456.0;
-            const src = config.cameraSource ?? 1;
-            if (src === 0)      { goalYaw = 0.42;            goalPitch = 0.24; goalDist = 8.2; goalTarget = [0.6, 0.0, 0.72]; }
-            else if (src === 2) { goalYaw = Math.PI * 0.5;   goalPitch = 1.36; goalDist = 8.8; goalTarget = [0.0, 0.0, 0.60]; }
-            else                { goalYaw = Math.PI - 0.42;  goalPitch = 0.24; goalDist = 8.2; goalTarget = [-0.4, 0.0, 0.72]; }
-            fovDeg = 28.0;
+            wireframeGhost = true;
+            scanMode       = 2.0;
+            goalYaw        = Math.PI + userYaw;
+            goalPitch      = Math.max(0.25, Math.min(1.52, 1.46 + userPitch));
+            goalDist       = 21.8;
+            goalTarget     = [0.0, 0.0, 0.45];
+            fovDeg         = 27.0;
+            viewportAspect = 900.0 / 536.0;
         }
         else if (page === HmiPageId.ArcadeRacerApp)
         {
