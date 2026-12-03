@@ -2230,27 +2230,22 @@ export class CenterConsoleHmiEncoder
         // Live 3D ControlVehicle Holographic Ghost Wireframe viewport (560 x 492 px)
         GaugeComponents.appendStudioMeshViewport(buf, 640.0, 358.0, 560.0, 492.0, 14.0, true, 0.0);
 
-        // Concentric thin HUD rings + symmetrical curved brushed-metallic flank gauges + amber pointers
-        const torqueFrac = Math.min(1.0, Math.max(0.18, (reading.engineTorqueNm ?? 320.0) / 680.0));
-        const gripFrac   = Math.min(1.0, Math.max(0.25, 0.84 - Math.abs(reading.steeringNormalized ?? 0.0) * 0.25));
-        GraphicalInterfaceWidgets.appendCircularHudReticleStage(buf, typeface, {
-            centerX: 640.0, centerY: 358.0, radiusPx: 224.0,
-            frameWidthPx: 556.0, frameHeightPx: 504.0,
-            leftArcFrac01: torqueFrac,
-            rightArcFrac01: gripFrac,
-            leftLabel: "TORQUE",
-            rightLabel: "TRACTION",
-        });
-
-        // Top & bottom subtle mode indicators inside the center stage
+        // Docked frame-edge captions ONLY (turntable reticle, torque & traction arcs live physically on the 3D floor!)
+        const torquePct = Math.round(Math.min(1.0, Math.max(0.18, (reading.engineTorqueNm ?? 320.0) / 680.0)) * 100.0);
+        const gripPct   = Math.round(Math.min(1.0, Math.max(0.25, 0.84 - Math.abs(reading.steeringNormalized ?? 0.0) * 0.25)) * 100.0);
         GaugeComponents.appendText(
             buf, typeface,
             "3D HOLOGRAPHIC GHOST WIREFRAME CHASSIS",
-            640.0, 112.0, 9.4, [0.28, 0.88, 0.96, 0.92], "center", 0.14);
+            640.0, 108.0, 9.4, [0.28, 0.88, 0.96, 0.92], "center", 0.14);
         GaugeComponents.appendText(
-            buf, typeface,
-            "Real 3D wireframe shell  ·  3D AWD drivetrain & coilovers  ·  Drag to orbit",
-            640.0, 614.0, 9.0, [0.48, 0.50, 0.56, 0.88], "center", 0.04);
+            buf, typeface, `TORQUE ${torquePct}%`,
+            368.0, 616.0, 9.2, [0.34, 0.86, 0.96, 0.92], "left", 0.08);
+        GaugeComponents.appendText(
+            buf, typeface, "Drag to orbit 3D floor",
+            640.0, 616.0, 8.8, [0.48, 0.50, 0.56, 0.86], "center", 0.04);
+        GaugeComponents.appendText(
+            buf, typeface, `TRACTION ${gripPct}%`,
+            912.0, 616.0, 9.2, [0.96, 0.62, 0.22, 0.92], "right", 0.08);
 
         //----------------------------------------------------------------------------------------------------------------
         // RIGHT TELEMETRY COLUMN (x = 952..1256, 304px) — Car-Free Per-Wheel Thermal/TPMS Grid + Vehicle-Free Pitch/Roll
@@ -2306,17 +2301,37 @@ export class CenterConsoleHmiEncoder
             centerX: 640.0, centerY: 304.0, widthPx: 688.0, heightPx: 432.0, cornerRadiusPx: 22.0,
             primaryTint: [0.052, 0.054, 0.060, 0.98],
         });
-        GaugeComponents.appendStudioMeshViewport(buf, 640.0, 300.0, 656.0, 412.0, 16.0, true, 0.0);
+        GaugeComponents.appendStudioMeshViewport(buf, 640.0, 294.0, 656.0, 396.0, 16.0, true, 0.0);
 
-        GraphicalInterfaceWidgets.appendCabinThermalHeatmap(buf, typeface, {
-            centerX: 640.0, centerY: 304.0, widthPx: 656.0, heightPx: 412.0,
-            driverTempC: config.driverCabinCelsius,
-            passengerTempC: config.passengerCabinCelsius,
-            rearTempC: avgTemp,
-            driverSeatHeat: config.driverSeatHeatLevel,
-            passengerSeatHeat: config.passengerSeatHeatLevel,
-            fanLevel: config.blowerFanLevel,
-        });
+        // Docked frame-edge captions & thermal legend ONLY (4-zone heatmap lives physically on the 3D cabin floor!)
+        GaugeComponents.appendText(buf, typeface, "3D CABIN THERMAL FIELD", 316.0, 108.0, 9.0, [0.28, 0.88, 0.96, 0.90], "left", 0.12);
+        GaugeComponents.appendText(buf, typeface, "Drag to orbit 3D cabin", 964.0, 108.0, 8.6, [0.50, 0.54, 0.62, 0.86], "right", 0.04);
+
+        const rearLT = 0.65 * config.driverCabinCelsius + 0.35 * avgTemp;
+        const rearRT = 0.65 * config.passengerCabinCelsius + 0.35 * avgTemp;
+        GaugeComponents.appendText(
+            buf, typeface,
+            `FL ${config.driverCabinCelsius.toFixed(1)}°C (H${config.driverSeatHeatLevel})   ·   FR ${config.passengerCabinCelsius.toFixed(1)}°C (H${config.passengerSeatHeatLevel})   ·   RL ${rearLT.toFixed(1)}°C   ·   RR ${rearRT.toFixed(1)}°C`,
+            640.0, 476.0, 9.0, [0.88, 0.91, 0.95, 0.94], "center", 0.04);
+
+        const scaleCols = [
+            [0.08, 0.72, 0.98, 0.92],
+            [0.12, 0.80, 0.82, 0.92],
+            [0.14, 0.86, 0.60, 0.92],
+            [0.62, 0.80, 0.30, 0.92],
+            [0.96, 0.60, 0.16, 0.92],
+            [0.98, 0.34, 0.14, 0.92],
+        ];
+        for (let si = 0; si < 6; si++)
+        {
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: 490.0 + si * 60.0, centerY: 502.0, widthPx: 56.0, heightPx: 4.5, cornerRadiusPx: 2.0,
+                primaryColor: scaleCols[si], secondaryColor: scaleCols[si],
+            });
+        }
+        GaugeComponents.appendText(buf, typeface, "16°C COOL",     462.0, 492.0, 7.6, [0.38, 0.78, 0.96, 0.90], "left",   0.06);
+        GaugeComponents.appendText(buf, typeface, "22°C BALANCED", 640.0, 492.0, 7.6, [0.36, 0.86, 0.68, 0.90], "center", 0.06);
+        GaugeComponents.appendText(buf, typeface, "28°C WARM",     818.0, 492.0, 7.6, [0.98, 0.46, 0.24, 0.90], "right",  0.06);
 
         // Left Driver Climate Medallion Card (streamlined 256px)
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
@@ -2391,24 +2406,17 @@ export class CenterConsoleHmiEncoder
             primaryTint: [0.044, 0.048, 0.056, 0.98],
         });
 
-        // Real 3D Top-Down Wireframe ControlVehicle + 3D ground ultrasonic cones & rings (900 x 536 px)
+        // Real 3D Top-Down Wireframe ControlVehicle + 100% 3D World-Floor Sensor & Steering Stage (900 x 536 px)
         GaugeComponents.appendStudioMeshViewport(buf, 490.0, 362.0, 900.0, 536.0, 16.0, true, 0.0);
 
-        // Pure transparent 360° Ultrasonic Sensor Range & Steering HUD Overlay orbiting the real 3D car (no fake 2D car!)
         const steerDeg = Math.round((reading.steeringNormalized ?? 0.0) * 32.0 + 18.0 * Math.cos((reading.elapsedSeconds ?? 0.0) * 0.4));
         const obsDist  = 25.0 + 18.0 * (0.5 + 0.5 * Math.sin((reading.elapsedSeconds ?? 0.0) * 0.9));
-        GraphicalInterfaceWidgets.appendUltrasonicSensorRadar(buf, typeface, {
-            centerX: 490.0, centerY: 364.0, radiusPx: 196.0,
-            steerDeg,
-            headingDeg: 117.0,
-            obstacleDistCm: obsDist,
-            phaseSec: reading.elapsedSeconds ?? 0.0,
-        });
 
-        // Corner status captions (no fake camera angle switchers, no fake orange trajectory lines)
-        GaugeComponents.appendText(buf, typeface, "TOP-DOWN 3D WIREFRAME SENSOR STAGE", 48.0, 114.0, 9.2, [0.28, 0.88, 0.96, 0.90], "left", 0.12);
+        // Docked frame-edge telemetry captions ONLY (rings, cones, steering arc & compass live physically on the 3D floor!)
+        GaugeComponents.appendText(buf, typeface, "3D FLOOR ULTRASONIC & LIDAR STAGE", 48.0, 114.0, 9.2, [0.28, 0.88, 0.96, 0.92], "left", 0.12);
         GaugeComponents.appendText(buf, typeface, "Forward LiDAR  ·  Front-Left Alert  ·  Rear Arc", 48.0, 132.0, 8.6, [0.56, 0.60, 0.68, 0.88], "left", 0.04);
-        GaugeComponents.appendText(buf, typeface, "Drag 3D viewport to inspect sensor coverage", 48.0, 616.0, 8.6, [0.48, 0.52, 0.60, 0.86], "left", 0.04);
+        GaugeComponents.appendText(buf, typeface, `Steer ${steerDeg >= 0 ? "+" : ""}${steerDeg}°  ·  117° SE`, 932.0, 114.0, 9.6, [0.94, 0.95, 0.98, 0.94], "right", 0.04);
+        GaugeComponents.appendText(buf, typeface, "Rings: 25 / 50 / 75 / 100 cm  ·  Drag to orbit 3D floor", 48.0, 616.0, 8.6, [0.50, 0.54, 0.62, 0.88], "left", 0.04);
 
         //----------------------------------------------------------------------------------------------------------------
         // SLIM RIGHT TELEMETRY RAIL (x = 972..1256, 284px) — Vehicle-Free Roll & Pitch Dials + Proximity Clearance KPI

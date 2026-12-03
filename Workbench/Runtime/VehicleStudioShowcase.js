@@ -179,8 +179,20 @@ uniform int   uTargetZone;
 uniform float uBoostGlow;
 uniform float uScanMode;         // 0 = solid obsidian, 1 = Ref 3 cyan laser-scan X-ray sweep, 2 = Ref 2 emerald-cyan holographic blueprint
 uniform float uScanTime;
+uniform float uSteerRad;         // Live steering angle in radians for 3D floor radar arc & pointer ray
+uniform vec2  uTorqueTraction;   // (torqueFrac01, tractionFrac01) for 3D floor chassis turntable gauges
+uniform vec4  uZoneTemps;        // (FL, FR, RL, RR) effective temperatures in Celsius for 3D cabin thermal floor
 
 out vec4 oFragColor;
+
+vec3 evaluateThermalColor(float tempC)
+{
+    float t = clamp((tempC - 16.0) / 12.0, 0.0, 1.0);
+    vec3 coolCol = vec3(0.08, 0.72, 0.98);
+    vec3 midCol  = vec3(0.14, 0.86, 0.60);
+    vec3 warmCol = vec3(0.98, 0.34, 0.14);
+    return (t < 0.5) ? mix(coolCol, midCol, t * 2.0) : mix(midCol, warmCol, (t - 0.5) * 2.0);
+}
 
 float boxContactShadow(vec2 p, vec2 halfExt, float softness)
 {
@@ -429,58 +441,210 @@ void main()
         }
         else if (uFloorMode == 4)
         {
-            // Top-Down 3D Ultrasonic & LiDAR Sensor Range Stage (glowing ground range rings + emerald/crimson detection cones!)
+            // 100% 3D WORLD-FLOOR ULTRASONIC & LIDAR SENSOR RANGE STAGE (moves & tilts with vehicle/camera!)
             vec2 g = abs(fract(p * 0.5) - 0.5);
-            float gMask = (1.0 - smoothstep(0.0, 0.015, min(g.x, g.y))) * exp(-radial * 0.22);
-            baseFloor = vec3(0.042, 0.044, 0.050) + vec3(0.18, 0.22, 0.28) * gMask * 0.35;
+            float gMask = (1.0 - smoothstep(0.0, 0.015, min(g.x, g.y))) * exp(-radial * 0.16);
+            baseFloor = vec3(0.040, 0.043, 0.050) + vec3(0.18, 0.22, 0.28) * gMask * 0.30;
 
-            // Concentric elliptical/circular 3D sensor range rings around the ControlVehicle (25cm..100cm bands)
-            float radCar = length(p * vec2(0.88, 1.05));
-            for (int ri = 1; ri <= 4; ri++)
+            float radCar = length(p);
+            float ang    = atan(p.y, p.x); // 0 = nose (+X), +PI/2 = left (+Y), +-PI = tail (-X)
+
+            // 4 concentric 3D ground ultrasonic range rings (25cm, 50cm, 75cm, 100cm bands)
+            for (int ri = 0; ri < 4; ri++)
             {
-                float targetR = 2.85 + float(ri) * 1.15;
-                float ringMask = 1.0 - smoothstep(0.015, 0.055, abs(radCar - targetR));
-                baseFloor += vec3(0.26, 0.72, 0.86) * ringMask * (0.30 - float(ri) * 0.035);
+                float targetR  = 2.85 + float(ri) * 1.00;
+                float ringMask = 1.0 - smoothstep(0.014, 0.052, abs(radCar - targetR));
+                baseFloor += vec3(0.32, 0.76, 0.90) * ringMask * (0.28 + float(ri) * 0.04);
             }
 
-            // Animated expanding radar sweep pulse ring
-            float sweepR = 2.85 + fract(uScanTime * 0.34) * 4.75;
-            float sweepRing = (1.0 - smoothstep(0.0, 0.16, abs(radCar - sweepR))) * (1.0 - (sweepR - 2.85) / 4.75);
-            baseFloor += vec3(0.18, 0.84, 0.96) * sweepRing * 0.36;
-
-            // Front emerald long-range LiDAR & forward ultrasonic fan (+X is vehicle nose)
-            float ang = atan(p.y, p.x);
-            if (radCar > 2.55 && radCar < 7.60 && abs(ang) < 0.62)
+            // 12 radial cardinal bearing ticks around outer 100cm ring (R = 5.85)
+            float cardAng = abs(fract(ang / 0.52359877 + 0.5) - 0.5) * 0.52359877;
+            if (radCar > 5.62 && radCar < 6.02 && cardAng < 0.014)
             {
-                float coneEdge = 1.0 - smoothstep(0.38, 0.62, abs(ang));
-                float fadeOut  = 1.0 - smoothstep(2.60, 7.60, radCar);
-                baseFloor += vec3(0.14, 0.88, 0.62) * coneEdge * fadeOut * 0.38;
+                baseFloor += vec3(0.58, 0.68, 0.78) * 0.45;
             }
 
-            // Front-left & rear crimson ultrasonic obstacle detection sectors
-            float angFL = abs(ang - 0.92);
-            if (radCar > 2.55 && radCar < 5.60 && angFL < 0.38)
+            // Animated expanding radar sweep pulse wave on the 3D floor
+            float sweepR    = 2.65 + fract(uScanTime * 0.34) * 3.45;
+            float sweepRing = (1.0 - smoothstep(0.0, 0.16, abs(radCar - sweepR))) * (1.0 - (sweepR - 2.65) / 3.45);
+            baseFloor += vec3(0.18, 0.86, 0.98) * sweepRing * 0.36;
+
+            // Forward emerald long-range LiDAR & ultrasonic clear-zone fan (+X is nose)
+            if (radCar > 2.60 && radCar < 5.75 && abs(ang) < 0.56)
             {
-                float obsCone = (1.0 - smoothstep(0.24, 0.38, angFL)) * (1.0 - smoothstep(2.55, 5.60, radCar));
-                float pulse = 0.78 + 0.22 * sin(uScanTime * 4.5);
-                baseFloor += vec3(0.96, 0.18, 0.26) * obsCone * pulse * 0.54;
+                float coneEdge = 1.0 - smoothstep(0.38, 0.56, abs(ang));
+                float fadeOut  = 1.0 - smoothstep(2.60, 5.75, radCar);
+                float outerRim = 1.0 - smoothstep(0.0, 0.07, abs(radCar - 5.70));
+                baseFloor += vec3(0.14, 0.88, 0.62) * (coneEdge * fadeOut * 0.34 + coneEdge * outerRim * 0.68);
             }
-            float angRear = abs(abs(ang) - 3.14159);
-            if (radCar > 2.55 && radCar < 5.30 && angRear < 0.48)
+
+            // Front-left pulsing crimson ultrasonic obstacle detection wedge (+Y is left)
+            float angFL = abs(ang - 0.88);
+            if (radCar > 2.55 && radCar < 4.95 && angFL < 0.36)
             {
-                float rearCone = (1.0 - smoothstep(0.32, 0.48, angRear)) * (1.0 - smoothstep(2.40, 4.35, radCar));
-                baseFloor += vec3(0.96, 0.56, 0.14) * rearCone * 0.34;
+                float obsEdge  = 1.0 - smoothstep(0.24, 0.36, angFL);
+                float obsFill  = (1.0 - smoothstep(2.55, 4.95, radCar)) * 0.48;
+                float obsRim   = (1.0 - smoothstep(0.0, 0.08, abs(radCar - 4.90))) * 0.92;
+                float pulse    = 0.80 + 0.20 * sin(uScanTime * 4.5);
+                baseFloor += vec3(0.96, 0.16, 0.26) * obsEdge * (obsFill + obsRim) * pulse;
+            }
+
+            // Rear amber parking proximity sector (-X is tail)
+            float angRear = abs(abs(ang) - 3.14159265);
+            if (radCar > 2.55 && radCar < 4.45 && angRear < 0.50)
+            {
+                float rearEdge = 1.0 - smoothstep(0.34, 0.50, angRear);
+                float rearFill = (1.0 - smoothstep(2.55, 4.45, radCar)) * 0.32;
+                float rearRim  = (1.0 - smoothstep(0.0, 0.075, abs(radCar - 4.40))) * 0.82;
+                baseFloor += vec3(0.98, 0.58, 0.14) * rearEdge * (rearFill + rearRim);
+            }
+
+            // 3D FLOOR GRADUATED STEERING ARC + ACTIVE CRIMSON STEERING SWEEP & POINTER RAY (ahead of nose)
+            if (radCar > 6.08 && radCar < 6.68 && abs(ang) < 0.62)
+            {
+                float tickStep = 0.055;
+                float tickFrac = abs(fract(ang / tickStep + 0.5) - 0.5) * tickStep;
+                float isMajor  = step(0.88, cos(ang / (tickStep * 4.0) * 6.2831853));
+                float tInner   = mix(6.34, 6.18, isMajor);
+                if (radCar > tInner && radCar < 6.60 && tickFrac < 0.008)
+                {
+                    baseFloor += vec3(0.68, 0.74, 0.82) * mix(0.32, 0.62, isMajor);
+                }
+                // Active crimson steering sweep wedge from 0 to -uSteerRad (right = -Y, left = +Y)
+                float sAng = clamp(-uSteerRad, -0.58, 0.58);
+                float loS = min(0.0, sAng);
+                float hiS = max(0.0, sAng);
+                if (ang >= loS && ang <= hiS && radCar > 6.22 && radCar < 6.56)
+                {
+                    baseFloor += vec3(0.95, 0.16, 0.26) * 0.92;
+                }
+                // Zero-center crimson tick along +X
+                if (abs(ang) < 0.009 && radCar > 6.08 && radCar < 6.68)
+                {
+                    baseFloor += vec3(0.96, 0.20, 0.30) * 0.95;
+                }
+            }
+            // Live crimson steering pointer ray on the 3D floor from nose to steering arc
+            float sRayAng = clamp(-uSteerRad, -0.58, 0.58);
+            if (radCar > 2.65 && radCar < 6.68 && abs(ang - sRayAng) < (0.011 * 4.5 / max(radCar, 2.5)))
+            {
+                baseFloor += vec3(0.96, 0.18, 0.28) * 0.92;
+            }
+
+            // 3D FLOOR REAR HEADING COMPASS TICK ARC behind tail
+            if (radCar > 6.14 && radCar < 6.58 && angRear < 0.52)
+            {
+                float cTick = abs(fract((angRear) / 0.055 + 0.5) - 0.5) * 0.055;
+                if (cTick < 0.008 && radCar > 6.24 && radCar < 6.48)
+                {
+                    baseFloor += vec3(0.58, 0.64, 0.72) * 0.46;
+                }
+                if (angRear < 0.014 && radCar > 6.16 && radCar < 6.56)
+                {
+                    baseFloor += vec3(0.96, 0.18, 0.28) * 0.95;
+                }
             }
         }
+        else if (uFloorMode == 9)
+        {
+            // 100% 3D WORLD-FLOOR CHASSIS TURNTABLE + CURVED TORQUE (LEFT) & TRACTION (RIGHT) ARCS
+            vec2 g = abs(fract(p * 0.5) - 0.5);
+            float gMask = (1.0 - smoothstep(0.0, 0.014, min(g.x, g.y))) * exp(-radial * 0.20);
+            baseFloor = vec3(0.040, 0.043, 0.050) + vec3(0.16, 0.22, 0.28) * gMask * 0.26;
 
-        baseFloor *= (1.0 - shadow * 0.78);
-        vec4 pool = evaluateHeadlampGroundPool(p);
-        baseFloor += pool.rgb * ((uFloorMode == 2) ? 0.95 : 0.42);
+            float radCar = length(p);
+            float ang    = atan(p.y, p.x);
 
-        float ring = (1.0 - smoothstep(0.015, 0.06, abs(length(p * vec2(0.56, 0.92)) - 2.75))) * 0.22;
-        baseFloor += uAccentRgb * ring;
+            // Inner & outer holographic precision turntable rings
+            float rInner = 1.0 - smoothstep(0.012, 0.045, abs(radCar - 3.18));
+            float rOuter = 1.0 - smoothstep(0.012, 0.045, abs(radCar - 3.92));
+            baseFloor += vec3(0.32, 0.72, 0.88) * (rInner * 0.34 + rOuter * 0.22);
 
-        float distFade = exp(-radial * 0.14);
+            // Subtle 36-tick radial degree ring on the 3D floor
+            float dTick = abs(fract(ang / 0.1745329 + 0.5) - 0.5) * 0.1745329;
+            if (radCar > 3.82 && radCar < 4.02 && dTick < 0.009)
+            {
+                baseFloor += vec3(0.45, 0.55, 0.65) * 0.38;
+            }
+
+            // Left flank (+Y) 3D Floor TORQUE arc (ang in [0.78, 2.36], R in [3.38, 3.68])
+            if (radCar > 3.38 && radCar < 3.68 && ang > 0.78 && ang < 2.36)
+            {
+                float tProg = (2.36 - ang) / 1.58; // 0 at rear -> 1 toward front
+                float edgeSmooth = smoothstep(3.38, 3.42, radCar) * (1.0 - smoothstep(3.64, 3.68, radCar));
+                vec3 trackCol = vec3(0.14, 0.16, 0.20);
+                vec3 fillCol  = mix(vec3(0.58, 0.66, 0.76), vec3(0.26, 0.88, 0.98), tProg);
+                float filled  = step(tProg, clamp(uTorqueTraction.x, 0.05, 1.0));
+                baseFloor = mix(baseFloor, mix(trackCol, fillCol, filled), edgeSmooth * 0.88);
+            }
+
+            // Right flank (-Y) 3D Floor TRACTION arc (ang in [-2.36, -0.78], R in [3.38, 3.68])
+            if (radCar > 3.38 && radCar < 3.68 && ang < -0.78 && ang > -2.36)
+            {
+                float gProg = (ang + 2.36) / 1.58; // 0 at rear -> 1 toward front
+                float edgeSmooth = smoothstep(3.38, 3.42, radCar) * (1.0 - smoothstep(3.64, 3.68, radCar));
+                vec3 trackCol = vec3(0.14, 0.16, 0.20);
+                vec3 fillCol  = mix(vec3(0.88, 0.82, 0.72), vec3(0.96, 0.54, 0.14), gProg);
+                float filled  = step(gProg, clamp(uTorqueTraction.y, 0.05, 1.0));
+                baseFloor = mix(baseFloor, mix(trackCol, fillCol, filled), edgeSmooth * 0.88);
+            }
+
+            // 4 warm-amber cardinal floor markers around vehicle nose, tail, left, right
+            vec2 cardPts[4] = vec2[4](vec2(3.04, 0.0), vec2(-3.04, 0.0), vec2(0.0, 2.35), vec2(0.0, -2.35));
+            for (int ci = 0; ci < 4; ci++)
+            {
+                float cd = length(p - cardPts[ci]);
+                baseFloor += vec3(0.98, 0.56, 0.14) * (1.0 - smoothstep(0.06, 0.16, cd)) * 0.90;
+            }
+        }
+        else if (uFloorMode == 10)
+        {
+            // 100% 3D WORLD-FLOOR 4-ZONE CABIN THERMAL HEATMAP (locked to the 4 physical seats in 3D space!)
+            vec2 g = abs(fract(p * 0.5) - 0.5);
+            float gMask = (1.0 - smoothstep(0.0, 0.015, min(g.x, g.y))) * exp(-radial * 0.22);
+            baseFloor = vec3(0.042, 0.045, 0.054) + vec3(0.16, 0.20, 0.26) * gMask * 0.26;
+
+            vec2 seatPos[4] = vec2[4](
+                vec2( 0.52,  0.62), // FL Driver (+X front, +Y left)
+                vec2( 0.52, -0.62), // FR Passenger
+                vec2(-0.78,  0.62), // RL Rear Left
+                vec2(-0.78, -0.62)  // RR Rear Right
+            );
+            float temps[4] = float[4](uZoneTemps.x, uZoneTemps.y, uZoneTemps.z, uZoneTemps.w);
+            vec3 thermSum = vec3(0.0);
+            float weightSum = 0.0;
+            for (int zi = 0; zi < 4; zi++)
+            {
+                float d = length(p - seatPos[zi]);
+                float w = exp(-d * d * 0.72);
+                vec3 tc = evaluateThermalColor(temps[zi]);
+                thermSum += tc * w;
+                weightSum += w;
+                // Concentric 3D floor thermal contour isolines radiating from each seat
+                float iso1 = (1.0 - smoothstep(0.015, 0.055, abs(d - 0.72))) * 0.35;
+                float iso2 = (1.0 - smoothstep(0.015, 0.055, abs(d - 1.28))) * 0.22;
+                baseFloor += tc * (iso1 + iso2);
+            }
+            float envMask = clamp(weightSum * 0.58, 0.0, 0.85);
+            vec3 blendedTherm = thermSum / max(weightSum, 0.001);
+            baseFloor += blendedTherm * envMask * 0.62;
+
+            // Subtle cabin footprint border on 3D floor
+            float cabinBox = abs(max(abs(p.x + 0.10) - 1.85, abs(p.y) - 1.38));
+            baseFloor += vec3(0.32, 0.72, 0.86) * (1.0 - smoothstep(0.015, 0.055, cabinBox)) * 0.30;
+        }
+
+        bool isTelemetryFloor = (uFloorMode == 4 || uFloorMode == 9 || uFloorMode == 10);
+        baseFloor *= (1.0 - shadow * (isTelemetryFloor ? 0.45 : 0.78));
+        if (!isTelemetryFloor)
+        {
+            vec4 pool = evaluateHeadlampGroundPool(p);
+            baseFloor += pool.rgb * ((uFloorMode == 2) ? 0.95 : 0.42);
+            float ring = (1.0 - smoothstep(0.015, 0.06, abs(length(p * vec2(0.56, 0.92)) - 2.75))) * 0.22;
+            baseFloor += uAccentRgb * ring;
+        }
+
+        float distFade = exp(-radial * (isTelemetryFloor ? 0.045 : 0.14));
         vec3 cycBg = vec3(0.042, 0.044, 0.052);
         oFragColor = vec4(mix(cycBg, baseFloor, distFade), 1.0);
         return;
@@ -1438,13 +1602,13 @@ export class VehicleStudioShowcase
         }
         else if (page === HmiPageId.VehicleDynamics)
         {
-            // Real 3D Ghost Holographic Wireframe Chassis + 3D AWD Drivetrain + 3D Coilover Springs!
-            floorMode      = 1;
+            // Real 3D Ghost Holographic Wireframe Chassis + 3D Floor Turntable Torque/Traction Gauges!
+            floorMode      = 9;
             wireframeGhost = true;
             goalYaw        = Math.PI + userYaw;
             goalPitch      = Math.max(0.18, Math.min(1.48, 1.24 + userPitch));
-            goalDist       = 13.8;
-            goalTarget     = [0.0, 0.0, 0.55];
+            goalDist       = 15.6;
+            goalTarget     = [0.0, 0.0, 0.45];
             fovDeg         = 28.0;
             viewportAspect = 560.0 / 492.0;
             scanMode       = 2.0;
@@ -1486,28 +1650,28 @@ export class VehicleStudioShowcase
         }
         else if (page === HmiPageId.CabinClimate)
         {
-            // Top-down ghost X-Ray cabin cutaway aligned beneath the Cabin Thermal Heatmap!
-            floorMode      = 6;
+            // Top-down 3D X-Ray Ghost Cabin + 3D World-Floor 4-Zone Thermal Heatmap (locked to seats!)
+            floorMode      = 10;
             xrayCabin      = true;
             wireframeGhost = true;
             goalYaw        = Math.PI + userYaw;
-            goalPitch      = Math.max(0.25, Math.min(1.48, 1.30 + userPitch));
+            goalPitch      = Math.max(0.25, Math.min(1.48, 1.28 + userPitch));
             goalDist       = 11.4;
-            goalTarget     = [0.0, 0.0, 0.65];
+            goalTarget     = [0.0, 0.0, 0.55];
             fovDeg         = 25.0;
             viewportAspect = 656.0 / 412.0;
         }
         else if (page === HmiPageId.CameraTelemetry)
         {
-            // ONE Unified Top-Down 3D Holographic Wireframe Vehicle + Ground Sensor Range Stage!
+            // ONE Unified Top-Down 3D Holographic Wireframe Vehicle + 100% 3D World-Floor Sensor & Steering Stage!
             floorMode      = 4;
             wireframeGhost = true;
             scanMode       = 2.0;
             goalYaw        = Math.PI + userYaw;
-            goalPitch      = Math.max(0.25, Math.min(1.52, 1.46 + userPitch));
-            goalDist       = 21.8;
-            goalTarget     = [0.0, 0.0, 0.45];
-            fovDeg         = 27.0;
+            goalPitch      = Math.max(0.25, Math.min(1.52, 1.44 + userPitch));
+            goalDist       = 25.5;
+            goalTarget     = [0.0, 0.0, 0.35];
+            fovDeg         = 28.0;
             viewportAspect = 900.0 / 536.0;
         }
         else if (page === HmiPageId.ArcadeRacerApp)
@@ -1578,6 +1742,9 @@ export class VehicleStudioShowcase
         const uBoostLoc      = gl.getUniformLocation(this.prog, "uBoostGlow");
         const uScanModeLoc   = gl.getUniformLocation(this.prog, "uScanMode");
         const uScanTimeLoc   = gl.getUniformLocation(this.prog, "uScanTime");
+        const uSteerRadLoc   = gl.getUniformLocation(this.prog, "uSteerRad");
+        const uTorqueTrLoc   = gl.getUniformLocation(this.prog, "uTorqueTraction");
+        const uZoneTempsLoc  = gl.getUniformLocation(this.prog, "uZoneTemps");
 
         gl.uniform1i(uFloorLoc, floorMode);
         gl.uniform1i(uHeadLoc, config.headlampMode ?? 2);
@@ -1588,6 +1755,16 @@ export class VehicleStudioShowcase
         gl.uniform1i(uTargetZoneLoc, config.arcadeDriftTargetZone ?? 0);
         gl.uniform1f(uScanModeLoc, scanMode);
         gl.uniform1f(uScanTimeLoc, reading.elapsedSeconds ?? 0.0);
+
+        const steerDegLive = (reading.steeringNormalized ?? 0.0) * 32.0 + 18.0 * Math.cos((reading.elapsedSeconds ?? 0.0) * 0.4);
+        gl.uniform1f(uSteerRadLoc, (steerDegLive / 35.0) * 0.56);
+        const torqueFrac = Math.min(1.0, Math.max(0.18, (reading.engineTorqueNm ?? 320.0) / 680.0));
+        const gripFrac   = Math.min(1.0, Math.max(0.25, 0.84 - Math.abs(reading.steeringNormalized ?? 0.0) * 0.25));
+        gl.uniform2f(uTorqueTrLoc, torqueFrac, gripFrac);
+        const drvT = (config.driverCabinCelsius ?? 21.0) + (config.driverSeatHeatLevel ?? 0) * 1.4;
+        const pasT = (config.passengerCabinCelsius ?? 21.5) + (config.passengerSeatHeatLevel ?? 0) * 1.4;
+        const avgT = 0.5 * ((config.driverCabinCelsius ?? 21.0) + (config.passengerCabinCelsius ?? 21.5));
+        gl.uniform4f(uZoneTempsLoc, drvT, pasT, 0.65 * (config.driverCabinCelsius ?? 21.0) + 0.35 * avgT, 0.65 * (config.passengerCabinCelsius ?? 21.5) + 0.35 * avgT);
 
         if (floorMode === 5)
         {
@@ -1838,10 +2015,11 @@ export class VehicleStudioShowcase
                 this.drawArticulatedCabinInterior(uModelLoc, uPaintLoc, uAlphaLoc, this.bodyRideZ, config);
             }
             const showStruts = (floorMode === 3 || page === HmiPageId.VehicleDynamics);
+            const liveFrontSteer = (floorMode === 4) ? Math.max(-0.48, Math.min(0.48, -((steerDegLive / 35.0) * 0.45))) : 0.0;
             this.drawVehicleInstance(
                 uModelLoc, uPaintLoc, uAlphaLoc,
                 [0.0, 0.0, 0.0], 0.0, 0.0, this.bodyRideZ, this.wheelSpinRad,
-                null, xrayCabin, bodyPitch, 0.0, showStruts, wireframeGhost);
+                null, xrayCabin, bodyPitch, liveFrontSteer, showStruts, wireframeGhost);
         }
 
         // Resolve 4x MSAA renderbuffer -> outputTex

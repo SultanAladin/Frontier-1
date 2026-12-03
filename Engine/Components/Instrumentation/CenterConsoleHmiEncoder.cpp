@@ -2667,19 +2667,27 @@ void CenterConsoleHmiEncoder::EncodeVehicleDynamicsPage(
 
     ModularGaugeComponents::AppendStudioMeshViewport(OutBuffer, 640.0f, 358.0f, 560.0f, 492.0f, 14.0f, true, 0.0f);
 
-    const float TorqueFrac = std::clamp(Reading.EngineTorqueNm / 680.0f, 0.18f, 1.0f);
-    const float GripFrac   = std::clamp(0.84f - std::fabs(Reading.SteeringNormalized) * 0.25f, 0.25f, 1.0f);
-    GraphicalInterfaceWidgets::AppendCircularHudReticleStage(
-        OutBuffer, Typeface, 640.0f, 358.0f, 224.0f, 556.0f, 504.0f,
-        TorqueFrac, GripFrac, "TORQUE", "TRACTION");
+    // Docked frame-edge captions ONLY (turntable reticle, torque & traction arcs live physically on the 3D floor!)
+    const int TorquePct = static_cast<int>(std::lround(std::clamp(Reading.EngineTorqueNm / 680.0f, 0.18f, 1.0f) * 100.0f));
+    const int GripPct   = static_cast<int>(std::lround(std::clamp(0.84f - std::fabs(Reading.SteeringNormalized) * 0.25f, 0.25f, 1.0f) * 100.0f));
+    char TorqueLbl[24] {};
+    char GripLbl[24] {};
+    std::snprintf(TorqueLbl, sizeof(TorqueLbl), "TORQUE %d%%", TorquePct);
+    std::snprintf(GripLbl, sizeof(GripLbl), "TRACTION %d%%", GripPct);
 
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface,
         "3D HOLOGRAPHIC GHOST WIREFRAME CHASSIS",
-        640.0f, 112.0f, 9.4f, { 0.28f, 0.88f, 0.96f, 0.92f }, TextHorizontalAlign::Center, 0.14f);
+        640.0f, 108.0f, 9.4f, { 0.28f, 0.88f, 0.96f, 0.92f }, TextHorizontalAlign::Center, 0.14f);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Real 3D wireframe shell  |  3D AWD drivetrain & coilovers  |  Drag to orbit",
-        640.0f, 614.0f, 9.0f, { 0.48f, 0.50f, 0.56f, 0.88f }, TextHorizontalAlign::Center, 0.04f);
+        OutBuffer, Typeface, TorqueLbl,
+        368.0f, 616.0f, 9.2f, { 0.34f, 0.86f, 0.96f, 0.92f }, TextHorizontalAlign::Left, 0.08f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Drag to orbit 3D floor",
+        640.0f, 616.0f, 8.8f, { 0.48f, 0.50f, 0.56f, 0.86f }, TextHorizontalAlign::Center, 0.04f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, GripLbl,
+        912.0f, 616.0f, 9.2f, { 0.96f, 0.62f, 0.22f, 0.92f }, TextHorizontalAlign::Right, 0.08f);
 
     // RIGHT TELEMETRY COLUMN — Car-Free Per-Wheel Thermal & TPMS Grid + Vehicle-Free Roll & Pitch Dials
     GraphicalInterfaceWidgets::AppendWheelThermalGrid(
@@ -2734,12 +2742,53 @@ void CenterConsoleHmiEncoder::EncodeCabinClimatePage(
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, MapCard);
 
     ModularGaugeComponents::AppendStudioMeshViewport(
-        OutBuffer, 640.0f, 300.0f, 656.0f, 412.0f, 16.0f, true, 0.0f);
+        OutBuffer, 640.0f, 294.0f, 656.0f, 396.0f, 16.0f, true, 0.0f);
 
-    GraphicalInterfaceWidgets::AppendCabinThermalHeatmap(
-        OutBuffer, Typeface, 640.0f, 304.0f, 656.0f, 412.0f,
-        Configuration.DriverTempCelsius, Configuration.PassengerTempCelsius, AvgTemp,
-        Configuration.LeftSeatHeatLevel, Configuration.RightSeatHeatLevel, Configuration.CabinFanLevel);
+    // Docked frame-edge captions & thermal legend ONLY (4-zone heatmap lives physically on the 3D cabin floor!)
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "3D CABIN THERMAL FIELD", 316.0f, 108.0f, 9.0f,
+        { 0.28f, 0.88f, 0.96f, 0.90f }, TextHorizontalAlign::Left, 0.12f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Drag to orbit 3D cabin", 964.0f, 108.0f, 8.6f,
+        { 0.50f, 0.54f, 0.62f, 0.86f }, TextHorizontalAlign::Right, 0.04f);
+
+    const float RearLT = 0.65f * Configuration.DriverTempCelsius + 0.35f * AvgTemp;
+    const float RearRT = 0.65f * Configuration.PassengerTempCelsius + 0.35f * AvgTemp;
+    char ZoneLine[96] {};
+    std::snprintf(
+        ZoneLine, sizeof(ZoneLine),
+        "FL %.1f C (H%u)   |   FR %.1f C (H%u)   |   RL %.1f C   |   RR %.1f C",
+        Configuration.DriverTempCelsius, Configuration.LeftSeatHeatLevel,
+        Configuration.PassengerTempCelsius, Configuration.RightSeatHeatLevel,
+        RearLT, RearRT);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, ZoneLine, 640.0f, 476.0f, 9.0f,
+        { 0.88f, 0.91f, 0.95f, 0.94f }, TextHorizontalAlign::Center, 0.04f);
+
+    // Docked continuous thermal scale bar at bottom edge of card (y = 502)
+    static constexpr RgbaColor kScaleCols[6] = {
+        { 0.08f, 0.72f, 0.98f, 0.92f },
+        { 0.12f, 0.80f, 0.82f, 0.92f },
+        { 0.14f, 0.86f, 0.60f, 0.92f },
+        { 0.62f, 0.80f, 0.30f, 0.92f },
+        { 0.96f, 0.60f, 0.16f, 0.92f },
+        { 0.98f, 0.34f, 0.14f, 0.92f },
+    };
+    for (int Si = 0; Si < 6; ++Si)
+    {
+        PanelBoxParameters Seg {};
+        Seg.CenterX = 490.0f + static_cast<float>(Si) * 60.0f;
+        Seg.CenterY = 502.0f;
+        Seg.WidthPx = 56.0f;
+        Seg.HeightPx = 4.5f;
+        Seg.CornerRadiusPx = 2.0f;
+        Seg.PrimaryColor = kScaleCols[Si];
+        Seg.SecondaryColor = kScaleCols[Si];
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Seg);
+    }
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "16 C COOL",     462.0f, 492.0f, 7.6f, { 0.38f, 0.78f, 0.96f, 0.90f }, TextHorizontalAlign::Left,   0.06f);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "22 C BALANCED", 640.0f, 492.0f, 7.6f, { 0.36f, 0.86f, 0.68f, 0.90f }, TextHorizontalAlign::Center, 0.06f);
+    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "28 C WARM",     818.0f, 492.0f, 7.6f, { 0.98f, 0.46f, 0.24f, 0.90f }, TextHorizontalAlign::Right,  0.06f);
 
     // Left Driver Climate Medallion Card (streamlined 256px)
     SurfaceContainerDescriptor DrvCard {};
@@ -2838,19 +2887,23 @@ void CenterConsoleHmiEncoder::EncodeCameraTelemetryPage(
 
     const float SteerDeg = Reading.SteeringNormalized * 32.0f + 18.0f * std::cos(static_cast<float>(Reading.ElapsedSeconds) * 0.4f);
     const float ObsDist  = 25.0f + 18.0f * (0.5f + 0.5f * std::sin(static_cast<float>(Reading.ElapsedSeconds) * 0.9f));
-    GraphicalInterfaceWidgets::AppendUltrasonicSensorRadar(
-        OutBuffer, Typeface, 490.0f, 364.0f, 196.0f, SteerDeg, 117.0f, ObsDist, Reading.ElapsedSeconds);
 
-    // Corner telemetry labels inside unified sensor stage (no fake camera buttons, no fake trajectory lines)
+    // Docked frame-edge telemetry captions ONLY (rings, cones, steering arc & compass live physically on the 3D floor!)
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "TOP-DOWN 3D WIREFRAME SENSOR STAGE", 48.0f, 114.0f, 9.2f,
-        { 0.28f, 0.88f, 0.96f, 0.90f }, TextHorizontalAlign::Left, 0.12f);
+        OutBuffer, Typeface, "3D FLOOR ULTRASONIC & LIDAR STAGE", 48.0f, 114.0f, 9.2f,
+        { 0.28f, 0.88f, 0.96f, 0.92f }, TextHorizontalAlign::Left, 0.12f);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "Forward LiDAR  |  Front-Left Alert  |  Rear Arc", 48.0f, 132.0f, 8.6f,
         { 0.56f, 0.60f, 0.68f, 0.88f }, TextHorizontalAlign::Left, 0.04f);
+
+    char SteerHud[48] {};
+    std::snprintf(SteerHud, sizeof(SteerHud), "Steer %+d deg  |  117 deg SE", static_cast<int>(std::lround(SteerDeg)));
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Drag 3D viewport to inspect sensor coverage", 48.0f, 616.0f, 8.6f,
-        { 0.48f, 0.52f, 0.60f, 0.86f }, TextHorizontalAlign::Left, 0.04f);
+        OutBuffer, Typeface, SteerHud, 932.0f, 114.0f, 9.6f,
+        { 0.94f, 0.95f, 0.98f, 0.94f }, TextHorizontalAlign::Right, 0.04f);
+    ModularGaugeComponents::AppendCharacterRun(
+        OutBuffer, Typeface, "Rings: 25 / 50 / 75 / 100 cm  |  Drag to orbit 3D floor", 48.0f, 616.0f, 8.6f,
+        { 0.50f, 0.54f, 0.62f, 0.88f }, TextHorizontalAlign::Left, 0.04f);
 
     // SLIM RIGHT TELEMETRY RAIL (284px): Vehicle-Free Roll & Pitch Inclinometers + Proximity Clearance KPI
     SurfaceContainerDescriptor RollCard {};

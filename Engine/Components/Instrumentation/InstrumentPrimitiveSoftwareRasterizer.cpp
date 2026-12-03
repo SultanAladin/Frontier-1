@@ -1038,37 +1038,37 @@ void RenderControlVehicleStudioRgba8(
     }
     else if (Config.ActivePage == HmiPageCategory::CabinClimate)
     {
-        FloorMode      = 6;
+        FloorMode      = 10;
         XrayCabin      = true;
         GhostWireframe = true;
         Yaw            = 3.14159265f + Config.VehicleStudioYawRad;
-        Pitch          = std::clamp(1.30f + Config.VehicleStudioPitchRad, 0.25f, 1.48f);
+        Pitch          = std::clamp(1.28f + Config.VehicleStudioPitchRad, 0.25f, 1.48f);
         Dist           = 11.4f;
-        Target         = { 0.0f, 0.0f, 0.65f };
+        Target         = { 0.0f, 0.0f, 0.55f };
         FovDeg         = 25.0f;
         ViewAspect     = 656.0f / 412.0f;
     }
     else if (Config.ActivePage == HmiPageCategory::VehicleDynamics)
     {
-        FloorMode      = 0;
+        FloorMode      = 9;
         GhostWireframe = true;
         Yaw            = 3.14159265f + Config.VehicleStudioYawRad;
         Pitch          = std::clamp(1.24f + Config.VehicleStudioPitchRad, 0.25f, 1.48f);
-        Dist           = 13.8f;
-        Target         = { 0.0f, 0.0f, 0.55f };
+        Dist           = 15.6f;
+        Target         = { 0.0f, 0.0f, 0.45f };
         FovDeg         = 28.0f;
         ViewAspect     = 560.0f / 492.0f;
     }
     else if (Config.ActivePage == HmiPageCategory::CameraTelemetry)
     {
-        // ONE Unified Top-Down 3D Holographic Wireframe Vehicle + Ground Sensor Range Stage!
+        // ONE Unified Top-Down 3D Holographic Wireframe Vehicle + 100% 3D World-Floor Sensor & Steering Stage!
         FloorMode      = 4;
         GhostWireframe = true;
         Yaw            = 3.14159265f + Config.VehicleStudioYawRad;
-        Pitch          = std::clamp(1.46f + Config.VehicleStudioPitchRad, 0.25f, 1.52f);
-        Dist           = 21.8f;
-        Target         = { 0.0f, 0.0f, 0.45f };
-        FovDeg         = 27.0f;
+        Pitch          = std::clamp(1.44f + Config.VehicleStudioPitchRad, 0.25f, 1.52f);
+        Dist           = 25.5f;
+        Target         = { 0.0f, 0.0f, 0.35f };
+        FovDeg         = 28.0f;
         ViewAspect     = 900.0f / 536.0f;
     }
     else if (Config.ActivePage == HmiPageCategory::ArcadeRacerApp)
@@ -1280,47 +1280,219 @@ void RenderControlVehicleStudioRgba8(
                         }
                         if (FloorMode == 4)
                         {
-                            // Top-Down 3D Ultrasonic & LiDAR Ground Sensor Range Cones + Concentric Rings!
-                            const float RadCar = std::hypot(Wx * 0.88f, Wy * 1.05f);
-                            for (int Ri = 1; Ri <= 4; ++Ri)
+                            // 100% 3D WORLD-FLOOR ULTRASONIC & LIDAR SENSOR RANGE STAGE (moves & tilts with vehicle/camera!)
+                            const float RadCar = std::hypot(Wx, Wy);
+                            const float Ang    = std::atan2(Wy, Wx);
+
+                            // 4 concentric 3D ground ultrasonic range rings (25cm, 50cm, 75cm, 100cm bands)
+                            for (int Ri = 0; Ri < 4; ++Ri)
                             {
-                                const float TargetR  = 2.85f + static_cast<float>(Ri) * 1.15f;
-                                const float RingMask = std::clamp(1.0f - std::fabs(RadCar - TargetR) / 0.055f, 0.0f, 1.0f);
-                                const float W        = 0.30f - static_cast<float>(Ri) * 0.035f;
-                                Fr += 0.26f * RingMask * W;
-                                Fg += 0.72f * RingMask * W;
-                                Fb += 0.86f * RingMask * W;
+                                const float TargetR  = 2.85f + static_cast<float>(Ri) * 1.00f;
+                                const float RingMask = std::clamp(1.0f - std::fabs(RadCar - TargetR) / 0.052f, 0.0f, 1.0f);
+                                const float W        = 0.28f + static_cast<float>(Ri) * 0.04f;
+                                Fr += 0.32f * RingMask * W;
+                                Fg += 0.76f * RingMask * W;
+                                Fb += 0.90f * RingMask * W;
                             }
-                            const float Ang = std::atan2(Wy, Wx);
-                            // Forward emerald long-range LiDAR cone (+X is nose)
-                            if (RadCar > 2.55f && RadCar < 7.60f && std::fabs(Ang) < 0.62f)
+
+                            // 12 radial cardinal bearing ticks around outer 100cm ring (R = 5.85)
+                            const float CardStep = 0.52359877f;
+                            const float CardAng  = std::fabs(Ang - std::round(Ang / CardStep) * CardStep);
+                            if (RadCar > 5.62f && RadCar < 6.02f && CardAng < 0.015f)
                             {
-                                const float ConeEdge = std::clamp((0.62f - std::fabs(Ang)) / 0.24f, 0.0f, 1.0f);
-                                const float FadeOut  = std::clamp((7.60f - RadCar) / 5.00f, 0.0f, 1.0f);
-                                Fr += 0.14f * ConeEdge * FadeOut * 0.38f;
-                                Fg += 0.88f * ConeEdge * FadeOut * 0.38f;
-                                Fb += 0.62f * ConeEdge * FadeOut * 0.38f;
+                                Fr += 0.26f; Fg += 0.30f; Fb += 0.35f;
                             }
-                            // Front-left crimson ultrasonic obstacle detection sector
-                            const float AngFL = std::fabs(Ang - 0.92f);
-                            if (RadCar > 2.55f && RadCar < 5.60f && AngFL < 0.38f)
+
+                            // Forward emerald long-range LiDAR & ultrasonic clear-zone fan (+X is nose)
+                            if (RadCar > 2.60f && RadCar < 5.75f && std::fabs(Ang) < 0.56f)
                             {
-                                const float ObsCone = std::clamp((0.38f - AngFL) / 0.14f, 0.0f, 1.0f) * std::clamp((5.60f - RadCar) / 3.05f, 0.0f, 1.0f);
-                                Fr += 0.96f * ObsCone * 0.52f;
-                                Fg += 0.18f * ObsCone * 0.52f;
-                                Fb += 0.26f * ObsCone * 0.52f;
+                                const float ConeEdge = std::clamp((0.56f - std::fabs(Ang)) / 0.18f, 0.0f, 1.0f);
+                                const float FadeOut  = std::clamp((5.75f - RadCar) / 3.15f, 0.0f, 1.0f);
+                                const float OuterRim = std::clamp(1.0f - std::fabs(RadCar - 5.70f) / 0.075f, 0.0f, 1.0f);
+                                const float Em       = ConeEdge * (FadeOut * 0.34f + OuterRim * 0.68f);
+                                Fr += 0.14f * Em; Fg += 0.88f * Em; Fb += 0.62f * Em;
                             }
-                            // Rear amber proximity sector
+
+                            // Front-left crimson ultrasonic obstacle detection wedge (+Y is left)
+                            const float AngFL = std::fabs(Ang - 0.88f);
+                            if (RadCar > 2.55f && RadCar < 4.95f && AngFL < 0.36f)
+                            {
+                                const float ObsEdge = std::clamp((0.36f - AngFL) / 0.12f, 0.0f, 1.0f);
+                                const float ObsFill = std::clamp((4.95f - RadCar) / 2.40f, 0.0f, 1.0f) * 0.48f;
+                                const float ObsRim  = std::clamp(1.0f - std::fabs(RadCar - 4.90f) / 0.085f, 0.0f, 1.0f) * 0.92f;
+                                const float Cr      = ObsEdge * (ObsFill + ObsRim);
+                                Fr += 0.96f * Cr; Fg += 0.16f * Cr; Fb += 0.26f * Cr;
+                            }
+
+                            // Rear amber parking proximity sector (-X is tail)
                             const float AngRear = std::fabs(std::fabs(Ang) - 3.14159265f);
-                            if (RadCar > 2.55f && RadCar < 5.30f && AngRear < 0.48f)
+                            if (RadCar > 2.55f && RadCar < 4.45f && AngRear < 0.50f)
                             {
-                                const float RearCone = std::clamp((0.48f - AngRear) / 0.16f, 0.0f, 1.0f) * std::clamp((5.30f - RadCar) / 2.75f, 0.0f, 1.0f);
-                                Fr += 0.96f * RearCone * 0.36f;
-                                Fg += 0.56f * RearCone * 0.36f;
-                                Fb += 0.14f * RearCone * 0.36f;
+                                const float RearEdge = std::clamp((0.50f - AngRear) / 0.16f, 0.0f, 1.0f);
+                                const float RearFill = std::clamp((4.45f - RadCar) / 1.90f, 0.0f, 1.0f) * 0.32f;
+                                const float RearRim  = std::clamp(1.0f - std::fabs(RadCar - 4.40f) / 0.08f, 0.0f, 1.0f) * 0.82f;
+                                const float Am       = RearEdge * (RearFill + RearRim);
+                                Fr += 0.98f * Am; Fg += 0.58f * Am; Fb += 0.14f * Am;
+                            }
+
+                            // 3D FLOOR GRADUATED STEERING ARC + ACTIVE CRIMSON STEERING SWEEP & POINTER RAY (ahead of nose)
+                            const float SteerDeg = Reading.SteeringNormalized * 32.0f + 18.0f * std::cos(static_cast<float>(Reading.ElapsedSeconds) * 0.4f);
+                            const float SAng     = std::clamp(-(SteerDeg / 35.0f) * 0.56f, -0.58f, 0.58f);
+                            if (RadCar > 6.08f && RadCar < 6.68f && std::fabs(Ang) < 0.62f)
+                            {
+                                const float TickStep = 0.055f;
+                                const float TickFrac = std::fabs(Ang - std::round(Ang / TickStep) * TickStep);
+                                const bool  IsMajor  = (std::fabs(std::fmod(std::round(Ang / TickStep), 4.0f)) < 0.5f);
+                                const float TInner   = IsMajor ? 6.18f : 6.34f;
+                                if (RadCar > TInner && RadCar < 6.60f && TickFrac < 0.009f)
+                                {
+                                    const float Tw = IsMajor ? 0.62f : 0.32f;
+                                    Fr += 0.68f * Tw; Fg += 0.74f * Tw; Fb += 0.82f * Tw;
+                                }
+                                const float LoS = std::min(0.0f, SAng);
+                                const float HiS = std::max(0.0f, SAng);
+                                if (Ang >= LoS && Ang <= HiS && RadCar > 6.22f && RadCar < 6.56f)
+                                {
+                                    Fr += 0.92f; Fg += 0.15f; Fb += 0.24f;
+                                }
+                                if (std::fabs(Ang) < 0.010f)
+                                {
+                                    Fr += 0.94f; Fg += 0.20f; Fb += 0.30f;
+                                }
+                            }
+                            if (RadCar > 2.65f && RadCar < 6.68f && std::fabs(Ang - SAng) < (0.013f * 4.5f / std::max(RadCar, 2.5f)))
+                            {
+                                Fr += 0.94f; Fg += 0.18f; Fb += 0.28f;
+                            }
+
+                            // 3D FLOOR REAR HEADING COMPASS TICK ARC behind tail
+                            if (RadCar > 6.14f && RadCar < 6.58f && AngRear < 0.52f)
+                            {
+                                const float CTick = std::fabs(AngRear - std::round(AngRear / 0.055f) * 0.055f);
+                                if (CTick < 0.009f && RadCar > 6.24f && RadCar < 6.48f)
+                                {
+                                    Fr += 0.28f; Fg += 0.31f; Fb += 0.36f;
+                                }
+                                if (AngRear < 0.015f && RadCar > 6.16f && RadCar < 6.56f)
+                                {
+                                    Fr += 0.94f; Fg += 0.18f; Fb += 0.28f;
+                                }
                             }
                         }
-                        if (HeadPower > 0.05f && Wx > 2.7f)
+                        if (FloorMode == 9)
+                        {
+                            // 100% 3D WORLD-FLOOR CHASSIS TURNTABLE + CURVED TORQUE (LEFT) & TRACTION (RIGHT) ARCS
+                            const float RadCar = std::hypot(Wx, Wy);
+                            const float Ang    = std::atan2(Wy, Wx);
+
+                            const float RInner = std::clamp(1.0f - std::fabs(RadCar - 3.18f) / 0.048f, 0.0f, 1.0f);
+                            const float ROuter = std::clamp(1.0f - std::fabs(RadCar - 3.92f) / 0.048f, 0.0f, 1.0f);
+                            Fr += 0.32f * (RInner * 0.36f + ROuter * 0.24f);
+                            Fg += 0.72f * (RInner * 0.36f + ROuter * 0.24f);
+                            Fb += 0.88f * (RInner * 0.36f + ROuter * 0.24f);
+
+                            const float DStep = 0.1745329f;
+                            const float DTick = std::fabs(Ang - std::round(Ang / DStep) * DStep);
+                            if (RadCar > 3.82f && RadCar < 4.02f && DTick < 0.010f)
+                            {
+                                Fr += 0.18f; Fg += 0.22f; Fb += 0.26f;
+                            }
+
+                            const float TorqueFrac = std::clamp(Reading.EngineTorqueNm / 680.0f, 0.18f, 1.0f);
+                            const float GripFrac   = std::clamp(0.84f - std::fabs(Reading.SteeringNormalized) * 0.25f, 0.25f, 1.0f);
+
+                            // Left flank (+Y) 3D Floor TORQUE arc
+                            if (RadCar > 3.38f && RadCar < 3.68f && Ang > 0.78f && Ang < 2.36f)
+                            {
+                                const float TProg = (2.36f - Ang) / 1.58f;
+                                if (TProg <= TorqueFrac)
+                                {
+                                    Fr = 0.58f + (0.26f - 0.58f) * TProg;
+                                    Fg = 0.66f + (0.88f - 0.66f) * TProg;
+                                    Fb = 0.76f + (0.98f - 0.76f) * TProg;
+                                }
+                                else
+                                {
+                                    Fr = 0.14f; Fg = 0.16f; Fb = 0.20f;
+                                }
+                            }
+                            // Right flank (-Y) 3D Floor TRACTION arc
+                            if (RadCar > 3.38f && RadCar < 3.68f && Ang < -0.78f && Ang > -2.36f)
+                            {
+                                const float GProg = (Ang + 2.36f) / 1.58f;
+                                if (GProg <= GripFrac)
+                                {
+                                    Fr = 0.88f + (0.96f - 0.88f) * GProg;
+                                    Fg = 0.82f + (0.54f - 0.82f) * GProg;
+                                    Fb = 0.72f + (0.14f - 0.72f) * GProg;
+                                }
+                                else
+                                {
+                                    Fr = 0.14f; Fg = 0.16f; Fb = 0.20f;
+                                }
+                            }
+                            // 4 warm-amber cardinal floor markers
+                            static constexpr float kCardX[4] = { 3.04f, -3.04f,  0.00f,  0.00f };
+                            static constexpr float kCardY[4] = { 0.00f,  0.00f,  2.35f, -2.35f };
+                            for (int Ci = 0; Ci < 4; ++Ci)
+                            {
+                                const float Cd = std::hypot(Wx - kCardX[Ci], Wy - kCardY[Ci]);
+                                const float Cm = std::clamp(1.0f - (Cd - 0.06f) / 0.10f, 0.0f, 1.0f);
+                                Fr += 0.98f * Cm * 0.90f; Fg += 0.56f * Cm * 0.90f; Fb += 0.14f * Cm * 0.90f;
+                            }
+                        }
+                        if (FloorMode == 10)
+                        {
+                            // 100% 3D WORLD-FLOOR 4-ZONE CABIN THERMAL HEATMAP (locked to the 4 physical seats!)
+                            const float AvgT = 0.5f * (Config.DriverTempCelsius + Config.PassengerTempCelsius);
+                            const float Temps[4] = {
+                                Config.DriverTempCelsius + static_cast<float>(Config.LeftSeatHeatLevel) * 1.4f,
+                                Config.PassengerTempCelsius + static_cast<float>(Config.RightSeatHeatLevel) * 1.4f,
+                                0.65f * Config.DriverTempCelsius + 0.35f * AvgT,
+                                0.65f * Config.PassengerTempCelsius + 0.35f * AvgT,
+                            };
+                            static constexpr float kSeatX[4] = { 0.52f,  0.52f, -0.78f, -0.78f };
+                            static constexpr float kSeatY[4] = { 0.62f, -0.62f,  0.62f, -0.62f };
+                            float SumR = 0.0f, SumG = 0.0f, SumB = 0.0f, SumW = 0.0f;
+                            for (int Zi = 0; Zi < 4; ++Zi)
+                            {
+                                const float T01 = std::clamp((Temps[Zi] - 16.0f) / 12.0f, 0.0f, 1.0f);
+                                float Tr = 0.0f, Tg = 0.0f, Tb = 0.0f;
+                                if (T01 < 0.5f)
+                                {
+                                    const float K = T01 * 2.0f;
+                                    Tr = 0.08f + (0.14f - 0.08f) * K;
+                                    Tg = 0.72f + (0.86f - 0.72f) * K;
+                                    Tb = 0.98f + (0.60f - 0.98f) * K;
+                                }
+                                else
+                                {
+                                    const float K = (T01 - 0.5f) * 2.0f;
+                                    Tr = 0.14f + (0.98f - 0.14f) * K;
+                                    Tg = 0.86f + (0.34f - 0.86f) * K;
+                                    Tb = 0.60f + (0.14f - 0.60f) * K;
+                                }
+                                const float D = std::hypot(Wx - kSeatX[Zi], Wy - kSeatY[Zi]);
+                                const float W = std::exp(-D * D * 0.72f);
+                                SumR += Tr * W; SumG += Tg * W; SumB += Tb * W; SumW += W;
+                                const float Iso1 = std::clamp(1.0f - std::fabs(D - 0.72f) / 0.055f, 0.0f, 1.0f) * 0.35f;
+                                const float Iso2 = std::clamp(1.0f - std::fabs(D - 1.28f) / 0.055f, 0.0f, 1.0f) * 0.22f;
+                                Fr += Tr * (Iso1 + Iso2);
+                                Fg += Tg * (Iso1 + Iso2);
+                                Fb += Tb * (Iso1 + Iso2);
+                            }
+                            if (SumW > 0.001f)
+                            {
+                                const float Env = std::clamp(SumW * 0.58f, 0.0f, 0.85f) * 0.62f;
+                                Fr += (SumR / SumW) * Env;
+                                Fg += (SumG / SumW) * Env;
+                                Fb += (SumB / SumW) * Env;
+                            }
+                            const float CabinBox = std::fabs(std::max(std::fabs(Wx + 0.10f) - 1.85f, std::fabs(Wy) - 1.38f));
+                            const float BoxLine  = std::clamp(1.0f - CabinBox / 0.055f, 0.0f, 1.0f) * 0.30f;
+                            Fr += 0.32f * BoxLine; Fg += 0.72f * BoxLine; Fb += 0.86f * BoxLine;
+                        }
+                        if (HeadPower > 0.05f && Wx > 2.7f && FloorMode != 4 && FloorMode != 9 && FloorMode != 10)
                         {
                             const float Dx = Wx - 2.95f;
                             const float Spread = 0.42f + Dx * (Config.HeadlampMode == ExteriorHeadlampMode::LaserHigh ? 0.24f : 0.36f);
