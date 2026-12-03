@@ -661,12 +661,12 @@ std::array<CockpitDisplaySurfaceSpec, 4u> VehicleCockpitInstrumentation::BuildWo
     Specs[2u].Enabled         = IncludeInCarDisplays && HmiPanel.WindshieldHudEnabled;
     Specs[2u].AdditiveOptical = true;
 
-    // Slot 3: On-Screen Overlay HUD (preserved)
+    // Slot 3: On-Screen Overlay HUD (removed per user request — cockpit uses 3D Cluster + Tablet HMI + Windshield HUD)
     Specs[3u].LuminanceGain   = 1.0f;
     Specs[3u].WidthPx         = OverlayWidthPx;
     Specs[3u].HeightPx        = OverlayHeightPx;
     Specs[3u].TexelOffset     = OverlayOffset_;
-    Specs[3u].Enabled         = HmiPanel.OnScreenHudEnabled;
+    Specs[3u].Enabled         = false;
     Specs[3u].AdditiveOptical = false;
 
     return Specs;
@@ -748,7 +748,8 @@ void VehicleCockpitInstrumentation::SetHoveredTouchCommand(
 }
 
 HmiVehicleSyncDelta VehicleCockpitInstrumentation::ApplyHmiTouchCommand(
-    Frontier::Components::Instrumentation::HmiTouchCommand Command) noexcept
+    Frontier::Components::Instrumentation::HmiTouchCommand Command,
+    float                                                  NormalizedV) noexcept
 {
     using namespace Frontier::Components::Instrumentation;
     HmiVehicleSyncDelta Delta {};
@@ -763,7 +764,7 @@ HmiVehicleSyncDelta VehicleCockpitInstrumentation::ApplyHmiTouchCommand(
     const CameraViewpointSource PrevCam   = HmiConfig_.CameraSource;
     const VehicleDriveProfile   PrevProf  = HmiConfig_.DriveProfile;
 
-    CenterConsoleHmiEncoder::ApplyTouchCommand(Command, HmiConfig_);
+    HmiEncoder_.ApplyTouchCommandAt(Command, NormalizedV, HmiConfig_);
     InteractiveDirty_ = true;
 
     if (HmiConfig_.StabilityEscEnabled != PrevEsc ||
@@ -784,6 +785,14 @@ HmiVehicleSyncDelta VehicleCockpitInstrumentation::ApplyHmiTouchCommand(
         Delta.NewFeedMode       = MapCameraSourceToFeedMode(HmiConfig_.CameraSource);
     }
     return Delta;
+}
+
+void VehicleCockpitInstrumentation::ApplyHmiScroll(float NormalizedU, float NormalizedV, float DeltaYPx) noexcept
+{
+    if (HmiEncoder_.ApplyScrollDelta(NormalizedU, NormalizedV, DeltaYPx, HmiConfig_))
+    {
+        InteractiveDirty_ = true;
+    }
 }
 
 void VehicleCockpitInstrumentation::ApplyHmiStudioDrag(float DeltaU, float DeltaV) noexcept
@@ -1342,10 +1351,7 @@ void VehicleCockpitInstrumentation::PublishCockpitDisplaysToScene(
     {
         RenderWindshieldHudCanvas(Base + WindOffset_, Telemetry);
     }
-    if (HmiPanel.OnScreenHudEnabled)
-    {
-        RenderOnScreenOverlayCanvas(Base + OverlayOffset_, Telemetry);
-    }
+    (void)OverlayOffset_;
 
     Scene.CockpitDisplayAtlasGeneration = ++AtlasGen_;
 }

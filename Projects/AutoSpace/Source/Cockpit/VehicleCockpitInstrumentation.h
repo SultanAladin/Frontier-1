@@ -75,8 +75,8 @@ struct HmiControlPanel
 {
     HmiCameraFeedMode FeedMode               = HmiCameraFeedMode::RearBackupCam;
     HmiEngineSyncMode EngineMode             = HmiEngineSyncMode::SyncToMain;
-    bool              WindshieldHudEnabled   = true;
-    bool              OnScreenHudEnabled     = true;
+    bool              WindshieldHudEnabled = true;
+    bool              OnScreenHudEnabled   = false;
     HmiButtonId       HoveredButton          = HmiButtonId::None;
     HmiButtonId       LastClickedButton      = HmiButtonId::None;
     float             ClickFlashSeconds      = 0.0f;
@@ -188,7 +188,11 @@ public:
 
     // Dispatch a resolved Tablet HMI touch command (returns vehicle sync deltas for AutoSpace physics/HUD)
     [[nodiscard]] HmiVehicleSyncDelta ApplyHmiTouchCommand(
-        Frontier::Components::Instrumentation::HmiTouchCommand Command) noexcept;
+        Frontier::Components::Instrumentation::HmiTouchCommand Command,
+        float                                                  NormalizedV = 0.5f) noexcept;
+
+    // Scroll scrollable Tablet HMI regions (e.g. Messenger chat history & thread list) via wheel or drag
+    void ApplyHmiScroll(float NormalizedU, float NormalizedV, float DeltaYPx) noexcept;
 
     // Interactive left-drag turntable orbit on the 3D ControlVehicle viewport inside Home / Car Customizer
     void ApplyHmiStudioDrag(float DeltaU, float DeltaV) noexcept;

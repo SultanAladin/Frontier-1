@@ -43,6 +43,17 @@ public:
 
     [[nodiscard]] HmiTouchCommand ResolveTouchCommand(float NormalizedU, float NormalizedV) const noexcept;
 
+    [[nodiscard]] bool ApplyScrollDelta(
+        float                        NormalizedU,
+        float                        NormalizedV,
+        float                        DeltaYPx,
+        HmiInteractiveConfiguration& InOutConfiguration) const noexcept;
+
+    void ApplyTouchCommandAt(
+        HmiTouchCommand              Command,
+        float                        NormalizedV,
+        HmiInteractiveConfiguration& InOutConfiguration) const noexcept;
+
     static void ApplyTouchCommand(
         HmiTouchCommand              Command,
         HmiInteractiveConfiguration& InOutConfiguration) noexcept;
@@ -137,9 +148,11 @@ private:
     DampedScalarMotion          PageSlideMotion_     {};
     DampedScalarMotion          ArcadeLaneMotion_    {};
     std::vector<TouchHitRegion> HitRegions_          {};
-    uint32_t                    LastWidthPx_         = DefaultWidthPx;
-    uint32_t                    LastHeightPx_        = DefaultHeightPx;
-    double                      SampleAccumSeconds_  = 0.0;
+    uint32_t                    LastWidthPx_                    = DefaultWidthPx;
+    uint32_t                    LastHeightPx_                   = DefaultHeightPx;
+    float                       LastMessengerChatMaxScrollPx_   = 0.0f;
+    float                       LastMessengerThreadMaxScrollPx_ = 0.0f;
+    double                      SampleAccumSeconds_             = 0.0;
     std::array<float, 256u>     RingSamples_         {}; // 4 rows x 64 columns normalized [0..1]
     std::vector<uint8_t>        WaveformTexelsRgba8_ {}; // 64 x 4 RGBA8 texture for OscilloscopeStrip
 };

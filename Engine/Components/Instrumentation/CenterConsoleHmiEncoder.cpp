@@ -126,27 +126,27 @@ void AppendRowSettingContainer(
     Row.CenterY        = CenterY;
     Row.WidthPx        = WidthPx;
     Row.HeightPx       = HeightPx;
-    Row.CornerRadiusPx = 20.0f;
-    Row.PrimaryTint    = { 0.102f, 0.122f, 0.168f, 0.96f };
-    Row.SecondaryTint  = { 0.088f, 0.106f, 0.148f, 0.98f };
+    Row.CornerRadiusPx = 14.0f;
+    Row.PrimaryTint    = { 0.088f, 0.096f, 0.118f, 0.96f };
+    Row.SecondaryTint  = { 0.082f, 0.090f, 0.110f, 0.98f };
     Row.ElevatedShadow = false;
     GraphicalInterfaceWidgets::AppendSurfaceContainer(OutBuffer, Row);
 
-    const float LeftTextX = CenterX - 0.5f * WidthPx + 22.0f;
+    const float LeftTextX = CenterX - 0.5f * WidthPx + 20.0f;
     if (SubtitleText.empty())
     {
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, TitleText,
-            LeftTextX, CenterY, 14.5f, { 0.94f, 0.96f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
+            LeftTextX, CenterY, 11.4f, { 0.94f, 0.96f, 0.99f, 1.0f }, TextHorizontalAlign::Left, 0.1f);
     }
     else
     {
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, TitleText,
-            LeftTextX, CenterY - 9.0f, 14.5f, { 0.94f, 0.96f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
+            LeftTextX, CenterY - 8.0f, 11.4f, { 0.94f, 0.96f, 0.99f, 1.0f }, TextHorizontalAlign::Left, 0.1f);
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, SubtitleText,
-            LeftTextX, CenterY + 11.0f, 12.0f, { 0.62f, 0.69f, 0.80f, 0.92f }, TextHorizontalAlign::Left, 0.2f);
+            LeftTextX, CenterY + 9.0f, 9.6f, { 0.58f, 0.63f, 0.72f, 0.88f }, TextHorizontalAlign::Left, 0.08f);
     }
 }
 
@@ -649,15 +649,15 @@ void CenterConsoleHmiEncoder::EncodeAppLauncherPage(
         // Minimal floating Android 14 "At a Glance" typography (upper-left, zero card clutter)
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, "10:24",
-            56.0f, 84.0f, 52.0f, { 0.98f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.4f);
+            48.0f, 76.0f, 36.0f, { 0.97f, 0.98f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
         ModularGaugeComponents::AppendCharacterRun(
-            OutBuffer, Typeface, "Monday, Nov 30  |  22.0 deg Clear sky",
-            58.0f, 130.0f, 14.0f, { 0.76f, 0.84f, 0.95f, 0.92f }, TextHorizontalAlign::Left, 0.2f);
+            OutBuffer, Typeface, "Mon, Nov 30  |  22 deg Clear",
+            50.0f, 108.0f, 10.6f, { 0.68f, 0.74f, 0.84f, 0.88f }, TextHorizontalAlign::Left, 0.1f);
 
         // Minimal floating Google Search capsule (upper-right)
         GraphicalInterfaceWidgets::AppendSearchFieldCapsule(
             OutBuffer, &HitRegions_, Typeface, HmiTouchCommand::OpenAllAppsDrawer,
-            1068.0f, 82.0f, 316.0f, 42.0f, "Search apps & vehicle",
+            1096.0f, 74.0f, 276.0f, 34.0f, "Search apps & vehicle",
             Configuration.HoveredCommand == HmiTouchCommand::OpenAllAppsDrawer);
 
         // Unobtrusive single-line quick pills + live 3D vehicle status below the 3D ControlVehicle stage
@@ -1369,33 +1369,33 @@ void CenterConsoleHmiEncoder::EncodeEditorialFeedPage(
     const float MetaY = CoverCy + 0.5f * CoverHeight + 26.0f;
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, Article.CategoryTag,
-        56.0f, MetaY, 13.0f, Accent, TextHorizontalAlign::Left, 0.3f);
+        56.0f, MetaY, 9.8f, Accent, TextHorizontalAlign::Left, 0.12f);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, Article.ReadTimeTag,
-        164.0f, MetaY, 12.5f, { 0.62f, 0.70f, 0.82f, 0.90f }, TextHorizontalAlign::Left, 0.2f);
+        150.0f, MetaY, 9.6f, { 0.58f, 0.63f, 0.72f, 0.90f }, TextHorizontalAlign::Left, 0.1f);
 
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, Article.HeadlineText,
-        56.0f, MetaY + 34.0f, 20.5f, { 0.97f, 0.98f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
+        56.0f, MetaY + 26.0f, 14.5f, { 0.96f, 0.97f, 0.99f, 1.0f }, TextHorizontalAlign::Left, 0.1f);
 
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, Article.SummaryLine0,
-        56.0f, MetaY + 72.0f, 13.5f, { 0.82f, 0.86f, 0.94f, 0.95f }, TextHorizontalAlign::Left, 0.15f);
+        56.0f, MetaY + 56.0f, 10.4f, { 0.80f, 0.84f, 0.90f, 0.94f }, TextHorizontalAlign::Left, 0.08f);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, Article.SummaryLine1,
-        56.0f, MetaY + 96.0f, 13.5f, { 0.82f, 0.86f, 0.94f, 0.95f }, TextHorizontalAlign::Left, 0.15f);
+        56.0f, MetaY + 76.0f, 10.4f, { 0.80f, 0.84f, 0.90f, 0.94f }, TextHorizontalAlign::Left, 0.08f);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, Article.SummaryLine2,
-        56.0f, MetaY + 120.0f, 13.5f, { 0.74f, 0.80f, 0.90f, 0.92f }, TextHorizontalAlign::Left, 0.15f);
+        56.0f, MetaY + 96.0f, 10.2f, { 0.68f, 0.73f, 0.82f, 0.90f }, TextHorizontalAlign::Left, 0.08f);
 
     if (Configuration.FeedReaderExpanded)
     {
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, Article.ExtendedLine0,
-            56.0f, MetaY + 154.0f, 13.0f, { 0.76f, 0.83f, 0.94f, 0.94f }, TextHorizontalAlign::Left, 0.15f);
+            56.0f, MetaY + 126.0f, 10.0f, { 0.74f, 0.79f, 0.88f, 0.92f }, TextHorizontalAlign::Left, 0.08f);
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, Article.ExtendedLine1,
-            56.0f, MetaY + 178.0f, 13.0f, { 0.76f, 0.83f, 0.94f, 0.94f }, TextHorizontalAlign::Left, 0.15f);
+            56.0f, MetaY + 146.0f, 10.0f, { 0.74f, 0.79f, 0.88f, 0.92f }, TextHorizontalAlign::Left, 0.08f);
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, Article.ExtendedLine2,
             56.0f, MetaY + 202.0f, 13.0f, { 0.76f, 0.83f, 0.94f, 0.94f }, TextHorizontalAlign::Left, 0.15f);
@@ -1452,7 +1452,7 @@ void CenterConsoleHmiEncoder::EncodeEditorialFeedPage(
     // Right Column: Directly-Clickable Story Stream (x = 792..1252, y = 104..648)
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "Top stories for you",
-        798.0f, 120.0f, 15.0f, { 0.88f, 0.92f, 0.98f, 0.96f }, TextHorizontalAlign::Left, 0.2f);
+        798.0f, 120.0f, 11.4f, { 0.84f, 0.88f, 0.94f, 0.92f }, TextHorizontalAlign::Left, 0.1f);
 
     for (uint8_t Idx = 0u; Idx < 4u; ++Idx)
     {
@@ -1547,13 +1547,13 @@ void CenterConsoleHmiEncoder::EncodeApplicationMarketPage(
 
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "Editors' Choice  |  Spatial Cabin Audio",
-        152.0f, 142.0f, 12.5f, { 0.52f, 0.88f, 0.96f, 0.96f }, TextHorizontalAlign::Left, 0.2f);
+        152.0f, 144.0f, 9.8f, { 0.52f, 0.84f, 0.94f, 0.92f }, TextHorizontalAlign::Left, 0.1f);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "Tidal Lossless HiFi  -  24-bit Studio Masters",
-        152.0f, 170.0f, 19.5f, { 0.98f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
+        152.0f, 170.0f, 14.2f, { 0.96f, 0.97f, 0.99f, 1.0f }, TextHorizontalAlign::Left, 0.1f);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "Stream uncompressed FLAC & Dolby Atmos directly to the 24-channel soundstage.",
-        152.0f, 198.0f, 13.0f, { 0.76f, 0.85f, 0.96f, 0.92f }, TextHorizontalAlign::Left, 0.15f);
+        152.0f, 194.0f, 10.2f, { 0.68f, 0.74f, 0.84f, 0.90f }, TextHorizontalAlign::Left, 0.08f);
 
     const bool Slot1Installed   = (Configuration.MarketInstalledMask & (1u << 1u)) != 0u;
     const bool Slot1Downloading = (Configuration.MarketDownloadingSlot == 1);
@@ -1605,10 +1605,10 @@ void CenterConsoleHmiEncoder::EncodeApplicationMarketPage(
 
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, Pkg.TitleText,
-            TileCx - 190.0f, TileCy - 20.0f, 15.5f, { 0.96f, 0.98f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
+            TileCx - 190.0f, TileCy - 18.0f, 11.8f, { 0.96f, 0.97f, 0.99f, 1.0f }, TextHorizontalAlign::Left, 0.1f);
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, Pkg.DeveloperText,
-            TileCx - 190.0f, TileCy + 4.0f, 12.5f, { 0.64f, 0.72f, 0.84f, 0.92f }, TextHorizontalAlign::Left, 0.15f);
+            TileCx - 190.0f, TileCy + 2.0f, 9.8f, { 0.60f, 0.66f, 0.76f, 0.90f }, TextHorizontalAlign::Left, 0.08f);
 
         const bool Installed   = (Configuration.MarketInstalledMask & (1u << Slot)) != 0u;
         const bool Downloading = (Configuration.MarketDownloadingSlot == static_cast<int8_t>(Slot));
@@ -1898,7 +1898,7 @@ void CenterConsoleHmiEncoder::EncodeRecentAppsOverviewPage(
 
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "Recent applications",
-        64.0f, 78.0f, 19.0f, { 0.95f, 0.97f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
+        64.0f, 76.0f, 14.0f, { 0.95f, 0.96f, 0.99f, 1.0f }, TextHorizontalAlign::Left, 0.12f);
 
     struct RecentEntry
     {
@@ -1909,7 +1909,7 @@ void CenterConsoleHmiEncoder::EncodeRecentAppsOverviewPage(
     };
     static constexpr std::array<RecentEntry, 4u> kRecents {{
         { ApplicationIconMotif::VehicleSliders,  "Car settings", "Lights, Air Suspension & Seats", HmiTouchCommand::LaunchCarCustomizerApp },
-        { ApplicationIconMotif::EditorialLayers, "Discover",     "800V Inverter & Aero Magazine",  HmiTouchCommand::LaunchEditorialFeedApp },
+        { ApplicationIconMotif::MessengerBubble, "Messenger",    "Scrollable chats, calls & media",HmiTouchCommand::LaunchMessagingApp },
         { ApplicationIconMotif::PrismMarket,     "Play Store",   "6 automotive apps & updates",    HmiTouchCommand::LaunchApplicationMarket },
         { ApplicationIconMotif::ArcadeGamepad,   "Apex GT Rush", "60-FPS 3-lane highway racer",    HmiTouchCommand::LaunchArcadeGameApp },
     }};
@@ -1925,13 +1925,13 @@ void CenterConsoleHmiEncoder::EncodeRecentAppsOverviewPage(
         SquircleIconDescriptor HeaderIcon {};
         HeaderIcon.CenterX     = Cx - 106.0f;
         HeaderIcon.CenterY     = 136.0f;
-        HeaderIcon.DimensionPx = 36.0f;
+        HeaderIcon.DimensionPx = 32.0f;
         HeaderIcon.Motif       = kRecents[Idx].Motif;
         GraphicalInterfaceWidgets::AppendSquircleApplicationIcon(OutBuffer, nullptr, Typeface, HmiTouchCommand::None, HeaderIcon);
 
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, kRecents[Idx].Title,
-            Cx - 76.0f, 136.0f, 14.5f, { 0.95f, 0.97f, 1.00f, 1.0f }, TextHorizontalAlign::Left, 0.2f);
+            Cx - 78.0f, 136.0f, 11.8f, { 0.95f, 0.96f, 0.99f, 1.0f }, TextHorizontalAlign::Left, 0.1f);
 
         SurfaceContainerDescriptor PreviewSheet {};
         PreviewSheet.CenterX            = Cx;
@@ -2093,7 +2093,7 @@ void CenterConsoleHmiEncoder::EncodeMessagingChatPage(
         const char* IncomingMid1;
         const char* IncomingMid2;
     };
-    static constexpr std::array<ThreadDescriptor, 8u> kThreads {{
+    static constexpr std::array<ThreadDescriptor, 12u> kThreads {{
         { "iOS Team",            "iOS Cockpit Team",     "Jordan sent a video - 20m",     5u, 4u, true,  true,
           "Did everyone pull the latest CarPlay shader branch?",
           "Pushed the 120Hz scroll physics update before standup.",
@@ -2134,28 +2134,78 @@ void CenterConsoleHmiEncoder::EncodeMessagingChatPage(
           "Holding a 42-degree slip angle through all four zones.",
           "Bet you can't beat my 6x combo chain tonight.",
           "Send a screenshot if you top the leaderboard!" },
+        { "Elena Vance",         "Elena Vance",          "Sent 3 track maps - 1h",        6u, 6u, false, true,
+          "Uploaded the Spa & Nordschleife telemetry overlays.",
+          "Sector 2 braking markers are synced to the HUD.",
+          "Tire temps peaked right at 88 C on the warm-up lap.",
+          "Ready for the endurance stint whenever you are." },
+        { "Marcus Sterling",     "Marcus Sterling",      "Dyno pull hit 612 hp - 2h",     3u, 3u, false, false,
+          "Just finished the Stage 2 calibration on the dyno.",
+          "Torque curve stays completely flat from 2800 to 6400 rpm.",
+          "Exhaust valve map switches cleanly in Sport Plus.",
+          "Keys are waiting at Bay 3 when you swing by." },
+        { "Design Lab Sync",     "Cockpit Design Lab",   "Nina: New Material 3... - 3h",  2u, 5u, true,  true,
+          "New Material 3 typography tokens are live in staging!",
+          "Compact spacing makes every screen read like native Android.",
+          "Scrollbars and touch inertia feel super responsive.",
+          "Let's review the climate and media screens at 3pm." },
+        { "Roadtrip Crew",       "Alpine Roadtrip Crew", "Sam: Stelvio Pass is... - 5h",  7u, 4u, true,  true,
+          "Stelvio Pass just reopened for the season!",
+          "Booked four bays with 22 kW chargers at the summit hotel.",
+          "Convoy leaves Munich South at 06:30 sharp.",
+          "Charge to 95% tonight and pack warm layers!" },
     }};
 
-    const uint8_t SelIdx = Configuration.MessengerSelectedThread % kThreads.size();
+    const uint8_t SelIdx = static_cast<uint8_t>(Configuration.MessengerSelectedThread % kThreads.size());
     const auto&   Active = kThreads[SelIdx];
+
+    static constexpr std::array<HmiTouchCommand, 12u> kThreadCmds {{
+        HmiTouchCommand::MessengerSelectThread0,  HmiTouchCommand::MessengerSelectThread1,
+        HmiTouchCommand::MessengerSelectThread2,  HmiTouchCommand::MessengerSelectThread3,
+        HmiTouchCommand::MessengerSelectThread4,  HmiTouchCommand::MessengerSelectThread5,
+        HmiTouchCommand::MessengerSelectThread6,  HmiTouchCommand::MessengerSelectThread7,
+        HmiTouchCommand::MessengerSelectThread8,  HmiTouchCommand::MessengerSelectThread9,
+        HmiTouchCommand::MessengerSelectThread10, HmiTouchCommand::MessengerSelectThread11,
+    }};
+
+    // Scrollable conversation directory viewport (y = 132..588)
+    constexpr float ThreadViewTop     = 132.0f;
+    constexpr float ThreadViewBottom  = 588.0f;
+    constexpr float ThreadViewHeight  = ThreadViewBottom - ThreadViewTop;
+    constexpr float ThreadRowStride   = 50.0f;
+    const float     ThreadContentH    = static_cast<float>(kThreads.size()) * ThreadRowStride + 8.0f;
+    const float     ThreadMaxScroll   = std::max(0.0f, ThreadContentH - ThreadViewHeight);
+    LastMessengerThreadMaxScrollPx_   = ThreadMaxScroll;
+    const float     ThreadScroll      = std::clamp(Configuration.MessengerThreadScrollPx, 0.0f, ThreadMaxScroll);
+
+    OutBuffer.PushClipRegion({ 14.0f, ThreadViewTop, 285.0f, ThreadViewBottom });
 
     for (size_t Idx = 0u; Idx < kThreads.size(); ++Idx)
     {
-        const float RowCy   = 158.0f + static_cast<float>(Idx) * 51.0f;
-        const bool  Selected= (Idx == SelIdx);
-        const auto  RowCmd  = static_cast<HmiTouchCommand>(
-            static_cast<uint8_t>(HmiTouchCommand::MessengerSelectThread0) + Idx);
+        const float RowCy = ThreadViewTop + 26.0f + static_cast<float>(Idx) * ThreadRowStride - ThreadScroll;
+        if (RowCy + 26.0f < ThreadViewTop || RowCy - 26.0f > ThreadViewBottom)
+        {
+            continue;
+        }
+        const bool Selected = (Idx == SelIdx);
+        const auto RowCmd   = kThreadCmds[Idx];
 
-        GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, RowCmd, 150.0f, RowCy, 264.0f, 48.0f);
+        const float HitTop = std::max(ThreadViewTop, RowCy - 24.0f);
+        const float HitBot = std::min(ThreadViewBottom, RowCy + 24.0f);
+        if (HitBot - HitTop > 6.0f)
+        {
+            GraphicalInterfaceWidgets::RegisterInteractiveZone(
+                &HitRegions_, RowCmd, 144.0f, 0.5f * (HitTop + HitBot), 252.0f, HitBot - HitTop);
+        }
 
         if (Selected || Configuration.HoveredCommand == RowCmd)
         {
             PanelBoxParameters RowHi {};
-            RowHi.CenterX        = 152.0f;
+            RowHi.CenterX        = 146.0f;
             RowHi.CenterY        = RowCy;
-            RowHi.WidthPx        = 264.0f;
-            RowHi.HeightPx       = 46.0f;
-            RowHi.CornerRadiusPx = 8.0f;
+            RowHi.WidthPx        = 254.0f;
+            RowHi.HeightPx       = 44.0f;
+            RowHi.CornerRadiusPx = 10.0f;
             RowHi.PrimaryColor   = RowSelectFill;
             RowHi.SecondaryColor = RowSelectFill;
             ModularGaugeComponents::AppendRoundedPanel(OutBuffer, RowHi);
@@ -2163,7 +2213,7 @@ void CenterConsoleHmiEncoder::EncodeMessagingChatPage(
         if (Selected)
         {
             ModularGaugeComponents::AppendOrientedBar(
-                OutBuffer, 19.0f, RowCy - 18.0f, 19.0f, RowCy + 18.0f, 3.0f, ChatAccent, 1.5f);
+                OutBuffer, 19.0f, RowCy - 15.0f, 19.0f, RowCy + 15.0f, 2.8f, ChatAccent, 1.4f);
         }
 
         const RgbaColor AvatarCut = Selected
@@ -2171,21 +2221,46 @@ void CenterConsoleHmiEncoder::EncodeMessagingChatPage(
             : SurfaceBg;
         if (kThreads[Idx].GroupThread)
         {
-            GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 38.0f, RowCy, 12.5f, kThreads[Idx].AvatarA, false, AvatarCut);
-            GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 53.0f, RowCy, 12.5f, kThreads[Idx].AvatarB, kThreads[Idx].OnlineActive, AvatarCut);
+            GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 38.0f, RowCy, 12.0f, kThreads[Idx].AvatarA, false, AvatarCut);
+            GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 52.0f, RowCy, 12.0f, kThreads[Idx].AvatarB, kThreads[Idx].OnlineActive, AvatarCut);
         }
         else
         {
-            GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 44.0f, RowCy, 15.5f, kThreads[Idx].AvatarA, kThreads[Idx].OnlineActive, AvatarCut);
+            GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 44.0f, RowCy, 14.5f, kThreads[Idx].AvatarA, kThreads[Idx].OnlineActive, AvatarCut);
         }
 
-        const float TextLeftX = kThreads[Idx].GroupThread ? 74.0f : 70.0f;
+        const float TextLeftX = kThreads[Idx].GroupThread ? 72.0f : 68.0f;
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, kThreads[Idx].Title,
-            TextLeftX, RowCy - 7.0f, 10.8f, PrimaryText, TextHorizontalAlign::Left, 0.1f);
+            TextLeftX, RowCy - 7.0f, 10.2f, PrimaryText, TextHorizontalAlign::Left, 0.08f);
         ModularGaugeComponents::AppendCharacterRun(
             OutBuffer, Typeface, kThreads[Idx].Preview,
-            TextLeftX, RowCy + 8.0f, 9.1f, Selected ? PrimaryText : MutedText, TextHorizontalAlign::Left, 0.08f);
+            TextLeftX, RowCy + 7.5f, 8.6f, Selected ? PrimaryText : MutedText, TextHorizontalAlign::Left, 0.06f);
+    }
+
+    OutBuffer.PopClipRegion();
+
+    // Slim interactive thread scrollbar (x = 280)
+    if (ThreadMaxScroll > 1.0f)
+    {
+        constexpr float TrackTop = ThreadViewTop + 6.0f;
+        constexpr float TrackH   = ThreadViewHeight - 12.0f;
+        const float     ThumbH   = std::max(38.0f, TrackH * (ThreadViewHeight / ThreadContentH));
+        const float     ThumbFrac= ThreadScroll / ThreadMaxScroll;
+        const float     ThumbCy  = TrackTop + 0.5f * ThumbH + ThumbFrac * (TrackH - ThumbH);
+        const bool      HoverBar = (Configuration.HoveredCommand == HmiTouchCommand::MessengerThreadScrollbarScrub);
+
+        GraphicalInterfaceWidgets::RegisterInteractiveZone(
+            &HitRegions_, HmiTouchCommand::MessengerThreadScrollbarScrub, 279.0f, TrackTop + 0.5f * TrackH, 16.0f, TrackH);
+        PanelBoxParameters Track {};
+        Track.CenterX = 280.0f; Track.CenterY = TrackTop + 0.5f * TrackH; Track.WidthPx = 3.0f; Track.HeightPx = TrackH; Track.CornerRadiusPx = 1.5f;
+        Track.PrimaryColor = HairlineTint; Track.SecondaryColor = HairlineTint;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Track);
+
+        PanelBoxParameters Thumb {};
+        Thumb.CenterX = 280.0f; Thumb.CenterY = ThumbCy; Thumb.WidthPx = HoverBar ? 5.0f : 3.5f; Thumb.HeightPx = ThumbH; Thumb.CornerRadiusPx = 2.5f;
+        Thumb.PrimaryColor = HoverBar ? ChatAccent : MutedText; Thumb.SecondaryColor = Thumb.PrimaryColor;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Thumb);
     }
 
     // Bottom-Left Light/Dark Mode Crescent Toggle + Tooltip Capsule
@@ -2224,7 +2299,7 @@ void CenterConsoleHmiEncoder::EncodeMessagingChatPage(
     //--------------------------------------------------------------------------------------------------------------------
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, Active.Title,
-        312.0f, 108.0f, 16.5f, PrimaryText, TextHorizontalAlign::Left, 0.15f);
+        310.0f, 106.0f, 14.5f, PrimaryText, TextHorizontalAlign::Left, 0.12f);
 
     if (Configuration.MessengerVoiceCallActive || Configuration.MessengerVideoCallActive)
     {
@@ -2235,29 +2310,105 @@ void CenterConsoleHmiEncoder::EncodeMessagingChatPage(
             Configuration.MessengerVideoCallActive ? "HD Video Live" : "Voice Call",
             (CallSec / 60) % 60, CallSec % 60);
         PanelBoxParameters CallBanner {};
-        CallBanner.CenterX = 636.0f; CallBanner.CenterY = 108.0f; CallBanner.WidthPx = 168.0f; CallBanner.HeightPx = 26.0f; CallBanner.CornerRadiusPx = 13.0f;
+        CallBanner.CenterX = 608.0f; CallBanner.CenterY = 106.0f; CallBanner.WidthPx = 152.0f; CallBanner.HeightPx = 24.0f; CallBanner.CornerRadiusPx = 12.0f;
         CallBanner.PrimaryColor = { 0.12f, 0.72f, 0.42f, 0.95f }; CallBanner.SecondaryColor = CallBanner.PrimaryColor;
         ModularGaugeComponents::AppendRoundedPanel(OutBuffer, CallBanner);
-        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, CallText, 636.0f, 108.0f, 10.2f, { 1.0f, 1.0f, 1.0f, 1.0f }, TextHorizontalAlign::Center);
+        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, CallText, 608.0f, 106.0f, 9.6f, { 1.0f, 1.0f, 1.0f, 1.0f }, TextHorizontalAlign::Center);
     }
+
+    // Header scroll Up/Down buttons for touchscreens alongside mouse-wheel & drag scrolling
+    auto AppendScrollPill = [&](HmiTouchCommand Cmd, float Cx, bool UpArrow)
+    {
+        const bool Hovered = (Configuration.HoveredCommand == Cmd);
+        GraphicalInterfaceWidgets::RegisterInteractiveZone(&HitRegions_, Cmd, Cx, 106.0f, 28.0f, 28.0f);
+        PanelBoxParameters Btn {};
+        Btn.CenterX = Cx; Btn.CenterY = 106.0f; Btn.WidthPx = 24.0f; Btn.HeightPx = 24.0f; Btn.CornerRadiusPx = 12.0f;
+        Btn.PrimaryColor   = Hovered ? ChatAccent : ButtonFill;
+        Btn.SecondaryColor = Btn.PrimaryColor;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Btn);
+        const RgbaColor IconCol = Hovered ? RgbaColor{ 1.0f, 1.0f, 1.0f, 1.0f } : MutedText;
+        const float Dy = UpArrow ? -2.2f : 2.2f;
+        ModularGaugeComponents::AppendOrientedBar(OutBuffer, Cx - 4.0f, 106.0f - Dy, Cx, 106.0f + Dy, 1.4f, IconCol, 0.4f);
+        ModularGaugeComponents::AppendOrientedBar(OutBuffer, Cx + 4.0f, 106.0f - Dy, Cx, 106.0f + Dy, 1.4f, IconCol, 0.4f);
+    };
+    AppendScrollPill(HmiTouchCommand::MessengerScrollChatUp,   816.0f, true);
+    AppendScrollPill(HmiTouchCommand::MessengerScrollChatDown, 846.0f, false);
 
     // Sub-header overlapping participant discs + (+) button
-    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 882.0f, 108.0f, 13.0f, Active.AvatarA, false, SurfaceBg);
+    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 884.0f, 106.0f, 12.0f, Active.AvatarA, false, SurfaceBg);
     if (Active.GroupThread)
     {
-        GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 904.0f, 108.0f, 13.0f, Active.AvatarB, false, SurfaceBg);
+        GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 904.0f, 106.0f, 12.0f, Active.AvatarB, false, SurfaceBg);
     }
     PanelBoxParameters AddParticipant {};
-    AddParticipant.CenterX = 930.0f; AddParticipant.CenterY = 108.0f; AddParticipant.WidthPx = 26.0f; AddParticipant.HeightPx = 26.0f; AddParticipant.CornerRadiusPx = 13.0f;
+    AddParticipant.CenterX = 930.0f; AddParticipant.CenterY = 106.0f; AddParticipant.WidthPx = 24.0f; AddParticipant.HeightPx = 24.0f; AddParticipant.CornerRadiusPx = 12.0f;
     AddParticipant.PrimaryColor = ButtonFill; AddParticipant.SecondaryColor = ButtonFill;
     ModularGaugeComponents::AppendRoundedPanel(OutBuffer, AddParticipant);
-    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 925.5f, 108.0f, 934.5f, 108.0f, 1.3f, MutedText, 0.4f);
-    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 930.0f, 103.5f, 930.0f, 112.5f, 1.3f, MutedText, 0.4f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 926.0f, 106.0f, 934.0f, 106.0f, 1.3f, MutedText, 0.4f);
+    ModularGaugeComponents::AppendOrientedBar(OutBuffer, 930.0f, 102.0f, 930.0f, 110.0f, 1.3f, MutedText, 0.4f);
 
-    // Clipped Message Stream Area (y = 132..596)
-    OutBuffer.PushClipRegion({ 290.0f, 132.0f, 960.0f, 596.0f });
+    //--------------------------------------------------------------------------------------------------------------------
+    // SCROLLABLE MESSAGE STREAM (y = 132..594)
+    //--------------------------------------------------------------------------------------------------------------------
+    struct ChatBubbleEntry
+    {
+        bool                     Outgoing = false;
+        std::vector<std::string> Lines {};
+        std::string              Status {};
+        float                    WidthPx = 380.0f;
+    };
 
-    const float ScrollShiftY = (Configuration.MessengerSentMessageCount > 0u) ? -58.0f : 0.0f;
+    std::vector<ChatBubbleEntry> Messages {};
+    Messages.reserve(12u + Configuration.MessengerExtraMessages[SelIdx].size());
+    Messages.push_back({ false, { "Morning! Just synced the cabin calendar for this afternoon." }, "11:42am", 422.0f });
+    Messages.push_back({ true,  { "Awesome, thanks! Heading out of the studio right after lunch." }, "Seen 11:45am", 448.0f });
+    Messages.push_back({ false, { "Also checked the weather radar - clear skies all evening." }, "", 416.0f });
+    Messages.push_back({ false, { Active.IncomingTop }, "Seen 12:18pm", 386.0f });
+    Messages.push_back({ true,  { "Good call. Battery is at 86% and route guidance is loaded." }, "Seen 12:34pm", 436.0f });
+    Messages.push_back({ false, { Active.IncomingMid0, Active.IncomingMid1, Active.IncomingMid2 }, "Message seen 1:22pm", 498.0f });
+    Messages.push_back({ true,  { "Grabbing espresso & fresh supplies on my way back now" }, "", 438.0f });
+    Messages.push_back({ true,  { "All set for tonight, been getting the apartment ready all afternoon", "I'll buzz you right in, just let me know when you pull up outside" }, "Message seen 1:28pm", 504.0f });
+    Messages.push_back({ false, { "Too many crates of vinyl records in the trunk right now,", "parked right beside the silver coupe in visitor bay four.", "Brought sparkling cider & pastries for the housewarming!" }, "Message seen 1:45pm", 464.0f });
+    Messages.push_back({ true,  { "Awesome timing - freight elevator goes straight to floor six", "Door's unlocked, come right up as soon as you park!" }, "Message sent 1:46pm", 464.0f });
+
+    for (const std::string& Extra : Configuration.MessengerExtraMessages[SelIdx])
+    {
+        const float W = std::clamp(static_cast<float>(Extra.size()) * 7.2f + 46.0f, 200.0f, 496.0f);
+        Messages.push_back({ true, { Extra }, "Delivered just now", W });
+    }
+
+    constexpr float ChatViewTop    = 132.0f;
+    constexpr float ChatViewBottom = 594.0f;
+    constexpr float ChatViewHeight = ChatViewBottom - ChatViewTop;
+    constexpr float LineStridePx   = 17.5f;
+
+    struct LaidOutMessage
+    {
+        const ChatBubbleEntry* Msg     = nullptr;
+        float                  TopY    = 0.0f;
+        float                  Height  = 0.0f;
+        float                  StatusY = 0.0f;
+    };
+
+    std::vector<LaidOutMessage> Layout {};
+    Layout.reserve(Messages.size());
+    float CursorY = 12.0f;
+    for (const ChatBubbleEntry& M : Messages)
+    {
+        const float BubbleH = std::max(32.0f, static_cast<float>(M.Lines.size()) * LineStridePx + 14.0f);
+        const float StatusY = !M.Status.empty() ? (CursorY + BubbleH + 11.0f) : 0.0f;
+        Layout.push_back({ &M, CursorY, BubbleH, StatusY });
+        CursorY += BubbleH + (!M.Status.empty() ? 28.0f : 8.0f);
+    }
+    const float TotalChatH   = CursorY + 12.0f;
+    const float ChatMaxScroll = std::max(0.0f, TotalChatH - ChatViewHeight);
+    LastMessengerChatMaxScrollPx_ = ChatMaxScroll;
+
+    // MessengerChatScrollPx = distance scrolled UP from bottom (0 = pinned to newest messages)
+    const float ChatScrollUp = std::clamp(Configuration.MessengerChatScrollPx, 0.0f, ChatMaxScroll);
+    const float BaseOffsetY  = ChatViewTop - (ChatMaxScroll - ChatScrollUp);
+
+    OutBuffer.PushClipRegion({ 290.0f, ChatViewTop, 962.0f, ChatViewBottom });
 
     auto AppendBubbleBox = [&](float LeftX, float CenterY, float Width, float Height, RgbaColor Fill)
     {
@@ -2272,80 +2423,93 @@ void CenterConsoleHmiEncoder::EncodeMessagingChatPage(
         ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Bub);
     };
 
-    // 1. Top partially scrolled incoming teaser bubble (exact match to reference top edge!)
-    AppendBubbleBox(342.0f, 137.0f + ScrollShiftY, 326.0f, 30.0f, IncomingFill);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, Active.IncomingTop,
-        358.0f, 138.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
-
-    // 2. Incoming 3-line message cluster + sender portrait + "Message seen 1:22pm"
-    AppendBubbleBox(342.0f, 194.0f + ScrollShiftY, 488.0f, 66.0f, IncomingFill);
-    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, Active.IncomingMid0, 358.0f, 176.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
-    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, Active.IncomingMid1, 358.0f, 194.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
-    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, Active.IncomingMid2, 358.0f, 212.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
-    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 316.0f, 220.0f + ScrollShiftY, 12.0f, Active.AvatarB, false, SurfaceBg);
-    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Message seen 1:22pm", 342.0f, 241.0f + ScrollShiftY, 8.8f, SubtleText, TextHorizontalAlign::Left, 0.08f);
-
-    // 3. Outgoing 2-bubble stacked group in vibrant ChatAccent (#0084FF) + user portrait + "Message seen 1:28pm"
     const RgbaColor OutWhite { 0.99f, 0.995f, 1.0f, 1.0f };
-    AppendBubbleBox(486.0f, 278.0f + ScrollShiftY, 428.0f, 34.0f, ChatAccent);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Grabbing espresso & fresh supplies on my way back now",
-        504.0f, 278.0f + ScrollShiftY, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
-
-    AppendBubbleBox(412.0f, 330.0f + ScrollShiftY, 502.0f, 52.0f, ChatAccent);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "All set for tonight, been getting the apartment ready all afternoon",
-        430.0f, 321.0f + ScrollShiftY, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "I'll buzz you right in, just let me know when you pull up outside",
-        430.0f, 339.0f + ScrollShiftY, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
-    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 936.0f, 348.0f + ScrollShiftY, 12.0f, 0u, false, SurfaceBg);
-    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Message seen 1:28pm", 912.0f, 369.0f + ScrollShiftY, 8.8f, SubtleText, TextHorizontalAlign::Right, 0.08f);
-
-    // 4. Second Incoming 3-line bubble + sender portrait + "Message seen 1:45pm"
-    AppendBubbleBox(342.0f, 424.0f + ScrollShiftY, 456.0f, 66.0f, IncomingFill);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Too many crates of vinyl records in the trunk right now,",
-        358.0f, 406.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "parked right beside the silver coupe in visitor bay four.",
-        358.0f, 424.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Brought sparkling cider & pastries for the housewarming!",
-        358.0f, 442.0f + ScrollShiftY, 9.6f, IncomingText, TextHorizontalAlign::Left, 0.06f);
-    GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 316.0f, 450.0f + ScrollShiftY, 12.0f, Active.AvatarB, false, SurfaceBg);
-    ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Message seen 1:45pm", 342.0f, 471.0f + ScrollShiftY, 8.8f, SubtleText, TextHorizontalAlign::Left, 0.08f);
-
-    // 5. Final Outgoing 2-line bubble + "Message sent 1:46pm"
-    AppendBubbleBox(462.0f, 526.0f + ScrollShiftY, 452.0f, 52.0f, ChatAccent);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Awesome timing - freight elevator goes straight to floor six",
-        480.0f, 517.0f + ScrollShiftY, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
-    ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "Door's unlocked, come right up as soon as you park!",
-        480.0f, 535.0f + ScrollShiftY, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
-    if (Configuration.MessengerSentMessageCount == 0u)
+    for (const LaidOutMessage& Item : Layout)
     {
-        GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 936.0f, 544.0f, 12.0f, 0u, false, SurfaceBg);
-        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Message sent 1:46pm", 912.0f, 565.0f, 8.8f, SubtleText, TextHorizontalAlign::Right, 0.08f);
+        const float TopY = BaseOffsetY + Item.TopY;
+        const float BotY = TopY + Item.Height;
+        if (BotY + 24.0f < ChatViewTop || TopY - 12.0f > ChatViewBottom)
+        {
+            continue;
+        }
+        const ChatBubbleEntry& M = *Item.Msg;
+        const float LeftX = M.Outgoing ? (910.0f - M.WidthPx) : 340.0f;
+        AppendBubbleBox(LeftX, TopY + 0.5f * Item.Height, M.WidthPx, Item.Height, M.Outgoing ? ChatAccent : IncomingFill);
+
+        const RgbaColor TextCol = M.Outgoing ? OutWhite : IncomingText;
+        for (size_t Li = 0u; Li < M.Lines.size(); ++Li)
+        {
+            const float Ly = TopY + 16.0f + static_cast<float>(Li) * LineStridePx;
+            ModularGaugeComponents::AppendCharacterRun(
+                OutBuffer, Typeface, M.Lines[Li],
+                LeftX + 16.0f, Ly, 9.4f, TextCol, TextHorizontalAlign::Left, 0.05f);
+        }
+
+        if (!M.Status.empty())
+        {
+            const float AvatarY = BotY - 11.0f;
+            if (M.Outgoing)
+            {
+                GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 932.0f, AvatarY, 11.0f, 0u, false, SurfaceBg);
+                ModularGaugeComponents::AppendCharacterRun(
+                    OutBuffer, Typeface, M.Status, 908.0f, BaseOffsetY + Item.StatusY,
+                    8.4f, SubtleText, TextHorizontalAlign::Right, 0.06f);
+            }
+            else
+            {
+                GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 315.0f, AvatarY, 11.0f, Active.AvatarB, false, SurfaceBg);
+                ModularGaugeComponents::AppendCharacterRun(
+                    OutBuffer, Typeface, M.Status, 340.0f, BaseOffsetY + Item.StatusY,
+                    8.4f, SubtleText, TextHorizontalAlign::Left, 0.06f);
+            }
+        }
     }
-    else
+
+    // Floating "Jump to latest v" pill when scrolled up into older history
+    if (ChatScrollUp > 36.0f)
     {
-        static constexpr std::array<const char*, 4u> kQuickSent {{
-            "On my way now - pulling up to the front gate!  [+1]",
-            "Sounds awesome! Bringing espresso for the whole crew  [Fire]",
-            "Parked downstairs in bay 2 - heading up now!  [Heart]",
-            "Telemetry synced - see everyone in five minutes!  [Bolt]"
-        }};
-        const char* LiveMsg = kQuickSent[(Configuration.MessengerSentMessageCount - 1u + Configuration.MessengerEmojiIndex) % 4u];
-        AppendBubbleBox(468.0f, 540.0f, 446.0f, 36.0f, ChatAccent);
-        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, LiveMsg, 486.0f, 540.0f, 9.6f, OutWhite, TextHorizontalAlign::Left, 0.06f);
-        GraphicalInterfaceWidgets::AppendPortraitAvatarDisc(OutBuffer, 936.0f, 546.0f, 12.0f, 0u, false, SurfaceBg);
-        ModularGaugeComponents::AppendCharacterRun(OutBuffer, Typeface, "Message sent just now", 912.0f, 570.0f, 8.8f, SubtleText, TextHorizontalAlign::Right, 0.08f);
+        const bool HoverJump = (Configuration.HoveredCommand == HmiTouchCommand::MessengerScrollChatToBottom);
+        GraphicalInterfaceWidgets::RegisterInteractiveZone(
+            &HitRegions_, HmiTouchCommand::MessengerScrollChatToBottom, 625.0f, 574.0f, 136.0f, 28.0f);
+        PanelBoxParameters JumpPill {};
+        JumpPill.CenterX           = 625.0f;
+        JumpPill.CenterY           = 574.0f;
+        JumpPill.WidthPx           = 132.0f;
+        JumpPill.HeightPx          = 26.0f;
+        JumpPill.CornerRadiusPx    = 13.0f;
+        JumpPill.BorderThicknessPx = 1.0f;
+        JumpPill.PrimaryColor      = HoverJump ? ChatAccent : RgbaColor{ 0.12f, 0.13f, 0.16f, 0.94f };
+        JumpPill.SecondaryColor    = { ChatAccent.Red, ChatAccent.Green, ChatAccent.Blue, 0.65f };
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, JumpPill);
+        ModularGaugeComponents::AppendCharacterRun(
+            OutBuffer, Typeface, "Jump to latest  v", 625.0f, 574.0f,
+            8.8f, { 0.98f, 0.99f, 1.0f, 0.98f }, TextHorizontalAlign::Center, 0.08f);
     }
 
     OutBuffer.PopClipRegion();
+
+    // Slim interactive chat scrollbar (x = 955)
+    if (ChatMaxScroll > 1.0f)
+    {
+        constexpr float TrackTop  = ChatViewTop + 8.0f;
+        constexpr float TrackH    = ChatViewHeight - 16.0f;
+        const float     ThumbH    = std::max(44.0f, TrackH * (ChatViewHeight / TotalChatH));
+        const float     TopFrac   = (ChatMaxScroll - ChatScrollUp) / ChatMaxScroll; // 0 = oldest top, 1 = newest bottom
+        const float     ThumbCy   = TrackTop + 0.5f * ThumbH + TopFrac * (TrackH - ThumbH);
+        const bool      HoverBar  = (Configuration.HoveredCommand == HmiTouchCommand::MessengerChatScrollbarScrub);
+
+        GraphicalInterfaceWidgets::RegisterInteractiveZone(
+            &HitRegions_, HmiTouchCommand::MessengerChatScrollbarScrub, 954.0f, TrackTop + 0.5f * TrackH, 18.0f, TrackH);
+        PanelBoxParameters Track {};
+        Track.CenterX = 955.0f; Track.CenterY = TrackTop + 0.5f * TrackH; Track.WidthPx = 3.5f; Track.HeightPx = TrackH; Track.CornerRadiusPx = 1.75f;
+        Track.PrimaryColor = HairlineTint; Track.SecondaryColor = HairlineTint;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Track);
+
+        PanelBoxParameters Thumb {};
+        Thumb.CenterX = 955.0f; Thumb.CenterY = ThumbCy; Thumb.WidthPx = HoverBar ? 5.5f : 4.0f; Thumb.HeightPx = ThumbH; Thumb.CornerRadiusPx = 2.75f;
+        Thumb.PrimaryColor = HoverBar ? ChatAccent : MutedText; Thumb.SecondaryColor = Thumb.PrimaryColor;
+        ModularGaugeComponents::AppendRoundedPanel(OutBuffer, Thumb);
+    }
 
     // Bottom Message Input Bar (y = 628)
     // 4 Left Media Attachment Symbols (Camcorder, Picture Outline, Plus-Circle, Paperclip)
@@ -2647,10 +2811,10 @@ void CenterConsoleHmiEncoder::EncodeVehicleDynamicsPage(
     // 4. BOTTOM-CENTER: Luxury Entertainment Medallion + Symmetric 56-Bar Soundwave
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "Entertainment",
-        640.0f, 344.0f, 15.0f, { 0.94f, 0.95f, 0.98f, 0.96f }, TextHorizontalAlign::Center, 0.15f);
+        640.0f, 344.0f, 11.8f, { 0.94f, 0.95f, 0.98f, 0.96f }, TextHorizontalAlign::Center, 0.1f);
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, "Lossless Bluetooth Studio",
-        640.0f, 362.0f, 10.0f, { 0.64f, 0.67f, 0.74f, 0.88f }, TextHorizontalAlign::Center, 0.15f);
+        640.0f, 360.0f, 9.2f, { 0.60f, 0.64f, 0.72f, 0.88f }, TextHorizontalAlign::Center, 0.08f);
 
     PanelBoxParameters Disc {};
     Disc.CenterX           = 640.0f;
@@ -2841,7 +3005,7 @@ void CenterConsoleHmiEncoder::EncodeCameraTelemetryPage(
     static constexpr std::array<const char*, 3u> kCamNames {{ "Rear reversing wide", "Front carbon splitter", "360 overhead drone" }};
     ModularGaugeComponents::AppendCharacterRun(
         OutBuffer, Typeface, kCamNames[static_cast<size_t>(Configuration.CameraSource) % 3u],
-        432.0f, 616.0f, 15.5f, { 0.92f, 0.95f, 0.99f, 0.96f }, TextHorizontalAlign::Left);
+        432.0f, 616.0f, 11.8f, { 0.92f, 0.95f, 0.99f, 0.96f }, TextHorizontalAlign::Left, 0.1f);
 
     CommandCapsuleDescriptor SwitchCam {};
     SwitchCam.CenterX       = 1140.0f;
@@ -2926,7 +3090,7 @@ void CenterConsoleHmiEncoder::EncodeMediaAcousticsPage(
     }};
     const size_t Trk = Configuration.MediaTrackIndex % 3u;
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, kTracks[Trk], 436.0f, 372.0f, 17.5f, { 0.96f, 0.97f, 0.99f, 1.0f }, TextHorizontalAlign::Center);
+        OutBuffer, Typeface, kTracks[Trk], 436.0f, 372.0f, 12.6f, { 0.95f, 0.96f, 0.99f, 1.0f }, TextHorizontalAlign::Center, 0.1f);
 
     ModularGaugeComponents::AppendOrientedBar(OutBuffer, 296.0f, 398.0f, 576.0f, 398.0f, 1.4f, { 0.24f, 0.25f, 0.29f, 0.90f }, 0.0f);
     ModularGaugeComponents::AppendOrientedBar(OutBuffer, 296.0f, 398.0f, 412.0f, 398.0f, 2.0f, { 0.97f, 0.98f, 1.00f, 1.0f }, 0.0f);
@@ -2985,9 +3149,9 @@ void CenterConsoleHmiEncoder::EncodeMediaAcousticsPage(
     char FmBuf[24] {};
     std::snprintf(FmBuf, sizeof(FmBuf), "%0.1f MHz", Configuration.RadioFrequencyMhz);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, "FM HD Radio", 1058.0f, 184.0f, 14.0f, Accent, TextHorizontalAlign::Center);
+        OutBuffer, Typeface, "FM HD Radio", 1058.0f, 184.0f, 11.2f, Accent, TextHorizontalAlign::Center, 0.1f);
     ModularGaugeComponents::AppendCharacterRun(
-        OutBuffer, Typeface, FmBuf, 1058.0f, 256.0f, 36.0f, { 0.98f, 0.99f, 1.00f, 1.0f }, TextHorizontalAlign::Center);
+        OutBuffer, Typeface, FmBuf, 1058.0f, 246.0f, 28.0f, { 0.96f, 0.97f, 0.99f, 1.0f }, TextHorizontalAlign::Center, 0.15f);
 
     ContinuousSliderDescriptor FmDial {};
     FmDial.CenterX              = 1058.0f;
@@ -3159,6 +3323,70 @@ HmiTouchCommand CenterConsoleHmiEncoder::ResolveTouchCommand(float NormalizedU, 
         }
     }
     return HmiTouchCommand::None;
+}
+
+bool CenterConsoleHmiEncoder::ApplyScrollDelta(
+    float                        NormalizedU,
+    float                        NormalizedV,
+    float                        DeltaYPx,
+    HmiInteractiveConfiguration& InOutConfiguration) const noexcept
+{
+    if (InOutConfiguration.ActivePage != HmiPageCategory::MessagingChatApp)
+    {
+        return false;
+    }
+
+    const float Px = NormalizedU * static_cast<float>(LastWidthPx_);
+    const float Py = NormalizedV * static_cast<float>(LastHeightPx_);
+    InOutConfiguration.MessengerChatMaxScrollPx   = LastMessengerChatMaxScrollPx_;
+    InOutConfiguration.MessengerThreadMaxScrollPx = LastMessengerThreadMaxScrollPx_;
+
+    // Left conversation directory sidebar (x = 14..286, y = 132..588)
+    if (Px >= 14.0f && Px <= 286.0f && Py >= 132.0f && Py <= 588.0f)
+    {
+        const float Prev = InOutConfiguration.MessengerThreadScrollPx;
+        InOutConfiguration.MessengerThreadScrollPx = std::clamp(
+            Prev + DeltaYPx, 0.0f, LastMessengerThreadMaxScrollPx_);
+        return std::abs(InOutConfiguration.MessengerThreadScrollPx - Prev) > 0.01f;
+    }
+
+    // Center conversation message stream (x = 286..964, y = 132..596)
+    if (Px >= 286.0f && Px <= 964.0f && Py >= 132.0f && Py <= 596.0f)
+    {
+        const float Prev = InOutConfiguration.MessengerChatScrollPx;
+        // Wheel down (+DeltaYPx) moves toward newer/bottom messages (reduces distance scrolled UP from bottom)
+        InOutConfiguration.MessengerChatScrollPx = std::clamp(
+            Prev - DeltaYPx, 0.0f, LastMessengerChatMaxScrollPx_);
+        return std::abs(InOutConfiguration.MessengerChatScrollPx - Prev) > 0.01f;
+    }
+    return false;
+}
+
+void CenterConsoleHmiEncoder::ApplyTouchCommandAt(
+    HmiTouchCommand              Command,
+    float                        NormalizedV,
+    HmiInteractiveConfiguration& InOutConfiguration) const noexcept
+{
+    InOutConfiguration.MessengerChatMaxScrollPx   = LastMessengerChatMaxScrollPx_;
+    InOutConfiguration.MessengerThreadMaxScrollPx = LastMessengerThreadMaxScrollPx_;
+
+    if (Command == HmiTouchCommand::MessengerChatScrollbarScrub)
+    {
+        const float Py = NormalizedV * static_cast<float>(LastHeightPx_);
+        const float Frac = std::clamp((Py - 140.0f) / 446.0f, 0.0f, 1.0f);
+        InOutConfiguration.MessengerChatScrollPx = (1.0f - Frac) * LastMessengerChatMaxScrollPx_;
+        InOutConfiguration.TouchPulse01 = 1.0f;
+        return;
+    }
+    if (Command == HmiTouchCommand::MessengerThreadScrollbarScrub)
+    {
+        const float Py = NormalizedV * static_cast<float>(LastHeightPx_);
+        const float Frac = std::clamp((Py - 138.0f) / 444.0f, 0.0f, 1.0f);
+        InOutConfiguration.MessengerThreadScrollPx = Frac * LastMessengerThreadMaxScrollPx_;
+        InOutConfiguration.TouchPulse01 = 1.0f;
+        return;
+    }
+    ApplyTouchCommand(Command, InOutConfiguration);
 }
 
 void CenterConsoleHmiEncoder::ApplyTouchCommand(
@@ -3619,7 +3847,19 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
         case HmiTouchCommand::MessengerSelectThread7:
             InOutConfiguration.MessengerSelectedThread = static_cast<uint8_t>(
                 static_cast<uint8_t>(Command) - static_cast<uint8_t>(HmiTouchCommand::MessengerSelectThread0));
-            InOutConfiguration.MessengerSentMessageCount = 0u;
+            InOutConfiguration.MessengerSentMessageCount = static_cast<uint8_t>(
+                InOutConfiguration.MessengerExtraMessages[InOutConfiguration.MessengerSelectedThread].size());
+            InOutConfiguration.MessengerChatScrollPx = 0.0f;
+            break;
+        case HmiTouchCommand::MessengerSelectThread8:
+        case HmiTouchCommand::MessengerSelectThread9:
+        case HmiTouchCommand::MessengerSelectThread10:
+        case HmiTouchCommand::MessengerSelectThread11:
+            InOutConfiguration.MessengerSelectedThread = static_cast<uint8_t>(
+                8u + (static_cast<uint8_t>(Command) - static_cast<uint8_t>(HmiTouchCommand::MessengerSelectThread8)));
+            InOutConfiguration.MessengerSentMessageCount = static_cast<uint8_t>(
+                InOutConfiguration.MessengerExtraMessages[InOutConfiguration.MessengerSelectedThread].size());
+            InOutConfiguration.MessengerChatScrollPx = 0.0f;
             break;
         case HmiTouchCommand::MessengerToggleLightTheme:
             InOutConfiguration.MessengerLightTheme = !InOutConfiguration.MessengerLightTheme;
@@ -3631,7 +3871,42 @@ void CenterConsoleHmiEncoder::ApplyTouchCommand(
             InOutConfiguration.MessengerEmojiIndex = static_cast<uint8_t>((InOutConfiguration.MessengerEmojiIndex + 1u) % 4u);
             break;
         case HmiTouchCommand::MessengerSendQuickMessage:
+        {
+            static constexpr std::array<const char*, 6u> kQuickReplies {{
+                "On my way now - pulling up to the front gate!",
+                "Sounds awesome! Bringing espresso for the crew.",
+                "Parked downstairs in bay 2 - heading up now!",
+                "Telemetry synced - see everyone in five minutes.",
+                "Just checked the ETA, traffic is totally clear.",
+                "Save me a spot, grabbing my charger cable now."
+            }};
+            const size_t ThreadIdx = static_cast<size_t>(InOutConfiguration.MessengerSelectedThread) % InOutConfiguration.MessengerExtraMessages.size();
+            const size_t PickIdx   = static_cast<size_t>(InOutConfiguration.MessengerSentMessageCount + InOutConfiguration.MessengerEmojiIndex) % kQuickReplies.size();
+            InOutConfiguration.MessengerExtraMessages[ThreadIdx].emplace_back(kQuickReplies[PickIdx]);
             InOutConfiguration.MessengerSentMessageCount = static_cast<uint8_t>(InOutConfiguration.MessengerSentMessageCount + 1u);
+            InOutConfiguration.MessengerChatScrollPx = 0.0f;
+            break;
+        }
+        case HmiTouchCommand::MessengerScrollChatUp:
+            InOutConfiguration.MessengerChatScrollPx = std::min(
+                std::max(0.0f, InOutConfiguration.MessengerChatMaxScrollPx),
+                InOutConfiguration.MessengerChatScrollPx + 128.0f);
+            break;
+        case HmiTouchCommand::MessengerScrollChatDown:
+            InOutConfiguration.MessengerChatScrollPx = std::max(
+                0.0f, InOutConfiguration.MessengerChatScrollPx - 128.0f);
+            break;
+        case HmiTouchCommand::MessengerScrollChatToBottom:
+            InOutConfiguration.MessengerChatScrollPx = 0.0f;
+            break;
+        case HmiTouchCommand::MessengerScrollThreadsUp:
+            InOutConfiguration.MessengerThreadScrollPx = std::max(
+                0.0f, InOutConfiguration.MessengerThreadScrollPx - 104.0f);
+            break;
+        case HmiTouchCommand::MessengerScrollThreadsDown:
+            InOutConfiguration.MessengerThreadScrollPx = std::min(
+                std::max(0.0f, InOutConfiguration.MessengerThreadMaxScrollPx),
+                InOutConfiguration.MessengerThreadScrollPx + 104.0f);
             break;
         case HmiTouchCommand::MessengerToggleVoiceCall:
             InOutConfiguration.MessengerVoiceCallActive = !InOutConfiguration.MessengerVoiceCallActive;

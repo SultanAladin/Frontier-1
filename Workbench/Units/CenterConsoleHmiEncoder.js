@@ -173,10 +173,21 @@ export const HmiCommand = Object.freeze({
     MessengerToggleLightTheme:  134,
     MessengerCycleAccentTint:   135,
     MessengerCycleEmojiSymbol:  136,
-    MessengerSendQuickMessage:  137,
-    MessengerToggleVoiceCall:   138,
-    MessengerToggleVideoCall:   139,
-    MessengerCyclePhotoOffset:  140,
+    MessengerSendQuickMessage:     137,
+    MessengerToggleVoiceCall:      138,
+    MessengerToggleVideoCall:      139,
+    MessengerCyclePhotoOffset:     140,
+    MessengerSelectThread8:        141,
+    MessengerSelectThread9:        142,
+    MessengerSelectThread10:       143,
+    MessengerSelectThread11:       144,
+    MessengerScrollChatUp:         145,
+    MessengerScrollChatDown:       146,
+    MessengerScrollChatToBottom:   147,
+    MessengerScrollThreadsUp:      148,
+    MessengerScrollThreadsDown:    149,
+    MessengerChatScrollbarScrub:   150,
+    MessengerThreadScrollbarScrub: 151,
 });
 
 const kEditorialArticles = [
@@ -259,21 +270,21 @@ function appendRowSettingContainer(buf, typeface, cx, cy, widthPx, heightPx, tit
 {
     GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
         centerX: cx, centerY: cy, widthPx, heightPx,
-        cornerRadiusPx: 20.0,
-        primaryTint: [0.094, 0.098, 0.114, 0.96],
-        secondaryTint: [0.074, 0.078, 0.092, 0.96],
+        cornerRadiusPx: 14.0,
+        primaryTint: [0.088, 0.095, 0.114, 0.98],
+        secondaryTint: [1.0, 1.0, 1.0, 0.065],
         elevatedShadow: false,
     });
 
-    const leftTextX = cx - 0.5 * widthPx + 24.0;
+    const leftTextX = cx - 0.5 * widthPx + 20.0;
     if (subtitleText)
     {
-        GaugeComponents.appendText(buf, typeface, titleText, leftTextX, cy - 10.0, 15.0, [0.95, 0.97, 0.99, 1.0], "left", 0.2);
-        GaugeComponents.appendText(buf, typeface, subtitleText, leftTextX, cy + 13.0, 12.0, [0.64, 0.68, 0.76, 0.92], "left", 0.15);
+        GaugeComponents.appendText(buf, typeface, titleText, leftTextX, cy - 8.5, 11.4, [0.94, 0.96, 0.99, 0.98], "left", 0.1);
+        GaugeComponents.appendText(buf, typeface, subtitleText, leftTextX, cy + 9.5, 9.4, [0.58, 0.62, 0.70, 0.90], "left", 0.08);
     }
     else
     {
-        GaugeComponents.appendText(buf, typeface, titleText, leftTextX, cy, 15.0, [0.95, 0.97, 0.99, 1.0], "left", 0.2);
+        GaugeComponents.appendText(buf, typeface, titleText, leftTextX, cy, 11.4, [0.94, 0.96, 0.99, 0.98], "left", 0.1);
     }
 }
 
@@ -424,6 +435,33 @@ export class CenterConsoleHmiEncoder
         if (config.messengerCallTimerSec === undefined)      config.messengerCallTimerSec = 0.0;
         if (config.messengerDraftText === undefined)         config.messengerDraftText = "";
         if (config.messengerLastSentText === undefined)      config.messengerLastSentText = "";
+        if (config.messengerChatScrollPx === undefined)      config.messengerChatScrollPx = 0.0;
+        if (config.messengerChatMaxScrollPx === undefined)   config.messengerChatMaxScrollPx = 420.0;
+        if (config.messengerThreadScrollPx === undefined)    config.messengerThreadScrollPx = 0.0;
+        if (config.messengerThreadMaxScrollPx === undefined) config.messengerThreadMaxScrollPx = 220.0;
+        if (!config.messengerExtraMessages)                  config.messengerExtraMessages = {};
+    }
+
+    static applyScrollDelta(u, v, deltaY, config)
+    {
+        CenterConsoleHmiEncoder.ensureAppConfigDefaults(config);
+        if (config.activePage !== HmiPageId.MessagingChatApp) return false;
+        const px = u * 1280.0;
+        const py = v * 720.0;
+        if (px >= 14.0 && px <= 286.0 && py >= 126.0 && py <= 596.0)
+        {
+            const maxT = Math.max(0.0, config.messengerThreadMaxScrollPx ?? 220.0);
+            config.messengerThreadScrollPx = Math.max(0.0, Math.min(maxT, (config.messengerThreadScrollPx ?? 0.0) + deltaY));
+            return true;
+        }
+        if (px > 286.0 && px <= 964.0 && py >= 124.0 && py <= 600.0)
+        {
+            // Scrolling UP (deltaY < 0) moves into older messages (increases chatScrollPx from bottom)
+            const maxC = Math.max(0.0, config.messengerChatMaxScrollPx ?? 420.0);
+            config.messengerChatScrollPx = Math.max(0.0, Math.min(maxC, (config.messengerChatScrollPx ?? 0.0) - deltaY));
+            return true;
+        }
+        return false;
     }
 
     advanceWaveformSamples(reading)
@@ -1060,9 +1098,15 @@ export class CenterConsoleHmiEncoder
             case HmiCommand.MessengerSelectThread5:
             case HmiCommand.MessengerSelectThread6:
             case HmiCommand.MessengerSelectThread7:
-                config.messengerSelectedThread   = cmd - HmiCommand.MessengerSelectThread0;
-                config.messengerSentMessageCount = 0;
-                config.messengerLastSentText     = "";
+                config.messengerSelectedThread = cmd - HmiCommand.MessengerSelectThread0;
+                config.messengerChatScrollPx   = 0.0;
+                break;
+            case HmiCommand.MessengerSelectThread8:
+            case HmiCommand.MessengerSelectThread9:
+            case HmiCommand.MessengerSelectThread10:
+            case HmiCommand.MessengerSelectThread11:
+                config.messengerSelectedThread = 8 + (cmd - HmiCommand.MessengerSelectThread8);
+                config.messengerChatScrollPx   = 0.0;
                 break;
             case HmiCommand.MessengerToggleLightTheme:
                 config.messengerLightTheme = !config.messengerLightTheme;
@@ -1074,17 +1118,68 @@ export class CenterConsoleHmiEncoder
                 config.messengerEmojiIndex = ((config.messengerEmojiIndex ?? 0) + 1) % 4;
                 break;
             case HmiCommand.MessengerSendQuickMessage:
+            {
+                const quickSent = [
+                    "On my way now - pulling up to the front gate!  [+1]",
+                    "Sounds awesome! Bringing espresso for the whole crew  [Fire]",
+                    "Parked downstairs in bay 2 - heading up now!  [Heart]",
+                    "Telemetry synced - see everyone in five minutes!  [Bolt]",
+                ];
+                let msgText = "";
                 if (config.messengerDraftText && config.messengerDraftText.trim().length > 0)
                 {
-                    config.messengerLastSentText = config.messengerDraftText.trim();
-                    config.messengerDraftText    = "";
+                    msgText = config.messengerDraftText.trim();
+                    config.messengerDraftText = "";
                 }
                 else
                 {
-                    config.messengerLastSentText = "";
+                    msgText = quickSent[((config.messengerSentMessageCount ?? 0) + (config.messengerEmojiIndex ?? 0)) % quickSent.length];
                 }
+                config.messengerLastSentText     = msgText;
                 config.messengerSentMessageCount = (config.messengerSentMessageCount ?? 0) + 1;
+                if (!config.messengerExtraMessages) config.messengerExtraMessages = {};
+                const tid = config.messengerSelectedThread ?? 3;
+                if (!Array.isArray(config.messengerExtraMessages[tid])) config.messengerExtraMessages[tid] = [];
+                config.messengerExtraMessages[tid].push({ text: msgText, time: "Just now" });
+                if (config.messengerExtraMessages[tid].length > 24)
+                    config.messengerExtraMessages[tid].shift();
+                config.messengerChatScrollPx = 0.0;
                 break;
+            }
+            case HmiCommand.MessengerScrollChatUp:
+            {
+                const maxC = Math.max(0.0, config.messengerChatMaxScrollPx ?? 420.0);
+                config.messengerChatScrollPx = Math.min(maxC, (config.messengerChatScrollPx ?? 0.0) + 110.0);
+                break;
+            }
+            case HmiCommand.MessengerScrollChatDown:
+                config.messengerChatScrollPx = Math.max(0.0, (config.messengerChatScrollPx ?? 0.0) - 110.0);
+                break;
+            case HmiCommand.MessengerScrollChatToBottom:
+                config.messengerChatScrollPx = 0.0;
+                break;
+            case HmiCommand.MessengerScrollThreadsUp:
+                config.messengerThreadScrollPx = Math.max(0.0, (config.messengerThreadScrollPx ?? 0.0) - 102.0);
+                break;
+            case HmiCommand.MessengerScrollThreadsDown:
+            {
+                const maxT = Math.max(0.0, config.messengerThreadMaxScrollPx ?? 220.0);
+                config.messengerThreadScrollPx = Math.min(maxT, (config.messengerThreadScrollPx ?? 0.0) + 102.0);
+                break;
+            }
+            case HmiCommand.MessengerChatScrollbarScrub:
+            {
+                const maxC = Math.max(0.0, config.messengerChatMaxScrollPx ?? 420.0);
+                // localV = 0 at top (oldest = maxC), localV = 1 at bottom (newest = 0)
+                config.messengerChatScrollPx = Math.max(0.0, Math.min(maxC, (1.0 - localV) * maxC));
+                break;
+            }
+            case HmiCommand.MessengerThreadScrollbarScrub:
+            {
+                const maxT = Math.max(0.0, config.messengerThreadMaxScrollPx ?? 220.0);
+                config.messengerThreadScrollPx = Math.max(0.0, Math.min(maxT, localV * maxT));
+                break;
+            }
             case HmiCommand.MessengerToggleVoiceCall:
                 config.messengerVoiceCallActive = !config.messengerVoiceCallActive;
                 if (config.messengerVoiceCallActive) config.messengerVideoCallActive = false;
@@ -1196,78 +1291,78 @@ export class CenterConsoleHmiEncoder
         if (!config.launcherAllAppsOpen)
         {
             // --- SCREEN A: CLEAN, UNCLUTTERED ANDROID HOME SCREEN WITH 3D CONTROLVEHICLE CENTERPIECE ---
-            GaugeComponents.appendStudioMeshViewport(buf, 640.0, 294.0, 1060.0, 424.0, 0.0, true, 0.0);
+            GaugeComponents.appendStudioMeshViewport(buf, 640.0, 294.0, 1040.0, 412.0, 0.0, true, 0.0);
 
-            // Floating Android 14 "At a Glance" typography (upper-left, zero card clutter)
-            GaugeComponents.appendText(buf, typeface, "10:24", 56.0, 84.0, 52.0, [0.98, 0.99, 1.0, 1.0], "left", 0.4);
+            // Refined Pixel Tablet "At a Glance" header (upper-left, crisp Android 14 scale)
+            GaugeComponents.appendText(buf, typeface, "10:24", 48.0, 76.0, 36.0, [0.97, 0.98, 1.0, 1.0], "left", 0.2);
             GaugeComponents.appendText(
-                buf, typeface, "Monday, Nov 30  |  22.0 deg Clear sky",
-                58.0, 130.0, 14.0, [0.76, 0.84, 0.95, 0.92], "left", 0.2);
+                buf, typeface, "Mon, Nov 30  ·  22 deg Clear",
+                50.0, 108.0, 10.8, [0.70, 0.76, 0.86, 0.90], "left", 0.1);
 
-            // Minimal floating Google Search capsule (upper-right)
+            // Slim floating Google Search capsule (upper-right)
             GraphicalInterfaceWidgets.appendSearchFieldCapsule(
                 buf, this.hitRegions, typeface, HmiCommand.OpenAllAppsDrawer,
-                1068.0, 82.0, 316.0, 42.0, "Search apps & vehicle",
+                1084.0, 76.0, 286.0, 34.0, "Search apps & vehicle",
                 config.hoveredCommand === HmiCommand.OpenAllAppsDrawer);
 
-            // Minimal single-line quick pills + live 3D vehicle status below the 3D ControlVehicle stage
+            // Unobtrusive single-line quick pills + live 3D vehicle status below the 3D ControlVehicle stage
             const beamShort = ["Lights: Off", "Lights: Low", "Lights: Matrix", "Lights: Laser"];
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.CycleHeadlampMode, {
-                centerX: 248.0, centerY: 496.0, widthPx: 168.0, heightPx: 36.0,
+                centerX: 248.0, centerY: 498.0, widthPx: 146.0, heightPx: 30.0,
                 labelText: beamShort[(config.headlampMode ?? 2) % 4],
                 selectedActive: (config.headlampMode ?? 2) > 0,
                 hoveredFocus: config.hoveredCommand === HmiCommand.CycleHeadlampMode,
-                accentTint: accent, textScalePx: 12.5,
+                accentTint: accent, textScalePx: 10.2,
             });
 
             const speedKph = reading.speedKph ?? 0.0;
             const gear     = reading.activeGear ?? 0;
             const stageCaption = (speedKph < 0.5 && gear === 0)
-                ? "ControlVehicle GT  |  0 km/h  |  Neutral  |  Drag 360 deg"
-                : `ControlVehicle GT  |  ${Math.round(speedKph)} km/h  |  ${Math.round(reading.engineRpm ?? 0)} rpm`;
-            GaugeComponents.appendText(buf, typeface, stageCaption, 640.0, 496.0, 13.0, [0.74, 0.82, 0.94, 0.90], "center", 0.2);
+                ? "ControlVehicle GT  ·  Neutral  ·  Drag 360 deg"
+                : `ControlVehicle GT  ·  ${Math.round(speedKph)} km/h  ·  ${Math.round(reading.engineRpm ?? 0)} rpm`;
+            GaugeComponents.appendText(buf, typeface, stageCaption, 640.0, 498.0, 10.4, [0.68, 0.74, 0.84, 0.88], "center", 0.1);
 
             const track = kAudioPlaylist[(config.mediaTrackIndex ?? 0) % kAudioPlaylist.length];
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.MediaPlayPause, {
-                centerX: 1030.0, centerY: 496.0, widthPx: 244.0, heightPx: 36.0,
-                labelText: `${config.mediaPlaying ? "Playing" : "Paused"}  |  ${track.title}`,
+                centerX: 1030.0, centerY: 498.0, widthPx: 212.0, heightPx: 30.0,
+                labelText: `${config.mediaPlaying ? "Playing" : "Paused"}  ·  ${track.title}`,
                 selectedActive: config.mediaPlaying,
                 hoveredFocus: config.hoveredCommand === HmiCommand.MediaPlayPause,
-                accentTint: [0.76, 0.62, 1.00, 1.0], textScalePx: 12.0,
+                accentTint: [0.76, 0.62, 1.00, 1.0], textScalePx: 10.0,
             });
 
             // Interactive Home / All-Apps pagination dots
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.OpenAndroidHomeScreen, 624.0, 538.0, 32.0, 24.0);
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.OpenAllAppsDrawer, 656.0, 538.0, 32.0, 24.0);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.OpenAndroidHomeScreen, 624.0, 536.0, 32.0, 22.0);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.OpenAllAppsDrawer, 656.0, 536.0, 32.0, 22.0);
             GaugeComponents.appendRoundedPanel(buf, {
-                centerX: 628.0, centerY: 538.0, widthPx: 22.0, heightPx: 6.0, cornerRadiusPx: 3.0,
-                primaryColor: [0.94, 0.97, 1.0, 0.96], secondaryColor: [0.94, 0.97, 1.0, 0.96],
+                centerX: 628.0, centerY: 536.0, widthPx: 18.0, heightPx: 5.0, cornerRadiusPx: 2.5,
+                primaryColor: [0.94, 0.97, 1.0, 0.94], secondaryColor: [0.94, 0.97, 1.0, 0.94],
             });
             GaugeComponents.appendRoundedPanel(buf, {
-                centerX: 652.0, centerY: 538.0, widthPx: 7.0, heightPx: 7.0, cornerRadiusPx: 3.5,
-                primaryColor: [0.52, 0.62, 0.78, 0.72], secondaryColor: [0.52, 0.62, 0.78, 0.72],
+                centerX: 650.0, centerY: 536.0, widthPx: 5.5, heightPx: 5.5, cornerRadiusPx: 2.75,
+                primaryColor: [0.52, 0.60, 0.72, 0.68], secondaryColor: [0.52, 0.60, 0.72, 0.68],
             });
 
             // Floating Frosted Android Favorites Dock (5 favorite apps + 9-dot All Apps launcher button)
             GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-                centerX: 640.0, centerY: 602.0, widthPx: 616.0, heightPx: 84.0, cornerRadiusPx: 30.0,
+                centerX: 640.0, centerY: 598.0, widthPx: 564.0, heightPx: 74.0, cornerRadiusPx: 24.0,
                 outlineThicknessPx: 1.0,
-                primaryTint: [0.092, 0.114, 0.168, 0.78], secondaryTint: [0.064, 0.080, 0.124, 0.86],
+                primaryTint: [0.095, 0.105, 0.130, 0.84], secondaryTint: [1.0, 1.0, 1.0, 0.09],
             });
-            GaugeComponents.appendOrientedBar(buf, 816.0, 578.0, 816.0, 626.0, 1.0, [0.42, 0.52, 0.68, 0.36], 0.0);
+            GaugeComponents.appendOrientedBar(buf, 804.0, 578.0, 804.0, 618.0, 1.0, [1.0, 1.0, 1.0, 0.12], 0.0);
 
             const dockItems = [
-                { motif: ApplicationIconMotif.RoutePin,        cmd: HmiCommand.SelectPageNavigation,    cx: 392.0, notify: false },
-                { motif: ApplicationIconMotif.VehicleSliders,  cmd: HmiCommand.LaunchCarCustomizerApp,  cx: 482.0, notify: false },
-                { motif: ApplicationIconMotif.PrismMarket,     cmd: HmiCommand.LaunchApplicationMarket, cx: 572.0, notify: false },
+                { motif: ApplicationIconMotif.RoutePin,        cmd: HmiCommand.SelectPageNavigation,    cx: 410.0, notify: false },
+                { motif: ApplicationIconMotif.VehicleSliders,  cmd: HmiCommand.LaunchCarCustomizerApp,  cx: 494.0, notify: false },
+                { motif: ApplicationIconMotif.PrismMarket,     cmd: HmiCommand.LaunchApplicationMarket, cx: 578.0, notify: false },
                 { motif: ApplicationIconMotif.MessengerBubble, cmd: HmiCommand.LaunchMessagingApp,      cx: 662.0, notify: true  },
-                { motif: ApplicationIconMotif.HeadphoneAudio,  cmd: HmiCommand.SelectPageMedia,         cx: 752.0, notify: false },
-                { motif: ApplicationIconMotif.AppDrawerDots,   cmd: HmiCommand.OpenAllAppsDrawer,       cx: 876.0, notify: false },
+                { motif: ApplicationIconMotif.HeadphoneAudio,  cmd: HmiCommand.SelectPageMedia,         cx: 746.0, notify: false },
+                { motif: ApplicationIconMotif.AppDrawerDots,   cmd: HmiCommand.OpenAllAppsDrawer,       cx: 856.0, notify: false },
             ];
             for (const item of dockItems)
             {
                 GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, this.hitRegions, typeface, item.cmd, {
-                    centerX: item.cx, centerY: 602.0, dimensionPx: 58.0,
+                    centerX: item.cx, centerY: 598.0, dimensionPx: 52.0,
                     motif: item.motif, captionText: "",
                     hoveredFocus: config.hoveredCommand === item.cmd,
                     notificationDot: item.notify,
@@ -1276,10 +1371,10 @@ export class CenterConsoleHmiEncoder
             return;
         }
 
-        // --- SCREEN B: UNCLUTTERED FULL-SCREEN ANDROID ALL-APPS DRAWER GRID ---
+        // --- SCREEN B: CLEAN ANDROID 14 ALL-APPS DRAWER ---
         GraphicalInterfaceWidgets.appendSearchFieldCapsule(
             buf, this.hitRegions, typeface, HmiCommand.LaunchApplicationMarket,
-            640.0, 84.0, 440.0, 44.0, "Search applications",
+            640.0, 78.0, 380.0, 36.0, "Search apps",
             config.hoveredCommand === HmiCommand.LaunchApplicationMarket);
 
         for (let i = 0; i < homeApps.length; i++)
@@ -1288,9 +1383,9 @@ export class CenterConsoleHmiEncoder
             const row = Math.floor(i / 6);
             const app = homeApps[i];
             GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, this.hitRegions, typeface, app.cmd, {
-                centerX: 140.0 + col * 200.0,
-                centerY: 236.0 + row * 200.0,
-                dimensionPx: 84.0,
+                centerX: 165.0 + col * 190.0,
+                centerY: 228.0 + row * 184.0,
+                dimensionPx: 68.0,
                 motif: app.motif,
                 captionText: app.label,
                 hoveredFocus: config.hoveredCommand === app.cmd,
@@ -1299,27 +1394,27 @@ export class CenterConsoleHmiEncoder
         }
 
         // Interactive pagination dots (left dot returns to Android Home)
-        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.OpenAndroidHomeScreen, 624.0, 616.0, 32.0, 24.0);
-        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.OpenAllAppsDrawer, 656.0, 616.0, 32.0, 24.0);
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.OpenAndroidHomeScreen, 624.0, 612.0, 32.0, 22.0);
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.OpenAllAppsDrawer, 656.0, 612.0, 32.0, 22.0);
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: 626.0, centerY: 616.0, widthPx: 7.0, heightPx: 7.0, cornerRadiusPx: 3.5,
-            primaryColor: [0.52, 0.62, 0.78, 0.72], secondaryColor: [0.52, 0.62, 0.78, 0.72],
+            centerX: 626.0, centerY: 612.0, widthPx: 5.5, heightPx: 5.5, cornerRadiusPx: 2.75,
+            primaryColor: [0.52, 0.60, 0.72, 0.68], secondaryColor: [0.52, 0.60, 0.72, 0.68],
         });
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: 650.0, centerY: 616.0, widthPx: 22.0, heightPx: 6.0, cornerRadiusPx: 3.0,
-            primaryColor: [0.94, 0.97, 1.0, 0.96], secondaryColor: [0.94, 0.97, 1.0, 0.96],
+            centerX: 648.0, centerY: 612.0, widthPx: 18.0, heightPx: 5.0, cornerRadiusPx: 2.5,
+            primaryColor: [0.94, 0.97, 1.0, 0.94], secondaryColor: [0.94, 0.97, 1.0, 0.94],
         });
     }
 
     encodeVehicleCustomizerPage(buf, typeface, reading, config, accent)
     {
-        // Left Android Settings Navigation Drawer
+        // Left Android Material 3 Settings Navigation Rail
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 154.0, centerY: 347.0, widthPx: 260.0, heightPx: 602.0, cornerRadiusPx: 26.0,
-            primaryTint: [0.086, 0.102, 0.142, 0.98], secondaryTint: [0.072, 0.086, 0.120, 0.98],
+            centerX: 150.0, centerY: 348.0, widthPx: 248.0, heightPx: 604.0, cornerRadiusPx: 18.0,
+            primaryTint: [0.078, 0.084, 0.100, 0.98], secondaryTint: [1.0, 1.0, 1.0, 0.065],
         });
         GraphicalInterfaceWidgets.appendApplicationTopBar(
-            buf, this.hitRegions, typeface, 36.0, 58.0, 236.0, "Car settings", "",
+            buf, this.hitRegions, typeface, 38.0, 56.0, 224.0, "Car settings", "",
             config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack);
 
         const drawerTabs = [
@@ -1331,57 +1426,57 @@ export class CenterConsoleHmiEncoder
         {
             const tab = drawerTabs[i];
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, tab.cmd, {
-                centerX: 154.0, centerY: 152.0 + i * 58.0, widthPx: 228.0, heightPx: 48.0,
+                centerX: 150.0, centerY: 140.0 + i * 48.0, widthPx: 216.0, heightPx: 38.0,
                 labelText: tab.label,
                 selectedActive: config.customizerSection === tab.sec,
                 hoveredFocus: config.hoveredCommand === tab.cmd,
-                accentTint: accent, textScalePx: 14.0,
+                accentTint: accent, textScalePx: 10.8,
             });
         }
 
-        // Vehicle Summary Box at bottom of left drawer
+        // Vehicle Summary Card at bottom of left rail
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 154.0, centerY: 552.0, widthPx: 228.0, heightPx: 154.0, cornerRadiusPx: 22.0,
-            primaryTint: [0.11, 0.13, 0.18, 0.95], secondaryTint: [0.09, 0.11, 0.15, 0.95], elevatedShadow: false,
+            centerX: 150.0, centerY: 562.0, widthPx: 216.0, heightPx: 136.0, cornerRadiusPx: 14.0,
+            primaryTint: [0.102, 0.110, 0.132, 0.96], secondaryTint: [1.0, 1.0, 1.0, 0.06], elevatedShadow: false,
         });
-        GaugeComponents.appendText(buf, typeface, "Frontier GT Coupe", 58.0, 504.0, 14.0, [0.95, 0.97, 1.0, 1.0], "left", 0.2);
+        GaugeComponents.appendText(buf, typeface, "Frontier GT Coupe", 56.0, 518.0, 11.4, [0.95, 0.96, 0.99, 1.0], "left", 0.1);
         const gear = reading.activeGear ?? 0;
         GaugeComponents.appendText(
             buf, typeface,
-            gear === 0 ? "Transmission: Neutral" : "Transmission: Engaged",
-            58.0, 534.0, 12.0, accent, "left", 0.2);
+            gear === 0 ? "Gear: Neutral" : `Gear: D${gear}`,
+            56.0, 540.0, 9.8, accent, "left", 0.1);
         GaugeComponents.appendText(
             buf, typeface,
-            `Range ${Math.round(reading.estimatedRangeKm ?? 342)} km  |  2.4 bar`,
-            58.0, 560.0, 11.5, [0.68, 0.75, 0.86, 0.92], "left", 0.2);
+            `Range ${Math.round(reading.estimatedRangeKm ?? 342)} km  ·  2.4 bar`,
+            56.0, 560.0, 9.4, [0.62, 0.67, 0.76, 0.90], "left", 0.08);
 
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.CycleClusterTheme, {
-            centerX: 154.0, centerY: 600.0, widthPx: 196.0, heightPx: 34.0,
+            centerX: 150.0, centerY: 600.0, widthPx: 188.0, heightPx: 30.0,
             labelText: "Switch cluster dial",
             hoveredFocus: config.hoveredCommand === HmiCommand.CycleClusterTheme,
-            accentTint: accent, textScalePx: 12.0,
+            accentTint: accent, textScalePx: 10.2,
         });
 
-        const rightCx = 780.0;
-        const rightW  = 952.0;
+        const rightCx = 774.0;
+        const rightW  = 964.0;
 
         if (config.customizerSection === 0)
         {
-            GaugeComponents.appendStudioMeshViewport(buf, rightCx, 198.0, rightW, 304.0, 24.0, false, 0.14);
+            GaugeComponents.appendStudioMeshViewport(buf, rightCx, 198.0, rightW, 304.0, 18.0, false, 0.14);
             const lightingNames = [
-                "3D ControlVehicle  |  Headlamps Off",
-                "3D ControlVehicle  |  Low Beam LED",
-                "3D ControlVehicle  |  Adaptive Matrix Beam",
-                "3D ControlVehicle  |  Laser High-Throw",
+                "Headlamps Off",
+                "Low Beam LED",
+                "Adaptive Matrix Beam",
+                "Laser High-Throw",
             ];
             GaugeComponents.appendText(
                 buf, typeface, lightingNames[(config.headlampMode ?? 2) % 4],
-                332.0, 74.0, 13.0, [0.86, 0.92, 1.0, 0.92], "left", 0.2);
+                312.0, 70.0, 10.6, [0.88, 0.92, 0.98, 0.92], "left", 0.1);
             GaugeComponents.appendText(
                 buf, typeface, "Drag 360 deg to inspect",
-                1228.0, 74.0, 12.0, accent, "right", 0.2);
+                1236.0, 70.0, 9.6, accent, "right", 0.1);
 
-            appendRowSettingContainer(buf, typeface, rightCx, 404.0, rightW, 74.0, "Exterior headlamps", "Adaptive matrix & laser projection");
+            appendRowSettingContainer(buf, typeface, rightCx, 404.0, rightW, 68.0, "Exterior headlamps", "Adaptive matrix & laser projection");
             const beams = [
                 { mode: 0, cmd: HmiCommand.SelectHeadlampOff,    text: "Off" },
                 { mode: 1, cmd: HmiCommand.SelectHeadlampLow,    text: "Low beam" },
@@ -1392,113 +1487,113 @@ export class CenterConsoleHmiEncoder
             {
                 const b = beams[i];
                 GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, b.cmd, {
-                    centerX: 756.0 + i * 124.0, centerY: 404.0, widthPx: 114.0, heightPx: 40.0,
+                    centerX: 790.0 + i * 116.0, centerY: 404.0, widthPx: 106.0, heightPx: 34.0,
                     labelText: b.text, filledPrimary: config.headlampMode === b.mode,
-                    hoveredFocus: config.hoveredCommand === b.cmd, accentTint: accent, textScalePx: 12.5,
+                    hoveredFocus: config.hoveredCommand === b.cmd, accentTint: accent, textScalePx: 10.2,
                 });
             }
 
-            appendRowSettingContainer(buf, typeface, 534.0, 494.0, 460.0, 76.0, "Amber DRL signature", "Warm motorsport daytime light blades");
+            appendRowSettingContainer(buf, typeface, 528.0, 490.0, 472.0, 68.0, "Amber DRL signature", "Motorsport daytime blades");
             GraphicalInterfaceWidgets.appendToggleSwitch(buf, this.hitRegions, HmiCommand.ToggleDaytimeSignature, {
-                centerX: 720.0, centerY: 494.0,
+                centerX: 718.0, centerY: 490.0,
                 engagedActive: config.daytimeSignatureAmber,
                 hoveredFocus: config.hoveredCommand === HmiCommand.ToggleDaytimeSignature,
                 activeTrackTint: accent,
             });
 
-            appendRowSettingContainer(buf, typeface, 1026.0, 494.0, 460.0, 76.0, "Welcome light carpet", "Projected ground chevrons on approach");
+            appendRowSettingContainer(buf, typeface, 1020.0, 490.0, 472.0, 68.0, "Welcome light carpet", "Ground chevrons on approach");
             GraphicalInterfaceWidgets.appendToggleSwitch(buf, this.hitRegions, HmiCommand.ToggleWelcomeCarpet, {
-                centerX: 1212.0, centerY: 494.0,
+                centerX: 1210.0, centerY: 490.0,
                 engagedActive: config.welcomeLightCarpetActive,
                 hoveredFocus: config.hoveredCommand === HmiCommand.ToggleWelcomeCarpet,
                 activeTrackTint: accent,
             });
 
-            appendRowSettingContainer(buf, typeface, rightCx, 592.0, rightW, 86.0, "Cabin ambient lighting", "Syncs cabin fibre-optics & Material You accent");
+            appendRowSettingContainer(buf, typeface, rightCx, 580.0, rightW, 74.0, "Cabin ambient lighting", "Syncs cabin fibre-optics & Material You accent");
             for (let sw = 0; sw < 5; sw++)
             {
                 const swCmd  = HmiCommand.SelectAmbientSwatch0 + sw;
                 const swTint = GraphicalInterfaceWidgets.queryAmbientAccentTint(sw);
-                const swCx   = 944.0 + sw * 62.0;
-                GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, swCmd, swCx, 592.0, 52.0, 52.0);
+                const swCx   = 960.0 + sw * 56.0;
+                GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, swCmd, swCx, 580.0, 46.0, 46.0);
                 if (config.cabinAmbientColorIndex === sw)
                 {
                     GaugeComponents.appendCircularArc(buf, {
-                        centerX: swCx, centerY: 592.0, innerRadiusPx: 20.5, outerRadiusPx: 23.5,
+                        centerX: swCx, centerY: 580.0, innerRadiusPx: 17.5, outerRadiusPx: 20.0,
                         startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false,
                         startColor: [0.96, 0.98, 1.0, 1.0], endColor: [0.96, 0.98, 1.0, 1.0],
                     });
                 }
                 GaugeComponents.appendRoundedPanel(buf, {
-                    centerX: swCx, centerY: 592.0, widthPx: 34.0, heightPx: 34.0, cornerRadiusPx: 17.0,
+                    centerX: swCx, centerY: 580.0, widthPx: 28.0, heightPx: 28.0, cornerRadiusPx: 14.0,
                     primaryColor: swTint, secondaryColor: swTint,
                 });
             }
         }
         else if (config.customizerSection === 1)
         {
-            GaugeComponents.appendStudioMeshViewport(buf, rightCx, 198.0, rightW, 304.0, 24.0, false, 0.14);
+            GaugeComponents.appendStudioMeshViewport(buf, rightCx, 198.0, rightW, 304.0, 18.0, false, 0.14);
             const liveMm  = Math.round(((config.suspensionHeaveMeters ?? 0.0) / 0.21) * 45.0);
             const setMm   = Math.round(config.rideHeightMillimeters ?? 0.0);
             const fmtMm   = v => (v > 0 ? `+${v}` : `${v}`);
             const overlay = config.suspensionBounceDemoActive
-                ? `3D ControlVehicle  |  Active Pneumatic Heave  ${fmtMm(liveMm)} mm`
-                : `3D ControlVehicle  |  Air Suspension Height  ${fmtMm(setMm)} mm`;
-            GaugeComponents.appendText(buf, typeface, overlay, 332.0, 74.0, 13.0, [0.92, 0.94, 0.98, 0.95], "left", 0.2);
+                ? `Active Pneumatic Heave  ${fmtMm(liveMm)} mm`
+                : `Air Suspension Height  ${fmtMm(setMm)} mm`;
+            GaugeComponents.appendText(buf, typeface, overlay, 312.0, 70.0, 10.6, [0.92, 0.94, 0.98, 0.94], "left", 0.1);
             GaugeComponents.appendText(
-                buf, typeface, "Drag up/down for height  |  Left/right to orbit",
-                1228.0, 74.0, 12.0, accent, "right", 0.2);
+                buf, typeface, "Drag vertically for height  ·  Horizontally to orbit",
+                1236.0, 70.0, 9.6, accent, "right", 0.1);
 
-            appendRowSettingContainer(buf, typeface, rightCx, 404.0, rightW, 74.0, "Air spring ride height", "Pneumatic springs & live heave");
+            appendRowSettingContainer(buf, typeface, rightCx, 404.0, rightW, 68.0, "Air spring ride height", "Pneumatic springs & live heave");
             const heights = [
                 { preset: 0, cmd: HmiCommand.SelectRideHeightLow,    label: "Track -25 mm" },
-                { preset: 1, cmd: HmiCommand.SelectRideHeightNormal, label: "Normal  0 mm" },
+                { preset: 1, cmd: HmiCommand.SelectRideHeightNormal, label: "Normal 0 mm" },
                 { preset: 2, cmd: HmiCommand.SelectRideHeightLift,   label: "Lift +45 mm" },
             ];
             for (let i = 0; i < heights.length; i++)
             {
                 const h = heights[i];
                 GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, h.cmd, {
-                    centerX: 692.0 + i * 140.0, centerY: 404.0, widthPx: 130.0, heightPx: 40.0,
+                    centerX: 726.0 + i * 126.0, centerY: 404.0, widthPx: 116.0, heightPx: 34.0,
                     labelText: h.label,
                     filledPrimary: !config.suspensionBounceDemoActive && config.rideHeightPreset === h.preset,
-                    hoveredFocus: config.hoveredCommand === h.cmd, accentTint: accent, textScalePx: 11.8,
+                    hoveredFocus: config.hoveredCommand === h.cmd, accentTint: accent, textScalePx: 10.0,
                 });
             }
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ToggleSuspensionBounceDemo, {
-                centerX: 1142.0, centerY: 404.0, widthPx: 152.0, heightPx: 40.0,
-                labelText: config.suspensionBounceDemoActive ? "Heave active!" : "Bounce demo",
+                centerX: 1148.0, centerY: 404.0, widthPx: 136.0, heightPx: 34.0,
+                labelText: config.suspensionBounceDemoActive ? "Heave active" : "Bounce demo",
                 filledPrimary: config.suspensionBounceDemoActive,
                 selectedActive: !config.suspensionBounceDemoActive,
                 hoveredFocus: config.hoveredCommand === HmiCommand.ToggleSuspensionBounceDemo,
-                accentTint: accent, textScalePx: 12.0,
+                accentTint: accent, textScalePx: 10.2,
             });
 
-            appendRowSettingContainer(buf, typeface, 634.0, 494.0, 660.0, 76.0, "Continuous height trim", "Scrub -45 mm to +65 mm lift");
+            appendRowSettingContainer(buf, typeface, 622.0, 490.0, 660.0, 68.0, "Continuous height trim", "Scrub -45 mm to +65 mm lift");
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.RideHeightDecrease, {
-                centerX: 636.0, centerY: 494.0, widthPx: 44.0, heightPx: 36.0,
-                labelText: "-", hoveredFocus: config.hoveredCommand === HmiCommand.RideHeightDecrease, accentTint: accent, textScalePx: 17.0,
+                centerX: 626.0, centerY: 490.0, widthPx: 38.0, heightPx: 30.0,
+                labelText: "-", hoveredFocus: config.hoveredCommand === HmiCommand.RideHeightDecrease, accentTint: accent, textScalePx: 13.0,
             });
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderRideHeightScrub, 778.0, 494.0, 200.0, 40.0);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderRideHeightScrub, 768.0, 490.0, 200.0, 36.0);
             GraphicalInterfaceWidgets.appendContinuousSlider(buf, {
-                centerX: 778.0, centerY: 494.0, trackWidthPx: 200.0,
+                centerX: 768.0, centerY: 490.0, trackWidthPx: 200.0,
                 normalizedFraction01: Math.max(0.0, Math.min(1.0, ((config.rideHeightMillimeters ?? 0.0) + 45.0) / 110.0)),
                 activeTrackTint: accent,
             });
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.RideHeightIncrease, {
-                centerX: 920.0, centerY: 494.0, widthPx: 44.0, heightPx: 36.0,
-                labelText: "+", hoveredFocus: config.hoveredCommand === HmiCommand.RideHeightIncrease, accentTint: accent, textScalePx: 17.0,
+                centerX: 910.0, centerY: 490.0, widthPx: 38.0, heightPx: 30.0,
+                labelText: "+", hoveredFocus: config.hoveredCommand === HmiCommand.RideHeightIncrease, accentTint: accent, textScalePx: 13.0,
             });
 
-            appendRowSettingContainer(buf, typeface, 1118.0, 494.0, 276.0, 76.0, "48V Anti-roll", "Active roll control");
+            appendRowSettingContainer(buf, typeface, 1114.0, 490.0, 284.0, 68.0, "48V Anti-roll", "Active roll control");
             GraphicalInterfaceWidgets.appendToggleSwitch(buf, this.hitRegions, HmiCommand.ToggleAntiRollBar, {
-                centerX: 1216.0, centerY: 494.0,
+                centerX: 1212.0, centerY: 490.0,
                 engagedActive: config.antiRollFirmActive,
                 hoveredFocus: config.hoveredCommand === HmiCommand.ToggleAntiRollBar,
                 activeTrackTint: accent,
             });
 
-            appendRowSettingContainer(buf, typeface, rightCx, 592.0, rightW, 86.0, "Chassis drive mode", "Throttle, steering & damper profile");
+            appendRowSettingContainer(buf, typeface, rightCx, 580.0, rightW, 74.0, "Chassis drive mode", "Throttle, steering & damper profile");
             const drives = [
                 { prof: 0, cmd: HmiCommand.SelectDriveComfort, name: "Comfort" },
                 { prof: 1, cmd: HmiCommand.SelectDriveSport,   name: "Sport" },
@@ -1510,24 +1605,24 @@ export class CenterConsoleHmiEncoder
                 const d = drives[i];
                 GraphicalInterfaceWidgets.appendFilterChip(
                     buf, this.hitRegions, typeface, d.cmd,
-                    776.0 + i * 120.0, 592.0, 108.0, 38.0, d.name,
+                    812.0 + i * 112.0, 580.0, 100.0, 32.0, d.name,
                     config.driveProfile === d.prof, config.hoveredCommand === d.cmd, accent);
             }
         }
         else
         {
-            GaugeComponents.appendStudioMeshViewport(buf, rightCx, 198.0, rightW, 304.0, 24.0, false, 0.14);
+            GaugeComponents.appendStudioMeshViewport(buf, rightCx, 198.0, rightW, 304.0, 18.0, false, 0.14);
             GaugeComponents.appendText(
-                buf, typeface, `3D ControlVehicle X-Ray Cabin  |  ${Math.round(config.seatReclineDegrees ?? 22)} deg Recline`,
-                332.0, 74.0, 13.0, [0.86, 0.92, 1.0, 0.92], "left", 0.2);
+                buf, typeface, `X-Ray Cabin  ·  ${Math.round(config.seatReclineDegrees ?? 22)} deg Recline`,
+                312.0, 70.0, 10.6, [0.88, 0.92, 0.98, 0.92], "left", 0.1);
             GaugeComponents.appendText(
                 buf, typeface, "Drag 360 deg to inspect",
-                1228.0, 74.0, 12.0, accent, "right", 0.2);
+                1236.0, 70.0, 9.6, accent, "right", 0.1);
 
-            appendRowSettingContainer(buf, typeface, rightCx, 404.0, rightW, 74.0, "Cabin seating preset", "One-touch posture & cargo layout");
+            appendRowSettingContainer(buf, typeface, rightCx, 404.0, rightW, 68.0, "Cabin seating preset", "One-touch posture & cargo layout");
             const presets = [
                 { p: 0, cmd: HmiCommand.SelectSeatingSport,  label: "Driver sport" },
-                { p: 1, cmd: HmiCommand.SelectSeatingLounge, label: "Lounge recline" },
+                { p: 1, cmd: HmiCommand.SelectSeatingLounge, label: "Lounge" },
                 { p: 2, cmd: HmiCommand.SelectSeatingCargo,  label: "Cargo flat" },
                 { p: 3, cmd: HmiCommand.SelectSeatingCamp,   label: "Camp relax" },
             ];
@@ -1535,64 +1630,64 @@ export class CenterConsoleHmiEncoder
             {
                 const pr = presets[i];
                 GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, pr.cmd, {
-                    centerX: 706.0 + i * 144.0, centerY: 404.0, widthPx: 136.0, heightPx: 40.0,
+                    centerX: 766.0 + i * 124.0, centerY: 404.0, widthPx: 114.0, heightPx: 34.0,
                     labelText: pr.label, filledPrimary: config.seatingPreset === pr.p,
-                    hoveredFocus: config.hoveredCommand === pr.cmd, accentTint: accent, textScalePx: 12.5,
+                    hoveredFocus: config.hoveredCommand === pr.cmd, accentTint: accent, textScalePx: 10.2,
                 });
             }
 
-            appendRowSettingContainer(buf, typeface, 534.0, 494.0, 460.0, 76.0, "Backrest recline", "14 to 64 deg tilt");
+            appendRowSettingContainer(buf, typeface, 528.0, 490.0, 472.0, 68.0, "Backrest recline", "14 to 64 deg tilt");
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.SeatReclineDecrease, {
-                centerX: 548.0, centerY: 494.0, widthPx: 40.0, heightPx: 34.0,
-                labelText: "-", hoveredFocus: config.hoveredCommand === HmiCommand.SeatReclineDecrease, accentTint: accent, textScalePx: 16.0,
+                centerX: 544.0, centerY: 490.0, widthPx: 34.0, heightPx: 30.0,
+                labelText: "-", hoveredFocus: config.hoveredCommand === HmiCommand.SeatReclineDecrease, accentTint: accent, textScalePx: 13.0,
             });
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderSeatReclineScrub, 640.0, 494.0, 112.0, 34.0);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderSeatReclineScrub, 636.0, 490.0, 112.0, 32.0);
             GraphicalInterfaceWidgets.appendContinuousSlider(buf, {
-                centerX: 640.0, centerY: 494.0, trackWidthPx: 112.0,
+                centerX: 636.0, centerY: 490.0, trackWidthPx: 112.0,
                 normalizedFraction01: (config.seatReclineDegrees - 14.0) / 50.0, activeTrackTint: accent,
             });
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.SeatReclineIncrease, {
-                centerX: 732.0, centerY: 494.0, widthPx: 40.0, heightPx: 34.0,
-                labelText: "+", hoveredFocus: config.hoveredCommand === HmiCommand.SeatReclineIncrease, accentTint: accent, textScalePx: 16.0,
+                centerX: 728.0, centerY: 490.0, widthPx: 34.0, heightPx: 30.0,
+                labelText: "+", hoveredFocus: config.hoveredCommand === HmiCommand.SeatReclineIncrease, accentTint: accent, textScalePx: 13.0,
             });
 
-            appendRowSettingContainer(buf, typeface, 1026.0, 494.0, 460.0, 76.0, "Fore & aft cushion", "Legroom travel");
+            appendRowSettingContainer(buf, typeface, 1020.0, 490.0, 472.0, 68.0, "Fore & aft cushion", "Legroom travel");
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.SeatSlideForward, {
-                centerX: 1040.0, centerY: 494.0, widthPx: 40.0, heightPx: 34.0,
-                labelText: "<", hoveredFocus: config.hoveredCommand === HmiCommand.SeatSlideForward, accentTint: accent, textScalePx: 16.0,
+                centerX: 1036.0, centerY: 490.0, widthPx: 34.0, heightPx: 30.0,
+                labelText: "<", hoveredFocus: config.hoveredCommand === HmiCommand.SeatSlideForward, accentTint: accent, textScalePx: 13.0,
             });
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderSeatSlideScrub, 1132.0, 494.0, 112.0, 34.0);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderSeatSlideScrub, 1128.0, 490.0, 112.0, 32.0);
             GraphicalInterfaceWidgets.appendContinuousSlider(buf, {
-                centerX: 1132.0, centerY: 494.0, trackWidthPx: 112.0,
+                centerX: 1128.0, centerY: 490.0, trackWidthPx: 112.0,
                 normalizedFraction01: config.seatSlideNormalized, activeTrackTint: accent,
             });
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.SeatSlideRearward, {
-                centerX: 1224.0, centerY: 494.0, widthPx: 40.0, heightPx: 34.0,
-                labelText: ">", hoveredFocus: config.hoveredCommand === HmiCommand.SeatSlideRearward, accentTint: accent, textScalePx: 16.0,
+                centerX: 1220.0, centerY: 490.0, widthPx: 34.0, heightPx: 30.0,
+                labelText: ">", hoveredFocus: config.hoveredCommand === HmiCommand.SeatSlideRearward, accentTint: accent, textScalePx: 13.0,
             });
 
             const massageLabels = ["Massage: Off", "Massage: Wave", "Massage: Pulse"];
-            appendRowSettingContainer(buf, typeface, rightCx, 592.0, rightW, 86.0, "Lumbar massage & warmth", "10-cell pneumatic cushion");
+            appendRowSettingContainer(buf, typeface, rightCx, 580.0, rightW, 74.0, "Lumbar massage & warmth", "10-cell pneumatic cushion");
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.CycleSeatMassageMode, {
-                centerX: 856.0, centerY: 592.0, widthPx: 164.0, heightPx: 40.0,
+                centerX: 874.0, centerY: 580.0, widthPx: 146.0, heightPx: 34.0,
                 labelText: massageLabels[config.seatMassageMode % 3],
                 selectedActive: config.seatMassageMode > 0,
                 hoveredFocus: config.hoveredCommand === HmiCommand.CycleSeatMassageMode,
-                accentTint: accent, textScalePx: 12.5,
+                accentTint: accent, textScalePx: 10.2,
             });
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ToggleSeatHeatLeft, {
-                centerX: 1024.0, centerY: 592.0, widthPx: 138.0, heightPx: 40.0,
+                centerX: 1028.0, centerY: 580.0, widthPx: 126.0, heightPx: 34.0,
                 labelText: `Driver heat ${config.driverSeatHeatLevel}`,
                 selectedActive: config.driverSeatHeatLevel > 0,
                 hoveredFocus: config.hoveredCommand === HmiCommand.ToggleSeatHeatLeft,
-                accentTint: [1.00, 0.52, 0.36, 1.0], textScalePx: 12.5,
+                accentTint: [1.00, 0.52, 0.36, 1.0], textScalePx: 10.2,
             });
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ToggleSeatHeatRight, {
-                centerX: 1174.0, centerY: 592.0, widthPx: 138.0, heightPx: 40.0,
+                centerX: 1170.0, centerY: 580.0, widthPx: 126.0, heightPx: 34.0,
                 labelText: `Pass heat ${config.passengerSeatHeatLevel}`,
                 selectedActive: config.passengerSeatHeatLevel > 0,
                 hoveredFocus: config.hoveredCommand === HmiCommand.ToggleSeatHeatRight,
-                accentTint: [1.00, 0.52, 0.36, 1.0], textScalePx: 12.5,
+                accentTint: [1.00, 0.52, 0.36, 1.0], textScalePx: 10.2,
             });
         }
     }
@@ -1606,129 +1701,129 @@ export class CenterConsoleHmiEncoder
         const saved    = (config.feedSavedMask & bit) !== 0;
 
         GraphicalInterfaceWidgets.appendApplicationTopBar(
-            buf, this.hitRegions, typeface, 28.0, 48.0, 1224.0,
-            "Discover", "Personalized engineering & automotive feed",
+            buf, this.hitRegions, typeface, 28.0, 44.0, 1224.0,
+            "Discover", "Curated automotive & engineering stories",
             config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
 
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 400.0, centerY: 376.0, widthPx: 744.0, heightPx: 544.0, cornerRadiusPx: 28.0,
-            primaryTint: [0.094, 0.112, 0.156, 0.98], secondaryTint: [0.076, 0.092, 0.130, 0.98],
+            centerX: 400.0, centerY: 374.0, widthPx: 744.0, heightPx: 540.0, cornerRadiusPx: 18.0,
+            primaryTint: [0.084, 0.090, 0.108, 0.98], secondaryTint: [1.0, 1.0, 1.0, 0.065],
         });
 
-        const coverH  = config.feedReaderExpanded ? 116.0 : 186.0;
-        const coverCy = 120.0 + 0.5 * coverH;
+        const coverH  = config.feedReaderExpanded ? 112.0 : 184.0;
+        const coverCy = 118.0 + 0.5 * coverH;
         GraphicalInterfaceWidgets.appendEditorialCoverIllustration(buf, 400.0, coverCy, 712.0, coverH, storyIdx, accent);
 
-        const metaY = coverCy + 0.5 * coverH + 26.0;
-        GaugeComponents.appendText(buf, typeface, article.categoryTag, 56.0, metaY, 13.0, accent, "left", 0.3);
-        GaugeComponents.appendText(buf, typeface, article.readTimeTag, 164.0, metaY, 12.5, [0.62, 0.70, 0.82, 0.90], "left", 0.2);
-        GaugeComponents.appendText(buf, typeface, article.headlineText, 56.0, metaY + 34.0, 20.5, [0.97, 0.98, 1.0, 1.0], "left", 0.2);
+        const metaY = coverCy + 0.5 * coverH + 22.0;
+        GaugeComponents.appendText(buf, typeface, article.categoryTag, 56.0, metaY, 9.8, accent, "left", 0.12);
+        GaugeComponents.appendText(buf, typeface, article.readTimeTag, 150.0, metaY, 9.6, [0.58, 0.63, 0.72, 0.90], "left", 0.1);
+        GaugeComponents.appendText(buf, typeface, article.headlineText, 56.0, metaY + 26.0, 14.8, [0.96, 0.97, 0.99, 1.0], "left", 0.1);
 
-        GaugeComponents.appendText(buf, typeface, article.summaryLine0, 56.0, metaY + 72.0, 13.5, [0.82, 0.86, 0.94, 0.95], "left", 0.15);
-        GaugeComponents.appendText(buf, typeface, article.summaryLine1, 56.0, metaY + 96.0, 13.5, [0.82, 0.86, 0.94, 0.95], "left", 0.15);
-        GaugeComponents.appendText(buf, typeface, article.summaryLine2, 56.0, metaY + 120.0, 13.5, [0.74, 0.80, 0.90, 0.92], "left", 0.15);
+        GaugeComponents.appendText(buf, typeface, article.summaryLine0, 56.0, metaY + 56.0, 10.4, [0.80, 0.84, 0.90, 0.94], "left", 0.08);
+        GaugeComponents.appendText(buf, typeface, article.summaryLine1, 56.0, metaY + 76.0, 10.4, [0.80, 0.84, 0.90, 0.94], "left", 0.08);
+        GaugeComponents.appendText(buf, typeface, article.summaryLine2, 56.0, metaY + 96.0, 10.4, [0.70, 0.75, 0.84, 0.90], "left", 0.08);
 
         if (config.feedReaderExpanded)
         {
-            GaugeComponents.appendText(buf, typeface, article.extendedLine0, 56.0, metaY + 154.0, 13.0, [0.76, 0.83, 0.94, 0.94], "left", 0.15);
-            GaugeComponents.appendText(buf, typeface, article.extendedLine1, 56.0, metaY + 178.0, 13.0, [0.76, 0.83, 0.94, 0.94], "left", 0.15);
-            GaugeComponents.appendText(buf, typeface, article.extendedLine2, 56.0, metaY + 202.0, 13.0, [0.76, 0.83, 0.94, 0.94], "left", 0.15);
+            GaugeComponents.appendText(buf, typeface, article.extendedLine0, 56.0, metaY + 124.0, 10.2, [0.74, 0.79, 0.88, 0.92], "left", 0.08);
+            GaugeComponents.appendText(buf, typeface, article.extendedLine1, 56.0, metaY + 144.0, 10.2, [0.74, 0.79, 0.88, 0.92], "left", 0.08);
+            GaugeComponents.appendText(buf, typeface, article.extendedLine2, 56.0, metaY + 164.0, 10.2, [0.74, 0.79, 0.88, 0.92], "left", 0.08);
         }
 
         const likeCount = article.baseLikeCount + (liked ? 1 : 0);
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.FeedToggleLike, {
-            centerX: 118.0, centerY: 614.0, widthPx: 124.0, heightPx: 38.0,
-            labelText: liked ? `Liked  ${likeCount}` : `Like  ${likeCount}`,
+            centerX: 112.0, centerY: 612.0, widthPx: 112.0, heightPx: 32.0,
+            labelText: liked ? `Liked ${likeCount}` : `Like ${likeCount}`,
             selectedActive: liked, hoveredFocus: config.hoveredCommand === HmiCommand.FeedToggleLike,
-            accentTint: [1.00, 0.42, 0.54, 1.0],
+            accentTint: [1.00, 0.42, 0.54, 1.0], textScalePx: 10.2,
         });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.FeedToggleBookmark, {
-            centerX: 252.0, centerY: 614.0, widthPx: 116.0, heightPx: 38.0,
+            centerX: 230.0, centerY: 612.0, widthPx: 104.0, heightPx: 32.0,
             labelText: saved ? "Saved" : "Bookmark",
             selectedActive: saved, hoveredFocus: config.hoveredCommand === HmiCommand.FeedToggleBookmark,
-            accentTint: accent,
+            accentTint: accent, textScalePx: 10.2,
         });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.FeedToggleReader, {
-            centerX: 404.0, centerY: 614.0, widthPx: 152.0, heightPx: 38.0,
+            centerX: 364.0, centerY: 612.0, widthPx: 138.0, heightPx: 32.0,
             labelText: config.feedReaderExpanded ? "Compact view" : "Reader mode",
             filledPrimary: config.feedReaderExpanded, hoveredFocus: config.hoveredCommand === HmiCommand.FeedToggleReader,
-            accentTint: accent,
+            accentTint: accent, textScalePx: 10.2,
         });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.FeedPreviousStory, {
-            centerX: 632.0, centerY: 614.0, widthPx: 56.0, heightPx: 38.0,
-            labelText: "Prev", hoveredFocus: config.hoveredCommand === HmiCommand.FeedPreviousStory, accentTint: accent,
+            centerX: 642.0, centerY: 612.0, widthPx: 54.0, heightPx: 32.0,
+            labelText: "Prev", hoveredFocus: config.hoveredCommand === HmiCommand.FeedPreviousStory, accentTint: accent, textScalePx: 10.2,
         });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.FeedNextStory, {
-            centerX: 704.0, centerY: 614.0, widthPx: 56.0, heightPx: 38.0,
-            labelText: "Next", hoveredFocus: config.hoveredCommand === HmiCommand.FeedNextStory, accentTint: accent,
+            centerX: 706.0, centerY: 612.0, widthPx: 54.0, heightPx: 32.0,
+            labelText: "Next", hoveredFocus: config.hoveredCommand === HmiCommand.FeedNextStory, accentTint: accent, textScalePx: 10.2,
         });
 
-        // Right Column: Directly-Clickable Story Stream
-        GaugeComponents.appendText(buf, typeface, "Top stories for you", 798.0, 120.0, 15.0, [0.88, 0.92, 0.98, 0.96], "left", 0.2);
+        // Right Column: Clean Android Story Stream
+        GaugeComponents.appendText(buf, typeface, "Top stories for you", 796.0, 114.0, 11.4, [0.86, 0.89, 0.95, 0.94], "left", 0.1);
         for (let idx = 0; idx < 4; idx++)
         {
             const storyCmd = HmiCommand.FeedSelectStory0 + idx;
-            const rowCy    = 200.0 + idx * 126.0;
+            const rowCy    = 190.0 + idx * 124.0;
             const selected = (idx === storyIdx);
             const hovered  = (config.hoveredCommand === storyCmd);
 
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, storyCmd, 1022.0, rowCy, 460.0, 112.0);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, storyCmd, 1022.0, rowCy, 460.0, 108.0);
             GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-                centerX: 1022.0, centerY: rowCy, widthPx: 460.0, heightPx: 112.0, cornerRadiusPx: 22.0,
-                outlineThicknessPx: selected ? 1.6 : (hovered ? 1.0 : 0.0),
-                primaryTint: selected ? [0.13, 0.18, 0.28, 0.98] : (hovered ? [0.12, 0.15, 0.22, 0.98] : [0.095, 0.114, 0.158, 0.96]),
-                secondaryTint: selected ? accent : [0.095, 0.114, 0.158, 0.96],
-                elevatedShadow: selected,
+                centerX: 1022.0, centerY: rowCy, widthPx: 460.0, heightPx: 108.0, cornerRadiusPx: 16.0,
+                outlineThicknessPx: selected ? 1.4 : 1.0,
+                primaryTint: selected ? [0.115, 0.138, 0.185, 0.98] : (hovered ? [0.105, 0.116, 0.145, 0.98] : [0.084, 0.090, 0.108, 0.96]),
+                secondaryTint: selected ? accent : [1.0, 1.0, 1.0, 0.065],
+                elevatedShadow: false,
             });
-            GraphicalInterfaceWidgets.appendEditorialCoverIllustration(buf, 850.0, rowCy, 86.0, 80.0, idx, accent);
-            GaugeComponents.appendText(buf, typeface, kEditorialArticles[idx].categoryTag, 908.0, rowCy - 24.0, 11.5, accent, "left", 0.2);
-            GaugeComponents.appendText(buf, typeface, kEditorialArticles[idx].shortListTitle, 908.0, rowCy + 2.0, 13.5, [0.95, 0.97, 1.0, 1.0], "left", 0.1);
-            GaugeComponents.appendText(buf, typeface, kEditorialArticles[idx].readTimeTag, 908.0, rowCy + 26.0, 11.5, [0.60, 0.68, 0.80, 0.90], "left", 0.1);
+            GraphicalInterfaceWidgets.appendEditorialCoverIllustration(buf, 848.0, rowCy, 82.0, 76.0, idx, accent);
+            GaugeComponents.appendText(buf, typeface, kEditorialArticles[idx].categoryTag, 902.0, rowCy - 22.0, 9.4, accent, "left", 0.1);
+            GaugeComponents.appendText(buf, typeface, kEditorialArticles[idx].shortListTitle, 902.0, rowCy + 0.0, 10.8, [0.94, 0.96, 0.99, 1.0], "left", 0.08);
+            GaugeComponents.appendText(buf, typeface, kEditorialArticles[idx].readTimeTag, 902.0, rowCy + 20.0, 9.2, [0.58, 0.63, 0.72, 0.88], "left", 0.08);
         }
     }
 
     encodeApplicationMarketPage(buf, typeface, config, accent)
     {
         GraphicalInterfaceWidgets.appendApplicationTopBar(
-            buf, this.hitRegions, typeface, 28.0, 48.0, 420.0, "Play Store", "",
+            buf, this.hitRegions, typeface, 28.0, 44.0, 1224.0, "Play Store", "",
             config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
 
         GraphicalInterfaceWidgets.appendSearchFieldCapsule(
-            buf, null, typeface, HmiCommand.None, 494.0, 72.0, 368.0, 40.0, "Search Android apps & games", false);
+            buf, null, typeface, HmiCommand.None, 460.0, 64.0, 340.0, 34.0, "Search apps & games", false);
 
         GraphicalInterfaceWidgets.appendFilterChip(
             buf, this.hitRegions, typeface, HmiCommand.MarketFilterAll,
-            796.0, 72.0, 144.0, 38.0, "Top charts",
+            794.0, 64.0, 124.0, 30.0, "Top charts",
             config.marketCategoryIndex === 0, config.hoveredCommand === HmiCommand.MarketFilterAll, accent);
         GraphicalInterfaceWidgets.appendFilterChip(
             buf, this.hitRegions, typeface, HmiCommand.MarketFilterDriving,
-            960.0, 72.0, 160.0, 38.0, "Driving & HUD",
+            936.0, 64.0, 136.0, 30.0, "Driving & HUD",
             config.marketCategoryIndex === 1, config.hoveredCommand === HmiCommand.MarketFilterDriving, accent);
         GraphicalInterfaceWidgets.appendFilterChip(
             buf, this.hitRegions, typeface, HmiCommand.MarketFilterMedia,
-            1140.0, 72.0, 168.0, 38.0, "Media & audio",
+            1090.0, 64.0, 142.0, 30.0, "Media & audio",
             config.marketCategoryIndex === 2, config.hoveredCommand === HmiCommand.MarketFilterMedia, accent);
 
         // Featured Editors' Choice Banner
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 640.0, centerY: 170.0, widthPx: 1224.0, heightPx: 124.0, cornerRadiusPx: 26.0,
-            primaryTint: [0.08, 0.24, 0.38, 0.98], secondaryTint: [0.06, 0.14, 0.26, 0.98],
+            centerX: 640.0, centerY: 164.0, widthPx: 1224.0, heightPx: 112.0, cornerRadiusPx: 18.0,
+            primaryTint: [0.082, 0.140, 0.210, 0.98], secondaryTint: [1.0, 1.0, 1.0, 0.08],
         });
         GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, null, typeface, HmiCommand.None, {
-            centerX: 94.0, centerY: 170.0, dimensionPx: 76.0, motif: ApplicationIconMotif.HeadphoneAudio,
+            centerX: 88.0, centerY: 164.0, dimensionPx: 64.0, motif: ApplicationIconMotif.HeadphoneAudio,
         });
-        GaugeComponents.appendText(buf, typeface, "Editors' Choice  |  Spatial Cabin Audio", 152.0, 136.0, 12.5, [0.44, 0.88, 0.98, 0.96], "left", 0.3);
-        GaugeComponents.appendText(buf, typeface, "Tidal Lossless HiFi  —  24-bit Studio Masters", 152.0, 168.0, 20.0, [0.97, 0.99, 1.0, 1.0], "left", 0.2);
-        GaugeComponents.appendText(buf, typeface, "Stream uncompressed FLAC & Dolby Atmos directly to the 24-channel soundstage.", 152.0, 198.0, 13.0, [0.76, 0.85, 0.95, 0.92], "left", 0.15);
+        GaugeComponents.appendText(buf, typeface, "Editors' Choice  ·  Spatial Cabin Audio", 138.0, 136.0, 9.8, [0.48, 0.86, 0.98, 0.94], "left", 0.12);
+        GaugeComponents.appendText(buf, typeface, "Tidal Lossless HiFi — 24-bit Studio Masters", 138.0, 162.0, 14.5, [0.96, 0.98, 1.0, 1.0], "left", 0.1);
+        GaugeComponents.appendText(buf, typeface, "Stream uncompressed FLAC & Dolby Atmos directly to the 24-channel soundstage.", 138.0, 186.0, 10.2, [0.74, 0.80, 0.90, 0.90], "left", 0.08);
 
         const tidalInstalled   = (config.marketInstalledMask & (1 << 1)) !== 0;
         const tidalDownloading = (config.marketDownloadingSlot === 1);
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.MarketTriggerSlot1, {
-            centerX: 1154.0, centerY: 170.0, widthPx: 132.0, heightPx: 44.0,
+            centerX: 1168.0, centerY: 164.0, widthPx: 112.0, heightPx: 34.0,
             labelText: tidalInstalled ? "Open" : (tidalDownloading ? "Installing..." : "Install"),
             filledPrimary: !tidalDownloading,
             hoveredFocus: config.hoveredCommand === HmiCommand.MarketTriggerSlot1,
-            accentTint: tidalInstalled ? accent : [0.22, 0.84, 0.62, 1.0],
+            accentTint: tidalInstalled ? accent : [0.20, 0.80, 0.58, 1.0], textScalePx: 10.4,
         });
 
         // 6-Package Grid
@@ -1746,44 +1841,44 @@ export class CenterConsoleHmiEncoder
             const col     = idx % 2;
             const row     = Math.floor(idx / 2);
             const cardCx  = 326.0 + col * 628.0;
-            const cardCy  = 306.0 + row * 128.0;
+            const cardCy  = 296.0 + row * 124.0;
             const slotCmd = HmiCommand.MarketTriggerSlot0 + slot;
 
             const installed   = (config.marketInstalledMask & (1 << slot)) !== 0;
             const downloading = (config.marketDownloadingSlot === slot);
 
             GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-                centerX: cardCx, centerY: cardCy, widthPx: 596.0, heightPx: 110.0, cornerRadiusPx: 24.0,
-                primaryTint: [0.096, 0.116, 0.162, 0.97], secondaryTint: [0.080, 0.098, 0.138, 0.97],
+                centerX: cardCx, centerY: cardCy, widthPx: 596.0, heightPx: 104.0, cornerRadiusPx: 16.0,
+                primaryTint: [0.084, 0.090, 0.108, 0.98], secondaryTint: [1.0, 1.0, 1.0, 0.065],
             });
             GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, this.hitRegions, typeface, slotCmd, {
-                centerX: cardCx - 240.0, centerY: cardCy, dimensionPx: 68.0, motif: pkg.iconMotif,
+                centerX: cardCx - 242.0, centerY: cardCy, dimensionPx: 56.0, motif: pkg.iconMotif,
             });
-            GaugeComponents.appendText(buf, typeface, pkg.titleText, cardCx - 186.0, cardCy - 20.0, 16.0, [0.96, 0.98, 1.0, 1.0], "left", 0.2);
-            GaugeComponents.appendText(buf, typeface, pkg.developerText, cardCx - 186.0, cardCy + 4.0, 12.5, [0.64, 0.72, 0.84, 0.92], "left", 0.15);
+            GaugeComponents.appendText(buf, typeface, pkg.titleText, cardCx - 196.0, cardCy - 18.0, 11.8, [0.95, 0.97, 1.0, 1.0], "left", 0.1);
+            GaugeComponents.appendText(buf, typeface, pkg.developerText, cardCx - 196.0, cardCy + 2.0, 9.6, [0.60, 0.65, 0.74, 0.90], "left", 0.08);
 
             if (downloading)
             {
                 GraphicalInterfaceWidgets.appendContinuousSlider(buf, {
-                    centerX: cardCx - 92.0, centerY: cardCy + 30.0, trackWidthPx: 184.0,
+                    centerX: cardCx - 104.0, centerY: cardCy + 24.0, trackWidthPx: 184.0,
                     normalizedFraction01: config.marketDownloadProgress01,
-                    activeTrackTint: [0.24, 0.86, 0.64, 1.0],
+                    activeTrackTint: [0.22, 0.82, 0.60, 1.0],
                 });
             }
             else
             {
-                GaugeComponents.appendText(buf, typeface, pkg.ratingSizeText, cardCx - 186.0, cardCy + 28.0, 12.0, [0.74, 0.80, 0.90, 0.92], "left", 0.15);
-                GraphicalInterfaceWidgets.appendRatingStarGraphic(buf, cardCx - 157.0, cardCy + 28.0, 5.6, [1.00, 0.78, 0.22, 1.0]);
+                GaugeComponents.appendText(buf, typeface, pkg.ratingSizeText, cardCx - 196.0, cardCy + 22.0, 9.4, [0.68, 0.74, 0.84, 0.90], "left", 0.08);
+                GraphicalInterfaceWidgets.appendRatingStarGraphic(buf, cardCx - 172.0, cardCy + 22.0, 4.6, [1.00, 0.78, 0.22, 1.0]);
             }
 
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, slotCmd, {
-                centerX: cardCx + 224.0, centerY: cardCy, widthPx: 114.0, heightPx: 40.0,
+                centerX: cardCx + 232.0, centerY: cardCy, widthPx: 96.0, heightPx: 32.0,
                 labelText: installed ? "Open" : (downloading ? `${Math.round(config.marketDownloadProgress01 * 100)}%` : "Install"),
                 filledPrimary: !installed && !downloading,
                 selectedActive: installed,
                 hoveredFocus: config.hoveredCommand === slotCmd,
-                accentTint: installed ? accent : [0.20, 0.82, 0.58, 1.0],
-                textScalePx: 13.0,
+                accentTint: installed ? accent : [0.20, 0.80, 0.58, 1.0],
+                textScalePx: 10.2,
             });
         }
     }
@@ -1935,11 +2030,11 @@ export class CenterConsoleHmiEncoder
 
     encodeRecentAppsOverviewPage(buf, typeface, config, accent)
     {
-        GaugeComponents.appendText(buf, typeface, "Recent applications", 640.0, 82.0, 19.0, [0.95, 0.97, 1.0, 1.0], "center", 0.2);
+        GaugeComponents.appendText(buf, typeface, "Recent applications", 640.0, 74.0, 14.0, [0.94, 0.96, 0.99, 1.0], "center", 0.12);
 
         const recents = [
             { cmd: HmiCommand.LaunchCarCustomizerApp,  motif: ApplicationIconMotif.VehicleSliders,  title: "Car settings", subtitle: "Lights, air suspension & cabin seats" },
-            { cmd: HmiCommand.LaunchEditorialFeedApp,  motif: ApplicationIconMotif.EditorialLayers, title: "Discover",     subtitle: "Engineering & automotive magazine" },
+            { cmd: HmiCommand.LaunchMessagingApp,      motif: ApplicationIconMotif.MessengerBubble, title: "Messenger",    subtitle: "Scrollable chats, calls & media" },
             { cmd: HmiCommand.LaunchApplicationMarket, motif: ApplicationIconMotif.PrismMarket,     title: "Play Store",   subtitle: "Android automotive apps & media" },
             { cmd: HmiCommand.LaunchArcadeGameApp,     motif: ApplicationIconMotif.ArcadeGamepad,   title: "Apex GT Rush", subtitle: "3-lane highway arcade racer" },
         ];
@@ -1948,32 +2043,32 @@ export class CenterConsoleHmiEncoder
             const col   = i % 2;
             const row   = Math.floor(i / 2);
             const cx    = 360.0 + col * 560.0;
-            const cy    = 236.0 + row * 224.0;
+            const cy    = 230.0 + row * 218.0;
             const r     = recents[i];
             const hover = config.hoveredCommand === r.cmd;
 
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, r.cmd, cx, cy, 520.0, 196.0);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, r.cmd, cx, cy, 516.0, 188.0);
             GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-                centerX: cx, centerY: cy, widthPx: 520.0, heightPx: 196.0, cornerRadiusPx: 26.0,
-                outlineThicknessPx: hover ? 1.6 : 0.0,
-                primaryTint: hover ? [0.13, 0.16, 0.23, 0.98] : [0.098, 0.118, 0.165, 0.96],
-                secondaryTint: hover ? accent : [0.080, 0.096, 0.136, 0.98],
+                centerX: cx, centerY: cy, widthPx: 516.0, heightPx: 188.0, cornerRadiusPx: 18.0,
+                outlineThicknessPx: hover ? 1.4 : 1.0,
+                primaryTint: hover ? [0.12, 0.135, 0.175, 0.98] : [0.088, 0.096, 0.118, 0.96],
+                secondaryTint: hover ? accent : [0.082, 0.090, 0.110, 0.98],
             });
             GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, null, typeface, HmiCommand.None, {
-                centerX: cx - 206.0, centerY: cy - 38.0, dimensionPx: 58.0, motif: r.motif,
+                centerX: cx - 208.0, centerY: cy - 40.0, dimensionPx: 48.0, motif: r.motif,
             });
-            GaugeComponents.appendText(buf, typeface, r.title, cx - 160.0, cy - 48.0, 18.0, [0.97, 0.98, 1.0, 1.0], "left", 0.2);
-            GaugeComponents.appendText(buf, typeface, r.subtitle, cx - 160.0, cy - 22.0, 13.0, [0.66, 0.74, 0.86, 0.92], "left", 0.15);
+            GaugeComponents.appendText(buf, typeface, r.title, cx - 168.0, cy - 48.0, 12.6, [0.96, 0.97, 0.99, 1.0], "left", 0.1);
+            GaugeComponents.appendText(buf, typeface, r.subtitle, cx - 168.0, cy - 28.0, 9.8, [0.58, 0.63, 0.72, 0.90], "left", 0.08);
 
             GaugeComponents.appendRoundedPanel(buf, {
-                centerX: cx, centerY: cy + 44.0, widthPx: 472.0, heightPx: 72.0, cornerRadiusPx: 16.0, gradientMode: 1.0,
-                primaryColor: [0.13 + 0.03 * i, 0.18, 0.28, 0.90], secondaryColor: [0.07, 0.10, 0.16, 0.92],
+                centerX: cx, centerY: cy + 40.0, widthPx: 472.0, heightPx: 68.0, cornerRadiusPx: 12.0, gradientMode: 1.0,
+                primaryColor: [0.11 + 0.02 * i, 0.13, 0.18, 0.90], secondaryColor: [0.07, 0.08, 0.11, 0.92],
             });
-            GaugeComponents.appendText(buf, typeface, "Tap to resume", cx + 212.0, cy + 44.0, 12.5, accent, "right", 0.2);
+            GaugeComponents.appendText(buf, typeface, "Tap to resume", cx + 216.0, cy + 40.0, 9.8, accent, "right", 0.1);
         }
 
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.OpenAppLauncherGrid, {
-            centerX: 640.0, centerY: 608.0, widthPx: 168.0, heightPx: 42.0,
+            centerX: 640.0, centerY: 604.0, widthPx: 148.0, heightPx: 36.0,
             labelText: "Return Home", hoveredFocus: config.hoveredCommand === HmiCommand.OpenAppLauncherGrid, accentTint: accent,
         });
     }
@@ -2135,7 +2230,7 @@ export class CenterConsoleHmiEncoder
             config.hoveredCommand === HmiCommand.DriverTempDown,
             config.hoveredCommand === HmiCommand.DriverTempUp,
             accent);
-        GaugeComponents.appendText(buf, typeface, "Driver zone", 178.0, 444.0, 13.5, [0.72, 0.76, 0.84, 0.90], "center");
+        GaugeComponents.appendText(buf, typeface, "Driver zone", 178.0, 442.0, 10.6, [0.70, 0.75, 0.82, 0.90], "center");
 
         GraphicalInterfaceWidgets.appendSeatClimateMedallion(
             buf, this.hitRegions, typeface, 1102.0, 316.0, 96.0,
@@ -2144,20 +2239,20 @@ export class CenterConsoleHmiEncoder
             config.hoveredCommand === HmiCommand.PassengerTempDown,
             config.hoveredCommand === HmiCommand.PassengerTempUp,
             accent);
-        GaugeComponents.appendText(buf, typeface, "Passenger zone", 1102.0, 444.0, 13.5, [0.72, 0.76, 0.84, 0.90], "center");
+        GaugeComponents.appendText(buf, typeface, "Passenger zone", 1102.0, 442.0, 10.6, [0.70, 0.75, 0.82, 0.90], "center");
 
-        appendRowSettingContainer(buf, typeface, 640.0, 566.0, 1224.0, 120.0, "HEPA cabin filtration & seat warmth", "Tap (-)/(+) on either seat dial or toggle heated bolsters");
+        appendRowSettingContainer(buf, typeface, 640.0, 566.0, 1224.0, 92.0, "HEPA cabin filtration & seat warmth", "Tap (-)/(+) on either seat dial or toggle heated bolsters");
         const controls = [
-            { cmd: HmiCommand.ToggleSeatHeatLeft,  cx: 756.0,  w: 156.0, label: "Driver seat heat", on: config.driverSeatHeatLevel > 0, fill: false },
-            { cmd: HmiCommand.ToggleSeatHeatRight, cx: 932.0,  w: 156.0, label: "Pass seat heat",   on: config.passengerSeatHeatLevel > 0, fill: false },
-            { cmd: HmiCommand.FanSpeedStep,        cx: 1122.0, w: 176.0, label: `Blower (${config.blowerFanLevel})`, on: false, fill: true },
+            { cmd: HmiCommand.ToggleSeatHeatLeft,  cx: 790.0,  w: 138.0, label: "Driver seat heat", on: config.driverSeatHeatLevel > 0, fill: false },
+            { cmd: HmiCommand.ToggleSeatHeatRight, cx: 946.0,  w: 138.0, label: "Pass seat heat",   on: config.passengerSeatHeatLevel > 0, fill: false },
+            { cmd: HmiCommand.FanSpeedStep,        cx: 1122.0, w: 152.0, label: `Blower (${config.blowerFanLevel})`, on: false, fill: true },
         ];
         for (const c of controls)
         {
             GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, c.cmd, {
-                centerX: c.cx, centerY: 566.0, widthPx: c.w, heightPx: 42.0,
+                centerX: c.cx, centerY: 566.0, widthPx: c.w, heightPx: 34.0,
                 labelText: c.label, selectedActive: c.on, filledPrimary: c.fill,
-                hoveredFocus: config.hoveredCommand === c.cmd, accentTint: accent, textScalePx: 13.0,
+                hoveredFocus: config.hoveredCommand === c.cmd, accentTint: accent, textScalePx: 10.2,
             });
         }
     }
@@ -2165,24 +2260,24 @@ export class CenterConsoleHmiEncoder
     encodeCameraTelemetryPage(buf, typeface, reading, config, accent)
     {
         GraphicalInterfaceWidgets.appendApplicationTopBar(
-            buf, this.hitRegions, typeface, 28.0, 48.0, 1224.0,
-            "Cameras & Parktronic", "3D ControlVehicle optics & concentric ultrasonic radar",
+            buf, this.hitRegions, typeface, 28.0, 44.0, 1224.0,
+            "Cameras & Parktronic", "3D ControlVehicle optics & ultrasonic radar",
             config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
 
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 212.0, centerY: 376.0, widthPx: 368.0, heightPx: 544.0, cornerRadiusPx: 28.0,
-            primaryTint: [0.078, 0.080, 0.092, 0.98], secondaryTint: [0.050, 0.052, 0.060, 1.0],
+            centerX: 212.0, centerY: 374.0, widthPx: 368.0, heightPx: 538.0, cornerRadiusPx: 18.0,
+            primaryTint: [0.078, 0.082, 0.096, 0.98], secondaryTint: [1.0, 1.0, 1.0, 0.065],
         });
-        GraphicalInterfaceWidgets.appendUltrasonicParkRadar(buf, 212.0, 356.0, 146.0, 0.36, 0.78, true, accent);
-        GaugeComponents.appendText(buf, typeface, "Ultrasonic clearance  |  0.6 m rear", 212.0, 598.0, 12.5, [0.84, 0.86, 0.92, 0.92], "center");
+        GraphicalInterfaceWidgets.appendUltrasonicParkRadar(buf, 212.0, 356.0, 142.0, 0.36, 0.78, true, accent);
+        GaugeComponents.appendText(buf, typeface, "Ultrasonic clearance  ·  0.6 m rear", 212.0, 598.0, 10.2, [0.80, 0.84, 0.90, 0.92], "center");
 
-        GaugeComponents.appendStudioMeshViewport(buf, 834.0, 344.0, 836.0, 456.0, 26.0, false, 0.20);
+        GaugeComponents.appendStudioMeshViewport(buf, 834.0, 340.0, 836.0, 452.0, 18.0, false, 0.20);
         const steerOff = (reading.steeringNormalized ?? 0.0) * 110.0;
         GaugeComponents.appendQuadraticBezier(
-            buf, 644.0, 546.0, 690.0 + steerOff * 0.45, 410.0, 736.0 + steerOff, 290.0,
+            buf, 644.0, 542.0, 690.0 + steerOff * 0.45, 406.0, 736.0 + steerOff, 286.0,
             3.0, accent, [0.98, 0.92, 0.82, 0.55]);
         GaugeComponents.appendQuadraticBezier(
-            buf, 1024.0, 546.0, 978.0 + steerOff * 0.45, 410.0, 932.0 + steerOff, 290.0,
+            buf, 1024.0, 542.0, 978.0 + steerOff * 0.45, 406.0, 932.0 + steerOff, 286.0,
             3.0, accent, [0.98, 0.92, 0.82, 0.55]);
 
         const views = [
@@ -2195,7 +2290,7 @@ export class CenterConsoleHmiEncoder
             const v = views[i];
             GraphicalInterfaceWidgets.appendFilterChip(
                 buf, this.hitRegions, typeface, v.cmd,
-                530.0 + i * 240.0, 614.0, 212.0, 42.0, v.label,
+                554.0 + i * 212.0, 610.0, 184.0, 34.0, v.label,
                 config.cameraSource === v.src, config.hoveredCommand === v.cmd, accent);
         }
     }
@@ -2241,7 +2336,7 @@ export class CenterConsoleHmiEncoder
             labelText: ">|", hoveredFocus: config.hoveredCommand === HmiCommand.MediaNextTrack, accentTint: accent,
         });
 
-        GaugeComponents.appendText(buf, typeface, `${track.title}  -  ${track.artist}`, 436.0, 372.0, 17.5, [0.96, 0.97, 0.99, 1.0], "center");
+        GaugeComponents.appendText(buf, typeface, `${track.title}  -  ${track.artist}`, 436.0, 372.0, 12.6, [0.95, 0.96, 0.99, 1.0], "center", 0.1);
         GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.SliderMediaProgressScrub, 436.0, 398.0, 280.0, 28.0);
         GaugeComponents.appendOrientedBar(buf, 296.0, 398.0, 576.0, 398.0, 1.4, [0.24, 0.25, 0.29, 0.90], 0.0);
         GaugeComponents.appendOrientedBar(buf, 296.0, 398.0, 296.0 + 280.0 * (config.mediaTrackProgress01 ?? 0.38), 398.0, 2.0, [0.97, 0.98, 1.0, 1.0], 0.0);
@@ -2273,31 +2368,31 @@ export class CenterConsoleHmiEncoder
 
         // Right: FM Digital Radio Tuner
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 1058.0, centerY: 374.0, widthPx: 388.0, heightPx: 540.0, cornerRadiusPx: 28.0,
-            primaryTint: [0.082, 0.085, 0.098, 0.98], secondaryTint: [0.052, 0.054, 0.064, 1.0],
+            centerX: 1058.0, centerY: 374.0, widthPx: 388.0, heightPx: 536.0, cornerRadiusPx: 18.0,
+            primaryTint: [0.082, 0.086, 0.100, 0.98], secondaryTint: [1.0, 1.0, 1.0, 0.065],
         });
         GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, null, typeface, HmiCommand.None, {
-            centerX: 1058.0, centerY: 196.0, dimensionPx: 76.0, motif: ApplicationIconMotif.RadioDial,
+            centerX: 1058.0, centerY: 196.0, dimensionPx: 64.0, motif: ApplicationIconMotif.RadioDial,
         });
         GaugeComponents.appendText(
             buf, typeface, `${config.radioFrequencyMhz.toFixed(1)} MHz`,
-            1058.0, 294.0, 38.0, [0.98, 0.99, 1.0, 1.0], "center", 0.4);
-        GaugeComponents.appendText(buf, typeface, "DAB+ Digital  |  Frontier Lounge FM", 1058.0, 344.0, 13.5, accent, "center", 0.2);
+            1058.0, 286.0, 28.0, [0.97, 0.98, 1.0, 1.0], "center", 0.2);
+        GaugeComponents.appendText(buf, typeface, "DAB+ Digital  ·  Frontier Lounge FM", 1058.0, 326.0, 10.4, accent, "center", 0.1);
 
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.RadioStepStationDown, {
-            centerX: 974.0, centerY: 424.0, widthPx: 138.0, heightPx: 46.0,
-            labelText: "<  Seek", hoveredFocus: config.hoveredCommand === HmiCommand.RadioStepStationDown, accentTint: accent,
+            centerX: 980.0, centerY: 404.0, widthPx: 120.0, heightPx: 36.0,
+            labelText: "<  Seek", hoveredFocus: config.hoveredCommand === HmiCommand.RadioStepStationDown, accentTint: accent, textScalePx: 10.4,
         });
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.RadioStepStationUp, {
-            centerX: 1142.0, centerY: 424.0, widthPx: 138.0, heightPx: 46.0,
-            labelText: "Seek  >", hoveredFocus: config.hoveredCommand === HmiCommand.RadioStepStationUp, accentTint: accent,
+            centerX: 1136.0, centerY: 404.0, widthPx: 120.0, heightPx: 36.0,
+            labelText: "Seek  >", hoveredFocus: config.hoveredCommand === HmiCommand.RadioStepStationUp, accentTint: accent, textScalePx: 10.4,
         });
     }
 
     encodeAppearanceThemePage(buf, typeface, config, accent)
     {
         GraphicalInterfaceWidgets.appendApplicationTopBar(
-            buf, this.hitRegions, typeface, 28.0, 48.0, 1224.0,
+            buf, this.hitRegions, typeface, 28.0, 44.0, 1224.0,
             "Wallpaper & style", "Material You dynamic palette & instrument cluster dial",
             config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
 
@@ -2307,99 +2402,99 @@ export class CenterConsoleHmiEncoder
             const cmd = HmiCommand.ThemeSelectCluster0 + i;
             const cx  = 164.0 + i * 238.0;
             const sel = config.clusterTheme === i;
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, cmd, cx, 260.0, 220.0, 240.0);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, cmd, cx, 252.0, 220.0, 228.0);
             GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-                centerX: cx, centerY: 260.0, widthPx: 220.0, heightPx: 240.0, cornerRadiusPx: 24.0,
-                outlineThicknessPx: sel ? 2.0 : 0.0,
-                primaryTint: sel ? [0.14, 0.19, 0.29, 0.98] : [0.095, 0.115, 0.16, 0.96],
-                secondaryTint: sel ? accent : [0.08, 0.095, 0.135, 0.96],
+                centerX: cx, centerY: 252.0, widthPx: 220.0, heightPx: 228.0, cornerRadiusPx: 18.0,
+                outlineThicknessPx: sel ? 1.6 : 1.0,
+                primaryTint: sel ? [0.115, 0.140, 0.190, 0.98] : [0.084, 0.090, 0.108, 0.98],
+                secondaryTint: sel ? accent : [1.0, 1.0, 1.0, 0.065],
             });
             GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, null, typeface, HmiCommand.None, {
-                centerX: cx, centerY: 218.0, dimensionPx: 68.0, motif: ApplicationIconMotif.ChronoGauge,
+                centerX: cx, centerY: 214.0, dimensionPx: 58.0, motif: ApplicationIconMotif.ChronoGauge,
             });
-            GaugeComponents.appendText(buf, typeface, clusterNames[i], cx, 296.0, 14.5, [0.96, 0.98, 1.0, 1.0], "center", 0.2);
+            GaugeComponents.appendText(buf, typeface, clusterNames[i], cx, 284.0, 11.6, [0.95, 0.97, 1.0, 1.0], "center", 0.1);
             GaugeComponents.appendText(
                 buf, typeface, sel ? "Active cluster" : "Tap to apply",
-                cx, 326.0, 12.5, sel ? accent : [0.60, 0.68, 0.80, 0.9], "center", 0.2);
+                cx, 308.0, 9.6, sel ? accent : [0.58, 0.64, 0.74, 0.90], "center", 0.08);
         }
 
-        appendRowSettingContainer(buf, typeface, 640.0, 468.0, 1224.0, 92.0, "Material You dynamic color", "Applies across Android status pills, switches, sliders & cabin LEDs");
+        appendRowSettingContainer(buf, typeface, 640.0, 454.0, 1224.0, 80.0, "Material You dynamic color", "Applies across Android status pills, switches, sliders & cabin LEDs");
         for (let sw = 0; sw < 5; sw++)
         {
             const swCmd  = HmiCommand.SelectAmbientSwatch0 + sw;
             const swTint = GraphicalInterfaceWidgets.queryAmbientAccentTint(sw);
-            const swCx   = 920.0 + sw * 68.0;
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, swCmd, swCx, 468.0, 54.0, 54.0);
+            const swCx   = 944.0 + sw * 60.0;
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, swCmd, swCx, 454.0, 48.0, 48.0);
             if (config.cabinAmbientColorIndex === sw)
             {
                 GaugeComponents.appendCircularArc(buf, {
-                    centerX: swCx, centerY: 468.0, innerRadiusPx: 21.0, outerRadiusPx: 24.0,
+                    centerX: swCx, centerY: 454.0, innerRadiusPx: 18.0, outerRadiusPx: 20.5,
                     startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false,
                     startColor: [0.97, 0.99, 1.0, 1.0], endColor: [0.97, 0.99, 1.0, 1.0],
                 });
             }
             GaugeComponents.appendRoundedPanel(buf, {
-                centerX: swCx, centerY: 468.0, widthPx: 36.0, heightPx: 36.0, cornerRadiusPx: 18.0,
+                centerX: swCx, centerY: 454.0, widthPx: 30.0, heightPx: 30.0, cornerRadiusPx: 15.0,
                 primaryColor: swTint, secondaryColor: swTint,
             });
         }
 
         GraphicalInterfaceWidgets.appendCommandCapsule(buf, this.hitRegions, typeface, HmiCommand.ThemeCycleDashWidgets, {
-            centerX: 640.0, centerY: 598.0, widthPx: 320.0, heightPx: 46.0,
+            centerX: 640.0, centerY: 572.0, widthPx: 268.0, heightPx: 36.0,
             labelText: "Cycle passenger dashboard complication",
-            hoveredFocus: config.hoveredCommand === HmiCommand.ThemeCycleDashWidgets, accentTint: accent,
+            hoveredFocus: config.hoveredCommand === HmiCommand.ThemeCycleDashWidgets, accentTint: accent, textScalePx: 10.4,
         });
     }
 
     encodeTelemetryStoragePage(buf, typeface, reading, config, accent)
     {
         GraphicalInterfaceWidgets.appendApplicationTopBar(
-            buf, this.hitRegions, typeface, 28.0, 48.0, 1224.0,
-            "Files & drive recorder", "NVMe dashcam clips & telemetry logs  (164 GB free of 256 GB)",
+            buf, this.hitRegions, typeface, 28.0, 44.0, 1224.0,
+            "Files & drive recorder", "NVMe clips & telemetry logs  ·  164 GB free of 256 GB",
             config.hoveredCommand === HmiCommand.AndroidNavigateBack, HmiCommand.AndroidNavigateBack, accent);
 
         const files = [
-            { name: "Alpine_Pass_HDR_FrontCam.mp4",    meta: "4K 60fps HEVC  |  1.84 GB  |  Today 10:18" },
-            { name: "Telemetry_Session_Stint01.csv",   meta: "100 Hz CAN-FD  |  42 MB    |  Today 09:54" },
-            { name: "Lossless_Cabin_Playlist.flac",    meta: "24-bit 96 kHz  |  612 MB   |  Nov 29" },
-            { name: "Surround_Sentry_Event_04.mp4",    meta: "4-Cam Ring     |  920 MB   |  Nov 28" },
-            { name: "Custom_Cluster_Profile_GT.json",  meta: "Theme Preset   |  18 KB    |  Nov 27" },
+            { name: "Alpine_Pass_HDR_FrontCam.mp4",    meta: "4K 60fps HEVC  ·  1.84 GB  ·  Today 10:18" },
+            { name: "Telemetry_Session_Stint01.csv",   meta: "100 Hz CAN-FD  ·  42 MB    ·  Today 09:54" },
+            { name: "Lossless_Cabin_Playlist.flac",    meta: "24-bit 96 kHz  ·  612 MB   ·  Nov 29" },
+            { name: "Surround_Sentry_Event_04.mp4",    meta: "4-Cam Ring     ·  920 MB   ·  Nov 28" },
+            { name: "Custom_Cluster_Profile_GT.json",  meta: "Theme Preset   ·  18 KB    ·  Nov 27" },
         ];
         for (let i = 0; i < 5; i++)
         {
             const cmd = HmiCommand.StorageSelectSlot0 + i;
-            const cy  = 160.0 + i * 96.0;
+            const cy  = 154.0 + i * 94.0;
             const sel = (config.storageSelectedIndex % 5) === i;
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, cmd, 434.0, cy, 812.0, 82.0);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, cmd, 434.0, cy, 812.0, 78.0);
             GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-                centerX: 434.0, centerY: cy, widthPx: 812.0, heightPx: 82.0, cornerRadiusPx: 20.0,
-                outlineThicknessPx: sel ? 1.6 : 0.0,
-                primaryTint: sel ? [0.13, 0.18, 0.28, 0.98] : [0.095, 0.115, 0.16, 0.96],
-                secondaryTint: sel ? accent : [0.08, 0.095, 0.135, 0.96],
+                centerX: 434.0, centerY: cy, widthPx: 812.0, heightPx: 78.0, cornerRadiusPx: 16.0,
+                outlineThicknessPx: sel ? 1.4 : 1.0,
+                primaryTint: sel ? [0.115, 0.140, 0.190, 0.98] : [0.084, 0.090, 0.108, 0.98],
+                secondaryTint: sel ? accent : [1.0, 1.0, 1.0, 0.065],
                 elevatedShadow: false,
             });
             GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, null, typeface, HmiCommand.None, {
-                centerX: 82.0, centerY: cy, dimensionPx: 50.0, motif: ApplicationIconMotif.FolderDirectory,
+                centerX: 78.0, centerY: cy, dimensionPx: 44.0, motif: ApplicationIconMotif.FolderDirectory,
             });
-            GaugeComponents.appendText(buf, typeface, files[i].name, 126.0, cy - 12.0, 15.0, [0.96, 0.98, 1.0, 1.0], "left", 0.2);
-            GaugeComponents.appendText(buf, typeface, files[i].meta, 126.0, cy + 14.0, 12.0, [0.64, 0.72, 0.84, 0.92], "left", 0.15);
+            GaugeComponents.appendText(buf, typeface, files[i].name, 118.0, cy - 10.0, 11.4, [0.95, 0.97, 1.0, 1.0], "left", 0.1);
+            GaugeComponents.appendText(buf, typeface, files[i].meta, 118.0, cy + 10.0, 9.5, [0.60, 0.66, 0.76, 0.90], "left", 0.08);
         }
 
         const selIdx = config.storageSelectedIndex % 5;
         GraphicalInterfaceWidgets.appendSurfaceContainer(buf, {
-            centerX: 1056.0, centerY: 352.0, widthPx: 392.0, heightPx: 468.0, cornerRadiusPx: 26.0,
-            primaryTint: [0.095, 0.115, 0.162, 0.98], secondaryTint: [0.075, 0.092, 0.132, 0.98],
+            centerX: 1056.0, centerY: 344.0, widthPx: 392.0, heightPx: 454.0, cornerRadiusPx: 18.0,
+            primaryTint: [0.084, 0.090, 0.108, 0.98], secondaryTint: [1.0, 1.0, 1.0, 0.065],
         });
         GraphicalInterfaceWidgets.appendSquircleApplicationIcon(buf, null, typeface, HmiCommand.None, {
-            centerX: 1056.0, centerY: 208.0, dimensionPx: 84.0, motif: ApplicationIconMotif.FolderDirectory,
+            centerX: 1056.0, centerY: 204.0, dimensionPx: 68.0, motif: ApplicationIconMotif.FolderDirectory,
         });
-        GaugeComponents.appendText(buf, typeface, files[selIdx].name, 1056.0, 286.0, 14.0, [0.96, 0.98, 1.0, 1.0], "center", 0.15);
-        GaugeComponents.appendText(buf, typeface, files[selIdx].meta, 1056.0, 318.0, 12.0, accent, "center", 0.15);
+        GaugeComponents.appendText(buf, typeface, files[selIdx].name, 1056.0, 276.0, 11.2, [0.95, 0.97, 1.0, 1.0], "center", 0.1);
+        GaugeComponents.appendText(buf, typeface, files[selIdx].meta, 1056.0, 302.0, 9.6, accent, "center", 0.08);
         GraphicalInterfaceWidgets.appendContinuousSlider(buf, {
-            centerX: 1056.0, centerY: 424.0, trackWidthPx: 312.0,
+            centerX: 1056.0, centerY: 412.0, trackWidthPx: 296.0,
             normalizedFraction01: 0.36, activeTrackTint: accent,
         });
-        GaugeComponents.appendText(buf, typeface, "NVMe storage: 92 GB used  |  164 GB free", 1056.0, 462.0, 12.5, [0.68, 0.76, 0.88, 0.92], "center", 0.15);
+        GaugeComponents.appendText(buf, typeface, "NVMe storage: 92 GB used  ·  164 GB free", 1056.0, 444.0, 9.8, [0.64, 0.70, 0.80, 0.90], "center", 0.08);
     }
 
     encodeMessagingChatPage(buf, typeface, reading, config)
@@ -2524,28 +2619,66 @@ export class CenterConsoleHmiEncoder
               m0:  "Holding a 42-degree slip angle through all four zones.",
               m1:  "Bet you can't beat my 6x combo chain tonight.",
               m2:  "Send a screenshot if you top the leaderboard!" },
+            { title: "Elena Vance",         fullTitle: "Elena Vance",          preview: "Track day photos ready - 1h",    a: 2, b: 2, group: false, online: true,
+              top: "Just exported the raw sunset shots from Laguna Seca!",
+              m0:  "The obsidian paint under the golden hour looks surreal.",
+              m1:  "Uploaded the full album to Shared Photos in 4K.",
+              m2:  "Let me know which frame you want for the cluster splash!" },
+            { title: "Track Crew",          fullTitle: "Frontier Track Crew",  preview: "Sam: Pit lane opens at 8 - 2h",  a: 7, b: 3, group: true,  online: true,
+              top: "Pit lane briefing starts promptly at 08:00 sharp!",
+              m0:  "Tyre warmers and 2.4 bar cold pressures are dialed in.",
+              m1:  "Weather radar shows dry tarmac all morning session.",
+              m2:  "Don't forget your telemetry SD cards!" },
+            { title: "Noah Kim",            fullTitle: "Noah Kim",             preview: "Acoustic EQ tuned - 3h",         a: 5, b: 5, group: false, online: false,
+              top: "Finished calibrating the 24-channel headrest EQ curve.",
+              m0:  "Sub-bass rolloff is silky smooth down to 26 Hz now.",
+              m1:  "Navigation prompts stay locked cleanly to the driver.",
+              m2:  "Test it on Midnight City when you get in the car!" },
+            { title: "Sora Takahashi",      fullTitle: "Sora Takahashi",       preview: "Aero map v4 uploaded - 5h",      a: 6, b: 6, group: false, online: true,
+              top: "Active diffuser map v4 is live on the test bench.",
+              m0:  "Rear wing airbrake response is 35 ms faster under trail.",
+              m1:  "Front-to-rear aero balance stays 48/52 above 180 km/h.",
+              m2:  "Ready for canyon validation runs tomorrow!" },
         ];
 
         const selIdx = (config.messengerSelectedThread ?? 3) % threads.length;
         const active = threads[selIdx];
 
+        // Scrollable Thread Directory Viewport (y = 132 .. 588)
+        const threadViewTop = 132.0;
+        const threadViewBot = 588.0;
+        const threadViewH   = threadViewBot - threadViewTop;
+        const threadRowH    = 50.0;
+        const threadTotalH  = threads.length * threadRowH + 8.0;
+        const maxThreadScr  = Math.max(0.0, threadTotalH - threadViewH);
+        config.messengerThreadMaxScrollPx = maxThreadScr;
+        const threadScroll  = Math.max(0.0, Math.min(maxThreadScr, config.messengerThreadScrollPx ?? 0.0));
+        config.messengerThreadScrollPx = threadScroll;
+
+        buf.pushClipRegion(16.0, threadViewTop, 282.0, threadViewBot);
         for (let i = 0; i < threads.length; i++)
         {
-            const rowCy = 158.0 + i * 51.0;
-            const sel   = (i === selIdx);
-            const cmd   = HmiCommand.MessengerSelectThread0 + i;
-            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, cmd, 150.0, rowCy, 264.0, 48.0);
+            const rowCy = threadViewTop + 26.0 + i * threadRowH - threadScroll;
+            if (rowCy < threadViewTop - 30.0 || rowCy > threadViewBot + 30.0) continue;
+            const sel = (i === selIdx);
+            const cmd = (i < 8)
+                ? (HmiCommand.MessengerSelectThread0 + i)
+                : (HmiCommand.MessengerSelectThread8 + (i - 8));
+            if (rowCy >= threadViewTop + 14.0 && rowCy <= threadViewBot - 14.0)
+            {
+                GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, cmd, 146.0, rowCy, 252.0, 46.0);
+            }
 
             if (sel || config.hoveredCommand === cmd)
             {
                 GaugeComponents.appendRoundedPanel(buf, {
-                    centerX: 152.0, centerY: rowCy, widthPx: 264.0, heightPx: 46.0, cornerRadiusPx: 8.0,
+                    centerX: 146.0, centerY: rowCy, widthPx: 252.0, heightPx: 44.0, cornerRadiusPx: 8.0,
                     primaryColor: rowSelectFill, secondaryColor: rowSelectFill,
                 });
             }
             if (sel)
             {
-                GaugeComponents.appendOrientedBar(buf, 19.0, rowCy - 18.0, 19.0, rowCy + 18.0, 3.0, chatAccent, 1.5);
+                GaugeComponents.appendOrientedBar(buf, 19.0, rowCy - 17.0, 19.0, rowCy + 17.0, 3.0, chatAccent, 1.5);
             }
 
             const avatarCut = sel
@@ -2553,16 +2686,38 @@ export class CenterConsoleHmiEncoder
                 : surfaceBg;
             if (threads[i].group)
             {
-                GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 38.0, rowCy, 12.5, threads[i].a, false, avatarCut);
-                GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 53.0, rowCy, 12.5, threads[i].b, threads[i].online, avatarCut);
+                GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 38.0, rowCy, 12.0, threads[i].a, false, avatarCut);
+                GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 52.0, rowCy, 12.0, threads[i].b, threads[i].online, avatarCut);
             }
             else
             {
-                GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 44.0, rowCy, 15.5, threads[i].a, threads[i].online, avatarCut);
+                GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 44.0, rowCy, 14.5, threads[i].a, threads[i].online, avatarCut);
             }
-            const textLeftX = threads[i].group ? 74.0 : 70.0;
-            GaugeComponents.appendText(buf, typeface, threads[i].title, textLeftX, rowCy - 7.0, 10.8, primaryText, "left", 0.1);
-            GaugeComponents.appendText(buf, typeface, threads[i].preview, textLeftX, rowCy + 8.0, 9.1, sel ? primaryText : mutedText, "left", 0.08);
+            const textLeftX = threads[i].group ? 72.0 : 68.0;
+            GaugeComponents.appendText(buf, typeface, threads[i].title, textLeftX, rowCy - 7.0, 10.6, primaryText, "left", 0.08);
+            GaugeComponents.appendText(buf, typeface, threads[i].preview, textLeftX, rowCy + 7.5, 8.9, sel ? primaryText : mutedText, "left", 0.06);
+        }
+        buf.popClipRegion();
+
+        // Slim Interactive Thread List Scrollbar
+        if (maxThreadScr > 1.0)
+        {
+            const sbX     = 279.0;
+            const sbTop   = threadViewTop + 6.0;
+            const sbH     = threadViewH - 12.0;
+            const thumbH  = Math.max(36.0, sbH * (threadViewH / threadTotalH));
+            const frac    = threadScroll / maxThreadScr;
+            const thumbCy = sbTop + 0.5 * thumbH + frac * (sbH - thumbH);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerThreadScrollbarScrub, sbX, sbTop + 0.5 * sbH, 16.0, sbH);
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: sbX, centerY: sbTop + 0.5 * sbH, widthPx: 4.0, heightPx: sbH, cornerRadiusPx: 2.0,
+                primaryColor: hairlineTint, secondaryColor: hairlineTint,
+            });
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: sbX, centerY: thumbCy, widthPx: 4.5, heightPx: thumbH, cornerRadiusPx: 2.25,
+                primaryColor: config.hoveredCommand === HmiCommand.MessengerThreadScrollbarScrub ? chatAccent : mutedText,
+                secondaryColor: mutedText,
+            });
         }
 
         // Bottom-Left Light/Dark Mode Toggle + Crescent Moon
@@ -2593,8 +2748,8 @@ export class CenterConsoleHmiEncoder
         GaugeComponents.appendOrientedBar(buf, 142.5, 616.0, 157.5, 616.0, 1.8, [1.0, 1.0, 1.0, 1.0], 0.8);
         GaugeComponents.appendOrientedBar(buf, 150.0, 608.5, 150.0, 623.5, 1.8, [1.0, 1.0, 1.0, 1.0], 0.8);
 
-        // Column 2: Active Chat Stream
-        GaugeComponents.appendText(buf, typeface, active.title, 312.0, 108.0, 16.5, primaryText, "left", 0.15);
+        // Column 2: Active Chat Stream Header
+        GaugeComponents.appendText(buf, typeface, active.title, 312.0, 108.0, 15.2, primaryText, "left", 0.12);
 
         if (config.messengerVoiceCallActive || config.messengerVideoCallActive)
         {
@@ -2603,87 +2758,180 @@ export class CenterConsoleHmiEncoder
             const ss  = String(sec % 60).padStart(2, "0");
             const callTxt = `${config.messengerVideoCallActive ? "HD Video Live" : "Voice Call"}  ${mm}:${ss}`;
             GaugeComponents.appendRoundedPanel(buf, {
-                centerX: 636.0, centerY: 108.0, widthPx: 168.0, heightPx: 26.0, cornerRadiusPx: 13.0,
+                centerX: 636.0, centerY: 108.0, widthPx: 162.0, heightPx: 24.0, cornerRadiusPx: 12.0,
                 primaryColor: [0.12, 0.72, 0.42, 0.95], secondaryColor: [0.12, 0.72, 0.42, 0.95],
             });
-            GaugeComponents.appendText(buf, typeface, callTxt, 636.0, 108.0, 10.2, [1.0, 1.0, 1.0, 1.0], "center");
+            GaugeComponents.appendText(buf, typeface, callTxt, 636.0, 108.0, 9.8, [1.0, 1.0, 1.0, 1.0], "center");
         }
 
-        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 882.0, 108.0, 13.0, active.a, false, surfaceBg);
-        if (active.group)
-            GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 904.0, 108.0, 13.0, active.b, false, surfaceBg);
+        // Scroll Up / Down quick tap buttons in chat header + participant avatars
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerScrollChatUp, 818.0, 108.0, 26.0, 26.0);
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: 930.0, centerY: 108.0, widthPx: 26.0, heightPx: 26.0, cornerRadiusPx: 13.0,
+            centerX: 818.0, centerY: 108.0, widthPx: 24.0, heightPx: 24.0, cornerRadiusPx: 12.0,
+            primaryColor: config.hoveredCommand === HmiCommand.MessengerScrollChatUp ? chatAccent : buttonFill,
+            secondaryColor: buttonFill,
+        });
+        GaugeComponents.appendChevronSignal(buf, 818.0, 109.0, 4.0, 1.4, 2.8, -0.5 * kPi, 0.0, primaryText);
+
+        GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerScrollChatDown, 848.0, 108.0, 26.0, 26.0);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 848.0, centerY: 108.0, widthPx: 24.0, heightPx: 24.0, cornerRadiusPx: 12.0,
+            primaryColor: config.hoveredCommand === HmiCommand.MessengerScrollChatDown ? chatAccent : buttonFill,
+            secondaryColor: buttonFill,
+        });
+        GaugeComponents.appendChevronSignal(buf, 848.0, 107.0, 4.0, 1.4, 2.8, 0.5 * kPi, 0.0, primaryText);
+
+        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 886.0, 108.0, 12.5, active.a, false, surfaceBg);
+        if (active.group)
+            GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 906.0, 108.0, 12.5, active.b, false, surfaceBg);
+        GaugeComponents.appendRoundedPanel(buf, {
+            centerX: 932.0, centerY: 108.0, widthPx: 24.0, heightPx: 24.0, cornerRadiusPx: 12.0,
             primaryColor: buttonFill, secondaryColor: buttonFill,
         });
-        GaugeComponents.appendOrientedBar(buf, 925.5, 108.0, 934.5, 108.0, 1.3, mutedText, 0.4);
-        GaugeComponents.appendOrientedBar(buf, 930.0, 103.5, 930.0, 112.5, 1.3, mutedText, 0.4);
+        GaugeComponents.appendOrientedBar(buf, 928.0, 108.0, 936.0, 108.0, 1.3, mutedText, 0.4);
+        GaugeComponents.appendOrientedBar(buf, 932.0, 104.0, 932.0, 112.0, 1.3, mutedText, 0.4);
 
-        buf.pushClipRegion(290.0, 132.0, 960.0, 596.0);
-        const sentCount    = config.messengerSentMessageCount ?? 0;
-        const scrollShiftY = sentCount > 0 ? -58.0 : 0.0;
-        const outWhite     = [0.99, 0.995, 1.0, 1.0];
+        // Rich Scrollable Chat History (10 base messages + unlimited live appended sent messages)
+        const outWhite = [0.99, 0.995, 1.0, 1.0];
+        const messages = [
+            { out: false, lines: ["Yesterday  ·  6:14pm"], divider: true },
+            { out: false, lines: ["Hey everyone! Just landed back from the coast drive.", "Roads through the pass were completely empty at dawn."], time: "Seen 6:18pm" },
+            { out: true,  lines: ["Nice! How did the new suspension calibration feel over the bumps?"], time: "Seen 6:20pm" },
+            { out: false, lines: ["So much smoother in Comfort, and flat as glass in Sport mode.", "We should definitely plan a Sunday morning run soon."], time: "Seen 6:25pm" },
+            { out: false, lines: ["Today  ·  1:15pm"], divider: true },
+            { out: false, lines: [active.top] },
+            { out: false, lines: [active.m0, active.m1, active.m2], time: "Message seen 1:22pm" },
+            { out: true,  lines: ["Grabbing espresso & fresh supplies on my way back now"] },
+            { out: true,  lines: ["All set for tonight, been getting everything ready all afternoon", "I'll buzz you right in, just let me know when you pull up outside"], time: "Message seen 1:28pm" },
+            { out: false, lines: ["Too many crates of vinyl records in the trunk right now,", "parked right beside the silver coupe in visitor bay four.", "Brought sparkling cider & pastries for everybody!"], time: "Message seen 1:45pm" },
+            { out: true,  lines: ["Awesome timing - freight elevator goes straight to floor six", "Door's unlocked, come right up as soon as you park!"], time: "Message sent 1:46pm" },
+        ];
 
+        const extraList = (config.messengerExtraMessages && Array.isArray(config.messengerExtraMessages[selIdx]))
+            ? config.messengerExtraMessages[selIdx]
+            : [];
+        for (const ex of extraList)
+        {
+            messages.push({ out: true, lines: [ex.text], time: `Message sent ${ex.time || "just now"}` });
+        }
+
+        // Compute deterministic vertical layout for all messages
+        const chatViewTop = 132.0;
+        const chatViewBot = 594.0;
+        const chatViewH   = chatViewBot - chatViewTop;
+        let cursorY = 14.0;
+        const layouts = [];
+        for (const msg of messages)
+        {
+            if (msg.divider)
+            {
+                layouts.push({ msg, topY: cursorY, h: 22.0, bubbleW: 0.0 });
+                cursorY += 28.0;
+                continue;
+            }
+            const lineCount = msg.lines.length;
+            const bubbleH   = 18.0 + lineCount * 17.5;
+            let maxChars    = 0;
+            for (const ln of msg.lines) maxChars = Math.max(maxChars, ln.length);
+            const bubbleW   = Math.min(516.0, Math.max(196.0, maxChars * 7.4 + 44.0));
+            layouts.push({ msg, topY: cursorY, h: bubbleH, bubbleW });
+            cursorY += bubbleH + (msg.time ? 26.0 : 10.0);
+        }
+        const totalContentH = cursorY + 14.0;
+        const maxChatScroll = Math.max(0.0, totalContentH - chatViewH);
+        config.messengerChatMaxScrollPx = maxChatScroll;
+        // messengerChatScrollPx = distance scrolled UP from bottom (0 = pinned to newest at bottom)
+        const chatScrollFromBottom = Math.max(0.0, Math.min(maxChatScroll, config.messengerChatScrollPx ?? 0.0));
+        config.messengerChatScrollPx = chatScrollFromBottom;
+        const contentOriginY = chatViewBot - totalContentH + chatScrollFromBottom;
+
+        buf.pushClipRegion(290.0, chatViewTop, 954.0, chatViewBot);
         const appendBubble = (leftX, cy, w, h, fill) => {
             GaugeComponents.appendRoundedPanel(buf, {
-                centerX: leftX + 0.5 * w, centerY: cy, widthPx: w, heightPx: h, cornerRadiusPx: 15.0,
+                centerX: leftX + 0.5 * w, centerY: cy, widthPx: w, heightPx: h, cornerRadiusPx: 14.0,
                 primaryColor: fill, secondaryColor: fill,
             });
         };
 
-        appendBubble(342.0, 137.0 + scrollShiftY, 326.0, 30.0, incomingFill);
-        GaugeComponents.appendText(buf, typeface, active.top, 358.0, 138.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
-
-        appendBubble(342.0, 194.0 + scrollShiftY, 488.0, 66.0, incomingFill);
-        GaugeComponents.appendText(buf, typeface, active.m0, 358.0, 176.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
-        GaugeComponents.appendText(buf, typeface, active.m1, 358.0, 194.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
-        GaugeComponents.appendText(buf, typeface, active.m2, 358.0, 212.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
-        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 316.0, 220.0 + scrollShiftY, 12.0, active.b, false, surfaceBg);
-        GaugeComponents.appendText(buf, typeface, "Message seen 1:22pm", 342.0, 241.0 + scrollShiftY, 8.8, subtleText, "left", 0.08);
-
-        appendBubble(486.0, 278.0 + scrollShiftY, 428.0, 34.0, chatAccent);
-        GaugeComponents.appendText(buf, typeface, "Grabbing espresso & fresh supplies on my way back now", 504.0, 278.0 + scrollShiftY, 9.6, outWhite, "left", 0.06);
-
-        appendBubble(412.0, 330.0 + scrollShiftY, 502.0, 52.0, chatAccent);
-        GaugeComponents.appendText(buf, typeface, "All set for tonight, been getting the apartment ready all afternoon", 430.0, 321.0 + scrollShiftY, 9.6, outWhite, "left", 0.06);
-        GaugeComponents.appendText(buf, typeface, "I'll buzz you right in, just let me know when you pull up outside",   430.0, 339.0 + scrollShiftY, 9.6, outWhite, "left", 0.06);
-        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 936.0, 348.0 + scrollShiftY, 12.0, 0, false, surfaceBg);
-        GaugeComponents.appendText(buf, typeface, "Message seen 1:28pm", 912.0, 369.0 + scrollShiftY, 8.8, subtleText, "right", 0.08);
-
-        appendBubble(342.0, 424.0 + scrollShiftY, 456.0, 66.0, incomingFill);
-        GaugeComponents.appendText(buf, typeface, "Too many crates of vinyl records in the trunk right now,",  358.0, 406.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
-        GaugeComponents.appendText(buf, typeface, "parked right beside the silver coupe in visitor bay four.", 358.0, 424.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
-        GaugeComponents.appendText(buf, typeface, "Brought sparkling cider & pastries for the housewarming!",  358.0, 442.0 + scrollShiftY, 9.6, incomingText, "left", 0.06);
-        GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 316.0, 450.0 + scrollShiftY, 12.0, active.b, false, surfaceBg);
-        GaugeComponents.appendText(buf, typeface, "Message seen 1:45pm", 342.0, 471.0 + scrollShiftY, 8.8, subtleText, "left", 0.08);
-
-        appendBubble(462.0, 526.0 + scrollShiftY, 452.0, 52.0, chatAccent);
-        GaugeComponents.appendText(buf, typeface, "Awesome timing - freight elevator goes straight to floor six", 480.0, 517.0 + scrollShiftY, 9.6, outWhite, "left", 0.06);
-        GaugeComponents.appendText(buf, typeface, "Door's unlocked, come right up as soon as you park!",         480.0, 535.0 + scrollShiftY, 9.6, outWhite, "left", 0.06);
-
-        if (sentCount === 0)
+        for (const item of layouts)
         {
-            GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 936.0, 544.0, 12.0, 0, false, surfaceBg);
-            GaugeComponents.appendText(buf, typeface, "Message sent 1:46pm", 912.0, 565.0, 8.8, subtleText, "right", 0.08);
+            const msg  = item.msg;
+            const topY = contentOriginY + item.topY;
+            const botY = topY + item.h;
+            if (botY < chatViewTop - 32.0 || topY > chatViewBot + 32.0) continue;
+
+            if (msg.divider)
+            {
+                GaugeComponents.appendText(buf, typeface, msg.lines[0], 620.0, topY + 10.0, 8.6, subtleText, "center", 0.08);
+                continue;
+            }
+
+            const cy = topY + 0.5 * item.h;
+            if (msg.out)
+            {
+                const leftX = 906.0 - item.bubbleW;
+                appendBubble(leftX, cy, item.bubbleW, item.h, chatAccent);
+                for (let l = 0; l < msg.lines.length; l++)
+                {
+                    GaugeComponents.appendText(buf, typeface, msg.lines[l], leftX + 16.0, topY + 16.0 + l * 17.5, 9.5, outWhite, "left", 0.05);
+                }
+                if (msg.time)
+                {
+                    GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 928.0, botY - 12.0, 11.0, 0, false, surfaceBg);
+                    GaugeComponents.appendText(buf, typeface, msg.time, 904.0, botY + 11.0, 8.5, subtleText, "right", 0.06);
+                }
+            }
+            else
+            {
+                const leftX = 342.0;
+                appendBubble(leftX, cy, item.bubbleW, item.h, incomingFill);
+                for (let l = 0; l < msg.lines.length; l++)
+                {
+                    GaugeComponents.appendText(buf, typeface, msg.lines[l], leftX + 16.0, topY + 16.0 + l * 17.5, 9.5, incomingText, "left", 0.05);
+                }
+                if (msg.time)
+                {
+                    GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 316.0, botY - 12.0, 11.0, active.b, false, surfaceBg);
+                    GaugeComponents.appendText(buf, typeface, msg.time, 342.0, botY + 11.0, 8.5, subtleText, "left", 0.06);
+                }
+            }
         }
-        else
+
+        // "Jump to latest" floating Android pill when scrolled up into history
+        if (chatScrollFromBottom > 36.0)
         {
-            const quickSent = [
-                "On my way now - pulling up to the front gate!  [+1]",
-                "Sounds awesome! Bringing espresso for the whole crew  [Fire]",
-                "Parked downstairs in bay 2 - heading up now!  [Heart]",
-                "Telemetry synced - see everyone in five minutes!  [Bolt]",
-            ];
-            const liveMsg = (config.messengerLastSentText && config.messengerLastSentText.length > 0)
-                ? config.messengerLastSentText
-                : quickSent[(sentCount - 1 + (config.messengerEmojiIndex ?? 0)) % 4];
-            const msgW = Math.min(486.0, Math.max(190.0, liveMsg.length * 7.5 + 42.0));
-            appendBubble(914.0 - msgW, 540.0, msgW, 36.0, chatAccent);
-            GaugeComponents.appendText(buf, typeface, liveMsg, 914.0 - msgW + 18.0, 540.0, 9.6, outWhite, "left", 0.06);
-            GraphicalInterfaceWidgets.appendPortraitAvatarDisc(buf, 936.0, 546.0, 12.0, 0, false, surfaceBg);
-            GaugeComponents.appendText(buf, typeface, "Message sent just now", 912.0, 570.0, 8.8, subtleText, "right", 0.08);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerScrollChatToBottom, 624.0, 572.0, 136.0, 26.0);
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: 624.0, centerY: 572.0, widthPx: 132.0, heightPx: 24.0, cornerRadiusPx: 12.0,
+                borderThicknessPx: 1.0,
+                primaryColor: lightTheme ? [0.96, 0.97, 0.99, 0.96] : [0.16, 0.175, 0.21, 0.96],
+                secondaryColor: chatAccent,
+            });
+            GaugeComponents.appendText(buf, typeface, "Jump to latest  v", 624.0, 572.0, 9.0, chatAccent, "center", 0.08);
         }
         buf.popClipRegion();
+
+        // Slim Interactive Chat Stream Scrollbar
+        if (maxChatScroll > 1.0)
+        {
+            const sbX     = 956.0;
+            const sbTop   = chatViewTop + 6.0;
+            const sbH     = chatViewH - 12.0;
+            const thumbH  = Math.max(38.0, sbH * (chatViewH / totalContentH));
+            // 0 at top (oldest = maxChatScroll), 1 at bottom (newest = 0)
+            const frac    = 1.0 - (chatScrollFromBottom / maxChatScroll);
+            const thumbCy = sbTop + 0.5 * thumbH + frac * (sbH - thumbH);
+            GraphicalInterfaceWidgets.registerInteractiveZone(this.hitRegions, HmiCommand.MessengerChatScrollbarScrub, sbX, sbTop + 0.5 * sbH, 16.0, sbH);
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: sbX, centerY: sbTop + 0.5 * sbH, widthPx: 4.0, heightPx: sbH, cornerRadiusPx: 2.0,
+                primaryColor: hairlineTint, secondaryColor: hairlineTint,
+            });
+            GaugeComponents.appendRoundedPanel(buf, {
+                centerX: sbX, centerY: thumbCy, widthPx: 5.0, heightPx: thumbH, cornerRadiusPx: 2.5,
+                primaryColor: config.hoveredCommand === HmiCommand.MessengerChatScrollbarScrub ? chatAccent : mutedText,
+                secondaryColor: mutedText,
+            });
+        }
 
         // Bottom Composer Bar
         GaugeComponents.appendRoundedPanel(buf, {

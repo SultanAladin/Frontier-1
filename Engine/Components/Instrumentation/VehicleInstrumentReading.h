@@ -8,6 +8,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace Frontier::Components::Instrumentation
 {
@@ -262,7 +263,18 @@ enum class HmiTouchCommand : uint8_t
     MessengerSendQuickMessage  = 129u,
     MessengerToggleVoiceCall   = 130u,
     MessengerToggleVideoCall   = 131u,
-    MessengerCyclePhotoOffset  = 132u,
+    MessengerCyclePhotoOffset     = 132u,
+    MessengerSelectThread8        = 133u,
+    MessengerSelectThread9        = 134u,
+    MessengerSelectThread10       = 135u,
+    MessengerSelectThread11       = 136u,
+    MessengerScrollChatUp         = 137u,
+    MessengerScrollChatDown       = 138u,
+    MessengerScrollChatToBottom   = 139u,
+    MessengerScrollThreadsUp      = 140u,
+    MessengerScrollThreadsDown    = 141u,
+    MessengerChatScrollbarScrub   = 142u,
+    MessengerThreadScrollbarScrub = 143u,
 };
 
 enum class HudTouchCommand : uint8_t
@@ -428,15 +440,20 @@ struct HmiInteractiveConfiguration
     uint8_t                    StorageSelectedSlot      = 0u;    // [0..4]
 
     // 3-Column Messenger Application interactive parameters
-    uint8_t                    MessengerSelectedThread  = 3u;    // [0..7] Default 3 = "Alamos Apartment"
-    bool                       MessengerLightTheme      = false; // false = Dark Mode (#242526), true = Light Mode
-    uint8_t                    MessengerAccentTintIndex = 0u;    // [0..4] 0 = #0084FF Messenger Azure Blue
-    uint8_t                    MessengerEmojiIndex      = 0u;    // [0..3] Quick reaction symbol selector
-    uint8_t                    MessengerSentMessageCount= 0u;    // Appended live outgoing messages in active thread
-    uint8_t                    MessengerPhotoPageOffset = 0u;    // [0..2] Shared photo 4x3 gallery offset
-    bool                       MessengerVoiceCallActive = false;
-    bool                       MessengerVideoCallActive = false;
-    float                      MessengerCallTimerSec    = 0.0f;
+    uint8_t                    MessengerSelectedThread      = 3u;    // [0..11] Default 3 = "Alamos Apartment"
+    bool                       MessengerLightTheme          = false; // false = Dark Mode (#242526), true = Light Mode
+    uint8_t                    MessengerAccentTintIndex     = 0u;    // [0..4] 0 = #0084FF Messenger Azure Blue
+    uint8_t                    MessengerEmojiIndex          = 0u;    // [0..3] Quick reaction symbol selector
+    uint8_t                    MessengerSentMessageCount    = 0u;    // Appended live outgoing messages in active thread
+    uint8_t                    MessengerPhotoPageOffset     = 0u;    // [0..2] Shared photo 4x3 gallery offset
+    bool                       MessengerVoiceCallActive     = false;
+    bool                       MessengerVideoCallActive     = false;
+    float                      MessengerCallTimerSec        = 0.0f;
+    float                      MessengerChatScrollPx        = 0.0f;  // [px] Distance scrolled UP from newest message (0 = bottom)
+    float                      MessengerChatMaxScrollPx     = 0.0f;  // [px] Computed during encode for clamping & scrollbar
+    float                      MessengerThreadScrollPx      = 0.0f;  // [px] Distance scrolled DOWN in left thread list
+    float                      MessengerThreadMaxScrollPx   = 0.0f;  // [px] Computed during encode for clamping & scrollbar
+    std::array<std::vector<std::string>, 12u> MessengerExtraMessages {};
 };
 
 struct VehicleInstrumentReading

@@ -861,7 +861,9 @@ class CockpitGpuWorkbench
                     hit.command === HmiCommand.SliderSeatReclineScrub ||
                     hit.command === HmiCommand.SliderSeatSlideScrub ||
                     hit.command === HmiCommand.SliderMediaProgressScrub ||
-                    hit.command === HmiCommand.SoundstagePadTouch))
+                    hit.command === HmiCommand.SoundstagePadTouch ||
+                    hit.command === HmiCommand.MessengerChatScrollbarScrub ||
+                    hit.command === HmiCommand.MessengerThreadScrollbarScrub))
                 {
                     CenterConsoleHmiEncoder.applyTouchResult(hit, this.config);
                     return;
@@ -896,6 +898,14 @@ class CockpitGpuWorkbench
         });
 
         window.addEventListener("pointerup", () => { this.dragging = false; });
+        this.canvas.addEventListener("wheel", e => {
+            const surfHit = resolvePointerHit(e.clientX, e.clientY);
+            if (surfHit?.slot === "centerConsoleHmi" &&
+                CenterConsoleHmiEncoder.applyScrollDelta(surfHit.u, surfHit.v, e.deltaY * 0.75, this.config))
+            {
+                e.preventDefault();
+            }
+        }, { passive: false });
         this.syncUiButtons();
     }
 

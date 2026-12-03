@@ -153,24 +153,27 @@ export const GraphicalInterfaceWidgets = {
 
     appendSurfaceContainer(buf, desc)
     {
-        const cornerR = desc.cornerRadiusPx ?? 24.0;
-        if (desc.elevatedShadow !== false)
+        const cornerR = Math.min(desc.cornerRadiusPx ?? 18.0, 20.0);
+        if (desc.elevatedShadow === true)
         {
             GaugeComponents.appendRoundedPanel(buf, {
-                centerX: desc.centerX, centerY: desc.centerY + 4.0,
-                widthPx: desc.widthPx + 4.0, heightPx: desc.heightPx + 4.0,
-                cornerRadiusPx: cornerR + 2.0,
-                primaryColor: [0.0, 0.0, 0.0, 0.28], secondaryColor: [0.0, 0.0, 0.0, 0.28],
+                centerX: desc.centerX, centerY: desc.centerY + 3.0,
+                widthPx: desc.widthPx + 2.0, heightPx: desc.heightPx + 2.0,
+                cornerRadiusPx: cornerR + 1.0,
+                primaryColor: [0.0, 0.0, 0.0, 0.22], secondaryColor: [0.0, 0.0, 0.0, 0.22],
             });
         }
+        const hasOutline = (desc.outlineThicknessPx ?? 0.0) > 0.01;
+        const pri = desc.primaryTint ?? [0.088, 0.096, 0.114, 0.98];
+        const sec = hasOutline ? (desc.secondaryTint ?? [1.0, 1.0, 1.0, 0.10]) : [1.0, 1.0, 1.0, 0.065];
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: desc.centerX, centerY: desc.centerY,
             widthPx: desc.widthPx, heightPx: desc.heightPx,
             cornerRadiusPx: cornerR,
-            borderThicknessPx: desc.outlineThicknessPx ?? 0.0,
-            gradientMode: 1.0,
-            primaryColor: desc.primaryTint ?? [0.098, 0.118, 0.160, 0.96],
-            secondaryColor: desc.secondaryTint ?? [0.078, 0.094, 0.132, 0.98],
+            borderThicknessPx: hasOutline ? desc.outlineThicknessPx : 1.0,
+            gradientMode: 0.0,
+            primaryColor: pri,
+            secondaryColor: sec,
         });
     },
 
@@ -178,72 +181,77 @@ export const GraphicalInterfaceWidgets = {
     {
         this.registerInteractiveZone(hitRegions, command, desc.centerX, desc.centerY, desc.widthPx, desc.heightPx);
         const accent    = desc.accentTint ?? [0.42, 0.68, 0.98, 1.0];
-        const hoverLift = desc.hoveredFocus ? 0.06 : 0.0;
-        let fillTop, fillBot, textCol;
+        const hoverLift = desc.hoveredFocus ? 0.045 : 0.0;
+        let fillTop, fillBot, textCol, borderPx = 0.0;
 
         if (desc.filledPrimary)
         {
             fillTop = [Math.min(1, accent[0] + hoverLift), Math.min(1, accent[1] + hoverLift), Math.min(1, accent[2] + hoverLift), 1.0];
-            fillBot = [accent[0] * 0.86, accent[1] * 0.86, accent[2] * 0.86, 1.0];
+            fillBot = fillTop;
             const luma = 0.299 * fillTop[0] + 0.587 * fillTop[1] + 0.114 * fillTop[2];
-            textCol = luma > 0.56 ? [0.04, 0.09, 0.18, 1.0] : [0.98, 0.99, 1.00, 1.0];
+            textCol = luma > 0.56 ? [0.05, 0.08, 0.14, 1.0] : [0.98, 0.99, 1.00, 1.0];
         }
         else if (desc.selectedActive)
         {
-            fillTop = [0.12 + accent[0] * 0.24 + hoverLift, 0.15 + accent[1] * 0.24 + hoverLift, 0.22 + accent[2] * 0.26 + hoverLift, 0.98];
-            fillBot = fillTop;
-            textCol = [Math.min(1, 0.55 + accent[0] * 0.45), Math.min(1, 0.62 + accent[1] * 0.38), Math.min(1, 0.72 + accent[2] * 0.32), 1.0];
+            fillTop  = [0.10 + accent[0] * 0.20 + hoverLift, 0.12 + accent[1] * 0.20 + hoverLift, 0.16 + accent[2] * 0.22 + hoverLift, 0.98];
+            fillBot  = [accent[0], accent[1], accent[2], 0.42];
+            borderPx = 1.0;
+            textCol  = [Math.min(1, 0.72 + accent[0] * 0.28), Math.min(1, 0.78 + accent[1] * 0.22), Math.min(1, 0.86 + accent[2] * 0.14), 1.0];
         }
         else
         {
-            fillTop = [0.145 + hoverLift, 0.172 + hoverLift, 0.232 + hoverLift, 0.96];
-            fillBot = [0.125 + hoverLift, 0.150 + hoverLift, 0.205 + hoverLift, 0.96];
-            textCol = [0.86, 0.90, 0.96, 0.96];
+            fillTop  = [0.122 + hoverLift, 0.132 + hoverLift, 0.156 + hoverLift, 0.96];
+            fillBot  = [1.0, 1.0, 1.0, desc.hoveredFocus ? 0.18 : 0.08];
+            borderPx = 1.0;
+            textCol  = [0.88, 0.90, 0.95, 0.95];
         }
 
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: desc.centerX, centerY: desc.centerY,
             widthPx: desc.widthPx, heightPx: desc.heightPx,
-            cornerRadiusPx: 0.5 * desc.heightPx,
-            borderThicknessPx: desc.hoveredFocus ? 1.2 : 0.0,
-            gradientMode: 1.0, primaryColor: fillTop, secondaryColor: fillBot,
+            cornerRadiusPx: Math.min(0.5 * desc.heightPx, 16.0),
+            borderThicknessPx: borderPx,
+            gradientMode: 0.0, primaryColor: fillTop, secondaryColor: fillBot,
         });
 
         if (desc.labelText)
         {
+            const rawScale = desc.textScalePx ?? 10.6;
+            const cleanScale = Math.min(rawScale, 11.4);
             GaugeComponents.appendText(
                 buf, typeface, desc.labelText, desc.centerX, desc.centerY,
-                desc.textScalePx ?? 13.5, textCol, "center", 0.3);
+                cleanScale, textCol, "center", 0.1);
         }
     },
 
     appendFilterChip(buf, hitRegions, typeface, command, cx, cy, widthPx, heightPx, labelText, selectedActive, hoveredFocus, accentTint = [0.42, 0.76, 1.0, 1.0])
     {
         this.registerInteractiveZone(hitRegions, command, cx, cy, widthPx, heightPx);
-        const hoverAdd = hoveredFocus ? 0.05 : 0.0;
+        const hoverAdd = hoveredFocus ? 0.045 : 0.0;
+        const chipH    = Math.min(heightPx, 32.0);
         const pri = selectedActive
-            ? [0.14 + accentTint[0] * 0.24 + hoverAdd, 0.18 + accentTint[1] * 0.24 + hoverAdd, 0.26 + accentTint[2] * 0.26 + hoverAdd, 0.98]
-            : [0.12 + hoverAdd, 0.14 + hoverAdd, 0.19 + hoverAdd, 0.92];
-        const sec = selectedActive ? pri : [0.28, 0.33, 0.42, 0.70];
+            ? [0.11 + accentTint[0] * 0.20 + hoverAdd, 0.13 + accentTint[1] * 0.20 + hoverAdd, 0.17 + accentTint[2] * 0.22 + hoverAdd, 0.98]
+            : [0.105 + hoverAdd, 0.114 + hoverAdd, 0.136 + hoverAdd, 0.94];
+        const sec = selectedActive ? [accentTint[0], accentTint[1], accentTint[2], 0.45] : [1.0, 1.0, 1.0, 0.12];
 
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: cx, centerY: cy, widthPx, heightPx,
-            cornerRadiusPx: 0.5 * heightPx, borderThicknessPx: selectedActive ? 0.0 : 1.1,
+            centerX: cx, centerY: cy, widthPx, heightPx: chipH,
+            cornerRadiusPx: 10.0, borderThicknessPx: 1.0,
             primaryColor: pri, secondaryColor: sec,
         });
 
         const textTint = selectedActive
             ? [Math.min(1, 0.84 + accentTint[0] * 0.16), Math.min(1, 0.90 + accentTint[1] * 0.10), 1.0, 1.0]
-            : [0.76, 0.81, 0.90, 0.94];
+            : [0.78, 0.82, 0.88, 0.94];
 
         if (selectedActive)
         {
-            appendCheckmarkSymbol(buf, cx - 0.5 * widthPx + 17.0, cy, 0.86, textTint);
-            GaugeComponents.appendText(buf, typeface, labelText, cx + 7.0, cy, 13.0, textTint, "center", 0.2);
+            appendCheckmarkSymbol(buf, cx - 0.5 * widthPx + 15.0, cy, 0.74, textTint);
+            GaugeComponents.appendText(buf, typeface, labelText, cx + 6.0, cy, 10.2, textTint, "center", 0.1);
         }
         else
         {
-            GaugeComponents.appendText(buf, typeface, labelText, cx, cy, 13.0, textTint, "center", 0.2);
+            GaugeComponents.appendText(buf, typeface, labelText, cx, cy, 10.2, textTint, "center", 0.1);
         }
     },
 
@@ -297,23 +305,24 @@ export const GraphicalInterfaceWidgets = {
 
     appendSearchFieldCapsule(buf, hitRegions, typeface, command, cx, cy, widthPx, heightPx, placeholderText, hoveredFocus)
     {
-        this.registerInteractiveZone(hitRegions, command, cx, cy, widthPx, heightPx);
+        const h = Math.min(heightPx, 36.0);
+        this.registerInteractiveZone(hitRegions, command, cx, cy, widthPx, h);
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: cx, centerY: cy, widthPx, heightPx,
-            cornerRadiusPx: 0.5 * heightPx, borderThicknessPx: hoveredFocus ? 1.2 : 0.0,
-            primaryColor: hoveredFocus ? [0.18, 0.22, 0.30, 0.98] : [0.14, 0.17, 0.24, 0.96],
-            secondaryColor: [0.42, 0.64, 0.96, 0.85],
+            centerX: cx, centerY: cy, widthPx, heightPx: h,
+            cornerRadiusPx: 0.5 * h, borderThicknessPx: 1.0,
+            primaryColor: hoveredFocus ? [0.145, 0.160, 0.195, 0.98] : [0.105, 0.116, 0.142, 0.96],
+            secondaryColor: hoveredFocus ? [0.42, 0.64, 0.96, 0.55] : [1.0, 1.0, 1.0, 0.085],
         });
 
-        const iconCx = cx - 0.5 * widthPx + 22.0;
-        const iconCy = cy - 1.0;
+        const iconCx = cx - 0.5 * widthPx + 19.0;
+        const iconCy = cy - 0.5;
         GaugeComponents.appendCircularArc(buf, {
-            centerX: iconCx, centerY: iconCy, innerRadiusPx: 5.2, outerRadiusPx: 7.0,
+            centerX: iconCx, centerY: iconCy, innerRadiusPx: 4.2, outerRadiusPx: 5.6,
             startAngleRad: 0.0, sweepAngleRad: 2.0 * kPi, roundCaps: false,
-            startColor: [0.72, 0.78, 0.88, 0.95], endColor: [0.72, 0.78, 0.88, 0.95],
+            startColor: [0.68, 0.72, 0.80, 0.92], endColor: [0.68, 0.72, 0.80, 0.92],
         });
-        GaugeComponents.appendOrientedBar(buf, iconCx + 4.8, iconCy + 4.8, iconCx + 9.2, iconCy + 9.2, 1.7, [0.72, 0.78, 0.88, 0.95], 0.8);
-        GaugeComponents.appendText(buf, typeface, placeholderText, cx - 0.5 * widthPx + 42.0, cy, 13.5, [0.66, 0.72, 0.82, 0.92], "left", 0.2);
+        GaugeComponents.appendOrientedBar(buf, iconCx + 3.8, iconCy + 3.8, iconCx + 7.4, iconCy + 7.4, 1.4, [0.68, 0.72, 0.80, 0.92], 0.6);
+        GaugeComponents.appendText(buf, typeface, placeholderText, cx - 0.5 * widthPx + 35.0, cy, 10.6, [0.64, 0.68, 0.76, 0.90], "left", 0.1);
     },
 
     appendDegreeTemperatureText(buf, typeface, tempCelsius, cx, cy, fontSizePx, textTint)
@@ -345,79 +354,79 @@ export const GraphicalInterfaceWidgets = {
 
     appendTopStatusHeaderBar(buf, typeface, desc)
     {
-        const barH     = 34.0;
+        const barH     = 32.0;
         const midY     = (desc.originY ?? 0.0) + 0.5 * barH;
         const widthPx  = desc.widthPx ?? 1280.0;
         const originX  = desc.originX ?? 0.0;
-        const iconTint = [0.88, 0.92, 0.98, 0.95];
+        const iconTint = [0.88, 0.91, 0.96, 0.94];
 
         GaugeComponents.appendRoundedPanel(buf, {
             centerX: originX + 0.5 * widthPx, centerY: midY,
             widthPx, heightPx: barH, cornerRadiusPx: 0.0,
-            primaryColor: [0.035, 0.045, 0.070, 0.72], secondaryColor: [0.035, 0.045, 0.070, 0.72],
+            primaryColor: [0.045, 0.050, 0.062, 0.86], secondaryColor: [0.045, 0.050, 0.062, 0.86],
         });
 
-        GaugeComponents.appendText(buf, typeface, desc.clockText ?? "10:24", originX + 24.0, midY, 14.0, iconTint, "left", 0.3);
-        GaugeComponents.appendText(buf, typeface, desc.dateText ?? "Mon, Nov 30", originX + 88.0, midY, 12.5, [0.66, 0.73, 0.84, 0.90], "left", 0.2);
+        GaugeComponents.appendText(buf, typeface, desc.clockText ?? "10:24", originX + 22.0, midY, 10.6, iconTint, "left", 0.12);
+        GaugeComponents.appendText(buf, typeface, desc.dateText ?? "Mon, Nov 30", originX + 74.0, midY, 9.8, [0.62, 0.67, 0.76, 0.88], "left", 0.1);
 
         if (desc.centerStatusText)
         {
             GaugeComponents.appendRoundedPanel(buf, {
                 centerX: originX + 0.5 * widthPx, centerY: midY,
-                widthPx: 196.0, heightPx: 22.0, cornerRadiusPx: 11.0,
-                primaryColor: [0.11, 0.14, 0.20, 0.82], secondaryColor: [0.11, 0.14, 0.20, 0.82],
+                widthPx: 176.0, heightPx: 20.0, cornerRadiusPx: 10.0,
+                primaryColor: [0.11, 0.125, 0.16, 0.86], secondaryColor: [0.11, 0.125, 0.16, 0.86],
             });
             GaugeComponents.appendText(
                 buf, typeface, desc.centerStatusText,
-                originX + 0.5 * widthPx, midY, 11.5, [0.78, 0.86, 0.98, 0.94], "center", 0.2);
+                originX + 0.5 * widthPx, midY, 9.4, [0.78, 0.84, 0.94, 0.92], "center", 0.1);
         }
 
         const rightEdge = originX + widthPx - 22.0;
         const batPct    = Math.min(100, Math.max(0, Math.round(desc.batteryPercent ?? 84)));
-        GaugeComponents.appendText(buf, typeface, `${batPct}%`, rightEdge - 34.0, midY, 12.5, iconTint, "right", 0.2);
+        GaugeComponents.appendText(buf, typeface, `${batPct}%`, rightEdge - 32.0, midY, 9.8, iconTint, "right", 0.1);
 
         const batCx = rightEdge - 14.0;
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: batCx, centerY: midY, widthPx: 23.0, heightPx: 12.0, cornerRadiusPx: 3.2, borderThicknessPx: 1.3,
-            primaryColor: [0.10, 0.14, 0.20, 0.9], secondaryColor: iconTint,
+            centerX: batCx, centerY: midY, widthPx: 21.0, heightPx: 11.0, cornerRadiusPx: 2.8, borderThicknessPx: 1.2,
+            primaryColor: [0.10, 0.12, 0.16, 0.9], secondaryColor: iconTint,
         });
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: batCx + 12.8, centerY: midY, widthPx: 2.4, heightPx: 5.5, cornerRadiusPx: 1.0,
+            centerX: batCx + 11.6, centerY: midY, widthPx: 2.0, heightPx: 4.8, cornerRadiusPx: 1.0,
             primaryColor: iconTint, secondaryColor: iconTint,
         });
-        const fillW = 18.0 * Math.max(0.08, batPct / 100.0);
+        const fillW = 16.0 * Math.max(0.08, batPct / 100.0);
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: batCx - 9.0 + 0.5 * fillW, centerY: midY, widthPx: fillW, heightPx: 7.6, cornerRadiusPx: 1.8,
-            primaryColor: [0.42, 0.92, 0.66, 1.0], secondaryColor: [0.42, 0.92, 0.66, 1.0],
+            centerX: batCx - 8.0 + 0.5 * fillW, centerY: midY, widthPx: fillW, heightPx: 6.8, cornerRadiusPx: 1.5,
+            primaryColor: [0.36, 0.88, 0.62, 1.0], secondaryColor: [0.36, 0.88, 0.62, 1.0],
         });
 
         if (desc.wirelessConnected !== false)
         {
-            const wifiCx = rightEdge - 86.0;
-            const wifiCy = midY + 5.0;
-            appendFilledDisc(buf, wifiCx, wifiCy, 1.8, iconTint);
+            const wifiCx = rightEdge - 80.0;
+            const wifiCy = midY + 4.5;
+            appendFilledDisc(buf, wifiCx, wifiCy, 1.5, iconTint);
             for (let r = 1; r <= 2; r++)
             {
                 GaugeComponents.appendCircularArc(buf, {
                     centerX: wifiCx, centerY: wifiCy,
-                    innerRadiusPx: r * 4.2, outerRadiusPx: r * 4.2 + 1.6,
+                    innerRadiusPx: r * 3.8, outerRadiusPx: r * 3.8 + 1.4,
                     startAngleRad: -132.0 * kDegToRad, sweepAngleRad: 84.0 * kDegToRad,
                     startColor: iconTint, endColor: iconTint,
                 });
             }
         }
 
-        const cellBaseX = rightEdge - 122.0;
+        const cellBaseX = rightEdge - 114.0;
         const bars = desc.cellularBars ?? 4;
         for (let b = 0; b < 4; b++)
         {
-            const bh = 4.0 + b * 2.6;
-            const bx = cellBaseX + b * 4.5;
+            const bh = 3.5 + b * 2.2;
+            const bx = cellBaseX + b * 4.0;
             GaugeComponents.appendOrientedBar(
-                buf, bx, midY + 5.5, bx, midY + 5.5 - bh,
-                1.4, b < bars ? iconTint : [0.36, 0.42, 0.52, 0.75], 0.8);
+                buf, bx, midY + 4.8, bx, midY + 4.8 - bh,
+                1.3, b < bars ? iconTint : [0.36, 0.42, 0.52, 0.75], 0.7);
         }
-        GaugeComponents.appendText(buf, typeface, "5G", cellBaseX - 8.0, midY, 11.5, [0.72, 0.82, 0.96, 0.92], "right", 0.1);
+        GaugeComponents.appendText(buf, typeface, "5G", cellBaseX - 8.0, midY, 9.4, [0.72, 0.80, 0.92, 0.90], "right", 0.08);
     },
 
     appendBottomNavigationDockBar(buf, hitRegions, typeface, desc, cmds)
@@ -430,33 +439,34 @@ export const GraphicalInterfaceWidgets = {
         const accent = desc.accentTint ?? [0.52, 0.75, 1.00, 1.0];
 
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: originX + 0.5 * widthPx, centerY: midY, widthPx, heightPx, cornerRadiusPx: 0.0, gradientMode: 1.0,
-            primaryColor: [0.048, 0.060, 0.088, 0.94], secondaryColor: [0.036, 0.044, 0.066, 0.98],
+            centerX: originX + 0.5 * widthPx, centerY: midY, widthPx, heightPx, cornerRadiusPx: 0.0, gradientMode: 0.0,
+            primaryColor: [0.052, 0.058, 0.072, 0.96], secondaryColor: [0.052, 0.058, 0.072, 0.96],
         });
-        GaugeComponents.appendOrientedBar(buf, originX, originY + 0.5, originX + widthPx, originY + 0.5, 0.7, [0.30, 0.38, 0.52, 0.25], 0.0);
+        GaugeComponents.appendOrientedBar(buf, originX, originY + 0.5, originX + widthPx, originY + 0.5, 0.8, [1.0, 1.0, 1.0, 0.07], 0.0);
 
         // Left Driver Climate Capsule
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: originX + 136.0, centerY: midY, widthPx: 196.0, heightPx: 38.0, cornerRadiusPx: 19.0,
-            primaryColor: [0.10, 0.13, 0.19, 0.95], secondaryColor: [0.10, 0.13, 0.19, 0.95],
+            centerX: originX + 124.0, centerY: midY, widthPx: 172.0, heightPx: 34.0, cornerRadiusPx: 17.0,
+            borderThicknessPx: 1.0,
+            primaryColor: [0.10, 0.112, 0.138, 0.96], secondaryColor: [1.0, 1.0, 1.0, 0.07],
         });
-        this.registerInteractiveZone(hitRegions, cmds.DriverTempDown, originX + 64.0, midY, 46.0, 38.0);
-        this.registerInteractiveZone(hitRegions, cmds.DriverTempUp, originX + 208.0, midY, 46.0, 38.0);
-        if (desc.driverDownHovered) appendFilledDisc(buf, originX + 64.0, midY, 15.0, [0.22, 0.32, 0.48, 0.85]);
-        if (desc.driverUpHovered) appendFilledDisc(buf, originX + 208.0, midY, 15.0, [0.22, 0.32, 0.48, 0.85]);
-        GaugeComponents.appendText(buf, typeface, "-", originX + 64.0, midY, 18.0, [0.56, 0.80, 1.00, 0.96], "center");
-        this.appendDegreeTemperatureText(buf, typeface, desc.driverTempCelsius ?? 20.5, originX + 136.0, midY, 15.5, [0.95, 0.97, 1.0, 1.0]);
-        GaugeComponents.appendText(buf, typeface, "+", originX + 208.0, midY, 17.0, [1.00, 0.58, 0.46, 0.96], "center");
+        this.registerInteractiveZone(hitRegions, cmds.DriverTempDown, originX + 60.0, midY, 44.0, 36.0);
+        this.registerInteractiveZone(hitRegions, cmds.DriverTempUp, originX + 188.0, midY, 44.0, 36.0);
+        if (desc.driverDownHovered) appendFilledDisc(buf, originX + 60.0, midY, 13.0, [0.20, 0.28, 0.42, 0.80]);
+        if (desc.driverUpHovered) appendFilledDisc(buf, originX + 188.0, midY, 13.0, [0.20, 0.28, 0.42, 0.80]);
+        GaugeComponents.appendText(buf, typeface, "-", originX + 60.0, midY, 13.5, [0.56, 0.80, 1.00, 0.96], "center");
+        this.appendDegreeTemperatureText(buf, typeface, desc.driverTempCelsius ?? 20.5, originX + 124.0, midY, 12.2, [0.94, 0.96, 0.99, 1.0]);
+        GaugeComponents.appendText(buf, typeface, "+", originX + 188.0, midY, 13.5, [1.00, 0.58, 0.46, 0.96], "center");
 
         // Center Android 3-Button System Navigation (Back ◁, Home ○, Recents ▢)
         const cx       = originX + 0.5 * widthPx;
-        const backX    = cx - 108.0;
+        const backX    = cx - 102.0;
         const homeX    = cx;
-        const recentsX = cx + 108.0;
+        const recentsX = cx + 102.0;
 
-        this.registerInteractiveZone(hitRegions, cmds.AndroidNavigateBack, backX, midY, 84.0, 44.0);
-        this.registerInteractiveZone(hitRegions, cmds.OpenAppLauncherGrid, homeX, midY, 84.0, 44.0);
-        this.registerInteractiveZone(hitRegions, cmds.OpenRecentAppsOverview, recentsX, midY, 84.0, 44.0);
+        this.registerInteractiveZone(hitRegions, cmds.AndroidNavigateBack, backX, midY, 80.0, 42.0);
+        this.registerInteractiveZone(hitRegions, cmds.OpenAppLauncherGrid, homeX, midY, 80.0, 42.0);
+        this.registerInteractiveZone(hitRegions, cmds.OpenRecentAppsOverview, recentsX, midY, 80.0, 42.0);
 
         const navHighlight = (bx, active, hovered) => {
             if (!active && !hovered) return;
@@ -493,40 +503,42 @@ export const GraphicalInterfaceWidgets = {
 
         // Right Fan + Passenger Climate Capsule
         this.appendCommandCapsule(buf, hitRegions, typeface, cmds.FanSpeedStep, {
-            centerX: originX + widthPx - 294.0, centerY: midY, widthPx: 84.0, heightPx: 36.0,
-            labelText: `Fan ${desc.cabinFanLevel ?? 3}`, hoveredFocus: desc.fanHovered, accentTint: accent, textScalePx: 12.5,
+            centerX: originX + widthPx - 266.0, centerY: midY, widthPx: 74.0, heightPx: 32.0,
+            labelText: `Fan ${desc.cabinFanLevel ?? 3}`, hoveredFocus: desc.fanHovered, accentTint: accent, textScalePx: 10.2,
         });
 
-        const rightClimCx = originX + widthPx - 136.0;
+        const rightClimCx = originX + widthPx - 124.0;
         GaugeComponents.appendRoundedPanel(buf, {
-            centerX: rightClimCx, centerY: midY, widthPx: 196.0, heightPx: 38.0, cornerRadiusPx: 19.0,
-            primaryColor: [0.10, 0.13, 0.19, 0.95], secondaryColor: [0.10, 0.13, 0.19, 0.95],
+            centerX: rightClimCx, centerY: midY, widthPx: 172.0, heightPx: 34.0, cornerRadiusPx: 17.0,
+            borderThicknessPx: 1.0,
+            primaryColor: [0.10, 0.112, 0.138, 0.96], secondaryColor: [1.0, 1.0, 1.0, 0.07],
         });
-        this.registerInteractiveZone(hitRegions, cmds.PassengerTempDown, rightClimCx - 72.0, midY, 46.0, 38.0);
-        this.registerInteractiveZone(hitRegions, cmds.PassengerTempUp, rightClimCx + 72.0, midY, 46.0, 38.0);
-        if (desc.passengerDownHovered) appendFilledDisc(buf, rightClimCx - 72.0, midY, 15.0, [0.22, 0.32, 0.48, 0.85]);
-        if (desc.passengerUpHovered) appendFilledDisc(buf, rightClimCx + 72.0, midY, 15.0, [0.22, 0.32, 0.48, 0.85]);
-        GaugeComponents.appendText(buf, typeface, "-", rightClimCx - 72.0, midY, 18.0, [0.56, 0.80, 1.00, 0.96], "center");
-        this.appendDegreeTemperatureText(buf, typeface, desc.passengerTempCelsius ?? 21.5, rightClimCx, midY, 15.5, [0.95, 0.97, 1.0, 1.0]);
-        GaugeComponents.appendText(buf, typeface, "+", rightClimCx + 72.0, midY, 17.0, [1.00, 0.58, 0.46, 0.96], "center");
+        this.registerInteractiveZone(hitRegions, cmds.PassengerTempDown, rightClimCx - 64.0, midY, 44.0, 36.0);
+        this.registerInteractiveZone(hitRegions, cmds.PassengerTempUp, rightClimCx + 64.0, midY, 44.0, 36.0);
+        if (desc.passengerDownHovered) appendFilledDisc(buf, rightClimCx - 64.0, midY, 13.0, [0.20, 0.28, 0.42, 0.80]);
+        if (desc.passengerUpHovered) appendFilledDisc(buf, rightClimCx + 64.0, midY, 13.0, [0.20, 0.28, 0.42, 0.80]);
+        GaugeComponents.appendText(buf, typeface, "-", rightClimCx - 64.0, midY, 13.5, [0.56, 0.80, 1.00, 0.96], "center");
+        this.appendDegreeTemperatureText(buf, typeface, desc.passengerTempCelsius ?? 21.5, rightClimCx, midY, 12.2, [0.94, 0.96, 0.99, 1.0]);
+        GaugeComponents.appendText(buf, typeface, "+", rightClimCx + 64.0, midY, 13.5, [1.00, 0.58, 0.46, 0.96], "center");
     },
 
     appendApplicationTopBar(buf, hitRegions, typeface, originX, originY, widthPx, titleText, subtitleText, backHovered, backCmd, accentTint)
     {
-        const midY   = originY + 24.0;
-        const backCx = originX + 26.0;
-        this.registerInteractiveZone(hitRegions, backCmd, backCx, midY, 44.0, 40.0);
-        appendFilledDisc(buf, backCx, midY, 19.0, backHovered ? [0.20, 0.26, 0.38, 0.98] : [0.13, 0.16, 0.22, 0.94]);
-        GaugeComponents.appendChevronSignal(buf, backCx + 2.0, midY, 6.5, 2.2, 4.5, kPi, 0.0, [0.92, 0.95, 1.0, 1.0]);
-        GaugeComponents.appendText(buf, typeface, titleText, originX + 58.0, midY, 20.5, [0.96, 0.98, 1.0, 1.0], "left", 0.2);
+        const midY   = originY + 20.0;
+        const backCx = originX + 18.0;
+        this.registerInteractiveZone(hitRegions, backCmd, backCx, midY, 38.0, 36.0);
+        appendFilledDisc(buf, backCx, midY, 15.5, backHovered ? [0.18, 0.21, 0.27, 0.98] : [0.115, 0.125, 0.150, 0.95]);
+        GaugeComponents.appendChevronSignal(buf, backCx + 1.5, midY, 5.2, 1.8, 3.6, kPi, 0.0, [0.92, 0.95, 1.0, 1.0]);
+        GaugeComponents.appendText(buf, typeface, titleText, originX + 44.0, midY, 14.5, [0.96, 0.97, 0.99, 1.0], "left", 0.12);
 
         if (subtitleText)
         {
             const ac = accentTint ?? [0.52, 0.75, 1.0, 1.0];
             GaugeComponents.appendText(
-                buf, typeface, subtitleText, originX + widthPx - 8.0, midY, 12.5,
-                [ac[0] * 0.65 + 0.35, ac[1] * 0.65 + 0.35, ac[2] * 0.65 + 0.35, 0.92], "right", 0.2);
+                buf, typeface, subtitleText, originX + widthPx - 6.0, midY, 10.0,
+                [ac[0] * 0.40 + 0.50, ac[1] * 0.40 + 0.50, ac[2] * 0.40 + 0.52, 0.86], "right", 0.1);
         }
+        GaugeComponents.appendOrientedBar(buf, originX, originY + 42.0, originX + widthPx, originY + 42.0, 0.8, [1.0, 1.0, 1.0, 0.065], 0.0);
     },
 
     appendSquircleApplicationIcon(buf, hitRegions, typeface, command, desc)
@@ -740,8 +752,8 @@ export const GraphicalInterfaceWidgets = {
         if (caption)
         {
             GaugeComponents.appendText(
-                buf, typeface, caption, cx, cy + 0.5 * dimPx + 18.0,
-                13.0, [0.92, 0.95, 1.00, 0.96], "center", 0.2);
+                buf, typeface, caption, cx, cy + 0.5 * dimPx + 15.0,
+                10.2, [0.88, 0.91, 0.96, 0.94], "center", 0.1);
         }
     },
 

@@ -373,7 +373,8 @@ int main(int ArgumentCount, char** ArgumentVector)
         }
         else if (Arg.starts_with("--hud="))
         {
-            HmiPanel.OnScreenHudEnabled = (Arg.substr(6u) != "off");
+            // On-Screen Overlay HUD is disabled (cockpit instrumentation lives on the physical displays)
+            HmiPanel.OnScreenHudEnabled = false;
         }
         else if (Arg.starts_with("--glass-hud="))
         {
@@ -931,10 +932,6 @@ int main(int ArgumentCount, char** ArgumentVector)
             }
             SeedCameraFromActivePreset();
         }
-        if (InputReading.QueryKeyPressed(Frontier::Input::InputLogicalKey::U))
-        {
-            HmiPanel.OnScreenHudEnabled = !HmiPanel.OnScreenHudEnabled;
-        }
         if (InputReading.QueryKeyPressed(Frontier::Input::InputLogicalKey::G))
         {
             HmiPanel.WindshieldHudEnabled = !HmiPanel.WindshieldHudEnabled;
@@ -1328,13 +1325,26 @@ int main(int ArgumentCount, char** ArgumentVector)
                 HmiPanel.HoveredButton = Hit.HoveredButton;
                 CockpitUi.SetHoveredTouchCommand(Hit.TouchCommand);
 
+                // Mouse-wheel scrolling over scrollable Tablet HMI apps (e.g. Messenger chat & thread list)
+                if (std::abs(InputReading.ScrollDeltaY) > 0.001f)
+                {
+                    CockpitUi.ApplyHmiScroll(Hit.U, Hit.V, -InputReading.ScrollDeltaY * 68.0f);
+                }
+
+                using Frontier::Components::Instrumentation::HmiPageCategory;
+                using Frontier::Components::Instrumentation::HmiTouchCommand;
+                const bool IsScrollbarCmd =
+                    (Hit.TouchCommand == HmiTouchCommand::MessengerChatScrollbarScrub) ||
+                    (Hit.TouchCommand == HmiTouchCommand::MessengerThreadScrollbarScrub);
+
                 if (InputReading.QueryButtonPressed(0u))
                 {
-                    if (Hit.TouchCommand != Frontier::Components::Instrumentation::HmiTouchCommand::None)
+                    if (Hit.TouchCommand != HmiTouchCommand::None)
                     {
-                        ApplyHmiSyncDelta(CockpitUi.ApplyHmiTouchCommand(Hit.TouchCommand));
+                        ApplyHmiSyncDelta(CockpitUi.ApplyHmiTouchCommand(Hit.TouchCommand, Hit.V));
                     }
-                    else if (CockpitUi.QueryStudioViewportActive())
+                    if (CockpitUi.QueryStudioViewportActive() ||
+                        CockpitUi.QueryHmiPage() == HmiPageCategory::MessagingChatApp)
                     {
                         DraggingTabletStudio = true;
                         LastTabletHitU       = Hit.U;
@@ -1343,7 +1353,22 @@ int main(int ArgumentCount, char** ArgumentVector)
                 }
                 else if (DraggingTabletStudio && InputReading.QueryButtonDown(0u))
                 {
-                    CockpitUi.ApplyHmiStudioDrag(Hit.U - LastTabletHitU, Hit.V - LastTabletHitV);
+                    if (IsScrollbarCmd)
+                    {
+                        (void)CockpitUi.ApplyHmiTouchCommand(Hit.TouchCommand, Hit.V);
+                    }
+                    else if (CockpitUi.QueryHmiPage() == HmiPageCategory::MessagingChatApp)
+                    {
+                        const float DyPx = (LastTabletHitV - Hit.V) * static_cast<float>(AutoSpace::VehicleCockpitInstrumentation::HmiHeightPx);
+                        if (std::fabs(DyPx) > 0.25f)
+                        {
+                            CockpitUi.ApplyHmiScroll(Hit.U, Hit.V, DyPx);
+                        }
+                    }
+                    else
+                    {
+                        CockpitUi.ApplyHmiStudioDrag(Hit.U - LastTabletHitU, Hit.V - LastTabletHitV);
+                    }
                     LastTabletHitU = Hit.U;
                     LastTabletHitV = Hit.V;
                 }

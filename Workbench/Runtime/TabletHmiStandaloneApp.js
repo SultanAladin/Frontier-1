@@ -268,14 +268,35 @@ class TabletHmiStandaloneApp
 
             const hit = this.hmiEncoder.resolveTouch(u, v);
             this.config.hoveredCommand = hit.command;
-            this.canvas.classList.toggle("interactive-touch", hit.command !== HmiCommand.None || isInsideStudioStage(u, v));
+            if (this.scrollDrag && (e.buttons & 1) !== 0)
+            {
+                const dyPx = (v - this.scrollDrag.lastV) * 720.0;
+                this.scrollDrag.lastV = v;
+                if (Math.abs((v - this.scrollDrag.startV) * 720.0) > 6.0)
+                    this.scrollDrag.didDrag = true;
+                if (this.scrollDrag.didDrag)
+                {
+                    // Natural Android touch drag: dragging finger DOWN reveals older/upper items (deltaY = -dyPx)
+                    CenterConsoleHmiEncoder.applyScrollDelta(this.scrollDrag.startU, this.scrollDrag.startV, -dyPx, this.config);
+                }
+                return;
+            }
+            this.scrollDrag = null;
+
+            const inMessengerScroll =
+                this.config.activePage === HmiPageId.MessagingChatApp &&
+                u * 1280.0 >= 14.0 && u * 1280.0 <= 964.0 &&
+                v * 720.0 >= 124.0 && v * 720.0 <= 600.0;
+            this.canvas.classList.toggle("interactive-touch", hit.command !== HmiCommand.None || isInsideStudioStage(u, v) || inMessengerScroll);
             if ((e.buttons & 1) !== 0 && (
                 hit.command === HmiCommand.SliderRideHeightScrub ||
                 hit.command === HmiCommand.SliderDamperScrub ||
                 hit.command === HmiCommand.SliderSeatReclineScrub ||
                 hit.command === HmiCommand.SliderSeatSlideScrub ||
                 hit.command === HmiCommand.SliderMediaProgressScrub ||
-                hit.command === HmiCommand.SoundstagePadTouch))
+                hit.command === HmiCommand.SoundstagePadTouch ||
+                hit.command === HmiCommand.MessengerChatScrollbarScrub ||
+                hit.command === HmiCommand.MessengerThreadScrollbarScrub))
             {
                 CenterConsoleHmiEncoder.applyTouchResult(hit, this.config);
             }
@@ -284,6 +305,26 @@ class TabletHmiStandaloneApp
         this.canvas.addEventListener("pointerdown", e => {
             const { u, v } = uvFromEvent(e);
             const hit = this.hmiEncoder.resolveTouch(u, v);
+            const px = u * 1280.0, py = v * 720.0;
+            const inMessengerScrollZone =
+                this.config.activePage === HmiPageId.MessagingChatApp &&
+                px >= 14.0 && px <= 948.0 && py >= 126.0 && py <= 594.0 &&
+                hit.command !== HmiCommand.MessengerScrollChatToBottom;
+
+            if (hit.command === HmiCommand.MessengerChatScrollbarScrub ||
+                hit.command === HmiCommand.MessengerThreadScrollbarScrub)
+            {
+                CenterConsoleHmiEncoder.applyTouchResult(hit, this.config);
+                this.syncPillButtons();
+                return;
+            }
+            if (inMessengerScrollZone)
+            {
+                // Allow vertical touch-drag scrolling OR tap-to-select on pointerup
+                this.scrollDrag = { startU: u, startV: v, lastV: v, didDrag: false, pendingHit: hit };
+                this.canvas.setPointerCapture?.(e.pointerId);
+                return;
+            }
             if (hit.command !== HmiCommand.None)
             {
                 CenterConsoleHmiEncoder.applyTouchResult(hit, this.config);
@@ -303,12 +344,31 @@ class TabletHmiStandaloneApp
         });
 
         this.canvas.addEventListener("pointerup", e => {
+            if (this.scrollDrag)
+            {
+                const drag = this.scrollDrag;
+                this.scrollDrag = null;
+                this.canvas.releasePointerCapture?.(e.pointerId);
+                if (!drag.didDrag && drag.pendingHit && drag.pendingHit.command !== HmiCommand.None)
+                {
+                    CenterConsoleHmiEncoder.applyTouchResult(drag.pendingHit, this.config);
+                    this.syncPillButtons();
+                }
+            }
             if (this.orbitDrag)
             {
                 this.orbitDrag = null;
                 this.canvas.releasePointerCapture?.(e.pointerId);
             }
         });
+
+        this.canvas.addEventListener("wheel", e => {
+            const { u, v } = uvFromEvent(e);
+            if (CenterConsoleHmiEncoder.applyScrollDelta(u, v, e.deltaY * 0.75, this.config))
+            {
+                e.preventDefault();
+            }
+        }, { passive: false });
 
         document.querySelectorAll("[data-app]").forEach(btn => {
             btn.addEventListener("click", () => {
@@ -330,6 +390,18 @@ class TabletHmiStandaloneApp
             }
             if (this.config.activePage === HmiPageId.MessagingChatApp)
             {
+                if (e.code === "ArrowUp" || e.code === "PageUp")
+                {
+                    e.preventDefault();
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.MessengerScrollChatUp, this.config);
+                    return;
+                }
+                if (e.code === "ArrowDown" || e.code === "PageDown")
+                {
+                    e.preventDefault();
+                    CenterConsoleHmiEncoder.applyTouchResult(HmiCommand.MessengerScrollChatDown, this.config);
+                    return;
+                }
                 if (e.key === "Enter")
                 {
                     e.preventDefault();

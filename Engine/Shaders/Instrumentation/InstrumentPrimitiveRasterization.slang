@@ -1124,7 +1124,7 @@ float4 FragmentEntry(InstrumentVertexOutput In) : SV_Target0
         float  HaloStrength = Entry.ShapeParameters1.w;
 
         float2 QuadUv       = saturate((LocalPos + HalfExtent) / max(2.0 * HalfExtent, float2(1.0e-3, 1.0e-3)));
-        float2 SheetUv      = lerp(UvMin, UvMax, float2(QuadUv.x, 1.0 - QuadUv.y));
+        float2 SheetUv      = lerp(UvMin, UvMax, QuadUv);
         float4 SampledMsdf  = TypefaceDistanceSheet.Sample(SheetUv);
         float  SignedField  = MedianThree(SampledMsdf.r, SampledMsdf.g, SampledMsdf.b) - 0.5 + WeightBias;
 
