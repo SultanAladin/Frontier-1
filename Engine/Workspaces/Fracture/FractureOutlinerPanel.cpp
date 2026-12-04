@@ -257,13 +257,26 @@ void FractureOutlinerPanel::Render(
     if (DrawGroupHeader(0u, "Primitives", "9 analytical shapes", 0))
     {
         const auto& Prims = FractureWorkspaceSession::InspectPrimitives();
+        if (Session.UsesExternalSourceNetwork)
+        {
+            const Rectangle2D Row { TreeRect.X, Ty, TreeRect.Width, 38.0f };
+            const bool Hov = ControlAppearance::QueryPointerOver(Row, Pointer) && TreeRect.Contains({ Pointer.X, Pointer.Y });
+            Surface.FillRectangle(Row, Hov ? ColorRgba { 34u, 34u, 34u, 255u } : ColorRgba { 29u, 29u, 29u, 255u }, 10.0f);
+            Surface.StrokeRectangle(Row, ColorRgba { 255u, 255u, 255u, 18u }, 10.0f, 1.0f);
+            Surface.FillRectangle({ Row.X - 4.0f, Row.Y + 3.0f, 3.0f, Row.Height - 6.0f }, ColorRgba { 242u, 169u, 59u, 255u }, 1.5f);
+            FractureIcons::DrawPrimitiveIcon(Surface, { Row.X + 31.0f, Row.Center().Y - 10.0f, 20.0f, 20.0f }, FractureIcons::PrimitiveShapeId::Box, 0.92f);
+            Surface.Text({ Row.X + 60.0f, Row.Y + 5.5f }, 11.6f, ColorRgba { 226u, 226u, 224u, 255u }, "Attached scene geometry");
+            const std::string Desc = Session.SourceGeometryLabel + " · " + Session.FormatPrimitiveSubtitle();
+            Surface.Text({ Row.X + 60.0f, Row.Y + 21.0f }, 9.2f, ColorRgba { 132u, 132u, 130u, 255u }, Desc.c_str());
+            Ty += 38.0f;
+        }
         for (uint32_t I = 0u; I < FractureWorkspaceSession::PrimitiveCount; ++I)
         {
             const auto& Prim = Prims[I];
             if (!MatchesSearch(Prim.Title, Query)) continue;
             const Rectangle2D Row { TreeRect.X, Ty, TreeRect.Width, 38.0f };
-            const bool Active = (Session.ActiveShape == Prim.Shape && Session.RenderOptions.SelectedFragmentIndex < 0);
-            const bool SelectedShape = (Session.ActiveShape == Prim.Shape);
+            const bool SelectedShape = !Session.UsesExternalSourceNetwork && (Session.ActiveShape == Prim.Shape);
+            const bool Active = (SelectedShape && Session.RenderOptions.SelectedFragmentIndex < 0);
             const bool Hov = ControlAppearance::QueryPointerOver(Row, Pointer) && TreeRect.Contains({ Pointer.X, Pointer.Y });
 
             if (Active)

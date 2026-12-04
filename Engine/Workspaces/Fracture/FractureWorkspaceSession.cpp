@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -632,6 +633,259 @@ bool ClipPolyhedronKeepHalfSpace(
     return Surf;
 }
 
+[[nodiscard]] bool BuildValidatedConvexSourceFromNetwork(
+    const GeometrySpace::PolygonNetwork& InputNetwork,
+    Mathematics::Axis3D                 InstanceScale,
+    Mathematics::Axis3D                 InstanceRotationDegrees,
+    Mathematics::Axis3D                 InstanceTranslation,
+    GeometrySpace::PolygonNetwork&      OutOwnedNetwork,
+    ConvexPolyhedron&                    OutSolid,
+    Mathematics::Axis3D&                 OutWorldCentroid,
+    std::string&                         OutDiagnostic)
+{
+    auto Fail = [&](const char* Message) -> bool
+    {
+        OutDiagnostic = Message;
+        return false;
+    };
+
+    if (InputNetwork.Vertices.size() < 4u || InputNetwork.Faces.size() < 4u || InputNetwork.Edges.size() < 12u)
+    {
+        return Fail("The selected geometry does not contain enough faces and vertices to form a solid.");
+    }
+    if (!InputNetwork.VerifyNetworkIntegrity())
+    {
+        return Fail("The selected geometry has an invalid half-edge face topology.");
+    }
+    if (!std::isfinite(InstanceScale.X) || !std::isfinite(InstanceScale.Y) || !std::isfinite(InstanceScale.Z) ||
+        InstanceScale.X <= 1.0e-6f || InstanceScale.Y <= 1.0e-6f || InstanceScale.Z <= 1.0e-6f)
+    {
+        return Fail("The selected scene instance has a zero, negative, or non-finite scale.");
+    }
+    if (!std::isfinite(InstanceRotationDegrees.X) || !std::isfinite(InstanceRotationDegrees.Y) ||
+        !std::isfinite(InstanceRotationDegrees.Z) || !std::isfinite(InstanceTranslation.X) ||
+        !std::isfinite(InstanceTranslation.Y) || !std::isfinite(InstanceTranslation.Z))
+    {
+        return Fail("The selected scene instance has a non-finite position or rotation.");
+    }
+
+    GeometrySpace::PolygonNetwork CandidateNetwork = InputNetwork;
+    std::vector<uint8_t> EdgeUseCount(CandidateNetwork.Edges.size(), 0u);
+    std::vector<uint8_t> VertexUseCount(CandidateNetwork.Vertices.size(), 0u);
+
+    for (uint32_t FaceIndex = 0u; FaceIndex < static_cast<uint32_t>(CandidateNetwork.Faces.size()); ++FaceIndex)
+    {
+        const GeometrySpace::Face& Face = CandidateNetwork.Faces[FaceIndex];
+        std::unordered_set<uint32_t> UniqueFaceVertices {};
+        UniqueFaceVertices.reserve(Face.CornerCount);
+        uint32_t EdgeIndex = Face.BoundaryLoopEdgeIndex;
+        for (uint16_t Corner = 0u; Corner < Face.CornerCount; ++Corner)
+        {
+            if (EdgeIndex >= CandidateNetwork.Edges.size())
+            {
+                return Fail("The selected geometry contains an out-of-range face edge.");
+            }
+            const GeometrySpace::DirectedEdge& Edge = CandidateNetwork.Edges[EdgeIndex];
+            if (Edge.NextEdgeIndex >= CandidateNetwork.Edges.size())
+            {
+                return Fail("The selected geometry contains an out-of-range face continuation edge.");
+            }
+            if (++EdgeUseCount[EdgeIndex] != 1u || Edge.OppositeEdgeIndex == GeometrySpace::InvalidNetworkIndex ||
+                Edge.OppositeEdgeIndex >= CandidateNetwork.Edges.size())
+            {
+                return Fail("The selected geometry is open or has a non-manifold edge; a closed solid is required.");
+            }
+
+            const GeometrySpace::DirectedEdge& NextEdge = CandidateNetwork.Edges[Edge.NextEdgeIndex];
+            const GeometrySpace::DirectedEdge& Opposite = CandidateNetwork.Edges[Edge.OppositeEdgeIndex];
+            if (Opposite.NextEdgeIndex >= CandidateNetwork.Edges.size() ||
+                Opposite.OppositeEdgeIndex != EdgeIndex || Opposite.EnclosingFaceIndex == FaceIndex ||
+                Opposite.OriginVertexIndex != NextEdge.OriginVertexIndex ||
+                CandidateNetwork.Edges[Opposite.NextEdgeIndex].OriginVertexIndex != Edge.OriginVertexIndex)
+            {
+                return Fail("The selected geometry has inconsistent opposite-edge links.");
+            }
+
+            if (!UniqueFaceVertices.insert(Edge.OriginVertexIndex).second)
+            {
+                return Fail("The selected geometry contains a face loop with repeated vertices.");
+            }
+            VertexUseCount[Edge.OriginVertexIndex] = 1u;
+            EdgeIndex = Edge.NextEdgeIndex;
+        }
+        if (EdgeIndex != Face.BoundaryLoopEdgeIndex || UniqueFaceVertices.size() < 3u)
+        {
+            return Fail("The selected geometry contains an incomplete or degenerate face loop.");
+        }
+    }
+
+    if (std::find(EdgeUseCount.begin(), EdgeUseCount.end(), 0u) != EdgeUseCount.end() ||
+        std::find(VertexUseCount.begin(), VertexUseCount.end(), 0u) != VertexUseCount.end())
+    {
+        return Fail("The selected geometry contains unreferenced edges or vertices.");
+    }
+
+    std::vector<uint8_t> FaceVisited(CandidateNetwork.Faces.size(), 0u);
+    std::vector<uint32_t> FaceStack { 0u };
+    FaceVisited[0] = 1u;
+    std::size_t VisitedFaceCount = 0u;
+    while (!FaceStack.empty())
+    {
+        const uint32_t FaceIndex = FaceStack.back();
+        FaceStack.pop_back();
+        ++VisitedFaceCount;
+
+        const GeometrySpace::Face& Face = CandidateNetwork.Faces[FaceIndex];
+        uint32_t EdgeIndex = Face.BoundaryLoopEdgeIndex;
+        for (uint16_t Corner = 0u; Corner < Face.CornerCount; ++Corner)
+        {
+            const GeometrySpace::DirectedEdge& Edge = CandidateNetwork.Edges[EdgeIndex];
+            const GeometrySpace::DirectedEdge& Opposite = CandidateNetwork.Edges[Edge.OppositeEdgeIndex];
+            const uint32_t AdjacentFace = Opposite.EnclosingFaceIndex;
+            if (AdjacentFace >= CandidateNetwork.Faces.size())
+            {
+                return Fail("The selected geometry has an opposite edge owned by an invalid face.");
+            }
+            if (FaceVisited[AdjacentFace] == 0u)
+            {
+                FaceVisited[AdjacentFace] = 1u;
+                FaceStack.push_back(AdjacentFace);
+            }
+            EdgeIndex = Edge.NextEdgeIndex;
+        }
+    }
+    if (VisitedFaceCount != CandidateNetwork.Faces.size())
+    {
+        return Fail("The selected geometry contains disconnected closed components; one connected solid is required.");
+    }
+
+    for (GeometrySpace::Vertex& Vertex : CandidateNetwork.Vertices)
+    {
+        const Mathematics::Axis3D ScaledAxes {
+            Vertex.Axes.X * InstanceScale.X,
+            Vertex.Axes.Y * InstanceScale.Y,
+            Vertex.Axes.Z * InstanceScale.Z,
+        };
+        Vertex.Axes = Mathematics::RotateVectorByEulerZyxDegrees(ScaledAxes, InstanceRotationDegrees);
+        if (!std::isfinite(Vertex.Axes.X) || !std::isfinite(Vertex.Axes.Y) || !std::isfinite(Vertex.Axes.Z))
+        {
+            return Fail("The selected geometry contains non-finite vertex coordinates after applying the Scene transform.");
+        }
+    }
+    CandidateNetwork.RecomputeNormals();
+
+    ConvexPolyhedron CandidateSolid = ConvexPartitioning::ConvertPolygonNetworkToPolyhedron(CandidateNetwork);
+    if (CandidateSolid.Vertices.size() < 4u || CandidateSolid.Faces.size() < 4u)
+    {
+        return Fail("The selected geometry could not be converted into a closed polyhedron.");
+    }
+
+    Mathematics::Axis3D BoundsMin {
+        std::numeric_limits<float>::infinity(),
+        std::numeric_limits<float>::infinity(),
+        std::numeric_limits<float>::infinity()
+    };
+    Mathematics::Axis3D BoundsMax {
+        -std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity()
+    };
+    for (const Mathematics::Axis3D& Vertex : CandidateSolid.Vertices)
+    {
+        if (!std::isfinite(Vertex.X) || !std::isfinite(Vertex.Y) || !std::isfinite(Vertex.Z))
+        {
+            return Fail("The selected geometry contains non-finite vertex coordinates.");
+        }
+        BoundsMin.X = std::min(BoundsMin.X, Vertex.X);
+        BoundsMin.Y = std::min(BoundsMin.Y, Vertex.Y);
+        BoundsMin.Z = std::min(BoundsMin.Z, Vertex.Z);
+        BoundsMax.X = std::max(BoundsMax.X, Vertex.X);
+        BoundsMax.Y = std::max(BoundsMax.Y, Vertex.Y);
+        BoundsMax.Z = std::max(BoundsMax.Z, Vertex.Z);
+    }
+    const Mathematics::Axis3D Span = BoundsMax - BoundsMin;
+    const float MaxSpan = std::max({ Span.X, Span.Y, Span.Z });
+    if (!std::isfinite(MaxSpan) || MaxSpan <= 1.0e-6f)
+    {
+        return Fail("The selected geometry is degenerate and has no measurable volume.");
+    }
+
+    const double AreaTolerance = std::max(1.0e-12, static_cast<double>(MaxSpan) * MaxSpan * 1.0e-10);
+    for (const ConvexFace& Face : CandidateSolid.Faces)
+    {
+        if (Face.Indices.size() < 3u)
+        {
+            return Fail("The selected geometry contains a face with fewer than three vertices.");
+        }
+        std::unordered_set<uint32_t> UniqueFaceVertices {};
+        UniqueFaceVertices.reserve(Face.Indices.size());
+        for (uint32_t VertexIndex : Face.Indices)
+        {
+            if (VertexIndex >= CandidateSolid.Vertices.size() || !UniqueFaceVertices.insert(VertexIndex).second)
+            {
+                return Fail("The selected geometry contains an invalid or repeated polyhedron vertex index.");
+            }
+        }
+        if (ConvexPartitioning::ComputeFaceAreaM2(CandidateSolid, Face) <= AreaTolerance)
+        {
+            return Fail("The selected geometry contains a degenerate face.");
+        }
+    }
+
+    ConvexPartitioning::OrientFacesOutward(CandidateSolid);
+    const double PlaneTolerance = std::max(1.0e-6, static_cast<double>(MaxSpan) * 1.0e-4);
+    for (const ConvexFace& Face : CandidateSolid.Faces)
+    {
+        const Mathematics::Axis3D Normal = ConvexPartitioning::ComputeFaceNormal(CandidateSolid, Face);
+        const Mathematics::Axis3D Origin = CandidateSolid.Vertices[Face.Indices.front()];
+        for (uint32_t VertexIndex : Face.Indices)
+        {
+            const double PlaneDistance = Mathematics::EvaluateDot(CandidateSolid.Vertices[VertexIndex] - Origin, Normal);
+            if (std::abs(PlaneDistance) > PlaneTolerance)
+            {
+                return Fail("The selected geometry has a non-planar face and is not supported as a convex fracture source.");
+            }
+        }
+        for (const Mathematics::Axis3D& Vertex : CandidateSolid.Vertices)
+        {
+            const double SignedDistance = Mathematics::EvaluateDot(Vertex - Origin, Normal);
+            if (SignedDistance > PlaneTolerance)
+            {
+                return Fail("The selected geometry is concave or non-convex; this fracture source path accepts closed convex solids only.");
+            }
+        }
+    }
+
+    const GeometrySpace::Fracture::PolyhedronMetrics Metrics = ConvexPartitioning::ComputePolyhedronMetrics(CandidateSolid);
+    const double MinVolume = std::max(1.0e-12, static_cast<double>(MaxSpan) * MaxSpan * MaxSpan * 1.0e-9);
+    if (!std::isfinite(Metrics.VolumeM3) || Metrics.VolumeM3 <= MinVolume)
+    {
+        return Fail("The selected geometry is not a closed, non-degenerate solid.");
+    }
+
+    // Keep the Fracture document centered for stable partitioning. Translation cancels during this
+    // rebase, so preserve the Scene pivot and transformed world centroid as source metadata instead.
+    OutWorldCentroid = InstanceTranslation + Metrics.Centroid;
+    if (!std::isfinite(OutWorldCentroid.X) || !std::isfinite(OutWorldCentroid.Y) || !std::isfinite(OutWorldCentroid.Z))
+    {
+        return Fail("The selected scene instance produces a non-finite world-space geometry center.");
+    }
+
+    for (GeometrySpace::Vertex& Vertex : CandidateNetwork.Vertices)
+    {
+        Vertex.Axes = Vertex.Axes - Metrics.Centroid;
+    }
+    for (Mathematics::Axis3D& Vertex : CandidateSolid.Vertices)
+    {
+        Vertex = Vertex - Metrics.Centroid;
+    }
+    CandidateNetwork.RecomputeNormals();
+    OutOwnedNetwork = std::move(CandidateNetwork);
+    OutSolid        = std::move(CandidateSolid);
+    OutDiagnostic.clear();
+    return true;
+}
+
 } // namespace
 
 const std::array<FracturePresetEntry, FractureWorkspaceSession::PresetCount>& FractureWorkspaceSession::InspectPresets() noexcept
@@ -777,6 +1031,13 @@ void FractureWorkspaceSession::ApplyPreset(uint32_t PresetIndex)
 
 void FractureWorkspaceSession::ApplyPrimitiveShape(FractureIcons::PrimitiveShapeId Shape)
 {
+    UsesExternalSourceNetwork = false;
+    SourceGeometryLabel.clear();
+    SourceSceneTranslationM = {};
+    SourceSceneRotationDeg = {};
+    SourceSceneScale = { 1.0f, 1.0f, 1.0f };
+    SourceWorldCentroidM = {};
+    SourceNetwork.Reset();
     ActiveShape = Shape;
     switch (Shape)
     {
@@ -846,6 +1107,79 @@ void FractureWorkspaceSession::ApplyPrimitiveShape(FractureIcons::PrimitiveShape
     RebuildFracturePartition();
 }
 
+bool FractureWorkspaceSession::AttachPolygonNetwork(
+    const GeometrySpace::PolygonNetwork& Network,
+    std::string_view                    SourceLabel,
+    Mathematics::Axis3D                 InstanceScale,
+    std::string*                        OutDiagnostic,
+    Mathematics::Axis3D                 InstanceRotationDegrees,
+    Mathematics::Axis3D                 InstanceTranslation)
+{
+    std::string Diagnostic {};
+    GeometrySpace::PolygonNetwork CandidateNetwork {};
+    ConvexPolyhedron               CandidateSolid {};
+    Mathematics::Axis3D             CandidateWorldCentroid {};
+    if (!BuildValidatedConvexSourceFromNetwork(
+            Network,
+            InstanceScale,
+            InstanceRotationDegrees,
+            InstanceTranslation,
+            CandidateNetwork,
+            CandidateSolid,
+            CandidateWorldCentroid,
+            Diagnostic))
+    {
+        if (OutDiagnostic != nullptr)
+        {
+            *OutDiagnostic = std::move(Diagnostic);
+        }
+        return false;
+    }
+
+    const std::string Label = SourceLabel.empty()
+        ? (Network.NetworkTitle.empty() ? std::string("Scene Geometry") : Network.NetworkTitle)
+        : std::string(SourceLabel);
+    CandidateNetwork.NetworkTitle = Label;
+
+    SourceNetwork              = std::move(CandidateNetwork);
+    SourceSolid                = std::move(CandidateSolid);
+    SourceParts                = { SourceSolid };
+    UsesExternalSourceNetwork  = true;
+    SourceGeometryLabel        = Label;
+    SourceSceneTranslationM    = InstanceTranslation;
+    SourceSceneRotationDeg     = InstanceRotationDegrees;
+    SourceSceneScale           = InstanceScale;
+    SourceWorldCentroidM       = CandidateWorldCentroid;
+    ActiveShape                = FractureIcons::PrimitiveShapeId::Box;
+    SolidCategory              = FractureSolidCategory::Monolith;
+    SourceSegmentCount         = 1u;
+    SourceFaceCount            = static_cast<uint32_t>(SourceSolid.Faces.size());
+
+    const PolyhedronMetrics Metrics = ConvexPartitioning::ComputePolyhedronMetrics(SourceSolid);
+    DimPrimaryA = std::max(0.02f, Metrics.Span.X);
+    DimPrimaryB = std::max(0.02f, Metrics.Span.Z);
+    DimPrimaryC = std::max(0.02f, Metrics.Span.Y);
+    RenderOptions.SolidWorldOffsetM = { 0.0f, 0.0f, -Metrics.BoundsMin.Z };
+    Camera.TargetWorld = { 0.0f, 0.0f, std::max(0.18f, Metrics.Centroid.Z - Metrics.BoundsMin.Z) };
+    Camera.DistanceM = std::clamp(std::max({ Metrics.Span.X, Metrics.Span.Y, Metrics.Span.Z }) * 3.0f, 1.3f, 8.5f);
+    ImpactPointLocal = { Metrics.BoundsMax.X, 0.0f, 0.0f };
+    ImpactNormalLocal = Mathematics::NormalizeAxis(ImpactPointLocal, { 1.0f, 0.0f, 0.0f });
+
+    ExecutionPhase = ExecutionStripPhase::Edit;
+    Playing        = false;
+    ElapsedSeconds = 0.0;
+    RenderOptions.ExplodeFactor            = 0.0f;
+    RenderOptions.SelectedFragmentIndex    = -1;
+    FragmentOverrideMode                   = 0;
+    RebuildFracturePartition();
+    AppendLog("source", "Attached scene geometry", Label, true);
+    if (OutDiagnostic != nullptr)
+    {
+        OutDiagnostic->clear();
+    }
+    return true;
+}
+
 void FractureWorkspaceSession::ApplySolverMethod(FractureSolverMethod Method)
 {
     SolverMethod = Method;
@@ -889,6 +1223,18 @@ void FractureWorkspaceSession::ApplyCameraView(uint32_t ViewIndex) noexcept
 
 void FractureWorkspaceSession::RebuildSourceGeometry()
 {
+    if (UsesExternalSourceNetwork)
+    {
+        SourceParts = { SourceSolid };
+        SourceSegmentCount = 1u;
+        SourceFaceCount = static_cast<uint32_t>(SourceSolid.Faces.size());
+        const PolyhedronMetrics Metrics = ConvexPartitioning::ComputePolyhedronMetrics(SourceSolid);
+        RenderOptions.SolidWorldOffsetM = { 0.0f, 0.0f, -Metrics.BoundsMin.Z };
+        Camera.TargetWorld = { 0.0f, 0.0f, std::max(0.18f, Metrics.Centroid.Z - Metrics.BoundsMin.Z) };
+        return;
+    }
+
+    SourceNetwork.Reset();
     const uint32_t AroundN = (FacetDetail == FractureFaceDetail::Low) ? 24u
                            : (FacetDetail == FractureFaceDetail::High) ? 64u : 40u;
     SourceParts.clear();
@@ -958,6 +1304,7 @@ void FractureWorkspaceSession::RebuildSourceGeometry()
 
 void FractureWorkspaceSession::ExecuteFracturePartitionOnly()
 {
+    const bool UseAnalyticalNormals = !UsesExternalSourceNetwork && ExactNormals;
     FractureSpecification Spec {};
     Spec.Solver            = SolverMethod;
     Spec.MaterialId        = MaterialId.c_str();
@@ -983,7 +1330,7 @@ void FractureWorkspaceSession::ExecuteFracturePartitionOnly()
             Frag.Proximity = static_cast<float>(std::exp(-Dist * 2.1));
             Frag.DetailedSurface = BuildDetailedSurfaceForChunks(
                 Frag.SubConvexHulls, ActiveShape, DimPrimaryA, DimPrimaryB, DimPrimaryC,
-                ClosedCaps, QualityFans, ExactNormals);
+                ClosedCaps, QualityFans, UseAnalyticalNormals);
             Frag.HasDetailedSurf = (Frag.DetailedSurface.TriangleCount > 0u);
         }
         std::sort(PartitionResult.Fragments.begin(), PartitionResult.Fragments.end(),
@@ -1562,7 +1909,7 @@ void FractureWorkspaceSession::ExecuteFracturePartitionOnly()
                 Entry.Polyhedron      = std::move(MergedPoly);
                 Entry.DetailedSurface = BuildDetailedSurfaceForChunks(
                     Entry.SubConvexHulls, ActiveShape, DimPrimaryA, DimPrimaryB, DimPrimaryC,
-                    ClosedCaps, QualityFans, ExactNormals);
+                    ClosedCaps, QualityFans, UseAnalyticalNormals);
                 Entry.HasDetailedSurf = (Entry.DetailedSurface.TriangleCount > 0u);
                 Entry.VolumeM3        = GroupVol;
                 Entry.ConvexVolumeM3  = GroupVol;
@@ -1875,6 +2222,10 @@ const FractureMaterialSpec& FractureWorkspaceSession::ActiveMaterialSpec() const
 
 double FractureWorkspaceSession::QueryExactVolumeM3() const noexcept
 {
+    if (UsesExternalSourceNetwork)
+    {
+        return ConvexPartitioning::ComputePolyhedronMetrics(SourceSolid).VolumeM3;
+    }
     switch (ActiveShape)
     {
     case FractureIcons::PrimitiveShapeId::Box:       return static_cast<double>(DimPrimaryA) * DimPrimaryB * DimPrimaryC;
@@ -1892,6 +2243,15 @@ double FractureWorkspaceSession::QueryExactVolumeM3() const noexcept
 
 double FractureWorkspaceSession::QueryExactAreaM2() const noexcept
 {
+    if (UsesExternalSourceNetwork)
+    {
+        double Area = 0.0;
+        for (const ConvexFace& Face : SourceSolid.Faces)
+        {
+            Area += ConvexPartitioning::ComputeFaceAreaM2(SourceSolid, Face);
+        }
+        return Area;
+    }
     switch (ActiveShape)
     {
     case FractureIcons::PrimitiveShapeId::Box:       return 2.0 * (DimPrimaryA * DimPrimaryB + DimPrimaryB * DimPrimaryC + DimPrimaryA * DimPrimaryC);
@@ -1914,7 +2274,14 @@ double FractureWorkspaceSession::QueryExactAreaM2() const noexcept
 
 std::string FractureWorkspaceSession::FormatPrimitiveSubtitle() const
 {
-    char Buf[64] {};
+    char Buf[128] {};
+    if (UsesExternalSourceNetwork)
+    {
+        const PolyhedronMetrics Metrics = ConvexPartitioning::ComputePolyhedronMetrics(SourceSolid);
+        std::snprintf(Buf, sizeof(Buf), "%.2f × %.2f × %.2f m · %u faces",
+            Metrics.Span.X, Metrics.Span.Y, Metrics.Span.Z, SourceFaceCount);
+        return Buf;
+    }
     switch (ActiveShape)
     {
     case FractureIcons::PrimitiveShapeId::Box:       std::snprintf(Buf, sizeof(Buf), "%.2f × %.2f × %.2f m", DimPrimaryA, DimPrimaryB, DimPrimaryC); break;
@@ -2018,10 +2385,20 @@ std::string FractureWorkspaceSession::BuildWorkspaceReportMarkdown() const
     const auto& Mat = ActiveMaterialSpec();
     const auto& Rec = PartitionResult.Receipt;
     const auto& Prim = InspectPrimitives()[static_cast<uint32_t>(ActiveShape) % PrimitiveCount];
+    const std::string SourceTitle = UsesExternalSourceNetwork ? SourceGeometryLabel : Prim.Title;
     std::ostringstream Out;
     Out << "# Frontier Fracture Editor Report\n\n"
-        << "- **Primitive**: `" << Prim.Title << "` (`" << FormatPrimitiveSubtitle() << "`)\n"
-        << "- **Outside / Interior Material**: `" << ActiveSurfaceMaterialSpec().Label << "` / `" << Mat.Label << "`\n"
+        << "- **Source**: `" << SourceTitle << "` (`" << FormatPrimitiveSubtitle() << "`)\n";
+    if (UsesExternalSourceNetwork)
+    {
+        Out << "- **Scene transform**: pivot (" << SourceSceneTranslationM.X << ", " << SourceSceneTranslationM.Y << ", "
+            << SourceSceneTranslationM.Z << ") m; rotation (" << SourceSceneRotationDeg.X << ", "
+            << SourceSceneRotationDeg.Y << ", " << SourceSceneRotationDeg.Z << ") deg; scale ("
+            << SourceSceneScale.X << ", " << SourceSceneScale.Y << ", " << SourceSceneScale.Z << ")\n"
+            << "- **Source world centroid**: (" << SourceWorldCentroidM.X << ", " << SourceWorldCentroidM.Y << ", "
+            << SourceWorldCentroidM.Z << ") m\n";
+    }
+    Out << "- **Outside / Interior Material**: `" << ActiveSurfaceMaterialSpec().Label << "` / `" << Mat.Label << "`\n"
         << "- **Solver**: `" << SolverShortTitle(SolverMethod) << "` (`" << (MethodMode == FractureMethodMode::Baked ? "Baked" : "Realtime") << "`)\n"
         << "- **Fragments**: `" << PartitionResult.Fragments.size() << "` (`" << CountReleasedFragments() << "` released, `" << CountHeldFragments() << "` held)\n"
         << "- **Volume Drift**: `" << Rec.VolumeDriftRatio << "`\n"

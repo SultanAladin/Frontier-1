@@ -60,10 +60,21 @@ namespace Frontier
 class ThumbnailSheetRepository;
 }
 
+namespace Frontier::Workspaces::Fracture
+{
+class FractureWorkspaceHost;
+}
+
 namespace Frontier::Lifecycle
 {
 
 struct ProjectEditorSceneAdapter;
+
+enum class EditorAuthoringWorkspace : uint8_t
+{
+    Scene    = 0u,
+    Fracture = 1u,
+};
 
 //------------------------------------------------------------------------------------------------------------------------
 //                                                       STRUCTURES
@@ -107,7 +118,7 @@ struct EditorLifecycleReading
 class EditorLifecycle
 {
 public:
-    EditorLifecycle() noexcept = default;
+    EditorLifecycle() noexcept;
     ~EditorLifecycle() noexcept;
 
     EditorLifecycle(const EditorLifecycle&)            = delete;
@@ -122,6 +133,8 @@ public:
     }
 
     [[nodiscard]] bool Initialize(const EditorStartupConfiguration& Configuration = {}) noexcept;
+    [[nodiscard]] bool ActivateAuthoringWorkspace(EditorAuthoringWorkspace Workspace);
+    [[nodiscard]] EditorAuthoringWorkspace QueryActiveAuthoringWorkspace() const noexcept { return ActiveAuthoringWorkspace; }
     [[nodiscard]] bool AttachVulkanGizmoOverlay(
         GeometricRaster::VulkanInterchange* BoundDevice,
         const std::filesystem::path&        CompiledShaderDirectory);
@@ -213,6 +226,12 @@ private:
     };
 
     void PopulateWorldSceneSession(uint32_t RenderWidthPx, uint32_t RenderHeightPx);
+    [[nodiscard]] bool EnsureFractureWorkspaceReady();
+    [[nodiscard]] bool AttachSelectedSceneGeometryToFracture(std::string& OutDiagnostic);
+    void ConfigureSceneContentBrowserActivationCallback();
+    void PresentFractureOutlinerInImGui();
+    void PresentFractureViewportInImGui();
+    void PresentFractureInspectorInImGui();
     void RefreshOutlinerFooterTelemetry() noexcept;
     void SynchronizeShowcaseGizmoAnchor() noexcept;
     void RefreshGizmoOverlayFromCachedWorld();
@@ -258,6 +277,7 @@ private:
     Input::InputExtension                      InputParticipant       {};     // [-]     - Hardware input & OS feedback participant
     LifecycleSequence                          EditorSequence         {};     // [-]     - Registered GPU .slang overlay & editor hooks
     std::unique_ptr<GeometricRaster::ShowcaseWorldSceneBundle>       ShowcaseBundle       {}; // [-] - Mounted default world scene & Outliner tokens
+    std::unique_ptr<::Frontier::Workspaces::Fracture::FractureWorkspaceHost> FractureWorkspaceHostPtr {}; // [-] - Lazily mounted integrated Fracture authoring host
     WorldEnvironmentRegistry                                         EnvironmentRegistry  {}; // [-] - Authoritative Environment Outliner & WorldScene registry
     World::WorldInstanceRegister                                     WorldRegister        {}; // [-] - Contiguous SoA world instance register
     World::WorldSceneSyncBridge                                      SceneSyncBridge      {}; // [-] - O(rebuilt) transform & atmosphere sync bridge
@@ -404,6 +424,9 @@ private:
     mutable float                              LastShadeProgress      = 0.0f; // [0-1]   - Last ControlCentre shade progress
     bool                                       TimingLogInitialized   = false;
     uint64_t                                   TimingFrameCounter     = 0ull;
+    EditorAuthoringWorkspace                   ActiveAuthoringWorkspace = EditorAuthoringWorkspace::Scene; // [-] - Integrated editor workspace (Scene is default)
+    bool                                       SceneSimulationPausedForWorkspace = false;
+    bool                                       ScenePhysicsPausedForWorkspace    = false;
     bool                                       Initialized            = false;// [-]     - True between Initialize and Finalize
     bool                                       TerminationRequested   = false;// [-]     - Latch stopping authoring loop
 };

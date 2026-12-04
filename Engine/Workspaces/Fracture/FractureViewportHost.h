@@ -36,6 +36,7 @@ public:
 
     void AttachRenderer(FractureViewportRenderer* TargetRenderer) noexcept;
     void InvalidateRenderCache() noexcept;
+    [[nodiscard]] bool QueryDragCaptureActive() const noexcept { return OrbitDragging || ExplodeSliderDrag; }
 
     void Render(
         PixelSpace&               Surface,

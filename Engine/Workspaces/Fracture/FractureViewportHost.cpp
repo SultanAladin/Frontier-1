@@ -239,14 +239,21 @@ void FractureViewportHost::Render(
 
     const auto& Prims = FractureWorkspaceSession::InspectPrimitives();
     const auto& ActivePrim = Prims[static_cast<uint32_t>(Session.ActiveShape) % FractureWorkspaceSession::PrimitiveCount];
+    const char* ActiveSourceTitle = Session.UsesExternalSourceNetwork
+        ? Session.SourceGeometryLabel.c_str()
+        : ActivePrim.Title;
 
     // 1. Port-8091 2-Row Viewport Bar (vp-bar)
     const float Row1Y = Bounds.Y + 4.0f;
     const float Row2Y = Bounds.Y + 52.0f;
     {
         // Row 1 Left: [Primitive SVG] Title / Sub + [LIVE FRACTURE / BAKED / SIMULATED] badge
-        FractureIcons::DrawPrimitiveIcon(Surface, { Bounds.X + 14.0f, Row1Y + 11.0f, 26.0f, 26.0f }, Session.ActiveShape, 1.0f);
-        Surface.Text({ Bounds.X + 49.0f, Row1Y + 9.0f }, 12.2f, ColorRgba { 226u, 226u, 226u, 255u }, ActivePrim.Title);
+        FractureIcons::DrawPrimitiveIcon(
+            Surface,
+            { Bounds.X + 14.0f, Row1Y + 11.0f, 26.0f, 26.0f },
+            Session.UsesExternalSourceNetwork ? FractureIcons::PrimitiveShapeId::Box : Session.ActiveShape,
+            1.0f);
+        Surface.Text({ Bounds.X + 49.0f, Row1Y + 9.0f }, 12.2f, ColorRgba { 226u, 226u, 226u, 255u }, ActiveSourceTitle);
 
         char SubStr[96] {};
         std::snprintf(SubStr, sizeof(SubStr), "%zu fragments · %s · %s",
@@ -256,7 +263,7 @@ void FractureViewportHost::Render(
         Surface.Text({ Bounds.X + 49.0f, Row1Y + 25.5f }, 8.8f, ColorRgba { 105u, 105u, 105u, 255u }, SubStr);
 
         const float SubW   = Surface.MeasureTextWidth(8.8f, SubStr);
-        const float TitleW = Surface.MeasureTextWidth(12.2f, ActivePrim.Title);
+        const float TitleW = Surface.MeasureTextWidth(12.2f, ActiveSourceTitle);
         const float BadgeX = Bounds.X + 58.0f + std::max(TitleW, SubW);
 
         const bool IsSim = (Session.ExecutionPhase != ExecutionStripPhase::Edit);
