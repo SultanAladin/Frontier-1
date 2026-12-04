@@ -257,7 +257,7 @@ export class MegaFactoryWorld {
         id: 'CRANE-EAST-02', hall: 'B', centerX: 35.0, span: 41.0, railY: 19.6,
         zMin: -46, zMax: 40, z: -22, trolleyX: 9.0, cableLen: 1.5,
         maxCableLen: 1.5, phase: 3.8, speed: 0.23, callTarget: null
-      }
+      },
     ];
 
     // ------------------------------------------------------------------------
@@ -307,90 +307,91 @@ export class MegaFactoryWorld {
     }
 
     // ------------------------------------------------------------------------
-    // 6. STEEL PRODUCTION & MOLTEN FOUNDRY WING (North, Z = -150 .. -68): 3 OVERHEAD
-    //    TILTING MOLTEN-STEEL LADLES pouring into tundish vats + CONTINUOUS BILLET CASTER
-    //    + 4 WHITE MINSTER-STYLE STAMPING PRESSES on a blue conveyor line!
+    // 6. STEEL PRODUCTION & MOLTEN FOUNDRY WING (HUGE: X = -120 .. +120, Z = -82 .. -250)
+    //    5 OVERHEAD TILTING MOLTEN-STEEL LADLES pouring into tundish vats on an overhead
+    //    monorail + 16-STRAND CONTINUOUS BILLET CASTER + 6 WHITE MINSTER STAMPING PRESSES!
     // ------------------------------------------------------------------------
-    const ladleXs = [-30.0, 0.0, 30.0];
+    const LADLE_Z = -152.0;
+    const ladleXs = [-84.0, -42.0, 0.0, 42.0, 84.0];
     ladleXs.forEach((lx, i) => {
       this.moltenLadles.push({
         id: `LADLE-MOLTEN-0${i + 1}`,
-        pos: [lx, 11.0, -110.0],   // Trunnion pivot height; yoke hanger reaches monorail at Y = 16.2m
-        vatPos: [lx, 0.0, -107.8], // Tundish vat receiving the pour stream
-        tilt: 0.0,                  // 0 = upright, ~0.62 rad = full pour tilt
-        pour: 0.0,                  // 0..1 pour stream intensity
-        phase: i * 2.2,
-        speed: 0.42 + i * 0.07
+        pos: [lx, 11.0, LADLE_Z],           // Trunnion pivot; yoke reaches the monorail at Y = 16.2m
+        vatPos: [lx, 0.0, LADLE_Z + 2.4],   // Tundish vat receiving the pour stream
+        tilt: 0.0,
+        pour: 0.0,
+        phase: i * 1.7,
+        speed: 0.40 + i * 0.05
       });
     });
 
-    // 10 Glowing red-hot slab strands riding the inclined continuous caster (X = -50 .. +50 at Z = -130)
-    for (let i = 0; i < 10; i++) {
+    // 16 glowing red-hot slab strands riding the continuous caster runout (X = -96 .. +96 at Z = -222)
+    for (let i = 0; i < 16; i++) {
       this.casterStrands.push({
-        x: -50 + i * 11.1,
+        x: -96 + i * 12.8,
         y: 2.35,
-        z: -130.0,
+        z: -222.0,
         speed: 2.6 + (i % 3) * 0.3
       });
     }
 
-    // 4 White Minster-style heavy stamping presses straddling the blue conveyor at Z = -92
-    const minsterXs = [-45.0, -15.0, 15.0, 45.0];
+    // 6 White Minster-style heavy stamping presses straddling the blue conveyor at Z = -108
+    const minsterXs = [-90.0, -54.0, -18.0, 18.0, 54.0, 90.0];
     minsterXs.forEach((mx, i) => {
       this.minsterPresses.push({
         id: `MINSTER-PRESS-0${i + 1}`,
-        pos: [mx, 0.0, -92.0],
+        pos: [mx, 0.0, -108.0],
         ramY: 6.4,
-        phase: i * (Math.PI * 0.5),
-        cycleSpeed: 1.15,
+        phase: i * (Math.PI * 0.34),
+        cycleSpeed: 1.05,
         stamped: false
       });
     });
-    // 8 Armor plates riding the Minster conveyor (X = -52 .. +52 at Z = -92, Y = 1.45m)
-    for (let i = 0; i < 8; i++) {
+    // 14 Armor plates riding the Minster conveyor (X = -110 .. +110 at Z = -108)
+    for (let i = 0; i < 14; i++) {
       this.minsterBillets.push({
-        x: -52 + i * 15.0,
+        x: -110 + i * 17.0,
         y: 1.48,
-        z: -92.0,
+        z: -108.0,
         tempGlow: 0.55
       });
     }
 
     // ------------------------------------------------------------------------
-    // 7. AUTOMATED STEEL & PARTS STORAGE VAULT (East, X = +62 .. +150): 2 ASRS STACKER
-    //    CRANES riding floor/ceiling guide rails in aisles at Z = -22 and Z = +22!
+    // 7. AUTOMATED STEEL & PARTS STORAGE VAULT (HUGE: X = +76 .. +244, Z = -120 .. +120)
+    //    4 ASRS STACKER CRANES riding floor/ceiling guide rails in the aisles at
+    //    Z = -66 / -22 / +22 / +66 through 8 multi-tier rack banks!
     // ------------------------------------------------------------------------
-    this.stackerCranes = [
-      {
-        id: 'ASRS-STACKER-01', aisleZ: -22.0, x: 85.0, xMin: 72.0, xMax: 143.0,
-        carriageY: 6.0, phase: 0.0, speed: 0.16, callTarget: null
-      },
-      {
-        id: 'ASRS-STACKER-02', aisleZ: 22.0, x: 120.0, xMin: 72.0, xMax: 143.0,
-        carriageY: 14.0, phase: 2.4, speed: 0.13, callTarget: null
-      }
-    ];
+    const aisleZs = [-36.0, -20.0, 20.0, 36.0];
+    aisleZs.forEach((az, i) => {
+      this.stackerCranes.push({
+        id: `ASRS-STACKER-0${i + 1}`, aisleZ: az,
+        x: 100.0 + i * 38.0, xMin: 88.0, xMax: 232.0,
+        carriageY: 4.0 + i * 4.5, phase: i * 1.9, speed: 0.15 - i * 0.01, callTarget: null
+      });
+    });
 
     // ------------------------------------------------------------------------
-    // 8. FINISHED PRODUCTS & PARTS MEGA-HANGAR "BAY 003" (South, Z = +58 .. +160):
-    //    Central yellow rotating twin-boom hub crane + 4 cargo AGVs + staged finished
-    //    gunships & Titan mechs on illuminated landing pads (ZERO human figures!)!
+    // 8. FINISHED PRODUCTS & PARTS MEGA-HANGAR "BAY 003" (HUGE: X = -124 .. +124,
+    //    Z = +76 .. +258, 46m roof). Giant reactor/tank cylinders, suspended engine
+    //    assemblies, a two-level catwalk ring, a rotating twin-boom hub crane, two
+    //    full-span bridge cranes, 6 cargo AGVs and 6 illuminated landing pads.
     // ------------------------------------------------------------------------
     this.rotaryCrane = {
       id: 'HANGAR-ROTARY-CRANE-01',
-      pos: [0.0, 28.0, 110.0], // Hung from Bay 003 roof structure (Y = 28m)
+      pos: [0.0, 36.0, 172.0],
       yaw: 0.0,
-      speed: 0.10,
+      speed: 0.09,
       callTarget: null
     };
 
     const hangarLoop = [
-      [-46.0, 84.0], [46.0, 84.0], [46.0, 152.0], [-46.0, 152.0]
+      [-96.0, 96.0], [96.0, 96.0], [96.0, 236.0], [-96.0, 236.0]
     ];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const wpIdx = i % hangarLoop.length;
       const nextIdx = (wpIdx + 1) % hangarLoop.length;
-      const frac = (i * 0.31) % 1.0;
+      const frac = (i * 0.19) % 1.0;
       const x = hangarLoop[wpIdx][0] + (hangarLoop[nextIdx][0] - hangarLoop[wpIdx][0]) * frac;
       const z = hangarLoop[wpIdx][1] + (hangarLoop[nextIdx][1] - hangarLoop[wpIdx][1]) * frac;
       this.hangarAGVs.push({
@@ -399,18 +400,20 @@ export class MegaFactoryWorld {
         wpIdx: nextIdx,
         pos: [x, 0.0, z],
         yaw: 0,
-        speed: 4.6 + (i % 3) * 0.7
+        speed: 5.2 + (i % 3) * 0.8
       });
     }
 
-    // Staged finished products on the 4 circular Bay 003 landing pads
+    // Staged finished products on the six illuminated Bay 003 landing pads
     this.finishedGunships = [
-      { id: 'FINISHED-GUNSHIP-01', pos: [-30.0, 0.0, 90.0], yaw: 0.0 },
-      { id: 'FINISHED-GUNSHIP-02', pos: [30.0, 0.0, 130.0], yaw: Math.PI * 0.5 }
+      { id: 'FINISHED-GUNSHIP-01', pos: [-58.0, 0.0, 104.0], yaw: 0.0 },
+      { id: 'FINISHED-GUNSHIP-02', pos: [58.0, 0.0, 152.0], yaw: Math.PI },
+      { id: 'FINISHED-GUNSHIP-03', pos: [-58.0, 0.0, 210.0], yaw: Math.PI * 0.5 }
     ];
     this.finishedMechs = [
-      { id: 'FINISHED-MECH-01', pos: [30.0, 0.0, 90.0], yaw: -Math.PI * 0.5, variant: 'TAN' },
-      { id: 'FINISHED-MECH-02', pos: [-30.0, 0.0, 130.0], yaw: Math.PI * 0.5, variant: 'BLACK' }
+      { id: 'FINISHED-MECH-01', pos: [58.0, 0.0, 104.0], yaw: -Math.PI * 0.5, variant: 'TAN' },
+      { id: 'FINISHED-MECH-02', pos: [-58.0, 0.0, 152.0], yaw: Math.PI * 0.5, variant: 'BLACK' },
+      { id: 'FINISHED-MECH-03', pos: [58.0, 0.0, 210.0], yaw: -Math.PI * 0.5, variant: 'TAN' }
     ];
   }
 
@@ -453,18 +456,18 @@ export class MegaFactoryWorld {
       },
       {
         label: '8: Molten Foundry & Ladles',
-        pos: [0.0, 13.5, -90.0],
-        target: [0.0, 7.0, -116.0]
+        pos: [0.0, 20.0, -104.0],
+        target: [0.0, 9.0, -152.0]
       },
       {
         label: '9: ASRS Storage Vault',
-        pos: [80.0, 9.0, 22.0],
-        target: [140.0, 12.0, 22.0]
+        pos: [86.0, 10.0, 0.0],
+        target: [200.0, 12.0, -22.0]
       },
       {
         label: '0: BAY 003 Hangar',
-        pos: [0.0, 14.0, 86.0],
-        target: [0.0, 9.0, 130.0]
+        pos: [0.0, 20.0, 92.0],
+        target: [0.0, 12.0, 176.0]
       }
     ];
   }
@@ -495,13 +498,14 @@ export class MegaFactoryWorld {
     const matSkylightGlass = { metallic: 0.88, roughness: 0.08, emissive: 0.55, matType: 2.0 };
 
     // Facility Bounds: Main Hall X in [-60 .. +62], Z in [-68 .. +58], Roof Y = 24.0m
-    // Expanded Campus: Foundry Wing Z in [-150 .. -68], Storage Vault X in [+62 .. +150],
-    // Bay 003 Hangar Z in [+58 .. +160] — all on ONE continuous grounded foundation slab!
+    // Expanded Campus: Foundry Wing X -120..120 / Z -250..-82 (roof 36m), Storage Vault
+    // X +76..+244 / Z -120..+60 (roof 32m), Bay 003 Hangar X -124..124 / Z +76..+258 (roof 46m)
+    // — all on ONE continuous grounded foundation slab!
     const X_MIN = -60, X_MAX = 62;
     const Z_MIN = -68, Z_MAX = 58;
     const ROOF_Y = 24.0;
-    const CAMPUS_X_MIN = -62, CAMPUS_X_MAX = 152;
-    const CAMPUS_Z_MIN = -152, CAMPUS_Z_MAX = 162;
+    const CAMPUS_X_MIN = -128, CAMPUS_X_MAX = 248;
+    const CAMPUS_Z_MIN = -256, CAMPUS_Z_MAX = 264;
 
     // 1. CONTINUOUS GROUNDED REINFORCED INDUSTRIAL FLOOR SLAB (y = -0.6 .. 0.0)
     // One unbroken foundation under the whole multi-wing campus (ZERO floating buildings!).
@@ -975,10 +979,12 @@ export class MegaFactoryWorld {
   }
 
   // ==========================================================================
-  // EXPANDED WING ARCHITECTURE: FOUNDRY / STORAGE VAULT / BAY 003 HANGAR
-  //   Three specialized sectors hang off the main assembly halls through
-  //   AEGIS Retaliator-style pressurized transit corridors. Everything rests
-  //   on the ONE continuous campus foundation slab — nothing floats.
+  // EXPANDED WING ARCHITECTURE — three HUGE specialized sectors
+  //   FOUNDRY  : X -120 .. +120, Z -82 .. -250, roof 36m  (5 ladles, 16-strand caster, 6 Minster presses)
+  //   VAULT    : X  +76 .. +244, Z -120 .. +60, roof 32m  (4 aisles / 8 rack banks / 4 ASRS stackers)
+  //   BAY 003  : X -124 .. +124, Z +76 .. +258, roof 46m  (giant reactor cylinders, suspended engine
+  //              bells, 2-level catwalk grid, 2 bridge cranes + rotary hub crane, 6 landing pads,
+  //              container yards and dense service clutter — matched to the dark capital-ship image)
   // ==========================================================================
   _buildExpandedWings(mb, glass, C) {
     const {
@@ -987,38 +993,33 @@ export class MegaFactoryWorld {
       mechWallSlate, safetyBlue
     } = C;
 
-    // Wing bounds (must match _setupFacilityLayout + the portal walls)
     const CORR_W = 9.0, CORR_H = 5.8;
-    const FX0 = -60, FX1 = 60, FZ0 = -152, FZ1 = -82, FROOF = 30.0;
-    const VX0 = 76, VX1 = 150, VZ0 = -70, VZ1 = 70, VROOF = 26.0;
-    const HX0 = -62, HX1 = 62, HZ0 = 76, HZ1 = 162, HROOF = 34.0;
+    const FX0 = -120, FX1 = 120, FZ0 = -250, FZ1 = -82, FROOF = 36.0;
+    const VX0 = 76, VX1 = 244, VZ0 = -70, VZ1 = 70, VROOF = 32.0;
+    const HX0 = -124, HX1 = 124, HZ0 = 76, HZ1 = 258, HROOF = 46.0;
 
-    const foundryWall = [0.33, 0.29, 0.26, 1.0];   // Soot-stained refractory concrete
-    const vaultWall = [0.30, 0.32, 0.35, 1.0];     // Deus-Ex style pale industrial concrete
-    const hangarWall = [0.16, 0.18, 0.22, 1.0];    // Dark Star-Citizen 003 hangar plating
+    const foundryWall = [0.31, 0.28, 0.25, 1.0];
+    const vaultWall = [0.30, 0.32, 0.35, 1.0];
+    const hangarWall = [0.13, 0.15, 0.18, 1.0];
+    const hangarDeep = [0.08, 0.09, 0.11, 1.0];
     const hazardOrange = [0.86, 0.42, 0.10, 1.0];
     const moltenCol = [1.0, 0.70, 0.20, 1.0];
     const matMoltenGlow = { metallic: 0.10, roughness: 0.12, emissive: 6.5, matType: 1.0 };
     const matWhiteEnamel = { metallic: 0.30, roughness: 0.30, emissive: 0.0, matType: 5.0 };
     const matVaultLight = { metallic: 0.10, roughness: 0.15, emissive: 4.2, matType: 1.0 };
+    const matHangarLamp = { metallic: 0.10, roughness: 0.15, emissive: 5.4, matType: 1.0 };
 
     // ------------------------------------------------------------------------
-    // A. THREE AEGIS RETALIATOR TRANSIT CORRIDORS (physically connect wings)
-    //    N: Hall A foundry door (Z=-68) -> Foundry Wing (Z=-82)
-    //    E: Hall B mech door  (X=+62) -> Storage Vault  (X=+76)
-    //    S: Hall A south door (Z=+58) -> Bay 003 Hangar (Z=+76)
+    // A. TRANSIT CORRIDORS + interstitial service runs
     // ------------------------------------------------------------------------
     mb.addSciFiCorridorZ(0.0, -82.0, -67.0, CORR_W, CORR_H);
     mb.addSciFiCorridorX(0.0, 62.0, 77.0, CORR_W, CORR_H);
     mb.addSciFiCorridorZ(0.0, 57.0, 77.0, CORR_W, CORR_H);
-    // Corridor identification pylons at each mouth (red AEGIS bulkhead signage)
     for (const [px, pz, rot] of [[5.9, -73.0, 0], [-5.9, -73.0, 0], [69.5, 5.9, 1], [69.5, -5.9, 1], [5.9, 65.0, 0], [-5.9, 65.0, 0]]) {
       const sx = rot ? 1.2 : 0.35, sz = rot ? 0.35 : 1.2;
       mb.addBoxYSpan(px, 0.12, 3.4, pz, sx, sz, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
       mb.addBox(px, 3.7, pz, rot ? 1.5 : 0.5, 0.5, rot ? 0.5 : 1.5, [0.92, 0.95, 0.98, 1.0], matCeilingLight, 0.8);
     }
-
-    // Interstitial service shells: cable trays + ventilation ducts running the corridor link spans
     for (const [ax, az, len, alongZ] of [[0.0, -74.5, 15.0, 1], [69.5, 0.0, 15.0, 0], [0.0, 66.5, 19.0, 1]]) {
       for (const s of [-1, 1]) {
         if (alongZ) {
@@ -1032,366 +1033,592 @@ export class MegaFactoryWorld {
     }
 
     // ========================================================================
-    // B. STEEL PRODUCTION & MOLTEN FOUNDRY WING (Z = -82 .. -152)
+    // B. STEEL PRODUCTION & MOLTEN FOUNDRY WING (240m x 168m x 36m)
     // ========================================================================
-    // Enclosure: refractory concrete walls + high-bay roof deck
-    mb.addBoxYSpan(FX0, 0.0, FROOF, (FZ0 + FZ1) * 0.5, 2.2, FZ1 - FZ0, foundryWall, matConcrete, 0.14);
-    mb.addBoxYSpan(FX1, 0.0, FROOF, (FZ0 + FZ1) * 0.5, 2.2, FZ1 - FZ0, foundryWall, matConcrete, 0.14);
-    mb.addBoxYSpan(0.0, 0.0, FROOF, FZ0, FX1 - FX0, 2.2, foundryWall, matConcrete, 0.14);
-    // South wall with the 11m x 6.45m corridor portal cut clean through it
-    mb.addPortalWallX(FZ1, 2.0, FX0, FX1, 0.0, FROOF, -5.35, 5.35, 6.45, foundryWall, matConcrete, 0.14);
-    // Blast-door frame + red AEGIS band around the foundry portal
-    mb.addBoxYSpan(-5.0, 6.45, 7.0, FZ1 - 1.02, 0.5, 0.4, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
-    mb.addBoxYSpan(5.0, 6.45, 7.0, FZ1 - 1.02, 0.5, 0.4, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
-    mb.addBoxYSpan(0.0, 6.45, 7.0, FZ1 - 1.02, 10.5, 0.4, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
-    // Roof deck + clerestory glazing bands (hot-air stack ventilation look)
-    mb.addBoxYSpan(0.0, FROOF, FROOF + 0.8, (FZ0 + FZ1) * 0.5, FX1 - FX0 + 4.4, FZ1 - FZ0 + 4.4, [0.20, 0.18, 0.17, 1.0], matSteel, 0.1);
-    glass.addBoxYSpan(FX0 + 0.9, 22.0, 27.0, (FZ0 + FZ1) * 0.5, 0.25, FZ1 - FZ0 - 6.0, [0.95, 0.88, 0.80, 0.5], matSkylightGlass, 0.25);
-    glass.addBoxYSpan(FX1 - 0.9, 22.0, 27.0, (FZ0 + FZ1) * 0.5, 0.25, FZ1 - FZ0 - 6.0, [0.95, 0.88, 0.80, 0.5], matSkylightGlass, 0.25);
-    // Roof trusses + suspended high-bay LED banks
-    for (let tz = -86; tz >= -148; tz -= 11.0) {
-      mb.addTrussSpan([FX0 + 1.2, FROOF - 1.6, tz], [FX1 - 1.2, FROOF - 1.6, tz], 1.7, 0.9, trussGreyCol, matTruss, 4.6);
-      for (const lx of [-40, -20, 0, 20, 40]) {
-        mb.addCylinderBetween([lx, 25.4, tz], [lx, FROOF - 0.2, tz], 0.05, 0.05, 6, darkSteelCol, matSteel);
-        mb.addBoxYSpan(lx, 25.0, 25.2, tz, 3.4, 1.3, darkSteelCol, matSteel, 0.5);
-        mb.addBoxYSpan(lx, 24.84, 25.0, tz, 3.2, 1.15, [0.98, 0.93, 0.84, 1.0], matCeilingLight, 1.0);
+    mb.addBoxYSpan(FX0, 0.0, FROOF, (FZ0 + FZ1) * 0.5, 2.6, FZ1 - FZ0, foundryWall, matConcrete, 0.12);
+    mb.addBoxYSpan(FX1, 0.0, FROOF, (FZ0 + FZ1) * 0.5, 2.6, FZ1 - FZ0, foundryWall, matConcrete, 0.12);
+    mb.addBoxYSpan(0.0, 0.0, FROOF, FZ0, FX1 - FX0, 2.6, foundryWall, matConcrete, 0.12);
+    mb.addPortalWallX(FZ1, 2.0, FX0, FX1, 0.0, FROOF, -5.35, 5.35, 6.45, foundryWall, matConcrete, 0.12);
+    for (const sx of [-5.0, 5.0]) {
+      mb.addBoxYSpan(sx, 6.45, 7.1, FZ1 - 1.02, 0.55, 0.45, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+    }
+    mb.addBoxYSpan(0.0, 6.45, 7.1, FZ1 - 1.02, 10.5, 0.45, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+    mb.addBoxYSpan(0.0, FROOF, FROOF + 0.9, (FZ0 + FZ1) * 0.5, FX1 - FX0 + 5.2, FZ1 - FZ0 + 5.2, [0.19, 0.18, 0.17, 1.0], matSteel, 0.08);
+    glass.addBoxYSpan(FX0 + 1.1, 26.0, 32.0, (FZ0 + FZ1) * 0.5, 0.25, FZ1 - FZ0 - 12.0, [0.98, 0.90, 0.80, 0.45], matSkylightGlass, 0.22);
+    glass.addBoxYSpan(FX1 - 1.1, 26.0, 32.0, (FZ0 + FZ1) * 0.5, 0.25, FZ1 - FZ0 - 12.0, [0.98, 0.90, 0.80, 0.45], matSkylightGlass, 0.22);
+    // Roof trusses + high-bay LED banks
+    for (let tz = -88; tz >= -246; tz -= 12.0) {
+      mb.addTrussSpan([FX0 + 1.4, FROOF - 1.8, tz], [FX1 - 1.4, FROOF - 1.8, tz], 1.9, 1.0, trussGreyCol, matTruss, 4.8);
+      for (const lx of [-96, -64, -32, 0, 32, 64, 96]) {
+        mb.addCylinderBetween([lx, 30.6, tz], [lx, FROOF - 0.3, tz], 0.055, 0.055, 6, darkSteelCol, matSteel);
+        mb.addBoxYSpan(lx, 30.2, 30.42, tz, 3.8, 1.5, darkSteelCol, matSteel, 0.5);
+        mb.addBoxYSpan(lx, 30.02, 30.2, tz, 3.55, 1.3, [0.98, 0.93, 0.84, 1.0], matCeilingLight, 1.0);
       }
     }
-    // Molten pour-pit hazard chevrons painted on the floor around each tundish
+    // Buttress piers along the walls (sooty refractory concrete)
+    for (let bx = -108; bx <= 108; bx += 18.0) {
+      for (const [wx, s] of [[FX0 + 1.6, 1], [FX1 - 1.6, -1]]) {
+        mb.addBoxYSpan(wx, 0.0, 24.0, bx, 1.4, 2.6, [0.26, 0.24, 0.22, 1.0], matConcrete, 0.2);
+        mb.addBoxYSpan(wx - s * 1.2, 8.0, 9.2, bx, 0.8, 2.8, hazardYellow, matEnamel, 0.5);
+      }
+    }
+    // Pour-pit hazard chevrons around every tundish
     for (const l of this.moltenLadles) {
-      for (let i = -2; i <= 2; i++) {
-        mb.addBoxYSpan(l.vatPos[0] + i * 2.0, 0.0, 0.03, l.vatPos[2] + 5.2, 0.9, 0.42, i % 2 ? hazardYellow : [0.10, 0.10, 0.11, 1.0], matEnamel, 0.7);
-        mb.addBoxYSpan(l.vatPos[0] + i * 2.0, 0.0, 0.03, l.vatPos[2] - 5.2, 0.9, 0.42, i % 2 ? hazardYellow : [0.10, 0.10, 0.11, 1.0], matEnamel, 0.7);
+      for (let i = -3; i <= 3; i++) {
+        mb.addBoxYSpan(l.vatPos[0] + i * 2.2, 0.0, 0.03, l.vatPos[2] + 6.4, 1.0, 0.5, i % 2 ? hazardYellow : [0.10, 0.10, 0.11, 1.0], matEnamel, 0.7);
+        mb.addBoxYSpan(l.vatPos[0] + i * 2.2, 0.0, 0.03, l.vatPos[2] - 6.4, 1.0, 0.5, i % 2 ? hazardYellow : [0.10, 0.10, 0.11, 1.0], matEnamel, 0.7);
       }
     }
 
-    // ---- B1. TUNDISH VATS receiving the molten pour ----
+    // ---- B1. TUNDISH VATS + launders to the caster ----
     for (const l of this.moltenLadles) {
       const [vx, , vz] = l.vatPos;
-      mb.addBoxYSpan(vx, 0.0, 2.85, vz, 8.2, 5.4, [0.20, 0.19, 0.18, 1.0], matSteel, 0.3);
-      mb.addBoxYSpan(vx, 2.85, 3.05, vz, 8.9, 6.0, [0.14, 0.13, 0.12, 1.0], matSteel, 0.4);
-      // Glowing molten steel bath inside the tundish (seen from the mezzanine)
-      mb.addBoxYSpan(vx, 3.0, 3.12, vz, 6.9, 4.2, moltenCol, matMoltenGlow, 1.0);
-      // Refractory side ribs + launder trough heading to the caster
-      for (const sz of [-2.9, 2.9]) {
-        mb.addBoxYSpan(vx, 0.0, 3.2, vz + sz, 8.4, 0.35, [0.10, 0.10, 0.11, 1.0], matSteel, 0.5);
+      mb.addBoxYSpan(vx, 0.0, 2.9, vz, 9.4, 6.2, [0.20, 0.19, 0.18, 1.0], matSteel, 0.28);
+      mb.addBoxYSpan(vx, 2.9, 3.12, vz, 10.1, 6.8, [0.14, 0.13, 0.12, 1.0], matSteel, 0.4);
+      mb.addBoxYSpan(vx, 3.05, 3.17, vz, 8.0, 4.9, moltenCol, matMoltenGlow, 1.0);
+      for (const sz of [-3.3, 3.3]) {
+        mb.addBoxYSpan(vx, 0.0, 3.3, vz + sz, 9.6, 0.4, [0.10, 0.10, 0.11, 1.0], matSteel, 0.5);
       }
-      mb.addBoxYSpan(vx, 2.3, 2.85, vz - 8.6, 2.4, 12.0, [0.17, 0.16, 0.15, 1.0], matSteel, 0.4);
-      mb.addBoxYSpan(vx, 2.5, 2.72, vz - 8.6, 1.9, 11.4, moltenCol, matMoltenGlow, 1.0);
-      // Steel safety barrier + warning beacon beside the pour pit (NO humans anywhere!)
-      mb.addSafetyRailSpan(vx - 4.6, vz + 4.6, vx + 4.6, vz + 4.6, 0.0, 1.15, 2.0);
-      mb.addCylinderBetween([vx + 4.9, 0.0, vz + 4.9], [vx + 4.9, 1.5, vz + 4.9], 0.10, 0.10, 8, darkSteelCol, matSteel);
-      mb.addCylinderBetween([vx + 4.9, 1.5, vz + 4.9], [vx + 4.9, 1.85, vz + 4.9], 0.22, 0.22, 10, [1.0, 0.32, 0.10, 1.0], matMoltenGlow);
+      // Refractory launder trough running north to the casting platform
+      mb.addBoxYSpan(vx, 2.4, 2.95, vz - 12.0, 2.6, 18.0, [0.17, 0.16, 0.15, 1.0], matSteel, 0.4);
+      mb.addBoxYSpan(vx, 2.6, 2.82, vz - 12.0, 2.05, 17.4, moltenCol, matMoltenGlow, 1.0);
+      // Support piers + warning barrier (unmanned cell)
+      for (const dz of [-6.0, -12.0, -18.0]) {
+        mb.addBoxYSpan(vx, 0.0, 2.4, vz + dz, 1.6, 1.6, [0.22, 0.21, 0.20, 1.0], matSteel, 0.4);
+      }
+      mb.addSafetyRailSpan(vx - 5.2, vz + 5.4, vx + 5.2, vz + 5.4, 0.0, 1.15, 2.0);
+      mb.addCylinderBetween([vx + 5.7, 0.0, vz + 5.7], [vx + 5.7, 1.6, vz + 5.7], 0.11, 0.11, 8, darkSteelCol, matSteel);
+      mb.addCylinderBetween([vx + 5.7, 1.6, vz + 5.7], [vx + 5.7, 2.0, vz + 5.7], 0.24, 0.24, 10, [1.0, 0.32, 0.10, 1.0], matMoltenGlow);
     }
 
-    // ---- B2. OVERHEAD LADLE MONORAIL (with hangers up to the roof trusses) ----
-    mb.addBoxYSpan(0.0, 16.2, 17.0, -110.0, 116.0, 1.5, [0.30, 0.29, 0.27, 1.0], matSteel, 0.3);
-    mb.addBoxYSpan(0.0, 17.0, 17.22, -110.0, 116.0, 0.55, [0.72, 0.74, 0.78, 1.0], matSteel, 0.5);
-    for (let hx = -54; hx <= 54; hx += 9.0) {
-      mb.addBoxYSpan(hx, 17.0, FROOF - 1.6, -110.0, 0.45, 0.45, darkSteelCol, matSteel, 0.4);
-      mb.addTrussSpan([hx, 18.4, -113.0], [hx, 18.4, -107.0], 0.9, 0.4, trussGreyCol, matTruss, 3.0);
+    // ---- B2. OVERHEAD LADLE MONORAIL (with roof hangers + truss tie beams) ----
+    const LADLE_Z = -152.0;
+    mb.addBoxYSpan(0.0, 16.2, 17.0, LADLE_Z, 232.0, 1.7, [0.30, 0.29, 0.27, 1.0], matSteel, 0.28);
+    mb.addBoxYSpan(0.0, 17.0, 17.24, LADLE_Z, 232.0, 0.6, [0.72, 0.74, 0.78, 1.0], matSteel, 0.5);
+    for (let hx = -108; hx <= 108; hx += 12.0) {
+      mb.addBoxYSpan(hx, 17.0, FROOF - 1.8, LADLE_Z, 0.5, 0.5, darkSteelCol, matSteel, 0.4);
+      mb.addTrussSpan([hx, 19.0, LADLE_Z - 3.6], [hx, 19.0, LADLE_Z + 3.6], 1.0, 0.45, trussGreyCol, matTruss, 3.0);
     }
-    // Ladle trolleys riding the monorail directly above each pouring ladle
     for (const l of this.moltenLadles) {
-      mb.addBoxYSpan(l.pos[0], 17.22, 18.1, -110.0, 4.2, 3.2, hazardYellow, matEnamel, 0.5);
-      for (const sz of [-1.2, 1.2]) {
-        mb.addCylinderBetween([l.pos[0] - 1.9, 17.55, -110.0 + sz], [l.pos[0] + 1.9, 17.55, -110.0 + sz], 0.30, 0.30, 10, darkSteelCol, matSteel);
+      mb.addBoxYSpan(l.pos[0], 17.24, 18.2, LADLE_Z, 5.0, 3.8, hazardYellow, matEnamel, 0.5);
+      for (const sz of [-1.4, 1.4]) {
+        mb.addCylinderBetween([l.pos[0] - 2.2, 17.6, LADLE_Z + sz], [l.pos[0] + 2.2, 17.6, LADLE_Z + sz], 0.32, 0.32, 10, darkSteelCol, matSteel);
       }
     }
 
-    // ---- B3. CONTINUOUS BILLET CASTER + GLOWING RUNOUT TABLE ----
-    // Casting platform straddling the strand runout (Z = -124 .. -132)
-    mb.addBoxYSpan(0.0, 4.2, 5.0, -124.0, 116.0, 5.0, [0.22, 0.21, 0.20, 1.0], matSteel, 0.28);
-    for (let cx2 = -54; cx2 <= 54; cx2 += 12.0) {
-      mb.addBoxYSpan(cx2, 0.0, 4.2, -124.0, 1.1, 1.1, darkSteelCol, matSteel, 0.35);
-      mb.addBoxYSpan(cx2, 4.2, 4.4, -124.0, 2.4, 5.2, trussGreyCol, matSteel, 0.5);
+    // ---- B3. 16-STRAND CONTINUOUS BILLET CASTER + RUNOUT TABLE ----
+    mb.addBoxYSpan(0.0, 5.0, 6.0, -212.0, 232.0, 7.0, [0.22, 0.21, 0.20, 1.0], matSteel, 0.26);
+    for (let cx2 = -114; cx2 <= 114; cx2 += 12.0) {
+      mb.addBoxYSpan(cx2, 0.0, 5.0, -212.0, 1.2, 1.2, darkSteelCol, matSteel, 0.35);
+      mb.addBoxYSpan(cx2, 5.0, 5.3, -212.0, 2.6, 7.2, trussGreyCol, matSteel, 0.5);
     }
-    // 10 water-cooled copper mould tubes feeding 10 curved strand guides
-    for (let i = 0; i < 10; i++) {
-      const sx2 = -50 + i * 11.1;
-      mb.addBoxYSpan(sx2, 5.0, 8.4, -124.0, 1.9, 1.9, [0.20, 0.34, 0.40, 1.0], matEnamel, 0.5);
-      mb.addBoxYSpan(sx2, 8.4, 9.0, -124.0, 2.2, 2.2, darkSteelCol, matSteel, 0.4);
-      // Secondary cooling spray headers (blue water manifold + nozzles)
-      mb.addCylinderBetween([sx2 - 1.4, 6.6, -122.6], [sx2 + 1.4, 6.6, -122.6], 0.12, 0.12, 8, safetyBlue, matEnamel);
+    for (let i = 0; i < 16; i++) {
+      const sx2 = -96 + i * 12.8;
+      mb.addBoxYSpan(sx2, 6.0, 9.6, -212.0, 2.0, 2.0, [0.20, 0.34, 0.40, 1.0], matEnamel, 0.5);
+      mb.addBoxYSpan(sx2, 9.6, 10.3, -212.0, 2.3, 2.3, darkSteelCol, matSteel, 0.4);
+      mb.addCylinderBetween([sx2 - 1.5, 7.4, -210.4], [sx2 + 1.5, 7.4, -210.4], 0.13, 0.13, 8, safetyBlue, matEnamel);
       for (const t of [0.32, 0.55, 0.78]) {
-        const gy = 5.0 - t * 4.2;
-        const gz = -124.0 - t * 4.6;
-        mb.addCylinderBetween([sx2, gy + 1.0, gz + 0.4], [sx2, gy + 0.3, gz - 0.2], 0.16, 0.16, 8, darkSteelCol, matSteel);
+        mb.addCylinderBetween([sx2, 6.0 - t * 4.6 + 1.0, -212.0 - t * 5.0 + 0.4], [sx2, 6.0 - t * 4.6 + 0.3, -212.0 - t * 5.0 - 0.2], 0.17, 0.17, 8, darkSteelCol, matSteel);
       }
     }
-    // Runout roller table with 10 red-hot slabs riding it (Z = -132)
-    mb.addBoxYSpan(0.0, 0.35, 0.62, -132.0, 118.0, 3.4, [0.24, 0.23, 0.22, 1.0], matSteel, 0.3);
-    for (let rx2 = -56; rx2 <= 56; rx2 += 3.2) {
-      mb.addCylinderBetween([rx2, 0.62, -133.2], [rx2, 0.62, -130.8], 0.16, 0.16, 8, [0.56, 0.58, 0.62, 1.0], matSteel);
-      mb.addBoxYSpan(rx2, 0.0, 0.35, -133.2, 0.28, 0.28, trussGreyCol, matSteel, 0.5);
-      mb.addBoxYSpan(rx2, 0.0, 0.35, -130.8, 0.28, 0.28, trussGreyCol, matSteel, 0.5);
+    mb.addBoxYSpan(0.0, 0.38, 0.68, -222.0, 236.0, 4.2, [0.24, 0.23, 0.22, 1.0], matSteel, 0.28);
+    for (let rx2 = -114; rx2 <= 114; rx2 += 3.2) {
+      mb.addCylinderBetween([rx2, 0.68, -223.4], [rx2, 0.68, -220.6], 0.17, 0.17, 8, [0.56, 0.58, 0.62, 1.0], matSteel);
+      mb.addBoxYSpan(rx2, 0.0, 0.38, -223.4, 0.3, 0.3, trussGreyCol, matSteel, 0.5);
+      mb.addBoxYSpan(rx2, 0.0, 0.38, -220.6, 0.3, 0.3, trussGreyCol, matSteel, 0.5);
     }
-    // Torch-cut shear + runout conveyor cage rails
-    mb.addSafetyRailSpan(-57.0, -134.0, 57.0, -134.0, 0.0, 1.1, 3.4);
+    mb.addSafetyRailSpan(-116.0, -224.6, 116.0, -224.6, 0.0, 1.1, 3.4);
+    // Torch-cut shear gantry over the runout
+    for (const sx3 of [-104.0, 104.0]) {
+      mb.addBoxYSpan(sx3, 0.0, 12.0, -222.0, 1.0, 1.0, trussGreyCol, matSteel, 0.35);
+    }
+    mb.addBoxYSpan(0.0, 12.0, 13.0, -222.0, 210.0, 1.6, trussGreyCol, matTruss, 0.4);
 
-    // ---- B4. FOUR WHITE MINSTER-STYLE STAMPING PRESSES + BLUE CONVEYOR LINE ----
-    // Conveyor is split around a grated walkway crossing at X = -8 .. +8 (corridor exit stays clear)
-    for (const [cx0, cx1] of [[-56.0, -8.0], [8.0, 56.0]]) {
+    // ---- B4. SIX WHITE MINSTER PRESSES + BLUE CONVEYOR LINE (Z = -108) ----
+    for (const [cx0, cx1] of [[-114.0, -11.0], [11.0, 114.0]]) {
       const cmid = (cx0 + cx1) * 0.5, clen = cx1 - cx0;
-      mb.addBoxYSpan(cmid, 1.12, 1.42, -92.0, clen, 3.6, [0.16, 0.28, 0.52, 1.0], matEnamel, 0.35);
+      mb.addBoxYSpan(cmid, 1.12, 1.42, -108.0, clen, 3.6, [0.16, 0.28, 0.52, 1.0], matEnamel, 0.32);
       for (let lx = cx0 + 1.4; lx <= cx1 - 1.0; lx += 4.4) {
-        mb.addBoxYSpan(lx, 0.0, 1.12, -93.5, 0.34, 0.34, trussGreyCol, matSteel, 0.5);
-        mb.addBoxYSpan(lx, 0.0, 1.12, -90.5, 0.34, 0.34, trussGreyCol, matSteel, 0.5);
+        mb.addBoxYSpan(lx, 0.0, 1.12, -109.5, 0.36, 0.36, trussGreyCol, matSteel, 0.5);
+        mb.addBoxYSpan(lx, 0.0, 1.12, -106.5, 0.36, 0.36, trussGreyCol, matSteel, 0.5);
       }
       for (let rx = cx0 + 0.6; rx <= cx1 - 0.4; rx += 1.15) {
-        mb.addCylinderBetween([rx, 1.42, -93.6], [rx, 1.42, -90.4], 0.13, 0.13, 8, [0.60, 0.64, 0.68, 1.0], matSteel);
+        mb.addCylinderBetween([rx, 1.42, -109.6], [rx, 1.42, -106.4], 0.13, 0.13, 8, [0.60, 0.64, 0.68, 1.0], matSteel);
       }
     }
-    // Grated crossing plate (walkable, flush) at the corridor exit line
-    mb.addBoxYSpan(0.0, 0.0, 0.14, -92.0, 16.0, 4.2, [0.34, 0.38, 0.42, 1.0], matSteel, 0.9);
+    mb.addBoxYSpan(0.0, 0.0, 0.15, -108.0, 22.0, 4.4, [0.34, 0.38, 0.42, 1.0], matSteel, 0.9);
     for (const p of this.minsterPresses) {
       const [px, , pz] = p.pos;
-      // White Minster press: heavy bed, two ribbed uprights, massive crown + hydraulic top works
-      mb.addBoxYSpan(px, 0.0, 1.12, pz, 5.6, 5.4, [0.90, 0.91, 0.93, 1.0], matWhiteEnamel, 0.3);
-      for (const sz of [-2.55, 2.55]) {
-        mb.addBoxYSpan(px, 1.12, 10.4, pz + sz, 3.9, 1.35, [0.92, 0.93, 0.95, 1.0], matWhiteEnamel, 0.28);
-        // Yellow/black hazard block on every upright (the classic Minster warning band!)
-        mb.addBoxYSpan(px, 2.1, 2.75, pz + sz, 3.95, 1.4, hazardYellow, matEnamel, 0.55);
-        mb.addBoxYSpan(px, 8.9, 9.35, pz + sz, 3.95, 1.4, [0.10, 0.10, 0.12, 1.0], matEnamel, 0.55);
+      mb.addBoxYSpan(px, 0.0, 1.12, pz, 6.4, 6.2, [0.90, 0.91, 0.93, 1.0], matWhiteEnamel, 0.28);
+      for (const sz of [-2.9, 2.9]) {
+        mb.addBoxYSpan(px, 1.12, 11.6, pz + sz, 4.4, 1.5, [0.92, 0.93, 0.95, 1.0], matWhiteEnamel, 0.26);
+        mb.addBoxYSpan(px, 2.1, 2.85, pz + sz, 4.45, 1.55, hazardYellow, matEnamel, 0.55);
+        mb.addBoxYSpan(px, 9.9, 10.4, pz + sz, 4.45, 1.55, [0.10, 0.10, 0.12, 1.0], matEnamel, 0.55);
       }
-      mb.addBoxYSpan(px, 10.4, 12.6, pz, 5.2, 6.6, [0.94, 0.95, 0.96, 1.0], matWhiteEnamel, 0.22);
-      mb.addBoxYSpan(px, 12.6, 13.3, pz, 4.2, 5.4, [0.30, 0.33, 0.38, 1.0], matSteel, 0.35);
-      // Hydraulic accumulator bottles + overhead pipe bundle
-      for (const hx2 of [-1.6, 1.6]) {
-        mb.addCylinderBetween([px + hx2, 13.3, pz], [px + hx2, 16.2, pz], 0.42, 0.42, 12, [0.72, 0.75, 0.79, 1.0], matSteel);
+      mb.addBoxYSpan(px, 11.6, 14.0, pz, 5.8, 7.4, [0.94, 0.95, 0.96, 1.0], matWhiteEnamel, 0.2);
+      mb.addBoxYSpan(px, 14.0, 14.8, pz, 4.7, 6.1, [0.30, 0.33, 0.38, 1.0], matSteel, 0.35);
+      for (const hx2 of [-1.8, 1.8]) {
+        mb.addCylinderBetween([px + hx2, 14.8, pz], [px + hx2, 18.2, pz], 0.46, 0.46, 12, [0.72, 0.75, 0.79, 1.0], matSteel);
       }
-      mb.addCylinderBetween([px, 16.2, pz], [px, 22.8, pz], 0.30, 0.30, 10, [0.34, 0.37, 0.42, 1.0], matSteel);
-      // Operator control console with blue screen (unmanned, fully automated cell!)
-      mb.addBoxYSpan(px + 4.2, 0.0, 1.05, pz - 4.0, 1.3, 1.9, [0.86, 0.87, 0.89, 1.0], matWhiteEnamel, 0.5);
-      mb.addBox(px + 4.2, 1.22, pz - 4.0, 1.0, 0.42, 0.12, [0.24, 0.72, 1.0, 1.0], matCeilingLight, 0.8);
+      mb.addCylinderBetween([px, 18.2, pz], [px, 27.0, pz], 0.32, 0.32, 10, [0.34, 0.37, 0.42, 1.0], matSteel);
+      mb.addBoxYSpan(px + 4.8, 0.0, 1.1, pz - 4.6, 1.4, 2.1, [0.86, 0.87, 0.89, 1.0], matWhiteEnamel, 0.5);
+      mb.addBox(px + 4.8, 1.28, pz - 4.6, 1.05, 0.44, 0.12, [0.24, 0.72, 1.0, 1.0], matCeilingLight, 0.8);
     }
-    // Foundry overhead service gantry crossing the press line (grounded, no floating steel)
-    for (const gx2 of [-52.0, 52.0]) {
-      mb.addBoxYSpan(gx2, 0.0, 18.4, -86.5, 0.9, 0.9, trussGreyCol, matSteel, 0.35);
+    // Overhead service gantry crossing the press line
+    for (const gx2 of [-112.0, 112.0]) {
+      mb.addBoxYSpan(gx2, 0.0, 22.0, -94.5, 1.0, 1.0, trussGreyCol, matSteel, 0.35);
     }
-    mb.addBoxYSpan(0.0, 18.4, 19.4, -86.5, 108.0, 1.4, trussGreyCol, matTruss, 0.4);
-    mb.addSafetyRailSpan(-52.0, 18.4, 52.0, 18.4, 19.4, 1.1, 4.0, [0.75, 0.78, 0.82, 1.0]);
+    mb.addBoxYSpan(0.0, 22.0, 23.2, -94.5, 226.0, 1.6, trussGreyCol, matTruss, 0.4);
+    mb.addSafetyRailSpan(-112.0, 22.0, 112.0, 22.0, 23.2, 1.1, 4.0, [0.75, 0.78, 0.82, 1.0]);
 
-    // ---- B5. FOUNDRY SUPPORT EQUIPMENT (scrap buckets, ingot stacks, quench tanks, cooling beds) ----
-    // Scrap charging buckets parked along the west wall (grounded on the slab, NOT floating)
+    // ---- B5. FOUNDRY SUPPORT EQUIPMENT ----
+    for (let i = 0; i < 8; i++) {
+      const bx = FX0 + 10.0, bz = -96.0 - i * 15.0;
+      mb.addCylinderBetween([bx, 0.0, bz], [bx, 5.4, bz], 2.9, 3.4, 14, [0.52, 0.30, 0.16, 1.0], matSteel);
+      mb.addCylinderBetween([bx, 5.4, bz], [bx, 5.85, bz], 3.55, 3.55, 14, [0.24, 0.24, 0.26, 1.0], matSteel);
+      mb.addBoxYSpan(bx, 0.0, 0.7, bz, 6.4, 6.4, [0.30, 0.32, 0.35, 1.0], matSteel, 0.4);
+      mb.addCylinderBetween([bx, 5.85, bz], [bx, 20.0, bz], 0.1, 0.1, 6, darkSteelCol, matSteel);
+    }
+    for (let i = 0; i < 8; i++) {
+      const cxb = 60.0 + (i % 4) * 5.0, czb = -190.0 - Math.floor(i / 4) * 5.2;
+      mb.addBoxYSpan(cxb, 0.0, 0.6, czb, 4.2, 4.2, [0.26, 0.25, 0.24, 1.0], matSteel, 0.4);
+      mb.addBoxYSpan(cxb, 0.6, 1.3, czb, 3.8, 3.8, [0.86, 0.42, 0.12, 1.0], matMoltenGlow, 0.8);
+    }
     for (let i = 0; i < 4; i++) {
-      const bx = -50.0, bz = -98.0 - i * 12.0;
-      mb.addCylinderBetween([bx, 0.0, bz], [bx, 4.6, bz], 2.6, 3.0, 14, [0.52, 0.30, 0.16, 1.0], matSteel);
-      mb.addCylinderBetween([bx, 4.6, bz], [bx, 4.95, bz], 3.15, 3.15, 14, [0.24, 0.24, 0.26, 1.0], matSteel);
-      mb.addBoxYSpan(bx, 0.0, 0.6, bz, 5.6, 5.6, [0.30, 0.32, 0.35, 1.0], matSteel, 0.4);
-      // Loading magnet crane pendant above the bucket
-      mb.addCylinderBetween([bx, 4.95, bz], [bx, 16.4, bz], 0.09, 0.09, 6, darkSteelCol, matSteel);
+      const tx = FX1 - 14.0, tz = -110.0 - i * 9.0;
+      mb.addBoxYSpan(tx, 0.0, 5.0, tz, 8.6, 6.6, [0.24, 0.28, 0.32, 1.0], matSteel, 0.3);
+      mb.addCylinderBetween([tx, 5.0, tz], [tx, 5.35, tz], 2.7, 2.7, 14, [0.16, 0.36, 0.44, 1.0], matEnamel);
+      mb.addCylinderBetween([tx - 4.0, 0.0, tz], [tx - 4.0, 8.0, tz], 0.3, 0.3, 10, [0.30, 0.34, 0.38, 1.0], matSteel);
     }
-    // Cooling-bed bank beside the caster runout (walking beam with stacked hot slabs)
-    for (let i = 0; i < 6; i++) {
-      const cxb = 34.0 + (i % 3) * 4.2, czb = -140.0 - Math.floor(i / 3) * 4.4;
-      mb.addBoxYSpan(cxb, 0.0, 0.55, czb, 3.6, 3.6, [0.26, 0.25, 0.24, 1.0], matSteel, 0.4);
-      mb.addBoxYSpan(cxb, 0.55, 1.15, czb, 3.2, 3.2, [0.86, 0.42, 0.12, 1.0], matMoltenGlow, 0.8);
-    }
-    // Quench / water-treatment tank cluster on the east side
-    for (let i = 0; i < 3; i++) {
-      const tx = 46.0, tz = -96.0 - i * 7.0;
-      mb.addBoxYSpan(tx, 0.0, 4.2, tz, 7.0, 5.4, [0.24, 0.28, 0.32, 1.0], matSteel, 0.3);
-      mb.addCylinderBetween([tx, 4.2, tz], [tx, 4.5, tz], 2.2, 2.2, 14, [0.16, 0.36, 0.44, 1.0], matEnamel);
-      mb.addCylinderBetween([tx - 3.3, 0.0, tz], [tx - 3.3, 6.6, tz], 0.28, 0.28, 10, [0.30, 0.34, 0.38, 1.0], matSteel);
-    }
-    // Stacked ingot piles beside the ladle aisle
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 9; i++) {
       for (let k = 0; k < 3; k++) {
-        mb.addBoxYSpan(-44.0 + i * 2.4, k * 0.95, k * 0.95 + 0.9, -104.0, 2.1, 2.1, [0.34, 0.33, 0.31, 1.0], matSteel, 0.6);
+        mb.addBoxYSpan(-104.0 + i * 3.0, k * 1.05, k * 1.05 + 1.0, -130.0, 2.6, 2.6, [0.34, 0.33, 0.31, 1.0], matSteel, 0.6);
       }
+    }
+    // Ladle transfer car rails + skull-cracker station
+    for (const rz of [-120.0, -120.0 + 2.6]) {
+      mb.addBoxYSpan(0.0, 0.0, 0.16, rz - 30.0, 150.0, 0.22, [0.55, 0.57, 0.61, 1.0], matSteel, 0.6);
     }
 
     // ========================================================================
-    // C. AUTOMATED STEEL & PARTS STORAGE VAULT (X = 76 .. 150)
+    // C. AUTOMATED STEEL & PARTS STORAGE VAULT (168m x 180m x 32m)
     // ========================================================================
-    mb.addBoxYSpan((VX0 + VX1) * 0.5, 0.0, VROOF, VZ0, VX1 - VX0, 2.2, vaultWall, matConcrete, 0.14);
-    mb.addBoxYSpan((VX0 + VX1) * 0.5, 0.0, VROOF, VZ1, VX1 - VX0, 2.2, vaultWall, matConcrete, 0.14);
-    mb.addBoxYSpan(VX1, 0.0, VROOF, 0.0, 2.2, VZ1 - VZ0, vaultWall, matConcrete, 0.14);
-    mb.addPortalWallZ(VX0, 2.0, VZ0, VZ1, 0.0, VROOF, -5.35, 5.35, 6.45, vaultWall, matConcrete, 0.14);
-    mb.addBoxYSpan(VX0 + 1.0, 6.45, 7.0, -5.0, 0.4, 0.5, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
-    mb.addBoxYSpan(VX0 + 1.0, 6.45, 7.0, 5.0, 0.4, 0.5, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
-    mb.addBoxYSpan(VX0 + 1.0, 6.45, 7.0, 0.0, 0.4, 10.5, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
-    mb.addBoxYSpan((VX0 + VX1) * 0.5, VROOF, VROOF + 0.8, 0.0, VX1 - VX0 + 4.4, VZ1 - VZ0 + 4.4, [0.19, 0.21, 0.24, 1.0], matSteel, 0.1);
+    mb.addBoxYSpan((VX0 + VX1) * 0.5, 0.0, VROOF, VZ0, VX1 - VX0, 2.4, vaultWall, matConcrete, 0.12);
+    mb.addBoxYSpan((VX0 + VX1) * 0.5, 0.0, VROOF, VZ1, VX1 - VX0, 2.4, vaultWall, matConcrete, 0.12);
+    mb.addBoxYSpan(VX1, 0.0, VROOF, (VZ0 + VZ1) * 0.5, 2.4, VZ1 - VZ0, vaultWall, matConcrete, 0.12);
+    mb.addPortalWallZ(VX0, 2.0, VZ0, VZ1, 0.0, VROOF, -5.35, 5.35, 6.45, vaultWall, matConcrete, 0.12);
+    for (const sz of [-5.0, 5.0]) {
+      mb.addBoxYSpan(VX0 + 1.0, 6.45, 7.1, sz, 0.45, 0.55, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+    }
+    mb.addBoxYSpan(VX0 + 1.0, 6.45, 7.1, 0.0, 0.45, 10.5, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+    mb.addBoxYSpan((VX0 + VX1) * 0.5, VROOF, VROOF + 0.9, (VZ0 + VZ1) * 0.5, VX1 - VX0 + 5.2, VZ1 - VZ0 + 5.2, [0.18, 0.20, 0.23, 1.0], matSteel, 0.08);
     for (let tz = VZ0 + 6; tz <= VZ1 - 4; tz += 12.0) {
-      mb.addTrussSpan([VX0 + 1.4, VROOF - 1.6, tz], [VX1 - 1.4, VROOF - 1.6, tz], 1.6, 0.85, trussGreyCol, matTruss, 4.6);
-    }
-    // Suspended cool-white vault luminaires down both aisles
-    for (let lz = VZ0 + 8; lz <= VZ1 - 6; lz += 12.0) {
-      for (const lx of [88, 108, 128, 143]) {
-        mb.addCylinderBetween([lx, 22.6, lz], [lx, VROOF - 0.4, lz], 0.05, 0.05, 6, darkSteelCol, matSteel);
-        mb.addBoxYSpan(lx, 22.3, 22.6, lz, 2.6, 2.6, [0.90, 0.95, 1.0, 1.0], matVaultLight, 1.0);
+      mb.addTrussSpan([VX0 + 1.6, VROOF - 1.8, tz], [VX1 - 1.6, VROOF - 1.8, tz], 1.8, 0.9, trussGreyCol, matTruss, 4.8);
+      for (const lx of [92, 126, 160, 194, 226]) {
+        mb.addCylinderBetween([lx, 28.4, tz], [lx, VROOF - 0.3, tz], 0.05, 0.05, 6, darkSteelCol, matSteel);
+        mb.addBoxYSpan(lx, 28.1, 28.4, tz, 2.8, 2.8, [0.90, 0.95, 1.0, 1.0], matVaultLight, 1.0);
       }
     }
-    // Tall YELLOW-BANDED structural columns (Deus Ex vault signature look)
-    for (const cx3 of [84, 108, 132]) {
-      for (const cz3 of [-58, -44, -9.5, 9.5, 44, 58]) {
-        mb.addBoxYSpan(cx3, 0.0, VROOF, cz3, 1.7, 1.7, [0.87, 0.88, 0.90, 1.0], matConcrete, 0.22);
-        for (let by = 1.2; by <= VROOF - 2.0; by += 3.6) {
-          mb.addBoxYSpan(cx3, by, by + 0.85, cz3, 1.78, 1.78, hazardYellow, matEnamel, 0.5);
+    // YELLOW-BANDED structural columns
+    const vaultColXs = [92, 118, 144, 170, 196, 222];
+    const vaultColZs = [-66, 66];
+    for (const cx3 of vaultColXs) {
+      for (const cz3 of vaultColZs) {
+        mb.addBoxYSpan(cx3, 0.0, VROOF, cz3, 1.9, 1.9, [0.87, 0.88, 0.90, 1.0], matConcrete, 0.22);
+        for (let by = 1.4; by <= VROOF - 2.4; by += 4.0) {
+          mb.addBoxYSpan(cx3, by, by + 0.95, cz3, 1.98, 1.98, hazardYellow, matEnamel, 0.5);
         }
-        // Crimson maintenance banner on the aisle-facing face (Deus Ex "305" cue)
-        mb.addBoxYSpan(cx3, 4.6, 8.4, cz3 + 0.88, 0.9, 0.06, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
-        mb.addBoxYSpan(cx3, 0.0, 0.55, cz3, 2.0, 2.0, [0.20, 0.21, 0.23, 1.0], matSteel, 0.5);
+        mb.addBoxYSpan(cx3, 4.8, 9.0, cz3 + 0.99, 1.0, 0.07, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+        mb.addBoxYSpan(cx3, 0.0, 0.6, cz3, 2.2, 2.2, [0.20, 0.21, 0.23, 1.0], matSteel, 0.5);
       }
     }
-    // ASRS aisle floor rails + overhead guide rails (stackers ride these)
+    // FOUR ASRS AISLES: floor rails, overhead guide rails, lane markings
     for (const st of this.stackerCranes) {
-      for (const s of [-1.9, 1.9]) {
-        mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 0.0, 0.22, st.aisleZ + s, st.xMax - st.xMin, 0.18, [0.72, 0.74, 0.78, 1.0], matSteel, 0.6);
-        mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 22.55, 22.85, st.aisleZ + s, st.xMax - st.xMin, 0.22, [0.62, 0.64, 0.68, 1.0], matSteel, 0.6);
+      for (const s of [-2.1, 2.1]) {
+        mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 0.0, 0.24, st.aisleZ + s, st.xMax - st.xMin, 0.2, [0.72, 0.74, 0.78, 1.0], matSteel, 0.6);
+        mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 22.7, 23.0, st.aisleZ + s, st.xMax - st.xMin, 0.24, [0.62, 0.64, 0.68, 1.0], matSteel, 0.6);
       }
-      // Yellow aisle safety lane lines + blue LED guidance strip
-      for (const s of [-2.6, 2.6]) {
-        mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 0.0, 0.02, st.aisleZ + s, st.xMax - st.xMin, 0.14, hazardYellow, matEnamel, 0.7);
+      for (const s of [-2.9, 2.9]) {
+        mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 0.0, 0.02, st.aisleZ + s, st.xMax - st.xMin, 0.16, hazardYellow, matEnamel, 0.7);
       }
-      mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 0.02, 0.05, st.aisleZ, st.xMax - st.xMin, 0.10, [0.20, 0.72, 1.0, 1.0], matVaultLight, 1.0);
+      mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 0.02, 0.05, st.aisleZ, st.xMax - st.xMin, 0.11, [0.20, 0.72, 1.0, 1.0], matVaultLight, 1.0);
     }
-    // FOUR MULTI-TIER RACK BANKS (each 6m deep, 7 tiers of ordnance & armor pallets)
-    const bankZs = [-28.6, -15.4, 15.4, 28.6];
-    const tierYs = [0.6, 3.8, 7.0, 10.2, 13.4, 16.6, 19.8];
+    // EIGHT rack banks (7 tiers, 66m deep) either side of every aisle
+    const bankZs = [-60.0, -44.0, -28.0, -12.0, 12.0, 28.0, 44.0, 60.0];
+    const tierYs = [0.6, 4.2, 7.8, 11.4, 15.0, 18.6, 22.2];
     for (let b = 0; b < bankZs.length; b++) {
       const bz = bankZs[b];
-      // Outer + inner upright lines down the full 66m bank
       for (const s of [-1, 1]) {
-        for (let ux = 82; ux <= 146; ux += 8.0) {
-          mb.addBoxYSpan(ux, 0.0, 22.6, bz + s * 2.7, 0.35, 0.35, [0.30, 0.33, 0.38, 1.0], matSteel, 0.4);
+        for (let ux = 88; ux <= 232; ux += 8.0) {
+          mb.addBoxYSpan(ux, 0.0, 23.4, bz + s * 3.0, 0.38, 0.38, [0.30, 0.33, 0.38, 1.0], matSteel, 0.4);
         }
-        // Cross bracing at the base
-        mb.addBoxYSpan(114.0, 0.0, 0.16, bz + s * 2.7, 64.0, 0.14, [0.46, 0.48, 0.52, 1.0], matSteel, 0.6);
+        mb.addBoxYSpan(160.0, 0.0, 0.18, bz + s * 3.0, 146.0, 0.15, [0.46, 0.48, 0.52, 1.0], matSteel, 0.6);
       }
       for (let t = 0; t < tierYs.length; t++) {
         const ty = tierYs[t];
-        // Shelf beams
         for (const s of [-1, 1]) {
-          mb.addBoxYSpan(114.0, ty, ty + 0.22, bz + s * 2.6, 64.0, 0.22, [0.52, 0.55, 0.60, 1.0], matSteel, 0.5);
+          mb.addBoxYSpan(160.0, ty, ty + 0.24, bz + s * 2.85, 146.0, 0.24, [0.52, 0.55, 0.60, 1.0], matSteel, 0.5);
         }
-        mb.addBoxYSpan(114.0, ty, ty + 0.18, bz, 64.0, 4.8, [0.34, 0.36, 0.40, 1.0], matSteel, 0.35);
-        // Stored ordnance crates (two rows per tier, deterministic gaps so aisles read clearly)
-        for (let c = 0; c < 8; c++) {
-          const cxx = 86 + c * 8.0;
+        mb.addBoxYSpan(160.0, ty, ty + 0.2, bz, 146.0, 5.3, [0.34, 0.36, 0.40, 1.0], matSteel, 0.32);
+        for (let c = 0; c < 18; c++) {
+          const cxx = 92 + c * 8.0;
           for (const r of [-1, 1]) {
-            if ((c + t + (r > 0 ? 1 : 0) + b) % 4 === 3) continue;
+            if ((c + t + (r > 0 ? 1 : 0) + b) % 5 === 4) continue;
             const crateCol = ((c + t + b) % 2 === 0) ? [0.26, 0.30, 0.35, 1.0] : [0.38, 0.31, 0.20, 1.0];
-            mb.addBoxYSpan(cxx, ty + 0.18, ty + 2.35, bz + r * 1.35, 3.3, 2.3, crateCol, matSteel, 0.45);
-            mb.addBoxYSpan(cxx, ty + 2.2, ty + 2.35, bz + r * 1.35, 3.4, 2.4, [0.52, 0.55, 0.60, 1.0], matSteel, 0.5);
-            // Racked item identification plate
-            mb.addBox(1.0 + cxx, ty + 1.35, bz + r * 2.55, 1.1, 0.22, 0.05, [0.95, 0.72, 0.14, 1.0], matEnamel, 0.9);
+            mb.addBoxYSpan(cxx, ty + 0.2, ty + 2.5, bz + r * 1.45, 3.5, 2.5, crateCol, matSteel, 0.45);
+            mb.addBoxYSpan(cxx, ty + 2.35, ty + 2.5, bz + r * 1.45, 3.6, 2.6, [0.52, 0.55, 0.60, 1.0], matSteel, 0.5);
+            mb.addBox(1.1 + cxx, ty + 1.45, bz + r * 2.75, 1.2, 0.24, 0.05, [0.95, 0.72, 0.14, 1.0], matEnamel, 0.9);
           }
         }
       }
     }
-    // Dispatch platform + conveyor apron at the vault's east end
-    mb.addBoxYSpan(147.5, 0.0, 0.16, 0.0, 4.0, 40.0, [0.26, 0.28, 0.32, 1.0], matSteel, 0.5);
-    mb.addSafetyRailSpan(VX1 - 3.6, -20.0, VX1 - 3.6, 20.0, 0.0, 1.1, 3.0);
+    // Dispatch apron + outbound staging at the east end
+    mb.addBoxYSpan(VX1 - 8.0, 0.0, 0.18, (VZ0 + VZ1) * 0.5, 9.0, 128.0, [0.26, 0.28, 0.32, 1.0], matSteel, 0.5);
+    mb.addSafetyRailSpan(VX1 - 12.0, -56.0, VX1 - 12.0, 56.0, 0.0, 1.1, 3.2);
+    // Entry avenue markings + scanner arches down the inbound lane
+    for (const s2 of [-4.6, 4.6]) {
+      mb.addBoxYSpan(160.0, 0.0, 0.02, s2, 150.0, 0.16, hazardYellow, matEnamel, 0.7);
+    }
+    for (const ax of [110.0, 158.0, 206.0]) {
+      for (const s2 of [-1, 1]) {
+        mb.addBoxYSpan(ax, 0.0, 7.6, s2 * 7.6, 1.0, 1.0, [0.26, 0.30, 0.36, 1.0], matSteel);
+        mb.addBoxYSpan(ax, 7.6, 8.4, s2 * 7.6, 1.4, 1.4, hazardYellow, matEnamel, 0.6);
+      }
+      mb.addBoxYSpan(ax, 7.6, 8.6, 0.0, 1.2, 16.2, [0.22, 0.25, 0.30, 1.0], matSteel, 0.5);
+      mb.addBoxYSpan(ax - 0.35, 7.0, 7.5, 0.0, 0.5, 12.0, [0.18, 0.95, 0.55, 1.0], matHangarLamp, 1.0);
+      for (const s2 of [-1, 1]) {
+        mb.addBoxYSpan(ax + s2 * 3.4, 8.4, 9.2, 0.0, 0.5, 13.0, [0.30, 0.33, 0.38, 1.0], matSteel, 0.5);
+      }
+    }
+    // Inbound lane control booths (glass, offset clear of the lane)
+    for (const [bx2, bz2] of [[104.0, -7.4], [168.0, 7.4]]) {
+      mb.addBoxYSpan(bx2, 0.0, 3.0, bz2, 8.0, 6.0, [0.24, 0.27, 0.32, 1.0], matSteel, 0.5);
+      glass.addBoxYSpan(bx2, 3.0, 5.4, bz2, 7.4, 5.4, [0.42, 0.62, 0.66, 0.55], matSkylightGlass, 0.18);
+      mb.addBoxYSpan(bx2, 5.4, 5.9, bz2, 8.4, 6.4, [0.20, 0.23, 0.28, 1.0], matSteel, 0.5);
+      mb.addBox(bx2, 3.9, bz2 + (bz2 < 0 ? 3.1 : -3.1), 5.0, 0.9, 0.1, [0.35, 0.85, 0.95, 1.0], matHangarLamp, 1.0);
+    }
+    for (let i = 0; i < 10; i++) {
+      mb.addBoxYSpan(VX1 - 8.0, 0.0, 2.6, -34.0 + i * 7.0, 5.0, 5.0, i % 2 ? [0.30, 0.34, 0.40, 1.0] : [0.42, 0.34, 0.22, 1.0], matSteel, 0.45);
+    }
 
     // ========================================================================
-    // D. FINISHED PRODUCTS & PARTS MEGA-HANGAR "BAY 003" (Z = 76 .. 162)
+    // D. BAY 003 FINISHED-GOODS MEGA-HANGAR (248m x 182m x 46m)
+    //    Dark capital-ship assembly bay: giant reactor cylinders, suspended
+    //    engine bells, a two-level catwalk grid, bridge + rotary cranes, six
+    //    landing pads, container yards and dense service clutter.
     // ========================================================================
-    mb.addBoxYSpan((HX0 + HX1) * 0.5, 0.0, HROOF, HZ1, HX1 - HX0, 2.4, hangarWall, matSteel, 0.12);
-    mb.addBoxYSpan(HX0, 0.0, HROOF, (HZ0 + HZ1) * 0.5, 2.4, HZ1 - HZ0, hangarWall, matSteel, 0.12);
-    mb.addBoxYSpan(HX1, 0.0, HROOF, (HZ0 + HZ1) * 0.5, 2.4, HZ1 - HZ0, hangarWall, matSteel, 0.12);
-    mb.addPortalWallX(HZ0, 2.2, HX0, HX1, 0.0, HROOF, -5.35, 5.35, 6.45, hangarWall, matSteel, 0.12);
-    mb.addBoxYSpan(0.0, 6.45, 6.95, HZ0 + 1.1, 11.0, 0.4, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
-    // Roof plating, deep truss grid and hangar flood-lamp clusters
-    mb.addBoxYSpan((HX0 + HX1) * 0.5, HROOF, HROOF + 0.9, (HZ0 + HZ1) * 0.5, HX1 - HX0 + 5.0, HZ1 - HZ0 + 5.0, [0.13, 0.15, 0.18, 1.0], matSteel, 0.08);
-    for (let tz = HZ0 + 8; tz <= HZ1 - 6; tz += 13.0) {
-      mb.addTrussSpan([HX0 + 1.6, HROOF - 1.8, tz], [HX1 - 1.6, HROOF - 1.8, tz], 1.9, 1.0, trussGreyCol, matTruss, 4.8);
-      for (const lx of [-42, -14, 14, 42]) {
-        mb.addBoxYSpan(lx, 27.4, 28.2, tz, 4.4, 2.4, [0.18, 0.20, 0.23, 1.0], matSteel, 0.4);
-        mb.addBoxYSpan(lx, 27.0, 27.4, tz, 4.0, 2.1, [0.94, 0.97, 1.0, 1.0], matCeilingLight, 1.0);
+    // ---- D1. SHELL: dark plated walls with vertical stiffener ribs ----
+    mb.addBoxYSpan((HX0 + HX1) * 0.5, 0.0, HROOF, HZ1, HX1 - HX0, 3.0, hangarWall, matSteel, 0.1);
+    mb.addBoxYSpan(HX0, 0.0, HROOF, (HZ0 + HZ1) * 0.5, 3.0, HZ1 - HZ0, hangarWall, matSteel, 0.1);
+    mb.addBoxYSpan(HX1, 0.0, HROOF, (HZ0 + HZ1) * 0.5, 3.0, HZ1 - HZ0, hangarWall, matSteel, 0.1);
+    mb.addPortalWallX(HZ0, 2.2, HX0, HX1, 0.0, HROOF, -5.35, 5.35, 6.45, hangarWall, matSteel, 0.1);
+    mb.addBoxYSpan(0.0, 6.45, 7.15, HZ0 + 1.1, 11.0, 0.45, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+    for (let rz = HZ0 + 8; rz <= HZ1 - 6; rz += 9.0) {
+      mb.addBoxYSpan(HX0 + 1.6, 0.0, HROOF - 1.0, rz, 0.7, 1.6, hangarDeep, matSteel, 0.35);
+      mb.addBoxYSpan(HX1 - 1.6, 0.0, HROOF - 1.0, rz, 0.7, 1.6, hangarDeep, matSteel, 0.35);
+    }
+    for (let rx = HX0 + 9; rx <= HX1 - 6; rx += 9.0) {
+      mb.addBoxYSpan(rx, 0.0, HROOF - 1.2, HZ1 - 1.8, 1.6, 0.7, hangarDeep, matSteel, 0.35);
+    }
+    // Roof deck + deep truss grid + flood-lamp clusters
+    mb.addBoxYSpan((HX0 + HX1) * 0.5, HROOF, HROOF + 1.1, (HZ0 + HZ1) * 0.5, HX1 - HX0 + 6.0, HZ1 - HZ0 + 6.0, [0.11, 0.12, 0.15, 1.0], matSteel, 0.07);
+    for (let tz = HZ0 + 10; tz <= HZ1 - 8; tz += 14.0) {
+      mb.addTrussSpan([HX0 + 2.0, HROOF - 2.0, tz], [HX1 - 2.0, HROOF - 2.0, tz], 2.2, 1.1, trussGreyCol, matTruss, 5.0);
+      for (const lx of [-84, -42, 0, 42, 84]) {
+        mb.addBoxYSpan(lx, 37.4, 38.4, tz, 5.0, 2.8, [0.16, 0.18, 0.21, 1.0], matSteel, 0.4);
+        mb.addBoxYSpan(lx, 36.9, 37.4, tz, 4.5, 2.4, [0.94, 0.97, 1.0, 1.0], matHangarLamp, 1.0);
       }
     }
-    // Rotary crane ceiling turntable (static ring the animated hub rotates inside)
-    mb.addCylinderBetween([0, 28.0, 112.0], [0, HROOF - 0.5, 112.0], 4.35, 4.35, 16, [0.24, 0.26, 0.30, 1.0], matSteel);
-    mb.addCylinderBetween([0, 27.5, 112.0], [0, 28.2, 112.0], 4.9, 4.9, 16, hazardYellow, matEnamel);
-    for (const s of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      mb.addBoxYSpan(s[0] * 3.4, 28.0, HROOF - 0.6, 112.0 + s[1] * 3.4, 1.0, 1.0, trussGreyCol, matTruss, 0.4);
+    // ---- D2. GIANT REACTOR / TANK CYLINDERS with ring platforms (reference image) ----
+    const cylZ = [104.0, 140.0, 176.0, 212.0, 244.0];
+    for (const s of [-1, 1]) {
+      for (const cz of cylZ) {
+        const cx = s * 96.0;
+        mb.addCylinderBetween([cx, 0.0, cz], [cx, 40.0, cz], 5.6, 5.4, 20, [0.26, 0.28, 0.32, 1.0], matSteel);
+        mb.addCylinderBetween([cx, 0.0, cz], [cx, 1.4, cz], 6.2, 6.0, 20, [0.18, 0.19, 0.22, 1.0], matSteel);
+        // Vertical ladder strip + service rings
+        for (const ry of [12.0, 22.0, 32.0]) {
+          mb.addCylinderBetween([cx, ry, cz], [cx, ry + 0.22, cz], 6.5, 6.5, 20, [0.34, 0.36, 0.40, 1.0], matSteel);
+          mb.addCylinderBetween([cx, ry + 0.22, cz], [cx, ry + 1.35, cz], 6.42, 6.42, 20, [0.42, 0.62, 0.78, 0.55], { metallic: 0.85, roughness: 0.2, emissive: 0.0, matType: 0.0 });
+        }
+        mb.addBoxYSpan(cx + s * 6.0, 0.0, 40.0, cz, 0.5, 0.9, [0.62, 0.66, 0.70, 1.0], matSteel, 0.5);
+        for (let ly = 2.0; ly < 40.0; ly += 1.1) {
+          mb.addBox(cx + s * 6.05, ly, cz, 0.9, 0.09, 0.12, [0.62, 0.66, 0.70, 1.0], matSteel, 0.9);
+        }
+        // Cap + pipe crown feeding into the roof
+        mb.addCylinderBetween([cx, 40.0, cz], [cx, 44.5, cz], 4.6, 3.4, 20, [0.24, 0.26, 0.30, 1.0], matSteel);
+        mb.addCylinderBetween([cx, 44.5, cz], [cx, HROOF - 0.6, cz], 1.6, 1.6, 12, [0.34, 0.36, 0.40, 1.0], matSteel);
+      }
     }
-    // ---- D1. FOUR ILLUMINATED LANDING PADS + CHEVRON TRAFFIC LANES ----
+    // ---- D3. SUSPENDED ENGINE / THRUSTER BELLS hanging over the floor ----
+    for (const [ex, ez] of [[-62, 96.0], [62, 96.0], [-62, 246.0], [62, 246.0]]) {
+      mb.addBoxYSpan(ex, 33.0, 34.0, ez, 9.0, 9.0, [0.20, 0.22, 0.26, 1.0], matSteel, 0.35);
+      mb.addCylinderBetween([ex, 33.0, ez], [ex, 25.0, ez], 2.6, 3.8, 16, [0.30, 0.33, 0.38, 1.0], matSteel);
+      mb.addCylinderBetween([ex, 25.0, ez], [ex, 22.4, ez], 3.8, 4.6, 18, [0.24, 0.26, 0.30, 1.0], matSteel);
+      for (let a = 0; a < 8; a++) {
+        const th = (a / 8) * Math.PI * 2;
+        mb.addCylinderBetween([ex, 34.0, ez], [ex + Math.cos(th) * 2.2, 44.6, ez + Math.sin(th) * 2.2], 0.13, 0.13, 6, darkSteelCol, matSteel);
+      }
+      // Work lights mounted on the bell rim
+      for (let a = 0; a < 6; a++) {
+        const th = (a / 6) * Math.PI * 2;
+        mb.addBox(ex + Math.cos(th) * 4.9, 22.9, ez + Math.sin(th) * 4.9, 0.7, 0.5, 0.7, [1.0, 0.92, 0.76, 1.0], matHangarLamp, 1.0);
+      }
+    }
+    // ---- D4. TWO-LEVEL CATWALK GRID ----
+    const catZ = [92.0, 130.0, 168.0, 206.0, 244.0];
+    const catX = [-70.0, -24.0, 24.0, 70.0];
+    const catY = 12.0, catHalf = 1.35;
+    // Support columns grounding the grid
+    for (const cx of catX) {
+      for (const cz of catZ) {
+        const inner = Math.abs(cx) < 40;
+        if (inner && (cz === 130.0 || cz === 206.0)) continue;
+        mb.addBoxYSpan(cx, 0.0, catY, cz, 1.1, 1.1, [0.26, 0.28, 0.32, 1.0], matSteel);
+        mb.addBoxYSpan(cx, 0.0, 0.5, cz, 1.5, 1.5, [0.18, 0.19, 0.22, 1.0], matSteel);
+        // Diagonal knee braces up to the deck
+        for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          mb.addCylinderBetween([cx + d[0] * 1.6, 6.0, cz + d[1] * 1.6], [cx + d[0] * 0.2, catY - 0.1, cz + d[1] * 0.2], 0.1, 0.1, 6, [0.34, 0.36, 0.40, 1.0], matSteel);
+        }
+      }
+    }
+    // Longitudinal decks (split at every transverse line), transverse decks own the junctions
+    for (const cx of catX) {
+      const breaks = [88.0];
+      for (const cz of catZ) { breaks.push(cz - catHalf, cz + catHalf); }
+      breaks.push(252.0);
+      for (let i = 0; i < breaks.length; i += 2) {
+        const a = breaks[i], b = breaks[i + 1];
+        if (b - a < 0.2) continue;
+        mb.addBoxYSpan(cx, catY - 0.18, catY, (a + b) * 0.5, catHalf * 2, b - a, [0.22, 0.24, 0.28, 1.0], matSteel, 0.4);
+        mb.addTrussSpan([cx, catY - 0.75, a], [cx, catY - 0.75, b], 0.55, 2.4, trussGreyCol, matTruss, 4.0);
+      }
+    }
+    for (const cz of catZ) {
+      mb.addBoxYSpan(0.0, catY - 0.18, catY, cz, 212.0, catHalf * 2, [0.24, 0.26, 0.30, 1.0], matSteel, 0.4);
+      mb.addTrussSpan([-106.0, catY - 0.75, cz], [106.0, catY - 0.75, cz], 0.55, 2.4, trussGreyCol, matTruss, 4.0);
+    }
+    // Segmented guardrails: open at every junction, end-guarded at the open ends
+    const gapX = catX.map(x => [x - catHalf - 0.15, x + catHalf + 0.15]);
+    const gapZ = catZ.map(z => [z - catHalf - 0.15, z + catHalf + 0.15]);
+    for (const cz of catZ) {
+      for (const s of [-1, 1]) {
+        mb.addSegmentedRailX(catY, cz + s * (catHalf - 0.09), -106.0, 106.0, gapX, 1.12, 3.4);
+      }
+    }
+    for (const cx of catX) {
+      for (const s of [-1, 1]) {
+        mb.addSegmentedRailZ(catY, cx + s * (catHalf - 0.09), 88.0, 252.0, gapZ, 1.12, 3.4);
+      }
+      // Yellow nosing stripes along both edges (split too, so junctions read cleanly)
+      const breaks = [88.0];
+      for (const cz of catZ) { breaks.push(cz - catHalf, cz + catHalf); }
+      breaks.push(252.0);
+      for (let i = 0; i < breaks.length; i += 2) {
+        const a = breaks[i], b = breaks[i + 1];
+        if (b - a < 0.2) continue;
+        for (const s of [-1, 1]) {
+          mb.addBoxYSpan(cx + s * (catHalf - 0.1), catY, catY + 0.03, (a + b) * 0.5, 0.16, b - a, hazardYellow, matEnamel, 0.7);
+        }
+      }
+    }
+    // Upper level walkways (Y = 22) on the two outer lines, reached by a stair flight
+    for (const cx of [-70.0, 70.0]) {
+      mb.addBoxYSpan(cx, 22.0, 22.18, 176.0, 5.6, 132.0, [0.20, 0.22, 0.26, 1.0], matSteel, 0.4);
+      for (const s of [-1, 1]) {
+        mb.addSafetyRailSpan(cx + s * 2.7, 112.0, cx + s * 2.7, 240.0, 22.18, 1.15, 3.4);
+      }
+      for (let hz = 116; hz <= 236; hz += 12.0) {
+        mb.addBoxYSpan(cx + 3.0, 22.18, HROOF - 2.2, hz, 0.4, 0.4, darkSteelCol, matSteel, 0.4);
+        mb.addBoxYSpan(cx - 3.0, 22.18, HROOF - 2.2, hz, 0.4, 0.4, darkSteelCol, matSteel, 0.4);
+      }
+    }
+    // Stair from the lower grid up to the upper walkway
+    {
+      const steps = 26, rise = (22.18 - catY) / steps, tread = 0.42;
+      for (let i = 0; i < steps; i++) {
+        const yTop = catY + rise * (i + 1);
+        const zc = 132.0 + tread * i + tread * 0.5;
+        mb.addBoxYSpan(-70.0, catY, yTop, zc, 4.6, tread + 0.02, [0.25, 0.28, 0.32, 1.0], matSteel, 0.5);
+        mb.addBoxYSpan(-70.0, yTop, yTop + 0.03, zc, 4.44, 0.12, hazardYellow, matEnamel, 0.7);
+        if (i % 4 === 0) {
+          for (const s of [-1, 1]) {
+            mb.addCylinderBetween([-70.0 + s * 2.25, yTop, zc], [-70.0 + s * 2.25, yTop + 1.05, zc], 0.04, 0.04, 6, [0.72, 0.76, 0.80, 1.0], matSteel);
+          }
+        }
+      }
+    }
+    // ---- D5. CIRCULAR WALL PORTALS (the big round tunnel mouths in the reference) ----
+    const roundPortals = [
+      [-82.0, 14.0, HZ1 - 1.9, 0], [0.0, 16.0, HZ1 - 1.9, 0], [82.0, 14.0, HZ1 - 1.9, 0],
+      [HX0 + 1.9, 13.0, 150.0, 1], [HX1 - 1.9, 13.0, 150.0, 1]
+    ];
+    for (const [px, py, pz, axis] of roundPortals) {
+      const r = 8.4;
+      for (let a = 0; a < 24; a++) {
+        const th = (a / 24) * Math.PI * 2;
+        const ox = Math.cos(th) * r, oy = Math.sin(th) * r;
+        if (axis === 0) {
+          mb.addBox(px + ox, py + oy, pz + 0.6, 1.5, 1.5, 1.4, [0.30, 0.33, 0.38, 1.0], matSteel, 0.5);
+        } else {
+          mb.addBox(pz + 0.6, py + oy, px + ox, 1.4, 1.5, 1.5, [0.30, 0.33, 0.38, 1.0], matSteel, 0.5);
+        }
+      }
+      // Recessed dark throat + warm inner glow
+      if (axis === 0) {
+        mb.addCylinderBetween([px, py, pz + 0.2], [px, py, pz - 3.2], r - 0.6, r - 0.6, 24, [0.05, 0.06, 0.07, 1.0], matSteel);
+        mb.addBoxYSpan(px, py - 0.35, py + 0.35, pz - 2.6, 6.0, 0.2, [0.85, 0.72, 0.45, 1.0], matHangarLamp, 1.0);
+      } else {
+        mb.addCylinderBetween([pz + 0.2, py, px], [pz - 3.2, py, px], r - 0.6, r - 0.6, 24, [0.05, 0.06, 0.07, 1.0], matSteel);
+      }
+    }
+    // ---- D6. SIX ILLUMINATED LANDING PADS + CHEVRON TAXI LANES ----
     const pads = [
-      [-30.0, 90.0], [30.0, 90.0], [30.0, 130.0], [-30.0, 130.0]
+      [-58.0, 104.0], [58.0, 104.0], [-58.0, 152.0], [58.0, 152.0], [-58.0, 210.0], [58.0, 210.0]
     ];
     for (const [px, pz] of pads) {
-      mb.addCylinderBetween([px, 0.0, pz], [px, 0.10, pz], 9.4, 9.4, 32, [0.20, 0.22, 0.26, 1.0], matSteel);
-      mb.addCylinderBetween([px, 0.10, pz], [px, 0.13, pz], 8.9, 8.9, 32, [0.11, 0.12, 0.14, 1.0], matSteel);
-      // Glowing landing-pad perimeter ring (Star Citizen "003" pad lighting!)
-      for (let a = 0; a < 16; a++) {
-        const th = (a / 16) * Math.PI * 2;
-        mb.addBox(px + Math.cos(th) * 9.15, 0.15, pz + Math.sin(th) * 9.15, 0.85, 0.10, 0.85,
+      mb.addCylinderBetween([px, 0.0, pz], [px, 0.12, pz], 10.6, 10.6, 32, [0.20, 0.22, 0.26, 1.0], matSteel);
+      mb.addCylinderBetween([px, 0.12, pz], [px, 0.16, pz], 10.0, 10.0, 32, [0.10, 0.11, 0.13, 1.0], matSteel);
+      for (let a = 0; a < 18; a++) {
+        const th = (a / 18) * Math.PI * 2;
+        mb.addBox(px + Math.cos(th) * 10.3, 0.19, pz + Math.sin(th) * 10.3, 0.9, 0.12, 0.9,
           [1.0, 0.78, 0.22, 1.0], { metallic: 0.1, roughness: 0.15, emissive: 4.2, matType: 1.0 }, 1.0);
       }
-      // Yellow/black hazard pad kerb + tie-down padeyes
-      for (let a = 0; a < 8; a++) {
-        const th = (a / 8) * Math.PI * 2 + 0.39;
-        mb.addBoxYSpan(px + Math.cos(th) * 10.1, 0.0, 0.14, pz + Math.sin(th) * 10.1, 1.5, 0.7,
+      for (let a = 0; a < 10; a++) {
+        const th = (a / 10) * Math.PI * 2 + 0.31;
+        mb.addBoxYSpan(px + Math.cos(th) * 11.3, 0.0, 0.16, pz + Math.sin(th) * 11.3, 1.7, 0.8,
           a % 2 ? hazardYellow : [0.12, 0.12, 0.13, 1.0], matEnamel, 0.7);
       }
-    }
-    // Central chevron taxi lane running the length of the hangar (X = 0)
-    for (let cz4 = HZ0 + 6; cz4 <= HZ1 - 6; cz4 += 3.4) {
+      // Pad floodlight masts
       for (const s of [-1, 1]) {
-        mb.addBoxYSpan(s * 2.1, 0.0, 0.03, cz4, 3.6, 0.55, hazardYellow, matEnamel, 0.7);
-        mb.addBoxYSpan(s * 1.35, 0.0, 0.03, cz4 + 0.9, 3.6, 0.55, hazardYellow, matEnamel, 0.7);
+        mb.addCylinderBetween([px + s * 12.6, 0.0, pz], [px + s * 12.6, 11.0, pz], 0.22, 0.18, 8, darkSteelCol, matSteel);
+        mb.addBoxYSpan(px + s * 12.6, 11.0, 11.5, pz, 1.4, 1.4, [0.28, 0.30, 0.34, 1.0], matSteel);
+        mb.addBoxYSpan(px + s * 12.6, 10.55, 11.0, pz, 1.15, 1.15, [0.96, 0.97, 1.0, 1.0], matHangarLamp, 1.0);
       }
     }
-    // Cross-taxi lane to each pad
-    for (const zc of [90.0, 130.0]) {
-      for (let lx = -26; lx <= 26; lx += 4.0) {
-        mb.addBoxYSpan(lx, 0.0, 0.03, zc, 2.4, 0.35, [0.92, 0.93, 0.95, 1.0], matEnamel, 0.7);
+    for (let cz4 = HZ0 + 8; cz4 <= HZ1 - 8; cz4 += 3.6) {
+      for (const s of [-1, 1]) {
+        mb.addBoxYSpan(s * 2.4, 0.0, 0.03, cz4, 3.9, 0.6, hazardYellow, matEnamel, 0.7);
+        mb.addBoxYSpan(s * 1.55, 0.0, 0.03, cz4 + 1.0, 3.9, 0.6, hazardYellow, matEnamel, 0.7);
       }
     }
-    // Cargo AGV guidance lanes (closed loop the 4 hangar AGVs run on)
-    for (const lz of [84.0, 152.0]) {
-      mb.addBoxYSpan(0.0, 0.0, 0.02, lz, 92.0, 0.12, [0.22, 0.74, 1.0, 1.0], matVaultLight, 1.0);
+    for (const zc of [104.0, 152.0, 210.0]) {
+      for (let lx = -30; lx <= 30; lx += 4.2) {
+        mb.addBoxYSpan(lx, 0.0, 0.03, zc, 2.6, 0.38, [0.92, 0.93, 0.95, 1.0], matEnamel, 0.7);
+      }
     }
-    for (const lx of [-46.0, 46.0]) {
-      mb.addBoxYSpan(lx, 0.0, 0.02, 118.0, 0.12, 68.0, [0.22, 0.74, 1.0, 1.0], matVaultLight, 1.0);
+    for (const lz of [92.0, 244.0]) {
+      mb.addBoxYSpan(0.0, 0.0, 0.02, lz, 190.0, 0.14, [0.22, 0.74, 1.0, 1.0], matVaultLight, 1.0);
     }
-    // ---- D2. "003" BAY IDENTIFICATION SIGNAGE (giant 7-segment light boxes) ----
-    {
-      const segs = {
-        0: ['a', 'b', 'c', 'd', 'e', 'f'],
-        3: ['a', 'b', 'c', 'd', 'g']
-      };
-      const digits = [0, 0, 3];
-      // The sign faces NORTH (a viewer stands at Z < 162 and looks toward +Z), so +X is screen-LEFT.
-      // Digits are therefore laid out right-to-left and each glyph is pre-mirrored in X so the bay
-      // reads exactly "003" from the hangar floor instead of "Ǝ00".
-      digits.forEach((d, idx) => {
-        const cx = 13.0 - idx * 13.0;
-        const cy = 20.0, w = 9.0, h = 13.0, th = 1.15;
-        const on = segs[d] || [];
-        const put = (x, y, sx, sy) => mb.addBox(x, y, HZ1 - 2.25, sx, sy, 0.55, [0.96, 0.98, 1.0, 1.0], matCeilingLight, 0.8);
-        if (on.includes('a')) put(cx, cy + h * 0.5, w, th);
-        if (on.includes('d')) put(cx, cy - h * 0.5, w, th);
-        if (on.includes('g')) put(cx, cy, w, th);
-        if (on.includes('b')) put(cx - w * 0.5, cy + h * 0.25, th, h * 0.5);
-        if (on.includes('c')) put(cx - w * 0.5, cy - h * 0.25, th, h * 0.5);
-        if (on.includes('f')) put(cx + w * 0.5, cy + h * 0.25, th, h * 0.5);
-        if (on.includes('e')) put(cx + w * 0.5, cy - h * 0.25, th, h * 0.5);
-      });
-      // Sign backing panel + red AEGIS accent bar
-      mb.addBoxYSpan(0.0, 12.8, 26.9, HZ1 - 1.75, 46.0, 0.55, [0.10, 0.12, 0.15, 1.0], matSteel, 0.2);
-      mb.addBoxYSpan(0.0, 13.2, 14.1, HZ1 - 1.44, 40.0, 0.35, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
-      mb.addBoxYSpan(0.0, 25.5, 26.2, HZ1 - 1.44, 40.0, 0.35, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+    for (const lx of [-78.0, 78.0]) {
+      mb.addBoxYSpan(lx, 0.0, 0.02, 168.0, 0.14, 152.0, [0.22, 0.74, 1.0, 1.0], matVaultLight, 1.0);
     }
-    // ---- D3. SPARE-PARTS RACKS along both hangar walls (grounded, loaded) ----
+
+    // ---- D8. ROTARY HUB CRANE CEILING TURNTABLE (crane is scaled 1.7x, 105m boom span) ----
+    mb.addCylinderBetween([0, 36.0, 172.0], [0, HROOF - 4.2, 172.0], 6.6, 6.6, 18, [0.22, 0.24, 0.28, 1.0], matSteel);
+    mb.addCylinderBetween([0, 35.2, 172.0], [0, 36.4, 172.0], 7.4, 7.4, 18, hazardYellow, matEnamel);
+    for (const s of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      mb.addBoxYSpan(s[0] * 5.2, 36.0, HROOF - 1.0, 172.0 + s[1] * 5.2, 1.4, 1.4, trussGreyCol, matTruss, 0.4);
+    }
+
+    // ---- D8b. OVERHEAD COOLANT MAINS + HANGING CABLE LOOMS (reference density) ----
+    for (const [pz2, col] of [[112.0, [0.72, 0.16, 0.12, 1.0], ], [188.0, [0.18, 0.38, 0.52, 1.0]], [234.0, [0.72, 0.16, 0.12, 1.0]]]) {
+      for (const off of [-2.2, 0.0, 2.2]) {
+        mb.addCylinderBetween([HX0 + 6.0, 40.0 + off * 0.3, pz2 + off], [HX1 - 6.0, 40.0 + off * 0.3, pz2 + off], 0.42, 0.42, 10, col, matSteel);
+      }
+      for (let hx3 = HX0 + 12; hx3 <= HX1 - 12; hx3 += 16.0) {
+        mb.addBoxYSpan(hx3, 39.4, HROOF - 2.0, pz2, 0.3, 0.3, darkSteelCol, matSteel, 0.5);
+        mb.addBoxYSpan(hx3, 38.6, 39.6, pz2, 0.35, 6.6, [0.30, 0.32, 0.36, 1.0], matSteel, 0.5);
+      }
+    }
+    for (let i = 0; i < 22; i++) {
+      const lx = -100 + (i * 37) % 200;
+      const lz = 90 + (i * 61) % 150;
+      mb.addCylinderBetween([lx, 43.6, lz], [lx, 30.0 + (i % 4) * 2.2, lz], 0.12, 0.12, 6, [0.22, 0.24, 0.27, 1.0], matSteel);
+      mb.addBoxYSpan(lx, 30.0 + (i % 4) * 2.2, 30.6 + (i % 4) * 2.2, lz, 1.4, 1.0, [0.34, 0.30, 0.18, 1.0], matEnamel, 0.5);
+    }
+    // Heavy test-stand blocks + scaffold towers between the pads
+    for (const [tx, tz] of [[-30.0, 130.0], [30.0, 130.0], [-30.0, 226.0], [30.0, 226.0]]) {
+      mb.addBoxYSpan(tx, 0.0, 1.2, tz, 12.0, 9.0, [0.20, 0.22, 0.26, 1.0], matSteel, 0.4);
+      for (const s of [-1, 1]) {
+        mb.addBoxYSpan(tx + s * 4.6, 1.2, 7.4, tz, 1.4, 8.0, [0.26, 0.28, 0.33, 1.0], matSteel);
+      }
+      mb.addBoxYSpan(tx, 7.4, 8.2, tz, 11.0, 8.2, [0.24, 0.26, 0.30, 1.0], matSteel, 0.4);
+      mb.addBoxYSpan(tx, 8.2, 8.7, tz, 8.4, 6.0, [0.86, 0.42, 0.10, 1.0], matEnamel, 0.5);
+      for (const s of [-1, 1]) {
+        mb.addBox(tx + s * 5.6, 7.9, tz + 4.1, 0.5, 0.5, 0.12, [1.0, 0.92, 0.76, 1.0], matHangarLamp, 1.0);
+      }
+    }
+    for (const [sx4, sz4] of [[-92.0, 128.0], [92.0, 196.0], [-92.0, 228.0]]) {
+      for (const dx of [-3.0, 3.0]) {
+        for (const dz of [-3.0, 3.0]) {
+          mb.addBoxYSpan(sx4 + dx, 0.0, 13.0, sz4 + dz, 0.24, 0.24, [0.62, 0.55, 0.20, 1.0], matSteel, 0.5);
+        }
+      }
+      for (let ly = 2.0; ly <= 12.0; ly += 2.0) {
+        mb.addBoxYSpan(sx4, ly, ly + 0.16, sz4, 6.3, 6.3, [0.58, 0.52, 0.20, 1.0], matSteel, 0.5);
+      }
+    }
+
+    // ---- D9. CONTAINER YARDS + SERVICE CLUTTER (dense, no empty floor) ----
+    const containerCols = [[0.42, 0.22, 0.14, 1.0], [0.20, 0.28, 0.36, 1.0], [0.34, 0.34, 0.30, 1.0], [0.26, 0.30, 0.24, 1.0]];
     for (const s of [-1, 1]) {
-      const wx = s * (HX1 - 6.0);
-      for (let rz = HZ0 + 8; rz <= HZ1 - 8; rz += 15.0) {
+      for (let row = 0; row < 3; row++) {
+        const bx = s * (112.0 - row * 3.0);
+        for (let i = 0; i < 11; i++) {
+          const bz = 88.0 + i * 15.0;
+          const stack = 1 + ((i + row) % 3);
+          for (let k = 0; k < stack; k++) {
+            mb.addBoxYSpan(bx, k * 2.7, k * 2.7 + 2.6, bz, 2.5, 12.4, containerCols[(i + row + k) % 4], matSteel, 0.4);
+            mb.addBoxYSpan(bx, k * 2.7 + 2.45, k * 2.7 + 2.6, bz, 2.6, 12.6, [0.16, 0.18, 0.21, 1.0], matSteel, 0.5);
+          }
+        }
+      }
+    }
+    // Spare-parts racks along both side walls
+    for (const s of [-1, 1]) {
+      const wx = s * (HX1 - 30.0);
+      for (let rz = 96.0; rz <= 236.0; rz += 17.0) {
         for (const t of [0, 1, 2]) {
-          const ty = 1.6 + t * 3.2;
-          mb.addBoxYSpan(wx, ty, ty + 0.24, rz, 6.0, 9.0, [0.44, 0.47, 0.52, 1.0], matSteel, 0.4);
+          const ty = 2.0 + t * 3.6;
+          mb.addBoxYSpan(wx, ty, ty + 0.26, rz, 8.0, 11.0, [0.44, 0.47, 0.52, 1.0], matSteel, 0.4);
           for (let k = -1; k <= 1; k++) {
-            mb.addBoxYSpan(wx, ty + 0.24, ty + 2.4, rz + k * 3.0, 5.0, 2.3,
+            mb.addBoxYSpan(wx, ty + 0.26, ty + 2.6, rz + k * 3.5, 7.0, 2.8,
               (t + k + 1) % 2 ? [0.30, 0.34, 0.40, 1.0] : [0.42, 0.34, 0.22, 1.0], matSteel, 0.45);
           }
         }
-        // Uprights grounding every rack bay
         for (const k of [-1, 1]) {
-          mb.addBoxYSpan(wx, 0.0, 8.0, rz + k * 4.6, 0.45, 0.45, [0.28, 0.31, 0.36, 1.0], matSteel, 0.4);
+          mb.addBoxYSpan(wx, 0.0, 9.6, rz + k * 5.4, 0.5, 0.5, [0.28, 0.31, 0.36, 1.0], matSteel, 0.4);
         }
+        mb.addBoxYSpan(wx, 0.0, 0.4, rz, 8.4, 11.4, [0.18, 0.19, 0.22, 1.0], matSteel, 0.5);
+      }
+    }
+    // Fuel bowser tanks, cable reels, tool cribs, scaffold towers, gantry frames
+    for (let i = 0; i < 10; i++) {
+      const bx = -104.0 + i * 21.0, bz = 236.0;
+      mb.addCylinderBetween([bx, 0.0, bz], [bx, 6.0, bz], 2.2, 2.2, 14, hazardYellow, matEnamel);
+      mb.addCylinderBetween([bx, 6.0, bz], [bx, 6.6, bz], 2.3, 2.3, 14, [0.28, 0.30, 0.34, 1.0], matSteel);
+      mb.addBoxYSpan(bx, 0.0, 0.9, bz, 5.2, 2.2, [0.24, 0.26, 0.30, 1.0], matSteel, 0.4);
+    }
+    for (let i = 0; i < 8; i++) {
+      const bx = -96.0 + i * 27.0, bz = 84.0;
+      mb.addCylinderBetween([bx, 0.9, bz], [bx, 0.9, bz + 0.01], 2.0, 2.0, 16, [0.22, 0.24, 0.28, 1.0], matSteel);
+      mb.addCylinderBetween([bx, 0.0, bz], [bx, 0.35, bz], 0.9, 1.2, 12, [0.30, 0.32, 0.36, 1.0], matSteel);
+    }
+    for (let i = 0; i < 6; i++) {
+      const bx = -30.0 + i * 12.0, bz = 252.0;
+      mb.addBoxYSpan(bx, 0.0, 3.4, bz, 8.0, 4.0, [0.24, 0.26, 0.30, 1.0], matSteel, 0.4);
+      mb.addBoxYSpan(bx, 3.4, 3.9, bz, 8.6, 4.4, [0.32, 0.35, 0.40, 1.0], matSteel, 0.5);
+    }
+    // Heavy service gantries spanning the floor (dark portal frames, reference look)
+    for (const gz of [120.0, 190.0]) {
+      for (const s of [-1, 1]) {
+        mb.addBoxYSpan(s * 34.0, 0.0, 14.0, gz, 1.6, 1.6, [0.20, 0.22, 0.26, 1.0], matSteel);
+        mb.addBoxYSpan(s * 34.0, 0.0, 0.6, gz, 2.4, 2.4, [0.16, 0.18, 0.21, 1.0], matSteel);
+      }
+      mb.addBoxYSpan(0.0, 14.0, 15.6, gz, 70.0, 1.4, [0.20, 0.22, 0.26, 1.0], matSteel, 0.35);
+      for (let lx = -30; lx <= 30; lx += 10.0) {
+        mb.addBoxYSpan(lx, 13.4, 14.0, gz, 2.2, 1.0, [0.96, 0.94, 0.86, 1.0], matHangarLamp, 1.0);
       }
     }
   }
@@ -1757,7 +1984,7 @@ export class MegaFactoryWorld {
     // 5c. CONTINUOUS CASTER: red-hot slab strands travelling the runout table (X = -58 .. +58)
     for (const st of this.casterStrands) {
       st.x += simDt * st.speed;
-      if (st.x > 58.0) st.x = -58.0;
+      if (st.x > 112.0) st.x = -112.0;
     }
 
     // 5d. FOUR WHITE MINSTER STAMPING PRESSES + armor plates indexing through the line
@@ -1775,7 +2002,7 @@ export class MegaFactoryWorld {
     }
     for (const b of this.minsterBillets) {
       b.x += simDt * 2.4;
-      if (b.x > 54.0) b.x = -54.0;
+      if (b.x > 112.0) b.x = -112.0;
       b.tempGlow = Math.max(0.15, b.tempGlow - simDt * 0.02);
     }
 
@@ -2140,7 +2367,7 @@ export class MegaFactoryWorld {
     if (this.rotaryCrane) {
       opaqueDraws.push({
         meshKey: 'rotaryCrane',
-        modelMatrix: mat4FromTRS(this.rotaryCrane.pos, [0, this.rotaryCrane.yaw, 0], [1, 1, 1]),
+        modelMatrix: mat4FromTRS(this.rotaryCrane.pos, [0, this.rotaryCrane.yaw, 0], [1.7, 1.7, 1.7]),
         tint: [1, 1, 1, 1],
         extraEmissive: 0.0
       });

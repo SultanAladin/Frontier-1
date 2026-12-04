@@ -181,9 +181,9 @@ export class UnrealCameraController {
       // Expanded-campus flight envelope: Main halls + Foundry (Z -152) + Storage Vault (X +150)
       // + Bay 003 Hangar (Z +162). Stays inside the outer shells so the free-fly camera never
       // punches through a wall.
-      this.position[0] = clamp(this.position[0] + (moveX / len) * speed, -66.0, 154.0);
-      this.position[1] = clamp(this.position[1] + (moveY / len) * speed, 1.2, 36.0);
-      this.position[2] = clamp(this.position[2] + (moveZ / len) * speed, -156.0, 166.0);
+      this.position[0] = clamp(this.position[0] + (moveX / len) * speed, -132.0, 252.0);
+      this.position[1] = clamp(this.position[1] + (moveY / len) * speed, 1.2, 48.0);
+      this.position[2] = clamp(this.position[2] + (moveZ / len) * speed, -260.0, 268.0);
     }
   }
 

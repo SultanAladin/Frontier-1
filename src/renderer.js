@@ -320,7 +320,7 @@ fn fs_main(in : VSOut) -> @location(0) vec4<f32> {
   var color = ambient + lo + albedo * emissive;
 
   // Subtle Atmospheric Factory Depth Mist (matches airy industrial scale of Image 1 & 2!)
-  let fogDensity = 0.00095;
+  let fogDensity = 0.00052;
   let fogFactor = 1.0 - exp(-viewDist * fogDensity);
   let fogCol = mix(vec3<f32>(0.58, 0.65, 0.74), vec3<f32>(0.05, 0.08, 0.13), night);
   color = mix(color, fogCol, clamp(fogFactor, 0.0, 0.42));
@@ -775,7 +775,7 @@ export class LevelRenderer {
         }
 
         vec3 color = ambient + lo + albedo * emissive;
-        float fogFactor = 1.0 - exp(-viewDist * 0.00095);
+        float fogFactor = 1.0 - exp(-viewDist * 0.00052);
         vec3 fogCol = mix(vec3(0.58, 0.65, 0.74), vec3(0.05, 0.08, 0.13), night);
         color = mix(color, fogCol, clamp(fogFactor, 0.0, 0.42));
 
@@ -867,8 +867,8 @@ export class LevelRenderer {
     const fov = 62 * Math.PI / 180;
     const view = camera.getViewMatrix();
     const proj = this.device
-      ? mat4PerspectiveZO(fov, aspect, 0.25, 1500.0)
-      : mat4PerspectiveNO(fov, aspect, 0.25, 1500.0);
+      ? mat4PerspectiveZO(fov, aspect, 0.3, 2600.0)
+      : mat4PerspectiveNO(fov, aspect, 0.3, 2600.0);
     const viewProj = mat4Mul(proj, view);
     const invViewProj = mat4Invert(viewProj);
 
