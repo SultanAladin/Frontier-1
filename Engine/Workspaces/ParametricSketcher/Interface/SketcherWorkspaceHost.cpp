@@ -263,7 +263,12 @@ bool SketcherWorkspaceHost::OpenDocumentPath(const std::string& DocumentPath, st
         State.Document.Appearance        = File.Appearance;
         State.Document.DrawingSheet      = File.DrawingSheet;
         State.Document.Dimensions        = File.Dimensions;
+        State.Document.ModularComponent  = File.ModularComponent;
         (void)Sketcher::ReplaceSketcherTree(State.Document, File.Tree, File.Captions, {});
+        if (State.Document.ModularComponent.ActiveCondition)
+        {
+            Sketcher::ApplyModularColourChannelsToDocument(State.Document);
+        }
         State.DocumentPath = DocumentPath;
         State.FocusedReference = State.Document.ReferenceSurfaces.empty() ? std::string{} : State.Document.ReferenceSurfaces.front().Name;
         Sketcher::RefreshSketcherScene(State, false);

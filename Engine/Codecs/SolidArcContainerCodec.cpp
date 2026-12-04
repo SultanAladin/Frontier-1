@@ -416,7 +416,18 @@ bool SolidArcContainerDecoder::DecodeFromBytes(
         {
             return false;
         }
-        return UnpackSectionsFromDocumentContainer(Container, OutRuntimeDocument, OutDiagnostic);
+        if (!UnpackSectionsFromDocumentContainer(Container, OutRuntimeDocument, OutDiagnostic))
+        {
+            return false;
+        }
+        const std::size_t BoundaryPos = RawView.find(ContainerBoundaryMarker);
+        const Workspaces::Sketcher::SketcherDocumentFile HeaderDoc =
+            Workspaces::Sketcher::DecodeSketcherDocument(std::string(RawView.substr(0u, BoundaryPos)));
+        if (HeaderDoc.Refusal.empty() && HeaderDoc.ModularComponent.ActiveCondition)
+        {
+            OutRuntimeDocument.ModularComponent = HeaderDoc.ModularComponent;
+        }
+        return true;
     }
 
     // Legacy text-only .solidarc without Tier 2 binary boundary
@@ -428,7 +439,8 @@ bool SolidArcContainerDecoder::DecodeFromBytes(
         return false;
     }
 
-    OutRuntimeDocument.DocumentTitle = Parsed.Title;
+    OutRuntimeDocument.DocumentTitle    = Parsed.Title;
+    OutRuntimeDocument.ModularComponent = Parsed.ModularComponent;
     if (!Options.ReplayLegacyTomlWhenUnbaked || Parsed.Tree.Steps.empty())
     {
         return true;

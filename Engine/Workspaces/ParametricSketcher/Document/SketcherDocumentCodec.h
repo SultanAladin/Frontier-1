@@ -32,6 +32,7 @@ struct SketcherDocumentFile
     SketcherAppearance                    Appearance        = {};                            // [-] - Body / face matcaps
     SketcherDrawingSheetSettings          DrawingSheet      = {};                            // [-] - Alt+D sheet settings
     std::vector<SketcherDimension>        Dimensions        = {};                            // [-] - Persistent 3D CAD dimension annotations
+    SolidArcModularComponent              ModularComponent  = {};                            // [-] - Modular parametric component controls & colour channels
     std::string                           Refusal           = {};                            // [-] - Parse failure (empty: fine)
 };
 

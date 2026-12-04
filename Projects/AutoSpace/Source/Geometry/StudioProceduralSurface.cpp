@@ -1498,6 +1498,13 @@ StudioBuiltMesh BuildWorkstationSurface(
     const StudioMaterialPalette&   Palette,
     const StudioMeshBakeTransform& Transform)
 {
+    const std::string_view Container = Params.HasDesk ? "Props/TetherWorkstation.solidarc" : "Props/GripCasesPack.solidarc";
+    if (StudioBuiltMesh Authored = ConstructSolidArcEquipmentSurface(Container, Palette, 0.0f, 0.0f, Transform);
+        !Authored.Network.Faces.empty())
+    {
+        return Authored;
+    }
+
     HtmlStudioMeshBuilder B("StudioWorkstation", Palette, Transform);
     const float Dw = Params.DeskWidth;
     const float Dd = Params.DeskDepth;
@@ -1632,6 +1639,12 @@ StudioBuiltMesh BuildStudioFanSurface(
     const StudioMaterialPalette&   Palette,
     const StudioMeshBakeTransform& Transform)
 {
+    if (StudioBuiltMesh Authored = ConstructSolidArcEquipmentSurface("Props/StudioWindFan.solidarc", Palette, Params.TiltDeg, Params.StandHeight, Transform);
+        !Authored.Network.Faces.empty())
+    {
+        return Authored;
+    }
+
     HtmlStudioMeshBuilder B("StudioWindFan", Palette, Transform);
     const float HubY  = Params.StandHeight;
     const float CageR = Params.FanRadius;
@@ -1898,6 +1911,12 @@ StudioBuiltMesh BuildCarLiftSurface(
     const StudioMaterialPalette&   Palette,
     const StudioMeshBakeTransform& Transform)
 {
+    if (StudioBuiltMesh Authored = ConstructSolidArcEquipmentSurface("Props/HydraulicCarLift.solidarc", Palette, 0.0f, 0.0f, Transform);
+        !Authored.Network.Faces.empty())
+    {
+        return Authored;
+    }
+
     HtmlStudioMeshBuilder B("StudioCarLift", Palette, Transform);
     const float LiftH   = std::clamp(Params.LiftHeight, 0.15f, 2.6f);
     const float PostH   = Params.PostHeight;
@@ -1945,8 +1964,25 @@ StudioBuiltMesh BuildGaragePropsSurface(
     const StudioMaterialPalette&   Palette,
     const StudioMeshBakeTransform& Transform)
 {
-    HtmlStudioMeshBuilder B("StudioGarageProp_" + Params.PropVariant, Palette, Transform);
     const std::string& V = Params.PropVariant;
+    std::string_view SolidArcProp {};
+    if      (V == "tool-cart")      SolidArcProp = "Props/RollingToolCart.solidarc";
+    else if (V == "tool-chest")     SolidArcProp = "Props/DoubleBankToolChest.solidarc";
+    else if (V == "workbench")      SolidArcProp = "Props/MechanicWorkbench.solidarc";
+    else if (V == "air-compressor") SolidArcProp = "Props/AirCompressorCart.solidarc";
+    else if (V == "tire-rack")      SolidArcProp = "Props/RacingTireRack.solidarc";
+    else if (V == "diag-cabinet")   SolidArcProp = "Props/DiagnosticCabinet.solidarc";
+
+    if (!SolidArcProp.empty())
+    {
+        if (StudioBuiltMesh Authored = ConstructSolidArcEquipmentSurface(SolidArcProp, Palette, 0.0f, 0.0f, Transform);
+            !Authored.Network.Faces.empty())
+        {
+            return Authored;
+        }
+    }
+
+    HtmlStudioMeshBuilder B("StudioGarageProp_" + Params.PropVariant, Palette, Transform);
 
     if (V == "tool-cart")
     {
@@ -2143,6 +2179,12 @@ StudioBuiltMesh BuildGarageCablesSurface(
     const StudioMaterialPalette&   Palette,
     const StudioMeshBakeTransform& Transform)
 {
+    if (StudioBuiltMesh Authored = ConstructSolidArcEquipmentSurface("Props/FloorCableRamp.solidarc", Palette, 0.0f, 0.0f, Transform);
+        !Authored.Network.Faces.empty())
+    {
+        return Authored;
+    }
+
     HtmlStudioMeshBuilder B("StudioGarageCables", Palette, Transform);
     const float Scale = Params.CableSpan / 11.5f;
 
@@ -3289,27 +3331,60 @@ struct CachedSolidArcEquipmentEntry
 
 [[nodiscard]] StudioMaterialCode ResolveMaterialCodeFromMatcap(std::string_view MatcapName) noexcept
 {
-    if (MatcapName == "Ceramic" || MatcapName == "RipstopNylon")
+    if (MatcapName == "Ceramic" || MatcapName == "RipstopNylon" || MatcapName == "EmissiveDiffuser")
     {
         return StudioMaterialCode::EmissiveDiffuser;
     }
-    if (MatcapName == "ClassAChrome" || MatcapName == "CncAluminium" || MatcapName == "TurnedBrass")
+    if (MatcapName == "ClassAChrome" || MatcapName == "CncAluminium" || MatcapName == "TurnedBrass" ||
+        MatcapName == "Chrome" || MatcapName == "ChromeMetal")
     {
         return StudioMaterialCode::ChromeMetal;
     }
-    if (MatcapName == "BrushedSteel")
+    if (MatcapName == "BrushedSteel" || MatcapName == "UmbrellaSilver")
     {
         return StudioMaterialCode::UmbrellaSilver;
     }
-    if (MatcapName == "VulcanRubber")
+    if (MatcapName == "VulcanRubber" || MatcapName == "Rubber" || MatcapName == "RubberMat")
     {
         return StudioMaterialCode::RubberMat;
+    }
+    if (MatcapName == "VehicleTireRubber")
+    {
+        return StudioMaterialCode::VehicleTireRubber;
+    }
+    if (MatcapName == "VehicleRimAlloy")
+    {
+        return StudioMaterialCode::VehicleRimAlloy;
+    }
+    if (MatcapName == "TimberBench" || MatcapName == "Clay")
+    {
+        return StudioMaterialCode::TimberBench;
+    }
+    if (MatcapName == "FanHousing" || MatcapName == "Gunmetal")
+    {
+        return StudioMaterialCode::FanHousing;
+    }
+    if (MatcapName == "FanBlade" || MatcapName == "SatinAluminium")
+    {
+        return StudioMaterialCode::FanBlade;
+    }
+    if (MatcapName == "CherryRedTool" || MatcapName == "RedPlastic")
+    {
+        return StudioMaterialCode::CherryRedTool;
+    }
+    if (MatcapName == "SafetyYellow" || MatcapName == "Brass")
+    {
+        return StudioMaterialCode::SafetyYellow;
+    }
+    if (MatcapName == "StadiumSkyBlue" || MatcapName == "BluePaint")
+    {
+        return StudioMaterialCode::StadiumSkyBlue;
     }
     if (MatcapName == "SteelBlue")
     {
         return StudioMaterialCode::VehicleGlass;
     }
-    if (MatcapName == "CarFlakeBlue")
+    if (MatcapName == "CarFlakeBlue" || MatcapName == "TetherScreen")
     {
         return StudioMaterialCode::TetherScreen;
     }
@@ -3317,7 +3392,7 @@ struct CachedSolidArcEquipmentEntry
     {
         return StudioMaterialCode::VehicleTaillightOptic;
     }
-    if (MatcapName == "SatinPlastic")
+    if (MatcapName == "SatinPlastic" || MatcapName == "PelicanCase")
     {
         return StudioMaterialCode::PelicanCase;
     }
@@ -3331,25 +3406,40 @@ struct CachedSolidArcEquipmentEntry
 [[nodiscard]] std::filesystem::path LocateSolidArcEquipmentPath(std::string_view ContainerFilename)
 {
     std::error_code Ec {};
+    const auto ProbeUnderRoot = [&](const std::filesystem::path& SolidArcRoot) -> std::filesystem::path
+    {
+        const std::filesystem::path Direct = SolidArcRoot / std::string(ContainerFilename);
+        if (std::filesystem::exists(Direct, Ec))
+        {
+            return Direct;
+        }
+        for (const char* Subdir : { "ProductionEquipment", "Props", "ModularComponents" })
+        {
+            const std::filesystem::path Candidate = SolidArcRoot / Subdir / std::string(ContainerFilename);
+            if (std::filesystem::exists(Candidate, Ec))
+            {
+                return Candidate;
+            }
+        }
+        return {};
+    };
+
 #ifdef AUTOSPACE_PROJECT_ROOT_DIR
     {
-        const std::filesystem::path Candidate =
-            std::filesystem::path(AUTOSPACE_PROJECT_ROOT_DIR).parent_path().parent_path() /
-            "Content" / "SolidArc" / "ProductionEquipment" / std::string(ContainerFilename);
-        if (std::filesystem::exists(Candidate, Ec))
+        const std::filesystem::path SolidArcRoot =
+            std::filesystem::path(AUTOSPACE_PROJECT_ROOT_DIR).parent_path().parent_path() / "Content" / "SolidArc";
+        if (const std::filesystem::path Found = ProbeUnderRoot(SolidArcRoot); !Found.empty())
         {
-            return Candidate;
+            return Found;
         }
     }
 #endif
     std::filesystem::path Cursor = std::filesystem::current_path(Ec);
     for (int Depth = 0; Depth < 8; ++Depth)
     {
-        const std::filesystem::path Candidate =
-            Cursor / "Content" / "SolidArc" / "ProductionEquipment" / std::string(ContainerFilename);
-        if (std::filesystem::exists(Candidate, Ec))
+        if (const std::filesystem::path Found = ProbeUnderRoot(Cursor / "Content" / "SolidArc"); !Found.empty())
         {
-            return Candidate;
+            return Found;
         }
         if (!Cursor.has_parent_path() || Cursor.parent_path() == Cursor)
         {
@@ -3414,9 +3504,21 @@ struct CachedSolidArcEquipmentEntry
         {
             const std::string& BodyKey = Loaded.Runtime.Geometry.SurfaceSlots[SlotIdx].SlotTitle;
             const auto FoundMatcap     = ParsedDoc.Appearance.BodyMatcaps.find(BodyKey);
-            const std::string& Matcap  = (FoundMatcap != ParsedDoc.Appearance.BodyMatcaps.end())
+            std::string Matcap         = (FoundMatcap != ParsedDoc.Appearance.BodyMatcaps.end())
                                            ? FoundMatcap->second
                                            : ParsedDoc.Appearance.BodyMatcap;
+            if (Matcap.rfind("Channel:", 0u) == 0u)
+            {
+                const std::string ChannelId = Matcap.substr(8u);
+                for (const auto& Channel : ParsedDoc.ModularComponent.ColourChannels)
+                {
+                    if (Channel.Identifier == ChannelId && !Channel.MatcapFallback.empty())
+                    {
+                        Matcap = Channel.MatcapFallback;
+                        break;
+                    }
+                }
+            }
             Loaded.GroupMaterials[SlotIdx] = ResolveMaterialCodeFromMatcap(Matcap);
 
             const auto FoundCaption = ParsedDoc.Captions.find(BodyKey);

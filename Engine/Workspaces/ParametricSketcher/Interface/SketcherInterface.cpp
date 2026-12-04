@@ -33,6 +33,8 @@
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherDocumentCodec.h"
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherSpecimen.h"
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherCurveImport.h"
+#include "Engine/Workspaces/ParametricSketcher/Document/SolidArcModularComponent.h"
+#include "Engine/Workspaces/ParametricSketcher/Document/SolidArcModularProps.h"
 #include "Engine/Constants/MathConstants.h"
 
 #include <algorithm>
@@ -409,7 +411,12 @@ bool OpenDocument(SketcherWorkspaceStatus& State, const std::string& Path, bool 
     Document.Appearance        = File.Appearance;
     Document.DrawingSheet      = File.DrawingSheet;
     Document.Dimensions        = File.Dimensions;
+    Document.ModularComponent  = File.ModularComponent;
     RegenerateSketcherDocument(Document, true);
+    if (Document.ModularComponent.ActiveCondition)
+    {
+        ApplyModularColourChannelsToDocument(Document);
+    }
     AdoptDocument(State, std::move(Document), true);
     if (AdoptPathCondition) State.DocumentPath = Path;
     if (!State.Document.ReferenceSurfaces.empty())
@@ -653,6 +660,282 @@ void DrawAppearanceCard(SketcherWorkspaceStatus& State)
     if (PressButton(State, "Add###MatcapAdd", ImVec2(60, 0), PicturePath[0] != 0)) AddMatcapPicture(State, PicturePath.data());
     if (const size_t Dangling = CountDanglingMatcaps(State.Scene, State.Document.Appearance))
         ImGui::TextColored(Tint(RefusalColour), "%zu assignment(s) name faces / bodies no longer present (kept for undo)", Dangling);
+    EndCard();
+}
+
+// 📝 Inspector card: Modular Parametric Component controls (conditional toggles, live colour channels, preset launcher, save .solidarc)
+void DrawModularComponentCard(SketcherWorkspaceStatus& State)
+{
+    RegisterBuiltInModularPropBuilders();
+    SolidArcModularComponent& Component = State.Document.ModularComponent;
+    const auto& Descriptors = QueryModularPropDescriptors();
+
+    static int SelectedPresetIdx = 0;
+    static std::array<char, 260> ModularSavePath { "Content/SolidArc/ModularComponents/CustomComponent.solidarc" };
+
+    const char* CardTag = Component.ActiveCondition
+                              ? (Component.CategoryTitle.empty() ? "modular" : Component.CategoryTitle.c_str())
+                              : "parametric";
+    BeginCard("Modular Component", CardTag);
+
+    // Preset launcher bar (always available so any of the 12 modular props/components can be loaded with 1 click)
+    const char* PreviewPreset = (SelectedPresetIdx >= 0 && static_cast<size_t>(SelectedPresetIdx) < Descriptors.size())
+                                    ? Descriptors[static_cast<size_t>(SelectedPresetIdx)].DisplayTitle.data()
+                                    : "Modular Stair";
+    const float LoadButtonW = 62.0f;
+    ImGui::SetNextItemWidth(std::max(100.0f, ImGui::GetContentRegionAvail().x - LoadButtonW - ImGui::GetStyle().ItemSpacing.x));
+    if (ImGui::BeginCombo("###ModularPresetCombo", PreviewPreset))
+    {
+        for (size_t Idx = 0u; Idx < Descriptors.size(); ++Idx)
+        {
+            const bool Selected = (static_cast<int>(Idx) == SelectedPresetIdx);
+            if (ImGui::Selectable(Descriptors[Idx].DisplayTitle.data(), Selected))
+            {
+                SelectedPresetIdx = static_cast<int>(Idx);
+            }
+            if (Selected)
+            {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    if (PressButton(State, "Load###ModularLoadPreset", ImVec2(LoadButtonW, 0.0f)))
+    {
+        const ModularPropOrdinal Ordinal = static_cast<ModularPropOrdinal>(SelectedPresetIdx);
+        std::string FailureDiagnostic {};
+        SketcherDocument Built = ConstructModularPropDocument(Ordinal, FailureDiagnostic);
+        if (FailureDiagnostic.empty())
+        {
+            State.Document = std::move(Built);
+            RefreshSketcherScene(State, true);
+            RefreshSketcherMatcaps(State);
+            MarkDirty(State);
+            const std::string DefaultOut = std::string("Content/SolidArc/") + std::string(RetrieveModularPropDescriptor(Ordinal).RelativeContainerPath);
+            std::snprintf(ModularSavePath.data(), ModularSavePath.size(), "%s", DefaultOut.c_str());
+            Announce(State, std::string("Loaded modular component: ") + State.Document.ModularComponent.DisplayTitle);
+        }
+        else
+        {
+            Announce(State, "Modular preset failed: " + FailureDiagnostic);
+        }
+    }
+
+    if (!Component.ActiveCondition)
+    {
+        ImGui::TextDisabled("Promote the active SolidArc document into a reusable modular .solidarc component.");
+        if (PressButton(State, "Make Modular Component###PromoteModular", ImVec2(-1.0f, 0.0f)))
+        {
+            PromoteDocumentToModularComponent(State.Document, State.Document.Title, State.Document.Title, "Custom");
+            RefreshSketcherMatcaps(State);
+            MarkDirty(State);
+            Announce(State, "Document promoted to modular component");
+        }
+        EndCard();
+        return;
+    }
+
+    // Active modular component header + reset defaults
+    ImGui::TextUnformatted(Component.DisplayTitle.empty() ? Component.ComponentIdentifier.c_str() : Component.DisplayTitle.c_str());
+    ImGui::SameLine(std::max(120.0f, ImGui::GetContentRegionAvail().x - 56.0f));
+    bool RebuildRequested = false;
+    bool ColourChanged    = false;
+
+    if (PressButton(State, "Reset###ModularReset", ImVec2(58.0f, 0.0f)))
+    {
+        for (ModularControlSpecification& Control : Component.Controls)
+        {
+            Control.NumericReading = Control.DefaultReading;
+            Control.ToggleEnabled  = Control.DefaultToggle;
+            Control.ChoiceIndex    = Control.DefaultChoiceIndex;
+        }
+        RebuildRequested = true;
+    }
+
+    // Grouped dynamic controls with conditional visibility gating
+    std::vector<std::string> GroupOrder {};
+    for (const ModularControlSpecification& Control : Component.Controls)
+    {
+        const std::string GroupName = Control.GroupLabel.empty() ? std::string("Parameters") : Control.GroupLabel;
+        if (std::find(GroupOrder.begin(), GroupOrder.end(), GroupName) == GroupOrder.end())
+        {
+            GroupOrder.push_back(GroupName);
+        }
+    }
+
+    for (const std::string& GroupName : GroupOrder)
+    {
+        bool AnyVisibleInGroup = false;
+        for (const ModularControlSpecification& Control : Component.Controls)
+        {
+            const std::string CGroup = Control.GroupLabel.empty() ? std::string("Parameters") : Control.GroupLabel;
+            if (CGroup == GroupName && QueryModularControlVisibleCondition(Component, Control))
+            {
+                AnyVisibleInGroup = true;
+                break;
+            }
+        }
+        if (!AnyVisibleInGroup)
+        {
+            continue;
+        }
+
+        ImGui::SeparatorText(GroupName.c_str());
+        for (size_t Idx = 0u; Idx < Component.Controls.size(); ++Idx)
+        {
+            ModularControlSpecification& Control = Component.Controls[Idx];
+            const std::string CGroup = Control.GroupLabel.empty() ? std::string("Parameters") : Control.GroupLabel;
+            if (CGroup != GroupName || !QueryModularControlVisibleCondition(Component, Control))
+            {
+                continue;
+            }
+
+            const std::string WidgetLabel = Control.Label + "###ModCtrl_" + Control.Identifier;
+            switch (Control.Category)
+            {
+            case ModularControlCategory::Scalar:
+            {
+                float CurrentVal = static_cast<float>(Control.NumericReading);
+                const float MinVal = static_cast<float>(Control.MinimumReading);
+                const float MaxVal = static_cast<float>(Control.MaximumReading);
+                const std::string Format = Control.UnitLabel.empty() ? std::string("%.3f") : ("%.3f " + Control.UnitLabel);
+                ImGui::TextDisabled("%s", Control.Label.c_str());
+                ImGui::SetNextItemWidth(-1.0f);
+                if (ImGui::SliderFloat(("###ModCtrl_" + Control.Identifier).c_str(), &CurrentVal, MinVal, MaxVal, Format.c_str()))
+                {
+                    Control.NumericReading = static_cast<double>(CurrentVal);
+                    RebuildRequested = true;
+                }
+                break;
+            }
+            case ModularControlCategory::Integer:
+            {
+                int CurrentInt = static_cast<int>(std::llround(Control.NumericReading));
+                const int MinInt = static_cast<int>(std::llround(Control.MinimumReading));
+                const int MaxInt = static_cast<int>(std::llround(Control.MaximumReading));
+                ImGui::TextDisabled("%s", Control.Label.c_str());
+                ImGui::SetNextItemWidth(-1.0f);
+                if (ImGui::SliderInt(("###ModCtrl_" + Control.Identifier).c_str(), &CurrentInt, MinInt, MaxInt))
+                {
+                    Control.NumericReading = static_cast<double>(CurrentInt);
+                    RebuildRequested = true;
+                }
+                break;
+            }
+            case ModularControlCategory::Toggle:
+            {
+                bool Enabled = Control.ToggleEnabled;
+                if (ImGui::Checkbox(WidgetLabel.c_str(), &Enabled))
+                {
+                    Control.ToggleEnabled = Enabled;
+                    RebuildRequested = true;
+                }
+                break;
+            }
+            case ModularControlCategory::Choice:
+            {
+                if (!Control.ChoiceLabels.empty())
+                {
+                    int ChoiceIdx = std::clamp(Control.ChoiceIndex, 0, static_cast<int>(Control.ChoiceLabels.size()) - 1);
+                    ImGui::TextDisabled("%s", Control.Label.c_str());
+                    ImGui::SetNextItemWidth(-1.0f);
+                    if (ImGui::BeginCombo(("###ModCtrl_" + Control.Identifier).c_str(), Control.ChoiceLabels[static_cast<size_t>(ChoiceIdx)].c_str()))
+                    {
+                        for (int Opt = 0; Opt < static_cast<int>(Control.ChoiceLabels.size()); ++Opt)
+                        {
+                            const bool Sel = (Opt == ChoiceIdx);
+                            if (ImGui::Selectable(Control.ChoiceLabels[static_cast<size_t>(Opt)].c_str(), Sel))
+                            {
+                                Control.ChoiceIndex = Opt;
+                                RebuildRequested = true;
+                            }
+                            if (Sel)
+                            {
+                                ImGui::SetItemDefaultFocus();
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                }
+                break;
+            }
+            }
+        }
+    }
+
+    // Colour Channels section with live RGB + Metallic / Roughness editors
+    if (!Component.ColourChannels.empty())
+    {
+        ImGui::SeparatorText("Colour Channels");
+        for (size_t ChIdx = 0u; ChIdx < Component.ColourChannels.size(); ++ChIdx)
+        {
+            ModularColourChannelSpecification& Channel = Component.ColourChannels[ChIdx];
+            float Rgb[3] = { Channel.SrgbColour[0], Channel.SrgbColour[1], Channel.SrgbColour[2] };
+            const std::string ColourId = Channel.Label + "###ModCol_" + Channel.Identifier;
+            if (ImGui::ColorEdit3(ColourId.c_str(), Rgb, ImGuiColorEditFlags_NoInputs))
+            {
+                Channel.SrgbColour[0] = Rgb[0];
+                Channel.SrgbColour[1] = Rgb[1];
+                Channel.SrgbColour[2] = Rgb[2];
+                ColourChanged = true;
+            }
+            ImGui::SameLine();
+            const float HalfSliders = std::max(44.0f, 0.5f * (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x));
+            ImGui::SetNextItemWidth(HalfSliders);
+            if (ImGui::SliderFloat(("###ModMet_" + Channel.Identifier).c_str(), &Channel.MetallicFactor, 0.0f, 1.0f, "M %.2f"))
+            {
+                ColourChanged = true;
+            }
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(HalfSliders);
+            if (ImGui::SliderFloat(("###ModRgh_" + Channel.Identifier).c_str(), &Channel.RoughnessFactor, 0.04f, 1.0f, "R %.2f"))
+            {
+                ColourChanged = true;
+            }
+        }
+    }
+
+    if (RebuildRequested)
+    {
+        std::string RebuildDiag {};
+        if (RebuildModularComponentDocument(State.Document, RebuildDiag))
+        {
+            RefreshSketcherScene(State, true);
+            RefreshSketcherMatcaps(State);
+            MarkDirty(State);
+        }
+        else if (!RebuildDiag.empty())
+        {
+            Announce(State, "Rebuild refused: " + RebuildDiag);
+        }
+    }
+    else if (ColourChanged)
+    {
+        ApplyModularColourChannelsToDocument(State.Document);
+        RefreshSketcherMatcaps(State);
+        MarkDirty(State);
+    }
+
+    // Save Modular .solidarc directly to workspace library
+    ImGui::SeparatorText("Save Modular .solidarc");
+    const float SaveBtnW = 62.0f;
+    ImGui::SetNextItemWidth(std::max(100.0f, ImGui::GetContentRegionAvail().x - SaveBtnW - ImGui::GetStyle().ItemSpacing.x));
+    ImGui::InputTextWithHint("###ModularSavePath", "path/to/Component.solidarc", ModularSavePath.data(), ModularSavePath.size());
+    ImGui::SameLine();
+    if (PressButton(State, "Save###ModularSaveBtn", ImVec2(SaveBtnW, 0.0f), ModularSavePath[0] != 0))
+    {
+        std::string SaveDiag {};
+        if (SaveModularComponentDocument(State.Document, ModularSavePath.data(), SaveDiag))
+        {
+            Announce(State, std::string("Saved modular component: ") + ModularSavePath.data());
+        }
+        else
+        {
+            Announce(State, "Save modular failed: " + SaveDiag);
+        }
+    }
+
     EndCard();
 }
 
@@ -21353,6 +21636,7 @@ void DrawInspector(SketcherWorkspaceStatus& State, ImVec2 Position, ImVec2 Size,
             break;
         }
         if (!State.Drawing.ActiveCondition && !State.Bevel.ActiveCondition && !State.Boolean.ActiveCondition && !State.Joint.ActiveCondition && !State.Knife.ActiveCondition) DrawSelectionToolCards(State);
+        if (State.Document.ModularComponent.ActiveCondition) DrawModularComponentCard(State);
         DrawStepCard(State);
         if (!State.Drawing.ActiveCondition && !State.Document.Tree.Modifiers.empty()) DrawModifierStackCard(State);
         DrawBoundsCard(State, Body, "Bounds");
@@ -21366,6 +21650,7 @@ void DrawInspector(SketcherWorkspaceStatus& State, ImVec2 Position, ImVec2 Size,
         DrawConstraintCard(State);
         DrawBodyCard(State);
         DrawAppearanceCard(State);
+        if (!State.Document.ModularComponent.ActiveCondition) DrawModularComponentCard(State);
         ConstructReferenceInspectorPanel(State);
         DrawImagePlaneCard(State);
         if (!State.Drawing.ActiveCondition)

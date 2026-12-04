@@ -42,20 +42,33 @@ struct SketcherCustomMatcap
     std::string Path = {};                                                                   // [-] - Picture file
 };
 
+// 📝 Analytic colour-channel finish synthesized into a live studio-lit matcap layer for modular components & props.
+struct SketcherColourChannelFinish
+{
+    std::string Name      = {};                                                              // [-]   - Unique matcap name (e.g. "Channel:TreadFinish")
+    float       Red       = 0.72f;                                                           // [0-1] - Display sRGB red channel
+    float       Green     = 0.72f;                                                           // [0-1] - Display sRGB green channel
+    float       Blue      = 0.74f;                                                           // [0-1] - Display sRGB blue channel
+    float       Metallic  = 0.0f;                                                            // [0-1] - 0 dielectric, 1 conductor
+    float       Roughness = 0.42f;                                                           // [0-1] - Surface microfacet roughness
+    float       Clearcoat = 0.0f;                                                            // [0-1] - Optional lacquer coat weight
+};
+
 // 📝 Saved with the document and part of the undo history (appearance entries never regenerate the body). Face keys are
 //    persistent names, so an assignment survives regeneration; a name the body no longer has is kept and reported, never
 //    moved to another face.
 struct SketcherAppearance
 {
-    std::string                        BodyMatcap    = SketcherStudioMatcap;                 // [-] - Default for every body without its own matcap
-    std::map<std::string, std::string> BodyMatcaps   = {};                                   // [-] - Body key (creating step label) → matcap
-    std::map<std::string, std::string> FaceMatcaps   = {};                                   // [-] - Persistent face name → matcap
-    std::vector<SketcherCustomMatcap>  CustomMatcaps = {};                                   // [-] - User pictures, in layer order
-    std::set<std::string>              HiddenBodies  = {};                                   // [-] - Body keys out of view and picking (Plasticity H)
-    std::set<std::string>              HiddenCurves  = {};                                   // [-] - Sketch / curve labels out of view, picking and snapping
-    std::set<std::string>              RemovedCurves = {};                                   // [-] - Deleted (X) yet read by a later step: hidden and off the Outliner
-    std::set<std::string>              LockedFigures = {};                                   // [-] - Body keys and curve labels shown but not pickable
-    std::set<std::string>              LiveCutters   = {};                                   // [-] - Live Boolean cutter body keys (semitransparent display, selectable & editable)
+    std::string                              BodyMatcap            = SketcherStudioMatcap;   // [-] - Default for every body without its own matcap
+    std::map<std::string, std::string>       BodyMatcaps           = {};                     // [-] - Body key (creating step label) → matcap
+    std::map<std::string, std::string>       FaceMatcaps           = {};                     // [-] - Persistent face name → matcap
+    std::vector<SketcherCustomMatcap>        CustomMatcaps         = {};                     // [-] - User pictures, in layer order
+    std::vector<SketcherColourChannelFinish> ColourChannelFinishes = {};                     // [-] - Analytic colour-channel matcap layers
+    std::set<std::string>                    HiddenBodies          = {};                     // [-] - Body keys out of view and picking (Plasticity H)
+    std::set<std::string>                    HiddenCurves          = {};                     // [-] - Sketch / curve labels out of view, picking and snapping
+    std::set<std::string>                    RemovedCurves         = {};                     // [-] - Deleted (X) yet read by a later step: hidden and off the Outliner
+    std::set<std::string>                    LockedFigures         = {};                     // [-] - Body keys and curve labels shown but not pickable
+    std::set<std::string>                    LiveCutters           = {};                     // [-] - Live Boolean cutter body keys (semitransparent display, selectable & editable)
 };
 
 // One built-in matcap: its name, caption and the look it was composed for.
@@ -94,6 +107,11 @@ struct SketcherMatcapLibrary
 // The analytic Studio shading of SketcherSurface.slang (layer 0) as a matcap picture: the Inspector thumbnail, and the
 // gate that the shader formula and its mirror agree.
 [[nodiscard]] SketcherPicture ComposeSketcherStudioMatcap(uint32_t Extent = SketcherMatcapExtent);
+
+// Synthesizes a studio-lit matcap sphere directly from an RGB/Metallic/Roughness colour channel finish.
+[[nodiscard]] SketcherPicture ConstructSketcherColourMatcap(
+    const SketcherColourChannelFinish& ChannelFinish,
+    uint32_t                           Extent = SketcherMatcapExtent);
 
 // Centre square crop + bilinear resample to Extent × Extent, alpha forced opaque (user pictures of any size).
 [[nodiscard]] SketcherPicture FitSketcherMatcapPicture(const SketcherPicture& Source, uint32_t Extent = SketcherMatcapExtent);

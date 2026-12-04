@@ -47,7 +47,8 @@ struct SolidArcRuntimeDocument
     DistanceFieldSpace::CompiledSurfaceField           SurfaceField           {};    // [-] - Embedded .DistanceField ('BSDF') exact CAD B-rep SDF
     DistanceFieldSpace::LocalSignedDistanceVolume      BakedVolume            {};    // [-] - Embedded .DistanceField ('VSDF') ready fp16 volume
     GeometrySpace::Parametric::SolidArcFieldAuditMetrics AuditMetrics         {};    // [-] - Verified accuracy & compile metrics
-    bool                                               GeometryPresent        = false; // [-] - True when EmbeddedGeometrySpace was decoded
+    Workspaces::Sketcher::SolidArcModularComponent       ModularComponent     {};    // [-] - Decoded modular parametric schema & colour channels (when present)
+    bool                                                 GeometryPresent      = false; // [-] - True when EmbeddedGeometrySpace was decoded
     bool                                               CurvesPresent          = false; // [-] - True when EmbeddedParametricCurves was decoded
     bool                                               SurfaceFieldPresent    = false; // [-] - True when CompiledSurfaceDistanceField was decoded
     bool                                               BakedVolumePresent     = false; // [-] - True when BakedVoxelDistanceVolume was decoded

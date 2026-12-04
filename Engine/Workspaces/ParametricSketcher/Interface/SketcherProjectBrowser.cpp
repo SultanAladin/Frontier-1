@@ -382,7 +382,8 @@ struct CadPreviewGeometry
         SketcherDocument Doc = CreateSketcherDocument(Out.Title);
         Doc.Tree       = Loaded.Tree;
         Doc.Captions   = Loaded.Captions;
-        Doc.Appearance = Loaded.Appearance;
+        Doc.Appearance       = Loaded.Appearance;
+        Doc.ModularComponent = Loaded.ModularComponent;
         RegenerateSketcherDocument(Doc, true);
         const SketcherScene Scene = BuildSketcherScene(Doc, 3.0e-3, false);
         Out.BodyCount = static_cast<uint32_t>(Scene.Bodies.size());

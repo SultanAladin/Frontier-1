@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 
@@ -507,6 +508,78 @@ SketcherPicture ComposeSketcherStudioMatcap(uint32_t Extent)
     return Picture;
 }
 
+SketcherPicture ConstructSketcherColourMatcap(const SketcherColourChannelFinish& ChannelFinish, uint32_t Extent)
+{
+    SketcherPicture Picture;
+    Picture.Path = "channel:" + ChannelFinish.Name;
+    if (Extent < 8u || Extent > 2048u)
+    {
+        Picture.Refusal = "matcap extent must lie in 8 ... 2048 px";
+        return Picture;
+    }
+
+    const double Metallic  = std::clamp(double(ChannelFinish.Metallic), 0.0, 1.0);
+    const double Roughness = std::clamp(double(ChannelFinish.Roughness), 0.02, 1.0);
+    const double Clearcoat = std::clamp(double(ChannelFinish.Clearcoat), 0.0, 1.0);
+    const Colour BaseTint  = {
+        std::clamp(double(ChannelFinish.Red), 0.0, 1.0),
+        std::clamp(double(ChannelFinish.Green), 0.0, 1.0),
+        std::clamp(double(ChannelFinish.Blue), 0.0, 1.0)
+    };
+
+    Recipe DielectricLook {};
+    DielectricLook.Surface   = (Clearcoat > 0.25) ? Finish::Paint : Finish::Plastic;
+    DielectricLook.Tint      = BaseTint;
+    DielectricLook.Roughness = Roughness;
+    DielectricLook.Specular  = 0.85;
+
+    Recipe ConductorLook {};
+    ConductorLook.Surface   = Finish::Metal;
+    ConductorLook.Tint      = BaseTint;
+    ConductorLook.Roughness = Roughness;
+    ConductorLook.Specular  = 1.0;
+
+    Picture.Width  = Extent;
+    Picture.Height = Extent;
+    Picture.Pixels.resize(size_t(Extent) * Extent * 4);
+    for (uint32_t Row = 0; Row < Extent; ++Row)
+    {
+        for (uint32_t Column = 0; Column < Extent; ++Column)
+        {
+            double X = 2.0 * (double(Column) + 0.5) / double(Extent) - 1.0;
+            double Y = 1.0 - 2.0 * (double(Row) + 0.5) / double(Extent);
+            const double Radius = std::hypot(X, Y);
+            constexpr double Rim = 0.999;
+            if (Radius > Rim)
+            {
+                X *= Rim / Radius;
+                Y *= Rim / Radius;
+            }
+            const Direction Normal = { X, Y, std::sqrt(std::max(0.0, 1.0 - X * X - Y * Y)) };
+            Colour Shaded {};
+            if (Metallic <= 0.01)
+            {
+                Shaded = Shade(DielectricLook, Normal, 0.0);
+            }
+            else if (Metallic >= 0.99)
+            {
+                Shaded = Shade(ConductorLook, Normal, 0.0);
+            }
+            else
+            {
+                Shaded = Mix(Shade(DielectricLook, Normal, 0.0), Shade(ConductorLook, Normal, 0.0), Metallic);
+            }
+            const Colour Mapped = Tone(Shaded);
+            uint8_t* Pixel = &Picture.Pixels[(size_t(Row) * Extent + Column) * 4];
+            Pixel[0] = Quantise(Mapped.Red);
+            Pixel[1] = Quantise(Mapped.Green);
+            Pixel[2] = Quantise(Mapped.Blue);
+            Pixel[3] = 255;
+        }
+    }
+    return Picture;
+}
+
 SketcherPicture FitSketcherMatcapPicture(const SketcherPicture& Source, uint32_t Extent)
 {
     SketcherPicture Fitted;
@@ -561,6 +634,22 @@ std::string SketcherMatcapKey(const SketcherAppearance& Appearance)
 {
     std::string Key;
     for (const SketcherCustomMatcap& Custom : Appearance.CustomMatcaps) Key += Custom.Name + "\t" + Custom.Path + "\n";
+    for (const SketcherColourChannelFinish& Channel : Appearance.ColourChannelFinishes)
+    {
+        char Buffer[128] {};
+        std::snprintf(
+            Buffer,
+            sizeof(Buffer),
+            "ch:%s:%.3f:%.3f:%.3f:%.2f:%.2f:%.2f\n",
+            Channel.Name.c_str(),
+            Channel.Red,
+            Channel.Green,
+            Channel.Blue,
+            Channel.Metallic,
+            Channel.Roughness,
+            Channel.Clearcoat);
+        Key += Buffer;
+    }
     return Key;
 }
 
@@ -611,6 +700,16 @@ SketcherMatcapLibrary AssembleSketcherMatcaps(const SketcherAppearance& Appearan
         }
         Library.Pictures.push_back(std::move(Fitted));
     }
+    for (const SketcherColourChannelFinish& Channel : Appearance.ColourChannelFinishes)
+    {
+        if (Library.Names.size() > SketcherMatcapLayerLimit) break;
+        if (Channel.Name.empty()) continue;
+        SketcherPicture Synthesized = ConstructSketcherColourMatcap(Channel, SketcherMatcapExtent);
+        Library.Names.push_back(Channel.Name);
+        Library.Captions.push_back(Channel.Name);
+        Library.Refusals.push_back(Synthesized.Refusal);
+        Library.Pictures.push_back(std::move(Synthesized));
+    }
     return Library;
 }
 
@@ -636,7 +735,12 @@ const std::string& SketcherFaceMatcap(const SketcherAppearance& Appearance, cons
 bool SketcherMatcapKnownCondition(const SketcherAppearance& Appearance, const std::string& Name)
 {
     if (Name == SketcherStudioMatcap || FindBakedRecipe(Name) || FindRecipe(Name)) return true;
-    return std::any_of(Appearance.CustomMatcaps.begin(), Appearance.CustomMatcaps.end(), [&](const SketcherCustomMatcap& Custom) { return Custom.Name == Name; });
+    if (std::any_of(Appearance.CustomMatcaps.begin(), Appearance.CustomMatcaps.end(), [&](const SketcherCustomMatcap& Custom) { return Custom.Name == Name; }))
+        return true;
+    return std::any_of(
+        Appearance.ColourChannelFinishes.begin(),
+        Appearance.ColourChannelFinishes.end(),
+        [&](const SketcherColourChannelFinish& Channel) { return Channel.Name == Name; });
 }
 
 } // namespace Frontier::Workspaces::Sketcher
