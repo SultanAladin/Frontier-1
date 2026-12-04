@@ -261,6 +261,7 @@ bool SketcherWorkspaceHost::OpenDocumentPath(const std::string& DocumentPath, st
         ++State.Document.ReferenceRevision;
         State.Document.PreviewPngBytes   = File.PreviewPngBytes;
         State.Document.Appearance        = File.Appearance;
+        State.Document.Modular           = File.Modular;
         State.Document.DrawingSheet      = File.DrawingSheet;
         State.Document.Dimensions        = File.Dimensions;
         (void)Sketcher::ReplaceSketcherTree(State.Document, File.Tree, File.Captions, {});
@@ -412,6 +413,7 @@ void SketcherWorkspaceHost::RenderViewportTarget()
         const Clock::time_point StateStart = Clock::now();
         const auto States = Sketcher::DisplayedSketcherStates(State);
         Rasterizer.AssignStates(States.Faces, States.Edges);
+        Rasterizer.AssignColourChannels(Sketcher::ComposeSketcherColourChannelBlocks(State.Document.Appearance));
         State.Profile.StateUploadMs = ElapsedMs(StateStart);
         State.Style.EdgeStroke = State.Options.EdgeStroke;
 

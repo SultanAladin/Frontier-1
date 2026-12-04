@@ -153,6 +153,7 @@ public:
     void UploadReferenceSurfaces(const std::vector<SketcherReferenceSurface>& Surfaces, uint64_t Revision);
     void SyncReferenceDisplay(const std::vector<SketcherReferenceSurface>& Surfaces);
     void AssignStates(const std::vector<uint32_t>& FaceStates, const std::vector<uint32_t>& EdgeStates);
+    void AssignColourChannels(const std::vector<SketcherColourChannelBlock>& Channels);
     void UploadPictures(const std::vector<SketcherPicture>& Pictures);
     [[nodiscard]] size_t PictureCount() const { return Pictures.size(); }
     void UploadMatcaps(const std::vector<SketcherPicture>& Layers);
@@ -240,6 +241,7 @@ private:
     GeometricRaster::DeviceBufferResource FaceStateBuffer  = {};
     GeometricRaster::DeviceBufferResource EdgeStateBuffer       = {};
     GeometricRaster::DeviceBufferResource SectionBuffer         = {};
+    GeometricRaster::DeviceBufferResource ColourChannelBuffer   = {};
     GeometricRaster::DeviceBufferResource GizmoBuffer           = {};
     GeometricRaster::DeviceBufferResource ReferenceCornerBuffer  = {};
     GeometricRaster::DeviceBufferResource ReferenceSegmentBuffer = {};
@@ -299,6 +301,7 @@ private:
     VkDescriptorSet             MatcapSet                    = VK_NULL_HANDLE;
     uint32_t                    MatcapLayers                 = 0u;
     uint64_t                    LastStatesHash               = 0ull;
+    uint64_t                    LastColourChannelsHash       = 0ull;
     uint64_t                    LastSubmittedTick            = 0ull;
 };
 

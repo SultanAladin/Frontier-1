@@ -29,7 +29,8 @@ struct SketcherDocumentFile
     std::vector<SketcherImagePlane>       ImagePlanes       = {};                            // [-] - Blueprint references
     std::vector<SketcherReferenceSurface> ReferenceSurfaces = {};                            // [-] - Embedded compiled reference surfaces
     std::vector<uint8_t>                  PreviewPngBytes   = {};                            // [-] - Embedded studio preview PNG
-    SketcherAppearance                    Appearance        = {};                            // [-] - Body / face matcaps
+    SketcherAppearance                    Appearance        = {};                            // [-] - Body / face matcaps & colour channels
+    SolidArcModularInstance               Modular           = {};                            // [-] - Modular procedural component binding & readings
     SketcherDrawingSheetSettings          DrawingSheet      = {};                            // [-] - Alt+D sheet settings
     std::vector<SketcherDimension>        Dimensions        = {};                            // [-] - Persistent 3D CAD dimension annotations
     std::string                           Refusal           = {};                            // [-] - Parse failure (empty: fine)

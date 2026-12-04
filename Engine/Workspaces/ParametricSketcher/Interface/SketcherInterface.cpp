@@ -407,6 +407,7 @@ bool OpenDocument(SketcherWorkspaceStatus& State, const std::string& Path, bool 
     Document.ReferenceRevision = Document.ReferenceSurfaces.empty() ? 0u : 1u;
     Document.PreviewPngBytes   = File.PreviewPngBytes;
     Document.Appearance        = File.Appearance;
+    Document.Modular           = File.Modular;
     Document.DrawingSheet      = File.DrawingSheet;
     Document.Dimensions        = File.Dimensions;
     RegenerateSketcherDocument(Document, true);

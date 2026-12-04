@@ -11,6 +11,7 @@
 
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherImagePlane.h"
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherMatcap.h"
+#include "Engine/Workspaces/ParametricSketcher/Document/SolidArcModularComponent.h"
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherReferenceSurface.h"
 #include "Engine/GeometrySpace/Parametric/Drawing/DrawingSheet.h"
 #include "Engine/GeometrySpace/Parametric/Feature/FeatureTree.h"
@@ -338,6 +339,7 @@ struct SketcherHistoryEntry
     std::shared_ptr<const GeometrySpace::Parametric::ReplayCheckpoint>  SummaryCheckpoint = {};               // [-] - Checkpoint the summary below was measured on
     SketcherBodySummary                                Summary = {};                         // [-] - Body figures then (reused when every step restores)
     std::vector<SketcherDimension>                     Dimensions = {};                      // [-] - Dimension lines before the command
+    SolidArcModularInstance                            Modular    = {};                         // [-] - Modular component binding & readings before the command
 };
 
 // 📝 Section plane choice (Section card, Alt+S). World planes pass through Offset on their axis; the Face plane is the
@@ -405,7 +407,8 @@ struct SketcherDocument
     std::vector<SketcherReferenceSurface>      ReferenceSurfaces = {};                       // [-] - GPU-resident high-poly Blender reference surfaces
     uint64_t                                   ReferenceRevision = 0;                        // [-] - Bumped when ReferenceSurfaces geometry changes
     std::vector<uint8_t>                       PreviewPngBytes   = {};                       // [-] - Optional embedded PNG thumbnail for Project Browser
-    SketcherAppearance                         Appearance        = {};                       // [-] - Body / face matcaps (saved, undoable)
+    SketcherAppearance                         Appearance        = {};                       // [-] - Body / face matcaps & colour channels (saved, undoable)
+    SolidArcModularInstance                    Modular           = {};                       // [-] - Modular procedural component binding & readings (saved, undoable)
     SketcherDrawingSheetSettings               DrawingSheet = {};                            // [-] - Alt+D sheet settings (saved, not in the history)
     std::vector<SketcherDimension>             Dimensions   = {};                            // [-] - Persistent 3D CAD dimension annotations (saved, undoable)
     GeometrySpace::Parametric::RegenerationCache                Replay       = {};                            // [-] - Step checkpoints of the last replay (incremental regeneration)

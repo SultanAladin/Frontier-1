@@ -11,6 +11,7 @@
 #include "Engine/Constants/EngineConstants.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -419,17 +420,18 @@ bool SketcherRasterization::Create(
 
     try
     {
-        // ① descriptor set: face states (0), edge states (1), section plane (2)
-        VkDescriptorSetLayoutBinding Bindings[3]{};
+        // ① descriptor set: face states (0), edge states (1), section plane (2), colour channels (3)
+        VkDescriptorSetLayoutBinding Bindings[4]{};
         Bindings[0] = { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr };
         Bindings[1] = { 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr };
         Bindings[2] = { 2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr };
+        Bindings[3] = { 3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr };
         VkDescriptorSetLayoutCreateInfo LayoutRequest { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-        LayoutRequest.bindingCount = 3u;
+        LayoutRequest.bindingCount = 4u;
         LayoutRequest.pBindings    = Bindings;
         Require(vkCreateDescriptorSetLayout(LogicalDevice, &LayoutRequest, nullptr, &BufferLayout), "vkCreateDescriptorSetLayout");
 
-        const VkDescriptorPoolSize PoolSize { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 3u };
+        const VkDescriptorPoolSize PoolSize { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4u };
         VkDescriptorPoolCreateInfo PoolRequest { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
         PoolRequest.maxSets       = 1u;
         PoolRequest.poolSizeCount = 1u;
@@ -447,14 +449,22 @@ bool SketcherRasterization::Create(
         // Pre-allocate GizmoBuffer with generous headroom (256 KB = 8192 vertices, covers 4 split panes + drag guides)
         // so RecordPanes never stalls to grow mid-frame.
         GizmoBuffer = CreateHostBuffer(256u * 1024u, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        ColourChannelBuffer = CreateHostBuffer(sizeof(SketcherColourChannelBlock), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        const SketcherColourChannelBlock NeutralChannel {};
+        std::memcpy(ColourChannelBuffer.HostAddress, &NeutralChannel, sizeof(NeutralChannel));
         const VkDescriptorBufferInfo SectionTarget { SectionBuffer.BufferHandle, 0, VK_WHOLE_SIZE };
-        VkWriteDescriptorSet SectionWrite { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
-        SectionWrite.dstSet          = BufferSet;
-        SectionWrite.dstBinding      = 2u;
-        SectionWrite.descriptorCount = 1u;
-        SectionWrite.descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        SectionWrite.pBufferInfo     = &SectionTarget;
-        vkUpdateDescriptorSets(LogicalDevice, 1u, &SectionWrite, 0u, nullptr);
+        const VkDescriptorBufferInfo ChannelTarget { ColourChannelBuffer.BufferHandle, 0, VK_WHOLE_SIZE };
+        VkWriteDescriptorSet FixedWrites[2]{};
+        for (uint32_t Index = 0u; Index < 2u; ++Index)
+        {
+            FixedWrites[Index]                 = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+            FixedWrites[Index].dstSet          = BufferSet;
+            FixedWrites[Index].dstBinding      = 2u + Index;
+            FixedWrites[Index].descriptorCount = 1u;
+            FixedWrites[Index].descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+            FixedWrites[Index].pBufferInfo     = Index == 0u ? &SectionTarget : &ChannelTarget;
+        }
+        vkUpdateDescriptorSets(LogicalDevice, 2u, FixedWrites, 0u, nullptr);
 
         // ② pipeline layout: set 0 + 128-byte push constants
         const VkPushConstantRange Push { VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0u, 128u };
@@ -746,7 +756,7 @@ void SketcherRasterization::Destroy()
     vkDeviceWaitIdle(LogicalDevice);
     DestroyTargets();
     for (GeometricRaster::DeviceBufferResource* Buffer : { &ProbeReadback, &CornerBuffer, &SegmentBuffer, &FaceStateBuffer, &EdgeStateBuffer,
-                                                           &SectionBuffer, &GizmoBuffer, &ReferenceCornerBuffer, &ReferenceSegmentBuffer })
+                                                           &SectionBuffer, &ColourChannelBuffer, &GizmoBuffer, &ReferenceCornerBuffer, &ReferenceSegmentBuffer })
     {
         DestroyBuffer(*Buffer);
     }
@@ -755,6 +765,7 @@ void SketcherRasterization::Destroy()
     ReferenceSegmentsTotal    = 0u;
     UploadedReferenceRevision = UINT64_MAX;
     LastStatesHash            = 0ull;
+    LastColourChannelsHash    = 0ull;
     LastSubmittedTick         = 0ull;
     ReleasePictures();
     DestroyGpuImage(MatcapArray);
@@ -793,8 +804,9 @@ void SketcherRasterization::Destroy()
     BufferLayout       = VK_NULL_HANDLE;
     BufferSet          = VK_NULL_HANDLE;
     UploadedGeneration = UINT64_MAX;
-    LastStatesHash     = 0ull;
-    Device             = nullptr;
+    LastStatesHash          = 0ull;
+    LastColourChannelsHash  = 0ull;
+    Device                  = nullptr;
 }
 
 void SketcherRasterization::CreateTargets(uint32_t Width, uint32_t Height)
@@ -1302,6 +1314,42 @@ void SketcherRasterization::AssignStates(const std::vector<uint32_t>& FaceStates
         std::memcpy(EdgeStateBuffer.HostAddress, EdgeStates.data(), 4u * EdgeStates.size());
     }
     LastStatesHash = StatesHash;
+}
+
+void SketcherRasterization::AssignColourChannels(const std::vector<SketcherColourChannelBlock>& Channels)
+{
+    const SketcherColourChannelBlock NeutralChannel {};
+    const SketcherColourChannelBlock* Source      = Channels.empty() ? &NeutralChannel : Channels.data();
+    const size_t                      SourceCount = std::max<size_t>(Channels.size(), 1u);
+    uint64_t ChannelsHash = Frontier::Constants::Fnv1a64OffsetBasis;
+    auto Mix = [](uint64_t H, uint64_t V) noexcept -> uint64_t { H ^= V; H *= Frontier::Constants::Fnv1a64Prime; return H; };
+    ChannelsHash = Mix(ChannelsHash, static_cast<uint64_t>(SourceCount));
+    for (size_t Index = 0; Index < SourceCount; ++Index)
+    {
+        for (float V : Source[Index].RgbMetallic)       ChannelsHash = Mix(ChannelsHash, static_cast<uint64_t>(std::bit_cast<uint32_t>(V)));
+        for (float V : Source[Index].RoughnessEmissive) ChannelsHash = Mix(ChannelsHash, static_cast<uint64_t>(std::bit_cast<uint32_t>(V)));
+    }
+    if (ChannelsHash == 0ull) ChannelsHash = 1ull;
+
+    const VkDeviceSize BytesNeeded = sizeof(SketcherColourChannelBlock) * SourceCount;
+    const bool GrowCondition = ColourChannelBuffer.BufferHandle == VK_NULL_HANDLE || ColourChannelBuffer.ByteCapacity < BytesNeeded;
+    if (!GrowCondition && ChannelsHash == LastColourChannelsHash) return;
+    if (GrowCondition)
+    {
+        AwaitPendingWork();
+        DestroyBuffer(ColourChannelBuffer);
+        ColourChannelBuffer = CreateHostBuffer(std::max<VkDeviceSize>(BytesNeeded * 2u, 4096u), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+        const VkDescriptorBufferInfo Target { ColourChannelBuffer.BufferHandle, 0, VK_WHOLE_SIZE };
+        VkWriteDescriptorSet Write { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+        Write.dstSet          = BufferSet;
+        Write.dstBinding      = 3u;
+        Write.descriptorCount = 1u;
+        Write.descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        Write.pBufferInfo     = &Target;
+        vkUpdateDescriptorSets(Device->AccessDevice(), 1u, &Write, 0u, nullptr);
+    }
+    std::memcpy(ColourChannelBuffer.HostAddress, Source, BytesNeeded);
+    LastColourChannelsHash = ChannelsHash;
 }
 
 void SketcherRasterization::Record(

@@ -435,6 +435,8 @@ bool SolidArcContainerDecoder::DecodeFromBytes(
     }
 
     Workspaces::Sketcher::SketcherDocument Replayed = Workspaces::Sketcher::CreateSketcherDocument(Parsed.Title);
+    Replayed.Modular    = Parsed.Modular;
+    Replayed.Appearance = Parsed.Appearance;
     (void)Workspaces::Sketcher::ReplaceSketcherTree(Replayed, Parsed.Tree, Parsed.Captions, "LegacyLoad");
 
     std::vector<GeometrySpace::Parametric::BodyToken>            BodyTokens;

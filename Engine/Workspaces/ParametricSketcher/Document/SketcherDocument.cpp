@@ -485,7 +485,7 @@ std::string AuthorTile(SketcherDocument& Document, const SketcherConstructReques
 [[nodiscard]] SketcherHistoryEntry Snapshot(const SketcherDocument& Document, const std::string& Label)
 {
     return { Document.Tree, Document.Captions, Label, Document.Appearance, false, std::make_shared<const RegenerationCache>(Document.Replay),
-             Document.SummaryCheckpoint, Document.Summary, Document.Dimensions };
+             Document.SummaryCheckpoint, Document.Summary, Document.Dimensions, Document.Modular };
 }
 
 // 📝 Only the newest entries of each stack keep their checkpoints (memory bound); older ones replay when reached.
@@ -504,6 +504,7 @@ void Restore(SketcherDocument& Document, SketcherHistoryEntry Entry)
 {
     Document.Appearance = std::move(Entry.Appearance);
     Document.Dimensions = std::move(Entry.Dimensions);
+    Document.Modular    = std::move(Entry.Modular);
     if (Entry.AppearanceCondition) return;
     Document.Tree     = std::move(Entry.Tree);
     Document.Captions = std::move(Entry.Captions);
@@ -774,6 +775,7 @@ SketcherCommandOutcome AdoptSketcherPreview(SketcherDocument& Document, Sketcher
     Document.Selection         = std::move(Preview.Selection);
     Document.Revision          = Preview.Revision;
     Document.Appearance        = std::move(Preview.Appearance);
+    Document.Modular           = std::move(Preview.Modular);
     if (!Preview.Dimensions.empty()) Document.Dimensions = std::move(Preview.Dimensions);
     RefreshSketcherDimensions(Document);
     Document.Replay            = std::move(Preview.Replay);
@@ -797,6 +799,7 @@ SketcherDocument CloneSketcherDocument(const SketcherDocument& Source)
     Copy.ReferenceRevision = Source.ReferenceRevision;
     Copy.PreviewPngBytes   = Source.PreviewPngBytes;
     Copy.Appearance = Source.Appearance;
+    Copy.Modular    = Source.Modular;
     Copy.DrawingSheet = Source.DrawingSheet;
     Copy.Dimensions = Source.Dimensions;
     Copy.Replay     = Source.Replay;
