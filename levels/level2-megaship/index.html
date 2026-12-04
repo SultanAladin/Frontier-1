@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Frontier · Level 2 — Leviathan Collapse (WebGPU)</title>
+  <style>
+    :root { --c: #5ff6ff; --hot: #ff7a3a; --bg: rgba(3, 10, 16, 0.62); }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #dff6ff; font-family: "Segoe UI", system-ui, sans-serif; }
+    #app canvas { display: block; width: 100vw; height: 100vh; }
+    .panel { position: fixed; background: var(--bg); border: 1px solid rgba(95, 246, 255, 0.25); border-radius: 6px; padding: 10px 12px; backdrop-filter: blur(3px); pointer-events: none; }
+    #title { top: 14px; left: 14px; min-width: 300px; }
+    #title .lvl { font-size: 11px; letter-spacing: 3px; color: var(--c); opacity: 0.85; }
+    #title h1 { margin: 2px 0 8px; font-size: 20px; letter-spacing: 1.5px; font-weight: 700; }
+    #zoneName { font-size: 15px; font-weight: 700; letter-spacing: 1px; }
+    #zoneSub { font-size: 12px; opacity: 0.75; margin-top: 2px; }
+    .badge { display: inline-block; margin-top: 8px; font-size: 10px; letter-spacing: 1.5px; padding: 3px 7px; border-radius: 3px; font-weight: 700; }
+    .badge.cold { background: rgba(60, 160, 255, 0.25); color: #9fd8ff; }
+    .badge.mid { background: rgba(255, 180, 60, 0.25); color: #ffd28a; }
+    .badge.hot { background: rgba(255, 90, 30, 0.3); color: #ffb08a; }
+    #backend { margin-left: 6px; background: rgba(255, 255, 255, 0.1); }
+    #race { top: 14px; right: 14px; width: 330px; }
+    #race .hdr { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 2px; color: var(--c); margin-bottom: 6px; }
+    #raceClock { font-family: monospace; font-size: 14px; color: #fff; }
+    .row { display: grid; grid-template-columns: 18px 12px 1fr 62px 72px; gap: 6px; align-items: center; font-size: 12px; padding: 2px 0; }
+    .row .pos { font-weight: 700; text-align: right; }
+    .row .dot { width: 9px; height: 9px; border-radius: 50%; }
+    .row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+    .row .zn { font-size: 10px; opacity: 0.6; }
+    .row .gap { font-family: monospace; text-align: right; opacity: 0.9; }
+    #telemetry { bottom: 14px; left: 14px; font-size: 12px; font-family: monospace; line-height: 1.55; min-width: 230px; }
+    #telemetry b { display: inline-block; width: 92px; color: var(--c); font-weight: 600; }
+    .crit { color: #ff5a4a; font-weight: 700; } .okc { color: #4dff9a; }
+    #mapWrap { bottom: 14px; right: 14px; padding: 6px; }
+    #mapWrap .lbl { font-size: 10px; letter-spacing: 2px; color: var(--c); margin: 0 0 4px 2px; }
+    #eventLog { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: 520px; text-align: center; pointer-events: none; }
+    .ev { margin: 0 auto 4px; display: table; padding: 4px 12px; font-size: 12px; letter-spacing: 1px; font-weight: 700; border-radius: 3px; background: rgba(40, 10, 5, 0.6); }
+    .ev.alert { color: #ff6a4a; border: 1px solid rgba(255, 90, 60, 0.6); animation: blink 0.6s steps(2) 4; }
+    .ev.warn { color: #ffc14a; border: 1px solid rgba(255, 190, 60, 0.4); }
+    .ev.ok { color: #6dffb0; border: 1px solid rgba(80, 255, 160, 0.4); background: rgba(5, 30, 20, 0.6); }
+    @keyframes blink { 50% { opacity: 0.35; } }
+    #countdown { position: fixed; top: 38%; left: 50%; transform: translate(-50%, -50%); font-size: 110px; font-weight: 900; color: #fff; text-shadow: 0 0 30px rgba(95, 246, 255, 0.9); pointer-events: none; transition: opacity 0.3s; }
+    #camInfo { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 11px; letter-spacing: 1.5px; font-family: monospace; opacity: 0.8; pointer-events: none; white-space: nowrap; }
+    #help { position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); font-size: 12px; background: var(--bg); border: 1px solid rgba(95, 246, 255, 0.25); border-radius: 6px; padding: 8px 14px; display: grid; grid-template-columns: repeat(3, auto); gap: 3px 22px; pointer-events: none; }
+    #help.hidden { display: none; }
+    #help kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 3px; font-family: monospace; font-size: 11px; text-align: center; margin-right: 4px; background: rgba(255, 255, 255, 0.06); }
+    #loading { position: fixed; inset: 0; background: radial-gradient(ellipse at center, #071824 0%, #000 70%); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; transition: opacity 0.8s; }
+    #loading.done { opacity: 0; pointer-events: none; }
+    #loading .t1 { font-size: 12px; letter-spacing: 5px; color: var(--c); }
+    #loading .t2 { font-size: 42px; font-weight: 800; letter-spacing: 3px; margin: 8px 0 18px; }
+    #loadStatus { font-family: monospace; font-size: 13px; opacity: 0.8; }
+    .bar { width: 320px; height: 2px; background: rgba(95, 246, 255, 0.15); margin-top: 16px; overflow: hidden; }
+    .bar i { display: block; width: 40%; height: 100%; background: var(--c); animation: slide 1.2s linear infinite; }
+    @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.webgpu.js",
+        "three/webgpu": "./vendor/three/build/three.webgpu.js",
+        "three/tsl": "./vendor/three/build/three.tsl.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <div id="title" class="panel">
+    <div class="lvl">FRONTIER · LEVEL 02</div>
+    <h1>LEVIATHAN COLLAPSE</h1>
+    <div id="zoneName">—</div>
+    <div id="zoneSub"></div>
+    <span id="envBadge" class="badge cold">VACUUM</span><span id="backend" class="badge">…</span>
+  </div>
+
+  <div id="race" class="panel">
+    <div class="hdr"><span>RACE · STERN ➜ BOW</span><span id="raceClock">0:00.00</span></div>
+    <div id="standings"></div>
+  </div>
+
+  <div id="telemetry" class="panel"></div>
+  <div id="mapWrap" class="panel"><div class="lbl">SHIP MAP · TOP VIEW</div><canvas id="minimap" width="420" height="150"></canvas></div>
+  <div id="eventLog"></div>
+  <div id="countdown"></div>
+  <div id="camInfo"></div>
+  <div id="help">
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly</span>
+    <span><kbd>Q</kbd><kbd>E</kbd> down / up</span>
+    <span><kbd>RMB</kbd>/<kbd>LMB</kbd> drag · look</span>
+    <span><kbd>Shift</kbd> fast · <kbd>Ctrl</kbd> slow</span>
+    <span><kbd>Wheel</kbd> fly speed</span>
+    <span><kbd>1</kbd>–<kbd>6</kbd> follow racer · <kbd>F</kbd> free</span>
+    <span><kbd>C</kbd> cinematic cam</span>
+    <span><kbd>T</kbd> / <kbd>[</kbd> <kbd>]</kbd> jump zone</span>
+    <span><kbd>G</kbd> ship / world-locked</span>
+    <span><kbd>R</kbd> restart race</span>
+    <span><kbd>P</kbd> pause · <kbd>B</kbd> bloom</span>
+    <span><kbd>H</kbd> hide help</span>
+  </div>
+
+  <div id="loading">
+    <div class="t1">FRONTIER · LEVEL 02</div>
+    <div class="t2">LEVIATHAN COLLAPSE</div>
+    <div id="loadStatus">Booting…</div>
+    <div class="bar"><i></i></div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
