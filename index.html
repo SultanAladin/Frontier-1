@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEGIS-TITAN Heavy Ordnance &amp; Mech Mega-Plant — WebGPU / WebGL2</title>
+  <style>
+    :root {
+      --bg-panel: rgba(11, 15, 22, 0.80);
+      --bg-panel-strong: rgba(8, 11, 17, 0.92);
+      --border-steel: rgba(128, 156, 188, 0.24);
+      --accent-cyan: #38bdf8;
+      --accent-blue: #2563eb;
+      --accent-amber: #f59e0b;
+      --accent-red: #ef4444;
+      --text-main: #eef4fa;
+      --text-dim: #94a7bd;
+      --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0a0d12;
+      color: var(--text-main);
+      font-family: var(--font-sans);
+    }
+
+    #viewport {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+    }
+
+    /* Loading Screen */
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: radial-gradient(circle at 50% 42%, #16202e 0%, #090d13 75%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      transition: opacity 0.45s ease;
+    }
+    #loading-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .loader-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+      padding: 4px 10px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 3px;
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .loader-title {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #f8fafc;
+    }
+    #loading-status {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    /* HUD Overlay Root */
+    #hud-root {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px 16px;
+    }
+
+    .top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .panel {
+      pointer-events: auto;
+      background: var(--bg-panel);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border-steel);
+      border-radius: 6px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand-panel {
+      padding: 11px 15px;
+      max-width: 520px;
+      border-left: 3px solid var(--accent-cyan);
+    }
+
+    .brand-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+
+    .facility-code {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      padding: 2px 7px;
+      border-radius: 3px;
+      background: rgba(37, 99, 235, 0.32);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      color: #93c5fd;
+    }
+
+    #gpu-backend {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      padding: 2px 7px;
+      border-radius: 3px;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      color: #6ee7b7;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #ffffff;
+    }
+
+    .brand-sub {
+      margin-top: 3px;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      line-height: 1.38;
+    }
+
+    /* Telemetry & Controls Right Panel */
+    .controls-panel {
+      padding: 11px 14px;
+      min-width: 330px;
+      max-width: 390px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      border-right: 3px solid var(--accent-amber);
+    }
+
+    .panel-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid rgba(148, 167, 189, 0.15);
+      padding-bottom: 6px;
+    }
+
+    .panel-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      color: #cbd5e1;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px 10px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+
+    .stat-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      color: var(--text-dim);
+    }
+    .stat-item strong {
+      color: #f1f5f9;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    button.ctrl-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 167, 189, 0.28);
+      background: rgba(24, 33, 47, 0.85);
+      color: #e2e8f0;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 6px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      text-align: center;
+    }
+
+    button.ctrl-btn:hover {
+      background: rgba(37, 99, 235, 0.35);
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+    }
+
+    button.ctrl-btn.span-2 {
+      grid-column: span 2;
+    }
+
+    button.ctrl-btn.accent-amber {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: rgba(245, 158, 11, 0.65);
+      color: #fde68a;
+    }
+
+    button.ctrl-btn.danger-active {
+      background: rgba(239, 68, 68, 0.32);
+      border-color: #f87171;
+      color: #fecaca;
+    }
+
+    .speed-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+    }
+
+    .speed-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    /* Action Toast Banner */
+    #action-toast {
+      align-self: center;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 7px 16px;
+      border-radius: 4px;
+      background: var(--bg-panel-strong);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #7dd3fc;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+    }
+    #action-toast.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Bottom Bar: Camera Bookmarks & Controls Hint */
+    .bottom-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+
+    #bookmark-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 10px;
+    }
+
+    .cam-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 167, 189, 0.25);
+      background: rgba(18, 25, 36, 0.86);
+      color: #cbd5e1;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 5px 9px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .cam-btn:hover {
+      border-color: var(--accent-cyan);
+      color: #fff;
+    }
+    .cam-btn.active {
+      background: rgba(37, 99, 235, 0.42);
+      border-color: var(--accent-cyan);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .help-strip {
+      padding: 5px 13px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #b6c5d6;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      justify-content: center;
+    }
+    .help-strip kbd {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+      padding: 1px 5px;
+      color: #fff;
+      font-size: 10px;
+    }
+
+    #hud-root.hud-minimized .brand-sub,
+    #hud-root.hud-minimized .telemetry-grid,
+    #hud-root.hud-minimized .action-grid,
+    #hud-root.hud-minimized .speed-row,
+    #hud-root.hud-minimized .bottom-row {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading-overlay">
+    <div class="loader-tag">AEGIS-TITAN INDUSTRIAL DIGITAL TWIN</div>
+    <div class="loader-title">Heavy Ordnance &amp; Combat Mech Mega-Plant</div>
+    <div id="loading-status">Booting WebGPU / WebGL2 Renderer...</div>
+  </div>
+
+  <canvas id="viewport"></canvas>
+
+  <div id="hud-root">
+    <div class="top-row">
+      <div class="panel brand-panel">
+        <div class="brand-header">
+          <span class="facility-code">PLANT SECTOR 01C–04C · FOUNDRY · VAULT · BAY 003</span>
+          <span id="gpu-backend">WEBGPU</span>
+          <span id="stat-shift" class="facility-code">DAYLIGHT SHIFT</span>
+        </div>
+        <div class="brand-title">AEGIS-TITAN Heavy Ordnance &amp; Mech Mega-Plant</div>
+        <div class="brand-sub">
+          Four interconnected mega-sectors &bull; assembly halls &rarr; foundry &rarr; storage vault &rarr; BAY 003 hangar
+          via AEGIS transit corridors &bull; 34 exact-IK robotic welders &bull; 5 combat mechs &bull; 4 bridge cranes &bull;
+          2 forge presses &bull; 3 tilting molten ladles &bull; continuous caster &bull; 4 Minster presses &bull;
+          2 ASRS stackers &bull; rotary hub crane &bull; 12 AGVs (zero personnel).
+        </div>
+      </div>
+
+      <div class="panel controls-panel">
+        <div class="panel-head-row">
+          <span class="panel-label">PLC Plant Control &amp; Telemetry</span>
+          <button id="btn-toggle-hud" class="ctrl-btn" style="padding:2px 7px;">HUD [H]</button>
+        </div>
+
+        <div class="telemetry-grid">
+          <div class="stat-item"><span>RATE</span><strong id="stat-fps">60 FPS</strong></div>
+          <div class="stat-item"><span>FLY SPD</span><strong id="stat-speed">18 m/s</strong></div>
+          <div class="stat-item"><span>CAM XYZ</span><strong id="stat-pos">0, 0, 0</strong></div>
+          <div class="stat-item"><span>WELD IK</span><strong id="stat-arcs">34 / 34 ARCS</strong></div>
+          <div class="stat-item" style="grid-column: span 2;">
+            <span>SELECTED</span><strong id="stat-selected">NONE (Click Any Machine)</strong>
+          </div>
+        </div>
+
+        <div class="action-grid">
+          <button id="btn-lighting" class="ctrl-btn span-2">Shift: Daylight Clerestory (Img 1/2)</button>
+          <button id="btn-overdrive" class="ctrl-btn">Overdrive Welders [O]</button>
+          <button id="btn-mech-test" class="ctrl-btn">Mech Actuator Test [M]</button>
+          <button id="btn-crane-call" class="ctrl-btn">Call Bridge Cranes</button>
+          <button id="btn-forge-stamp" class="ctrl-btn">4,000T Forge Stamp</button>
+          <button id="btn-foundry-pour" class="ctrl-btn">Molten Ladle Pour [F]</button>
+          <button id="btn-minster" class="ctrl-btn">Minster Line [B]</button>
+          <button id="btn-stacker" class="ctrl-btn">ASRS Dispatch [V]</button>
+          <button id="btn-hangar-crane" class="ctrl-btn">Bay 003 Hub Crane [J]</button>
+          <button id="btn-estop" class="ctrl-btn span-2">E-STOP / PAUSE [P]</button>
+        </div>
+
+        <div class="speed-row">
+          <span>LINE SPEED</span>
+          <input id="slider-speed" type="range" min="0.2" max="2.5" step="0.1" value="1.0" />
+          <strong id="label-speed" style="color:#fff;min-width:32px;text-align:right;">1.0x</strong>
+        </div>
+      </div>
+    </div>
+
+    <div id="action-toast">SYSTEM READY</div>
+
+    <div class="bottom-row">
+      <div id="bookmark-bar" class="panel"></div>
+      <div class="panel help-strip">
+        <span><kbd>RMB</kbd> / <kbd>Drag</kbd> Look</span>
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> + <kbd>Q</kbd><kbd>E</kbd> Fly</span>
+        <span><kbd>Shift</kbd> Sprint</span>
+        <span><kbd>Wheel</kbd> Speed</span>
+        <span><kbd>Left-Click Machine</kbd> Trigger Robot / Mech / Crane / Press / Ladle / Stacker</span>
+        <span><kbd>1</kbd>–<kbd>0</kbd> Sector Views</span>
+        <span><kbd>N</kbd> Day / Night Uplight</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/factoryMain.js"></script>
+</body>
+</html>
