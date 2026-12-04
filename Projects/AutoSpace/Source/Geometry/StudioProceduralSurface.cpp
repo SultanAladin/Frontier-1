@@ -1498,6 +1498,13 @@ StudioBuiltMesh BuildWorkstationSurface(
     const StudioMaterialPalette&   Palette,
     const StudioMeshBakeTransform& Transform)
 {
+    const std::string_view Container = Params.HasDesk ? "TetherWorkstation.solidarc" : "FlightCaseStack.solidarc";
+    StudioBuiltMesh SolidArcProp = ConstructSolidArcPropSurface(Container, Palette, Transform);
+    if (!SolidArcProp.Network.Faces.empty())
+    {
+        return SolidArcProp;
+    }
+
     HtmlStudioMeshBuilder B("StudioWorkstation", Palette, Transform);
     const float Dw = Params.DeskWidth;
     const float Dd = Params.DeskDepth;
@@ -1632,6 +1639,12 @@ StudioBuiltMesh BuildStudioFanSurface(
     const StudioMaterialPalette&   Palette,
     const StudioMeshBakeTransform& Transform)
 {
+    StudioBuiltMesh SolidArcProp = ConstructSolidArcPropSurface("StudioWindFan.solidarc", Palette, Transform);
+    if (!SolidArcProp.Network.Faces.empty())
+    {
+        return SolidArcProp;
+    }
+
     HtmlStudioMeshBuilder B("StudioWindFan", Palette, Transform);
     const float HubY  = Params.StandHeight;
     const float CageR = Params.FanRadius;
@@ -1810,44 +1823,15 @@ StudioBuiltMesh BuildGarageShellSurface(
             B.AddTube({ RailX, DeckY + 1.02f, BackDz }, { CatX + Side * 1.18f, DeckY + 1.02f, BackDz }, 0.024f, 0.024f, 6u, StudioMaterialCode::SafetyYellow);
             B.AddTube({ RailX, DeckY + 0.54f, BackDz }, { CatX + Side * 1.18f, DeckY + 0.54f, BackDz }, 0.018f, 0.018f, 6u, StudioMaterialCode::SafetyYellow);
 
-            constexpr float StairFootZ  = 10.55f;
-            constexpr float StairRun    = StairFootZ - FrontDz;
-            const float     StairCx     = CatX - Side * 0.12f;
             constexpr float StairHalfW  = 0.64f;
-            const float     SlopeAng    = std::atan2(DeckY, StairRun);
-            const float     StringerLen = std::hypot(DeckY, StairRun);
+            const float     StairCx     = CatX - Side * 0.12f;
 
-            for (const float SSide : { -1.0f, 1.0f })
-            {
-                const float Sx = StairCx + SSide * (StairHalfW + 0.035f);
-                B.AddBox({ Sx, DeckY * 0.5f, (FrontDz + StairFootZ) * 0.5f }, { 0.038f, 0.13f, StringerLen * 0.5f }, StudioMaterialCode::FanHousing, SlopeAng, 0.0f, 0.0f);
-                B.AddBox({ Sx, 0.022f, StairFootZ }, { 0.10f, 0.022f, 0.14f }, StudioMaterialCode::SafetyYellow);
-                B.AddTube({ Sx, 1.02f, StairFootZ }, { Sx, DeckY + 1.02f, FrontDz }, 0.024f, 0.024f, 6u, StudioMaterialCode::SafetyYellow);
-                B.AddTube({ Sx, 0.54f, StairFootZ }, { Sx, DeckY + 0.54f, FrontDz }, 0.016f, 0.016f, 6u, StudioMaterialCode::SafetyYellow);
-                for (int P = 0; P <= 4; ++P)
-                {
-                    const float U  = static_cast<float>(P) / 4.0f;
-                    const float Py = U * DeckY;
-                    const float Pz = StairFootZ - U * StairRun;
-                    B.AddTube({ Sx, Py + 0.02f, Pz }, { Sx, Py + 1.04f, Pz }, 0.018f, 0.018f, 6u, StudioMaterialCode::DarkMetal);
-                }
-            }
-
+            // Keep mezzanine front landing guardrails flanking the modular SolidArc staircase opening
             const float InnerStairX = StairCx - Side * (StairHalfW + 0.035f);
             B.AddTube({ RailX, DeckY + 1.02f, FrontDz }, { InnerStairX, DeckY + 1.02f, FrontDz }, 0.024f, 0.024f, 6u, StudioMaterialCode::SafetyYellow);
             B.AddTube({ RailX, DeckY + 0.54f, FrontDz }, { InnerStairX, DeckY + 0.54f, FrontDz }, 0.018f, 0.018f, 6u, StudioMaterialCode::SafetyYellow);
             const float OuterStairX = StairCx + Side * (StairHalfW + 0.035f);
             B.AddTube({ OuterStairX, DeckY + 1.02f, FrontDz }, { CatX + Side * 1.18f, DeckY + 1.02f, FrontDz }, 0.024f, 0.024f, 6u, StudioMaterialCode::SafetyYellow);
-
-            constexpr int Steps = 12;
-            for (int S = 1; S <= Steps; ++S)
-            {
-                const float T  = static_cast<float>(S) / (Steps + 1);
-                const float Sy = T * DeckY;
-                const float Sz = StairFootZ - T * StairRun;
-                B.AddBox({ StairCx, Sy,          Sz },          { StairHalfW,         0.028f, 0.165f }, StudioMaterialCode::DarkMetal);
-                B.AddBox({ StairCx, Sy + 0.024f, Sz + 0.152f }, { StairHalfW - 0.02f, 0.010f, 0.016f }, StudioMaterialCode::SafetyYellow);
-            }
         }
     }
 
@@ -1898,6 +1882,12 @@ StudioBuiltMesh BuildCarLiftSurface(
     const StudioMaterialPalette&   Palette,
     const StudioMeshBakeTransform& Transform)
 {
+    StudioBuiltMesh SolidArcProp = ConstructSolidArcPropSurface("FourPostCarLift.solidarc", Palette, Transform);
+    if (!SolidArcProp.Network.Faces.empty())
+    {
+        return SolidArcProp;
+    }
+
     HtmlStudioMeshBuilder B("StudioCarLift", Palette, Transform);
     const float LiftH   = std::clamp(Params.LiftHeight, 0.15f, 2.6f);
     const float PostH   = Params.PostHeight;
@@ -1945,8 +1935,25 @@ StudioBuiltMesh BuildGaragePropsSurface(
     const StudioMaterialPalette&   Palette,
     const StudioMeshBakeTransform& Transform)
 {
-    HtmlStudioMeshBuilder B("StudioGarageProp_" + Params.PropVariant, Palette, Transform);
     const std::string& V = Params.PropVariant;
+    std::string_view SolidArcFile {};
+    if (V == "tool-cart")           SolidArcFile = "PitToolCart.solidarc";
+    else if (V == "tool-chest" || V == "tool-cabinet") SolidArcFile = "RollingToolChest.solidarc";
+    else if (V == "workbench")      SolidArcFile = "PitWorkbench.solidarc";
+    else if (V == "air-compressor") SolidArcFile = "AirCompressorCart.solidarc";
+    else if (V == "tire-rack")      SolidArcFile = "MotorsportTireRack.solidarc";
+    else if (V == "diag-cabinet")   SolidArcFile = "TelemetryDiagCabinet.solidarc";
+
+    if (!SolidArcFile.empty())
+    {
+        StudioBuiltMesh SolidArcProp = ConstructSolidArcPropSurface(SolidArcFile, Palette, Transform);
+        if (!SolidArcProp.Network.Faces.empty())
+        {
+            return SolidArcProp;
+        }
+    }
+
+    HtmlStudioMeshBuilder B("StudioGarageProp_" + Params.PropVariant, Palette, Transform);
 
     if (V == "tool-cart")
     {
@@ -2175,8 +2182,6 @@ StudioBuiltMesh BuildGarageCablesSurface(
         { 5.8f * Scale, 0.018f,  3.45f },
     }, 0.018f, StudioMaterialCode::SafetyYellow);
 
-    B.AddBox({ 2.35f * Scale, 0.032f, 4.25f }, { 0.95f, 0.032f, 0.26f }, StudioMaterialCode::RubberMat,    0.0f, -0.45f, 0.0f);
-    B.AddBox({ 2.35f * Scale, 0.066f, 4.25f }, { 0.88f, 0.010f, 0.14f }, StudioMaterialCode::SafetyYellow, 0.0f, -0.45f, 0.0f);
     return B.Finish();
 }
 
@@ -3595,6 +3600,214 @@ StudioBuiltMesh ConstructSolidArcEquipmentSurface(
                     Cn.Y = Ny * CosHead - Nz * SinHead;
                     Cn.Z = Ny * SinHead + Nz * CosHead;
                 }
+                Cn = Frontier::Mathematics::NormalizeAxis(
+                    RotateZUpEquipmentVector(Cn, BakePitchRad, BakeRollRad, BakeYawRad),
+                    { 0.0f, 0.0f, 1.0f });
+                Built.AuthoredCornerNormals[CornerBase + C * 3u + 0u] = Cn.X;
+                Built.AuthoredCornerNormals[CornerBase + C * 3u + 1u] = Cn.Y;
+                Built.AuthoredCornerNormals[CornerBase + C * 3u + 2u] = Cn.Z;
+            }
+        }
+    }
+
+    return Built;
+}
+
+namespace
+{
+
+[[nodiscard]] StudioMaterialCode ResolveMaterialCodeFromColourChannel(
+    const Frontier::Workspaces::Sketcher::ModularColourChannel& Channel) noexcept
+{
+    const float R = Channel.CurrentSrgb[0];
+    const float G = Channel.CurrentSrgb[1];
+    const float B = Channel.CurrentSrgb[2];
+
+    if (Channel.EmissiveStrength > 0.35f)
+    {
+        if (B > R + 0.15f)
+        {
+            return StudioMaterialCode::TetherScreen;
+        }
+        return StudioMaterialCode::EmissiveDiffuser;
+    }
+    // Safety yellow / amber / brass finish
+    if (R > 0.65f && G > 0.45f && B < 0.30f)
+    {
+        return StudioMaterialCode::SafetyYellow;
+    }
+    // Cherry red / crimson tool cabinet / hydraulic / fan blade finish
+    if (R > 0.55f && G < 0.30f && B < 0.30f)
+    {
+        return StudioMaterialCode::CherryRedTool;
+    }
+    // Warm timber / butcher-block workbench top
+    if (R > 0.36f && G > 0.22f && B < 0.22f && Channel.Metallic < 0.30f)
+    {
+        return StudioMaterialCode::TimberBench;
+    }
+    // Bright chrome / polished aluminum / machined alloy
+    if (Channel.Metallic >= 0.78f && (R + G + B) > 1.85f)
+    {
+        return StudioMaterialCode::ChromeMetal;
+    }
+    if (Channel.Metallic >= 0.55f && (R + G + B) > 1.35f)
+    {
+        return StudioMaterialCode::UmbrellaSilver;
+    }
+    // Matte rubber / slick tires / black fabric
+    if (Channel.Metallic < 0.15f && Channel.Roughness >= 0.65f && (R + G + B) < 0.65f)
+    {
+        return StudioMaterialCode::RubberMat;
+    }
+    // Satin molded polymer / Pelican case shell
+    if (Channel.Metallic < 0.20f && (R + G + B) < 0.90f)
+    {
+        return StudioMaterialCode::PelicanCase;
+    }
+    if (B > R + 0.18f && B > G + 0.12f)
+    {
+        return StudioMaterialCode::TetherScreen;
+    }
+    if (Channel.Metallic >= 0.50f && (R + G + B) >= 0.60f)
+    {
+        return StudioMaterialCode::FanHousing;
+    }
+    return ResolveMaterialCodeFromMatcap(Channel.MatcapName);
+}
+
+[[nodiscard]] std::filesystem::path LocateSolidArcPropPath(std::string_view ContainerFilename)
+{
+    std::error_code Ec {};
+#ifdef AUTOSPACE_PROJECT_ROOT_DIR
+    {
+        const std::filesystem::path Candidate =
+            std::filesystem::path(AUTOSPACE_PROJECT_ROOT_DIR).parent_path().parent_path() /
+            "Content" / "SolidArc" / "Props" / std::string(ContainerFilename);
+        if (std::filesystem::exists(Candidate, Ec))
+        {
+            return Candidate;
+        }
+    }
+#endif
+    std::filesystem::path Cursor = std::filesystem::current_path(Ec);
+    for (int Depth = 0; Depth < 8; ++Depth)
+    {
+        const std::filesystem::path Candidate =
+            Cursor / "Content" / "SolidArc" / "Props" / std::string(ContainerFilename);
+        if (std::filesystem::exists(Candidate, Ec))
+        {
+            return Candidate;
+        }
+        if (!Cursor.has_parent_path() || Cursor.parent_path() == Cursor)
+        {
+            break;
+        }
+        Cursor = Cursor.parent_path();
+    }
+    return std::filesystem::path("Content") / "SolidArc" / "Props" / std::string(ContainerFilename);
+}
+
+[[nodiscard]] const CachedSolidArcEquipmentEntry& RetrieveCachedSolidArcProp(std::string_view ContainerFilename)
+{
+    static std::mutex CacheMutex {};
+    static std::unordered_map<std::string, CachedSolidArcEquipmentEntry> Cache {};
+
+    std::lock_guard<std::mutex> Lock(CacheMutex);
+    const std::string Key(ContainerFilename);
+    const auto Existing = Cache.find(Key);
+    if (Existing != Cache.end())
+    {
+        return Existing->second;
+    }
+
+    CachedSolidArcEquipmentEntry Loaded {};
+    const std::filesystem::path SourcePath = LocateSolidArcPropPath(ContainerFilename);
+    std::string Diag {};
+    if (Frontier::Codecs::SolidArcContainerDecoder::DecodeFromFile(SourcePath, Loaded.Runtime, Diag) &&
+        Loaded.Runtime.GeometryPresent && !Loaded.Runtime.Geometry.Network.Faces.empty())
+    {
+        const std::size_t SlotCount = Loaded.Runtime.Geometry.SurfaceSlots.size();
+        Loaded.GroupMaterials.assign(std::max<std::size_t>(SlotCount, 1u), StudioMaterialCode::DarkMetal);
+        Loaded.GroupStationaryBase.assign(std::max<std::size_t>(SlotCount, 1u), false);
+
+        for (std::size_t SlotIdx = 0u; SlotIdx < SlotCount; ++SlotIdx)
+        {
+            const std::string& BodyKey = Loaded.Runtime.Geometry.SurfaceSlots[SlotIdx].SlotTitle;
+            StudioMaterialCode Resolved = StudioMaterialCode::DarkMetal;
+            if (Loaded.Runtime.ModularComponentPresent)
+            {
+                const auto& Mod = Loaded.Runtime.ModularComponent;
+                const auto AssignIt = Mod.BodyChannelAssignments.find(BodyKey);
+                if (AssignIt != Mod.BodyChannelAssignments.end())
+                {
+                    if (const auto* Channel = Frontier::Workspaces::Sketcher::FindModularColourChannel(Mod, AssignIt->second))
+                    {
+                        Resolved = ResolveMaterialCodeFromColourChannel(*Channel);
+                    }
+                }
+            }
+            Loaded.GroupMaterials[SlotIdx] = Resolved;
+        }
+        Loaded.ValidCondition = true;
+    }
+
+    auto [InsertedIt, _] = Cache.emplace(Key, std::move(Loaded));
+    return InsertedIt->second;
+}
+
+} // namespace
+
+StudioBuiltMesh ConstructSolidArcPropSurface(
+    std::string_view               ContainerFilename,
+    const StudioMaterialPalette&   Palette,
+    const StudioMeshBakeTransform& Transform)
+{
+    const CachedSolidArcEquipmentEntry& Entry = RetrieveCachedSolidArcProp(ContainerFilename);
+    if (!Entry.ValidCondition)
+    {
+        return {};
+    }
+
+    StudioBuiltMesh Built {};
+    Built.Network               = Entry.Runtime.Geometry.Network;
+    Built.AuthoredCornerNormals = Entry.Runtime.Geometry.FaceCornerNormals;
+
+    const float Scale        = (Transform.UniformScale > 1.0e-5f) ? Transform.UniformScale : 1.0f;
+    const float BakeYawRad   = Transform.YawDegrees   * Frontier::Constants::DegToRadFloat;
+    const float BakePitchRad = Transform.PitchDegrees * Frontier::Constants::DegToRadFloat;
+    const float BakeRollRad  = Transform.RollDegrees  * Frontier::Constants::DegToRadFloat;
+
+    for (std::size_t VIdx = 0u; VIdx < Built.Network.Vertices.size(); ++VIdx)
+    {
+        const Axis3D Pos = RotateZUpEquipmentVector(Built.Network.Vertices[VIdx].Axes * Scale, BakePitchRad, BakeRollRad, BakeYawRad);
+        const Axis3D Nrm = Frontier::Mathematics::NormalizeAxis(
+            RotateZUpEquipmentVector(Built.Network.Vertices[VIdx].Normal, BakePitchRad, BakeRollRad, BakeYawRad),
+            { 0.0f, 0.0f, 1.0f });
+        Built.Network.Vertices[VIdx].Axes   = Pos;
+        Built.Network.Vertices[VIdx].Normal = Nrm;
+    }
+
+    const std::size_t FaceCount = Built.Network.Faces.size();
+    for (std::size_t FIdx = 0u; FIdx < FaceCount; ++FIdx)
+    {
+        auto& Face = Built.Network.Faces[FIdx];
+        const std::size_t Grp = std::min<std::size_t>(Face.PartGroupOrdinal, Entry.GroupMaterials.size() - 1u);
+        Face.PartGroupOrdinal = Palette.Resolve(Entry.GroupMaterials[Grp]);
+        Face.GeometricNormal  = Frontier::Mathematics::NormalizeAxis(
+            RotateZUpEquipmentVector(Face.GeometricNormal, BakePitchRad, BakeRollRad, BakeYawRad),
+            { 0.0f, 0.0f, 1.0f });
+
+        const std::size_t CornerBase = FIdx * 9u;
+        if (CornerBase + 9u <= Built.AuthoredCornerNormals.size())
+        {
+            for (std::size_t C = 0u; C < 3u; ++C)
+            {
+                Axis3D Cn {
+                    Built.AuthoredCornerNormals[CornerBase + C * 3u + 0u],
+                    Built.AuthoredCornerNormals[CornerBase + C * 3u + 1u],
+                    Built.AuthoredCornerNormals[CornerBase + C * 3u + 2u],
+                };
                 Cn = Frontier::Mathematics::NormalizeAxis(
                     RotateZUpEquipmentVector(Cn, BakePitchRad, BakeRollRad, BakeYawRad),
                     { 0.0f, 0.0f, 1.0f });

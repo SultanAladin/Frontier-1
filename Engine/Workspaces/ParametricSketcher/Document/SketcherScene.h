@@ -200,7 +200,8 @@ struct SketcherDeviationPlot
 // 📝 Matcap layer of every scene face (its own assignment, else the body matcap; unknown names → 0 = Studio), already
 //    shifted into bits 8 … 15 so the caller ORs it into the face state words.
 [[nodiscard]] std::vector<uint32_t> ComposeSketcherMatcapLayers(const SketcherScene& Scene, const SketcherAppearance& Appearance,
-                                                                const SketcherMatcapLibrary& Library);
+                                                                const SketcherMatcapLibrary& Library,
+                                                                const ModularComponentSpecification* ModularComponent = nullptr);
 // Face assignments whose persistent name the current scene no longer has (kept in the document, reported in the Inspector).
 [[nodiscard]] size_t CountDanglingMatcaps(const SketcherScene& Scene, const SketcherAppearance& Appearance);
 

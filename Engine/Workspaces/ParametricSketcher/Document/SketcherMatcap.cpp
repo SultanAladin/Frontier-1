@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 
@@ -557,17 +558,108 @@ SketcherPicture FitSketcherMatcapPicture(const SketcherPicture& Source, uint32_t
     return Fitted;
 }
 
-std::string SketcherMatcapKey(const SketcherAppearance& Appearance)
+SketcherPicture ComposeModularColourChannelMatcap(const ModularColourChannel& Channel, uint32_t Extent)
+{
+    SketcherPicture Picture;
+    Picture.Path   = FormatChannelMatcapKey(Channel.ChannelName);
+    Picture.Width  = Extent;
+    Picture.Height = Extent;
+    Picture.Pixels.resize(size_t(Extent) * Extent * 4);
+
+    const auto ToLinear = [](float SrgbScalar) noexcept -> double
+    {
+        const double C = std::clamp(static_cast<double>(SrgbScalar), 0.0, 1.0);
+        return (C <= 0.04045) ? (C / 12.92) : std::pow((C + 0.055) / 1.055, 2.4);
+    };
+
+    Recipe ChannelRecipe {};
+    ChannelRecipe.Name      = Channel.ChannelName.c_str();
+    ChannelRecipe.Caption   = Channel.Caption.c_str();
+    ChannelRecipe.Category  = "Channel";
+    ChannelRecipe.Tint      = {
+        ToLinear(Channel.CurrentSrgb[0]),
+        ToLinear(Channel.CurrentSrgb[1]),
+        ToLinear(Channel.CurrentSrgb[2])
+    };
+    ChannelRecipe.Roughness = std::clamp(static_cast<double>(Channel.Roughness), 0.02, 1.0);
+    ChannelRecipe.Specular  = 1.0 - 0.5 * ChannelRecipe.Roughness;
+    if (Channel.Metallic >= 0.55f)
+    {
+        ChannelRecipe.Surface = (ChannelRecipe.Roughness < 0.25) ? Finish::Brushed : Finish::Metal;
+    }
+    else if (Channel.Metallic >= 0.15f && ChannelRecipe.Roughness <= 0.32)
+    {
+        ChannelRecipe.Surface = Finish::Paint;
+    }
+    else
+    {
+        ChannelRecipe.Surface = Finish::Plastic;
+    }
+
+    const double EmissiveBoost = std::clamp(static_cast<double>(Channel.EmissiveStrength), 0.0, 4.0);
+    const std::vector<double> Streaks = StreakRows(Extent);
+    for (uint32_t Row = 0; Row < Extent; ++Row)
+    {
+        for (uint32_t Column = 0; Column < Extent; ++Column)
+        {
+            double X = 2.0 * (double(Column) + 0.5) / double(Extent) - 1.0;
+            double Y = 1.0 - 2.0 * (double(Row) + 0.5) / double(Extent);
+            const double Radius = std::hypot(X, Y);
+            constexpr double Rim = 0.999;
+            if (Radius > Rim)
+            {
+                X *= Rim / Radius;
+                Y *= Rim / Radius;
+            }
+            const Direction Normal = { X, Y, std::sqrt(std::max(0.0, 1.0 - X * X - Y * Y)) };
+            Colour Shaded = Shade(ChannelRecipe, Normal, Streaks[Row]);
+            if (EmissiveBoost > 1.0e-3)
+            {
+                Shaded = Add(Shaded, Scale(ChannelRecipe.Tint, EmissiveBoost * (0.65 + 0.35 * Normal.Z)));
+            }
+            const Colour Mapped = Tone(Shaded);
+            uint8_t* Pixel = &Picture.Pixels[(size_t(Row) * Extent + Column) * 4];
+            Pixel[0] = Quantise(Mapped.Red);
+            Pixel[1] = Quantise(Mapped.Green);
+            Pixel[2] = Quantise(Mapped.Blue);
+            Pixel[3] = 255;
+        }
+    }
+    return Picture;
+}
+
+std::string SketcherMatcapKey(
+    const SketcherAppearance&            Appearance,
+    const ModularComponentSpecification* ModularComponent)
 {
     std::string Key;
     for (const SketcherCustomMatcap& Custom : Appearance.CustomMatcaps) Key += Custom.Name + "\t" + Custom.Path + "\n";
+    if (ModularComponent != nullptr && ModularComponent->ActiveCondition)
+    {
+        for (const ModularColourChannel& Channel : ModularComponent->ColourChannels)
+        {
+            char LineBuf[128] {};
+            std::snprintf(
+                LineBuf,
+                sizeof(LineBuf),
+                "CH:%s:%s:%.3f:%.3f:%.3f\n",
+                Channel.ChannelName.c_str(),
+                FormatSrgbHex(Channel.CurrentSrgb).c_str(),
+                static_cast<double>(Channel.Metallic),
+                static_cast<double>(Channel.Roughness),
+                static_cast<double>(Channel.EmissiveStrength));
+            Key += LineBuf;
+        }
+    }
     return Key;
 }
 
-SketcherMatcapLibrary AssembleSketcherMatcaps(const SketcherAppearance& Appearance)
+SketcherMatcapLibrary AssembleSketcherMatcaps(
+    const SketcherAppearance&            Appearance,
+    const ModularComponentSpecification* ModularComponent)
 {
     SketcherMatcapLibrary Library;
-    Library.Key = SketcherMatcapKey(Appearance);
+    Library.Key = SketcherMatcapKey(Appearance, ModularComponent);
     Library.Names.push_back(SketcherStudioMatcap);
     Library.Captions.push_back("Studio");
     Library.Refusals.push_back({});
@@ -610,6 +702,18 @@ SketcherMatcapLibrary AssembleSketcherMatcaps(const SketcherAppearance& Appearan
             for (size_t Index = 3; Index < Fitted.Pixels.size(); Index += 4) Fitted.Pixels[Index] = 255;
         }
         Library.Pictures.push_back(std::move(Fitted));
+    }
+    if (ModularComponent != nullptr && ModularComponent->ActiveCondition)
+    {
+        for (const ModularColourChannel& Channel : ModularComponent->ColourChannels)
+        {
+            if (Library.Names.size() > SketcherMatcapLayerLimit) break;
+            const std::string LayerKey = FormatChannelMatcapKey(Channel.ChannelName);
+            Library.Names.push_back(LayerKey);
+            Library.Captions.push_back(Channel.Caption.empty() ? Channel.ChannelName : Channel.Caption);
+            Library.Refusals.push_back({});
+            Library.Pictures.push_back(ComposeModularColourChannelMatcap(Channel));
+        }
     }
     return Library;
 }

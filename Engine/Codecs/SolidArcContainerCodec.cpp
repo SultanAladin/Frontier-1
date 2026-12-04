@@ -103,6 +103,19 @@ void CollectDocumentGeometryInputs(
     OutRuntime.DocumentTitle    = Container.DocumentTitle;
     OutRuntime.StableIdentifier = Container.StableIdentifier;
 
+    if (Container.TomlHeader["ModularComponent"].is_table())
+    {
+        std::ostringstream HeaderStream {};
+        HeaderStream << Container.TomlHeader << "\n";
+        const Workspaces::Sketcher::SketcherDocumentFile ParsedHeader =
+            Workspaces::Sketcher::DecodeSketcherDocument(HeaderStream.str());
+        if (ParsedHeader.Refusal.empty() && ParsedHeader.ModularComponent.ActiveCondition)
+        {
+            OutRuntime.ModularComponent        = ParsedHeader.ModularComponent;
+            OutRuntime.ModularComponentPresent = true;
+        }
+    }
+
     if (const toml::table* Summary = Container.TomlHeader["SolidArcCompiledSummary"].as_table())
     {
         OutRuntime.AuditMetrics.SampledPoints =
@@ -429,6 +442,11 @@ bool SolidArcContainerDecoder::DecodeFromBytes(
     }
 
     OutRuntimeDocument.DocumentTitle = Parsed.Title;
+    if (Parsed.ModularComponent.ActiveCondition)
+    {
+        OutRuntimeDocument.ModularComponent        = Parsed.ModularComponent;
+        OutRuntimeDocument.ModularComponentPresent = true;
+    }
     if (!Options.ReplayLegacyTomlWhenUnbaked || Parsed.Tree.Steps.empty())
     {
         return true;

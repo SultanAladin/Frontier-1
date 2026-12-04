@@ -746,7 +746,7 @@ int main(int Argc, char** Argv)
         Tracker.Check(Tel.ParticleCloudCount == 1u && Tel.SimulatedParticleCount == 165u && Tel.TotalMeshTriangles >= 115000u,
             "Lobby 3 ParticleSpace active (ground-dust only, 165 active particles, zero tire smoke, >= 115k tris)");
 #if FRONTIER_PROFILE_EDITOR
-        Tracker.Check(Tel.OutlinerRowCount == 43u,
+        Tracker.Check(Tel.OutlinerRowCount == 46u,
             "Lobby 3 Editor Outliner populated without leak (rows=" + std::to_string(Tel.OutlinerRowCount) + ")");
 #else
         Tracker.Check(Tel.OutlinerRowCount == 0u, "Lobby 3 Shipping build carries 0 Editor Outliner rows");

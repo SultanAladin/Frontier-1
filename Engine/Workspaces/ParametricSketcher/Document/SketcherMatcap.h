@@ -10,6 +10,7 @@
 //------------------------------------------------------------------------------------------------------------------------
 
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherImagePlane.h"
+#include "Engine/Workspaces/ParametricSketcher/Document/SolidArcModularComponent.h"
 
 #include <cstdint>
 #include <map>
@@ -95,12 +96,21 @@ struct SketcherMatcapLibrary
 // gate that the shader formula and its mirror agree.
 [[nodiscard]] SketcherPicture ComposeSketcherStudioMatcap(uint32_t Extent = SketcherMatcapExtent);
 
+// Synthesizes a 256x256 studio-rig lit-sphere matcap for a ModularColourChannel (metallic/dielectric/emissive shading).
+[[nodiscard]] SketcherPicture ComposeModularColourChannelMatcap(
+    const ModularColourChannel& Channel,
+    uint32_t                    Extent = SketcherMatcapExtent);
+
 // Centre square crop + bilinear resample to Extent × Extent, alpha forced opaque (user pictures of any size).
 [[nodiscard]] SketcherPicture FitSketcherMatcapPicture(const SketcherPicture& Source, uint32_t Extent = SketcherMatcapExtent);
 
-// Studio + built-ins + the appearance's custom pictures (decoded and fitted; a refused picture keeps its layer, grey).
-[[nodiscard]] SketcherMatcapLibrary AssembleSketcherMatcaps(const SketcherAppearance& Appearance);
-[[nodiscard]] std::string           SketcherMatcapKey(const SketcherAppearance& Appearance);
+// Studio + built-ins + custom pictures + optional modular colour channels.
+[[nodiscard]] SketcherMatcapLibrary AssembleSketcherMatcaps(
+    const SketcherAppearance&            Appearance,
+    const ModularComponentSpecification* ModularComponent = nullptr);
+[[nodiscard]] std::string           SketcherMatcapKey(
+    const SketcherAppearance&            Appearance,
+    const ModularComponentSpecification* ModularComponent = nullptr);
 
 // Layer of a matcap name in the library (0 = Studio, also for unknown names).
 [[nodiscard]] uint32_t SketcherMatcapLayer(const SketcherMatcapLibrary& Library, const std::string& Name) noexcept;

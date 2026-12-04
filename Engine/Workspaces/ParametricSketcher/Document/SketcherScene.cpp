@@ -563,7 +563,9 @@ SketcherSelectionCategory SketcherIdentityKind(uint32_t Identity) noexcept
     return (Identity & IdentityEdgeBit) ? SketcherSelectionCategory::Edge : SketcherSelectionCategory::Face;
 }
 
-std::vector<uint32_t> ComposeSketcherMatcapLayers(const SketcherScene& Scene, const SketcherAppearance& Appearance, const SketcherMatcapLibrary& Library)
+std::vector<uint32_t> ComposeSketcherMatcapLayers(const SketcherScene& Scene, const SketcherAppearance& Appearance,
+                                                  const SketcherMatcapLibrary& Library,
+                                                  const ModularComponentSpecification* ModularComponent)
 {
     std::vector<uint32_t> Layers(Scene.Faces.size(), 0u);
     const uint32_t CutterDefault = SketcherMatcapLayer(Library, "Copper");
@@ -571,7 +573,20 @@ std::vector<uint32_t> ComposeSketcherMatcapLayers(const SketcherScene& Scene, co
     {
         const SketcherSceneFace& Face = Scene.Faces[Index];
         const std::string&       Key  = Face.Body < Scene.Bodies.size() ? Scene.Bodies[Face.Body].Key : std::string{};
-        const bool CustomAssigned     = Appearance.FaceMatcaps.contains(Face.Name) || Appearance.BodyMatcaps.contains(Key);
+        if (ModularComponent != nullptr && ModularComponent->ActiveCondition)
+        {
+            const std::string ChannelName = ResolveFaceColourChannelName(*ModularComponent, Key, Face.Name);
+            if (!ChannelName.empty())
+            {
+                const uint32_t ChannelLayer = SketcherMatcapLayer(Library, FormatChannelMatcapKey(ChannelName));
+                if (ChannelLayer != 0u)
+                {
+                    Layers[Index] = ChannelLayer << SketcherMatcapLayerShift;
+                    continue;
+                }
+            }
+        }
+        const bool CustomAssigned = Appearance.FaceMatcaps.contains(Face.Name) || Appearance.BodyMatcaps.contains(Key);
         if (!CustomAssigned && Appearance.LiveCutters.contains(Key)) Layers[Index] = CutterDefault << SketcherMatcapLayerShift;
         else Layers[Index] = SketcherMatcapLayer(Library, SketcherFaceMatcap(Appearance, Key, Face.Name)) << SketcherMatcapLayerShift;
     }

@@ -1150,6 +1150,16 @@ struct SketcherWorkspaceStatus
     std::string                           EdgeGroupVariable = {};                            // [-]   - Optional variable bound to edge weight
     int                                   AddModifierKind   = 0;                             // [-]   - Selected ModifierCategory in '+ Add Modifier'
     bool                                  DimensionsEnabled = true;                          // [-]   - Persistent CAD dimension lines overlay
+    // 💡 Modular Component Inspector & Authoring controls:
+    int                                   ModularLibrarySelection = 0;                       // [-]   - Selected prop ordinal in Modular Library dropdown
+    std::array<char, 64>                  ModularControlNameText  = { 'R', 'a', 'i', 'l', 'H', 'e', 'i', 'g', 'h', 't', 0 }; // [-] - New modular control name
+    int                                   ModularControlCategoryIndex = 0;                   // [-]   - 0 Scalar · 1 Integer · 2 Toggle · 3 Choice
+    double                                ModularControlInitScalar = 1.0;                    // [-]   - Initial scalar/int reading
+    std::string                           ModularControlGateName  = {};                      // [-]   - Optional visibility Toggle control name
+    std::string                           ModularControlBoundVar  = {};                      // [-]   - Optional linked FeatureParameter name
+    std::array<char, 64>                  ModularChannelNameText  = { 'A', 'c', 'c', 'e', 'n', 't', 'F', 'i', 'n', 'i', 's', 'h', 0 }; // [-] - New colour channel key
+    std::array<float, 3>                  ModularChannelInitSrgb  = { 0.90f, 0.72f, 0.12f }; // [0-1] - New colour channel default sRGB
+    std::array<char, 128>                 ModularSaveFilenameText = { 'C', 'u', 's', 't', 'o', 'm', 'P', 'r', 'o', 'p', '.', 's', 'o', 'l', 'i', 'd', 'a', 'r', 'c', 0 }; // [-] - Quick save filename
     bool                                  ProjectBrowserOpen = false;                        // [-]   - In-app SolidArc Project Browser overlay open
     std::shared_ptr<SketcherProjectBrowserSession> ProjectBrowser = {};                      // [-]   - In-app PC filesystem & CAD preview browser state
 };

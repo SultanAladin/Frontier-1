@@ -73,6 +73,19 @@ void BuildLobby3RacingGarageLevel(IStudioLobbySceneBuilderContext& Ctx, const Lo
         BuildGarageShellSurface({ 22.0f, 18.0f, 7.15f, true, true }, Palette), ConvertHtmlPositionToWorldZUp(0.0f, 0.0f, 0.0f),
         Palette.Resolve(StudioMaterialCode::ConcreteGarage), ArchFolder, true);
 
+    // Modular SolidArc mezzanine staircases (left & right catwalk access climbing from Z_html=10.55 to 6.60, Y=0 to 3.35m)
+    for (const float Side : { -1.0f, 1.0f })
+    {
+        const float StairCx = Side * (11.0f - 1.45f) - Side * 0.12f;
+        (void)Ctx.AppendSurfaceEntity(
+            Side < 0.0f ? "l3-stair-left" : "l3-stair-right",
+            Side < 0.0f ? "Left Mezzanine Modular Staircase" : "Right Mezzanine Modular Staircase",
+            "SolidArc ModularStaircase.solidarc · 15-step steel stair with conditional safety railing & 4 colour channels",
+            ConstructSolidArcPropSurface("ModularStaircase.solidarc", Palette, { 1.0f, 0.0f, 0.0f, 0.0f }),
+            ConvertHtmlPositionToWorldZUp(StairCx, 0.0f, 10.55f),
+            Palette.Resolve(StudioMaterialCode::SafetyYellow), ArchFolder, true);
+    }
+
     const InstanceToken LiftTok = Ctx.AppendSurfaceEntity(
         "l3-car-lift", "Hydraulic 4-Post Car Lift",
         "Procedural studio.car_lift · 4-post lift supporting elevated track coupe at Z = 2.12m",
@@ -123,6 +136,11 @@ void BuildLobby3RacingGarageLevel(IStudioLobbySceneBuilderContext& Ctx, const Lo
         (void)Ctx.AppendSurfaceEntity("l3-garage-cables", "Floor Air Hoses & Cable Ramp", "Pneumatic hoses & yellow cable ramp",
             BuildGarageCablesSurface({ 11.5f }, Palette), ConvertHtmlPositionToWorldZUp(0.0f, 0.0f, 0.0f),
             Palette.Resolve(StudioMaterialCode::RubberMat), PropsFolder, false);
+        (void)Ctx.AppendSurfaceEntity("l3-cable-ramp", "SolidArc Cable Protector Ramp", "SolidArc CableProtectorRamp.solidarc · heavy rubber 3-channel protector",
+            ConstructSolidArcPropSurface("CableProtectorRamp.solidarc", Palette, { 1.0f, 0.0f, 0.0f, 0.0f }),
+            ConvertHtmlPositionToWorldZUp(2.35f, 0.0f, 4.25f),
+            Palette.Resolve(StudioMaterialCode::SafetyYellow), PropsFolder, true,
+            ConvertHtmlBakeRotationToWorldEulerDegrees({ 1.0f, -25.8f, 0.0f, 0.0f }));
     }
 
     Ctx.AppendParticleEmitter(

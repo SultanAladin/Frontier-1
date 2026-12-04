@@ -798,6 +798,122 @@ std::string EncodeSketcherDocument(const SketcherDocument& Document)
     }
     if (!DefaultAppearanceCondition(Document.Appearance)) Root.insert("Appearance", EncodeAppearance(Document.Appearance));
     if (!DefaultSketcherDrawingSheetCondition(Document.DrawingSheet)) Root.insert("DrawingSheet", EncodeDrawingSheet(Document.DrawingSheet));
+    if (Document.ModularComponent.ActiveCondition)
+    {
+        const ModularComponentSpecification& Mod = Document.ModularComponent;
+        toml::table ModTable {};
+        ModTable.insert("Active", true);
+        ModTable.insert("Identifier", Mod.ComponentIdentifier);
+        ModTable.insert("Title", Mod.ComponentTitle);
+        ModTable.insert("Category", Mod.CategoryLabel);
+        ModTable.insert("GeneratorKey", Mod.GeneratorKey);
+
+        if (!Mod.Controls.empty())
+        {
+            toml::array ControlRows {};
+            for (const ModularControlDefinition& Ctrl : Mod.Controls)
+            {
+                toml::table Row {};
+                Row.insert("Name", Ctrl.Name);
+                Row.insert("Caption", Ctrl.Caption);
+                Row.insert("Group", Ctrl.GroupCaption);
+                if (!Ctrl.UnitSuffix.empty()) Row.insert("Unit", Ctrl.UnitSuffix);
+                Row.insert("Category", std::string(QueryControlCategoryLabel(Ctrl.Category)));
+                if (Ctrl.Category == ModularControlCategory::Toggle)
+                {
+                    Row.insert("Enabled", Ctrl.ToggleEnabled);
+                    Row.insert("DefaultEnabled", Ctrl.DefaultToggle);
+                }
+                else
+                {
+                    Row.insert("Reading", Ctrl.ScalarReading);
+                    Row.insert("DefaultReading", Ctrl.DefaultScalar);
+                    Row.insert("Min", Ctrl.MinimumLimit);
+                    Row.insert("Max", Ctrl.MaximumLimit);
+                    Row.insert("Step", Ctrl.StepIncrement);
+                }
+                if (!Ctrl.ChoiceLabels.empty())
+                {
+                    toml::array Labels {};
+                    for (const std::string& LabelText : Ctrl.ChoiceLabels) Labels.push_back(LabelText);
+                    Row.insert("Choices", std::move(Labels));
+                }
+                if (!Ctrl.VisibilityControl.empty())
+                {
+                    Row.insert("VisibilityControl", Ctrl.VisibilityControl);
+                    Row.insert("VisibilityRequiredToggle", Ctrl.VisibilityRequiredToggle);
+                    if (Ctrl.VisibilityRequiredChoice >= 0)
+                    {
+                        Row.insert("VisibilityRequiredChoice", static_cast<int64_t>(Ctrl.VisibilityRequiredChoice));
+                    }
+                }
+                if (!Ctrl.BoundParameterName.empty()) Row.insert("BoundParameter", Ctrl.BoundParameterName);
+                if (!Ctrl.ControlledBodyKeys.empty())
+                {
+                    toml::array BodyKeys {};
+                    for (const std::string& Key : Ctrl.ControlledBodyKeys) BodyKeys.push_back(Key);
+                    Row.insert("ControlledBodies", std::move(BodyKeys));
+                }
+                if (!Ctrl.ControlledModifierLabels.empty())
+                {
+                    toml::array ModLabels {};
+                    for (const std::string& LabelText : Ctrl.ControlledModifierLabels) ModLabels.push_back(LabelText);
+                    Row.insert("ControlledModifiers", std::move(ModLabels));
+                }
+                if (!Ctrl.Description.empty()) Row.insert("Description", Ctrl.Description);
+                ControlRows.push_back(std::move(Row));
+            }
+            ModTable.insert("Controls", std::move(ControlRows));
+        }
+
+        if (!Mod.ColourChannels.empty())
+        {
+            toml::array ChannelRows {};
+            for (const ModularColourChannel& Ch : Mod.ColourChannels)
+            {
+                toml::table Row {};
+                Row.insert("Name", Ch.ChannelName);
+                Row.insert("Caption", Ch.Caption);
+                Row.insert("Hex", FormatSrgbHex(Ch.CurrentSrgb));
+                Row.insert("DefaultHex", FormatSrgbHex(Ch.DefaultSrgb));
+                Row.insert("Srgb", toml::array{ double(Ch.CurrentSrgb[0]), double(Ch.CurrentSrgb[1]), double(Ch.CurrentSrgb[2]) });
+                Row.insert("DefaultSrgb", toml::array{ double(Ch.DefaultSrgb[0]), double(Ch.DefaultSrgb[1]), double(Ch.DefaultSrgb[2]) });
+                Row.insert("Metallic", double(Ch.Metallic));
+                Row.insert("Roughness", double(Ch.Roughness));
+                Row.insert("EmissiveStrength", double(Ch.EmissiveStrength));
+                if (!Ch.MatcapName.empty()) Row.insert("Matcap", Ch.MatcapName);
+                if (!Ch.VisibilityControl.empty())
+                {
+                    Row.insert("VisibilityControl", Ch.VisibilityControl);
+                    Row.insert("VisibilityRequiredToggle", Ch.VisibilityRequiredToggle);
+                }
+                ChannelRows.push_back(std::move(Row));
+            }
+            ModTable.insert("ColourChannels", std::move(ChannelRows));
+        }
+
+        if (!Mod.BodyChannelAssignments.empty())
+        {
+            toml::table BodyMap {};
+            for (const auto& [BodyKey, ChannelName] : Mod.BodyChannelAssignments)
+            {
+                BodyMap.insert(BodyKey, ChannelName);
+            }
+            ModTable.insert("BodyChannels", std::move(BodyMap));
+        }
+
+        if (!Mod.FaceChannelAssignments.empty())
+        {
+            toml::table FaceMap {};
+            for (const auto& [FaceName, ChannelName] : Mod.FaceChannelAssignments)
+            {
+                FaceMap.insert(FaceName, ChannelName);
+            }
+            ModTable.insert("FaceChannels", std::move(FaceMap));
+        }
+
+        Root.insert("ModularComponent", std::move(ModTable));
+    }
     std::ostringstream Stream;
     Stream << "# Sketcher document — feature tree of GeometryProcessing (regenerated on load)\n";
     Stream << Root << "\n";
@@ -1139,6 +1255,156 @@ SketcherDocumentFile DecodeSketcherDocument(const std::string& Text)
             }
             File.ReferenceSurfaces.push_back(std::move(Surf));
         }
+    }
+    if (const toml::table* ModTable = Root["ModularComponent"].as_table())
+    {
+        ModularComponentSpecification Mod {};
+        Mod.ActiveCondition     = (*ModTable)["Active"].value_or(true);
+        Mod.ComponentIdentifier = (*ModTable)["Identifier"].value_or(std::string{});
+        Mod.ComponentTitle      = (*ModTable)["Title"].value_or(File.Title);
+        Mod.CategoryLabel       = (*ModTable)["Category"].value_or(std::string{ "Props" });
+        Mod.GeneratorKey        = (*ModTable)["GeneratorKey"].value_or(std::string{ "CustomFeatureParameters" });
+
+        if (const toml::array* ControlArr = (*ModTable)["Controls"].as_array())
+        {
+            for (const toml::node& Entry : *ControlArr)
+            {
+                const toml::node_view<const toml::node> View{ Entry };
+                ModularControlDefinition Ctrl {};
+                Ctrl.Name         = View["Name"].value_or(std::string{});
+                Ctrl.Caption      = View["Caption"].value_or(Ctrl.Name);
+                Ctrl.GroupCaption = View["Group"].value_or(std::string{ "Parameters" });
+                Ctrl.UnitSuffix   = View["Unit"].value_or(std::string{});
+
+                const std::string CatStr = View["Category"].value_or(std::string{ "Scalar" });
+                if (CatStr == "Integer")     Ctrl.Category = ModularControlCategory::Integer;
+                else if (CatStr == "Toggle") Ctrl.Category = ModularControlCategory::Toggle;
+                else if (CatStr == "Choice") Ctrl.Category = ModularControlCategory::Choice;
+                else                         Ctrl.Category = ModularControlCategory::Scalar;
+
+                if (Ctrl.Category == ModularControlCategory::Toggle)
+                {
+                    Ctrl.ToggleEnabled = View["Enabled"].value_or(false);
+                    Ctrl.DefaultToggle = View["DefaultEnabled"].value_or(Ctrl.ToggleEnabled);
+                }
+                else
+                {
+                    Ctrl.ScalarReading = View["Reading"].value_or(0.0);
+                    Ctrl.DefaultScalar = View["DefaultReading"].value_or(Ctrl.ScalarReading);
+                    Ctrl.MinimumLimit  = View["Min"].value_or(0.0);
+                    Ctrl.MaximumLimit  = View["Max"].value_or(10.0);
+                    Ctrl.StepIncrement = View["Step"].value_or(0.01);
+                }
+                if (const toml::array* Choices = View["Choices"].as_array())
+                {
+                    for (const toml::node& ChoiceNode : *Choices)
+                    {
+                        if (const auto TextVal = ChoiceNode.value<std::string>())
+                        {
+                            Ctrl.ChoiceLabels.push_back(*TextVal);
+                        }
+                    }
+                }
+                Ctrl.VisibilityControl        = View["VisibilityControl"].value_or(std::string{});
+                Ctrl.VisibilityRequiredToggle = View["VisibilityRequiredToggle"].value_or(true);
+                Ctrl.VisibilityRequiredChoice = static_cast<int32_t>(View["VisibilityRequiredChoice"].value_or(int64_t{ -1 }));
+                Ctrl.BoundParameterName       = View["BoundParameter"].value_or(std::string{});
+                if (const toml::array* Bodies = View["ControlledBodies"].as_array())
+                {
+                    for (const toml::node& BodyNode : *Bodies)
+                    {
+                        if (const auto TextVal = BodyNode.value<std::string>())
+                        {
+                            Ctrl.ControlledBodyKeys.push_back(*TextVal);
+                        }
+                    }
+                }
+                if (const toml::array* Mods = View["ControlledModifiers"].as_array())
+                {
+                    for (const toml::node& ModNode : *Mods)
+                    {
+                        if (const auto TextVal = ModNode.value<std::string>())
+                        {
+                            Ctrl.ControlledModifierLabels.push_back(*TextVal);
+                        }
+                    }
+                }
+                Ctrl.Description = View["Description"].value_or(std::string{});
+                if (!Ctrl.Name.empty())
+                {
+                    Mod.Controls.push_back(std::move(Ctrl));
+                }
+            }
+        }
+
+        if (const toml::array* ChannelArr = (*ModTable)["ColourChannels"].as_array())
+        {
+            const auto ReadSrgb3 = [](const toml::node_view<const toml::node>& ArrView, std::array<float, 3> Fallback) -> std::array<float, 3>
+            {
+                if (const toml::array* Arr = ArrView.as_array(); Arr && Arr->size() >= 3u)
+                {
+                    return {
+                        static_cast<float>(std::clamp((*Arr)[0].value_or(double(Fallback[0])), 0.0, 1.0)),
+                        static_cast<float>(std::clamp((*Arr)[1].value_or(double(Fallback[1])), 0.0, 1.0)),
+                        static_cast<float>(std::clamp((*Arr)[2].value_or(double(Fallback[2])), 0.0, 1.0))
+                    };
+                }
+                return Fallback;
+            };
+            for (const toml::node& Entry : *ChannelArr)
+            {
+                const toml::node_view<const toml::node> View{ Entry };
+                ModularColourChannel Ch {};
+                Ch.ChannelName = View["Name"].value_or(std::string{});
+                Ch.Caption     = View["Caption"].value_or(Ch.ChannelName);
+                std::array<float, 3> ParsedHex { 0.55f, 0.58f, 0.62f };
+                if (const std::string HexStr = View["Hex"].value_or(std::string{}); !HexStr.empty())
+                {
+                    (void)ParseSrgbHex(HexStr, ParsedHex);
+                }
+                Ch.CurrentSrgb = ReadSrgb3(View["Srgb"], ParsedHex);
+                std::array<float, 3> ParsedDef = Ch.CurrentSrgb;
+                if (const std::string DefHex = View["DefaultHex"].value_or(std::string{}); !DefHex.empty())
+                {
+                    (void)ParseSrgbHex(DefHex, ParsedDef);
+                }
+                Ch.DefaultSrgb              = ReadSrgb3(View["DefaultSrgb"], ParsedDef);
+                Ch.Metallic                 = static_cast<float>(std::clamp(View["Metallic"].value_or(0.20), 0.0, 1.0));
+                Ch.Roughness                = static_cast<float>(std::clamp(View["Roughness"].value_or(0.42), 0.02, 1.0));
+                Ch.EmissiveStrength         = static_cast<float>(std::clamp(View["EmissiveStrength"].value_or(0.0), 0.0, 20.0));
+                Ch.MatcapName               = View["Matcap"].value_or(std::string{ "SatinPlastic" });
+                Ch.VisibilityControl        = View["VisibilityControl"].value_or(std::string{});
+                Ch.VisibilityRequiredToggle = View["VisibilityRequiredToggle"].value_or(true);
+                if (!Ch.ChannelName.empty())
+                {
+                    Mod.ColourChannels.push_back(std::move(Ch));
+                }
+            }
+        }
+
+        if (const toml::table* BodyMap = (*ModTable)["BodyChannels"].as_table())
+        {
+            for (const auto& [Key, Node] : *BodyMap)
+            {
+                if (const auto ChannelStr = Node.value<std::string>())
+                {
+                    Mod.BodyChannelAssignments[std::string(Key.str())] = *ChannelStr;
+                }
+            }
+        }
+
+        if (const toml::table* FaceMap = (*ModTable)["FaceChannels"].as_table())
+        {
+            for (const auto& [Key, Node] : *FaceMap)
+            {
+                if (const auto ChannelStr = Node.value<std::string>())
+                {
+                    Mod.FaceChannelAssignments[std::string(Key.str())] = *ChannelStr;
+                }
+            }
+        }
+
+        File.ModularComponent = std::move(Mod);
     }
     return File;
 }

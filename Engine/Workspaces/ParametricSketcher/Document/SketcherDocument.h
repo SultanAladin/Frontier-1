@@ -12,6 +12,7 @@
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherImagePlane.h"
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherMatcap.h"
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherReferenceSurface.h"
+#include "Engine/Workspaces/ParametricSketcher/Document/SolidArcModularComponent.h"
 #include "Engine/GeometrySpace/Parametric/Drawing/DrawingSheet.h"
 #include "Engine/GeometrySpace/Parametric/Feature/FeatureTree.h"
 #include "Engine/GeometrySpace/Parametric/Local/FaceOperations.h"
@@ -338,6 +339,7 @@ struct SketcherHistoryEntry
     std::shared_ptr<const GeometrySpace::Parametric::ReplayCheckpoint>  SummaryCheckpoint = {};               // [-] - Checkpoint the summary below was measured on
     SketcherBodySummary                                Summary = {};                         // [-] - Body figures then (reused when every step restores)
     std::vector<SketcherDimension>                     Dimensions = {};                      // [-] - Dimension lines before the command
+    ModularComponentSpecification                      ModularComponent = {};                // [-] - Modular controls & colour channels before the command
 };
 
 // 📝 Section plane choice (Section card, Alt+S). World planes pass through Offset on their axis; the Face plane is the
@@ -408,6 +410,7 @@ struct SketcherDocument
     SketcherAppearance                         Appearance        = {};                       // [-] - Body / face matcaps (saved, undoable)
     SketcherDrawingSheetSettings               DrawingSheet = {};                            // [-] - Alt+D sheet settings (saved, not in the history)
     std::vector<SketcherDimension>             Dimensions   = {};                            // [-] - Persistent 3D CAD dimension annotations (saved, undoable)
+    ModularComponentSpecification              ModularComponent = {};                        // [-] - Modular controls, conditional toggles & colour channels (saved, undoable)
     GeometrySpace::Parametric::RegenerationCache                Replay       = {};                            // [-] - Step checkpoints of the last replay (incremental regeneration)
     std::shared_ptr<const GeometrySpace::Parametric::ReplayCheckpoint> SummaryCheckpoint = {};                // [-] - Final checkpoint Summary was measured on (figures reused when a
                                                                                              //       regeneration restores every step from it: undo / redo / clone)

@@ -425,4 +425,10 @@ void EvaluateDynamicEmissiveOrbState(
     float                          PitchPivotZ      = 0.0f,
     const StudioMeshBakeTransform& Transform        = {});
 
+// Decodes an authored modular SolidArc prop container from Content/SolidArc/Props/ with Colour Channel material mapping
+[[nodiscard]] StudioBuiltMesh ConstructSolidArcPropSurface(
+    std::string_view               ContainerFilename,
+    const StudioMaterialPalette&   Palette,
+    const StudioMeshBakeTransform& Transform = {});
+
 } // namespace AutoSpace
