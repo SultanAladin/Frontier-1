@@ -363,6 +363,8 @@ void AdoptDocument(SketcherWorkspaceStatus& State, SketcherDocument Document, bo
     ResetBevelSession(State);
     State.Isolate            = {};
     State.DimensionTool      = {};
+    State.Modular.DragKey.clear();
+    State.Modular.Preview.reset();
     State.Outliner.AnchorKey = {};
     State.Document           = std::move(Document);
     State.FocusedStep        = {};
@@ -20711,7 +20713,8 @@ float OperationGridHeight(size_t Count)
 
 void RunOperation(SketcherWorkspaceStatus& State, const std::string& Key)
 {
-    if (Key == "Fillet") OpenBevelSession(State, BlendProfile::Fillet);
+    if (Key == "ModularLibrary") State.InspectorTab = SketcherInspectorTab::Modular;
+    else if (Key == "Fillet") OpenBevelSession(State, BlendProfile::Fillet);
     else if (Key == "Chamfer") OpenBevelSession(State, BlendProfile::Chamfer);
     else if (Key == "ExtrudeFaces") OpenExtrudeSession(State);
     else if (Key == "Inset") OpenInsetSession(State);
@@ -20793,7 +20796,8 @@ void DrawIntroCards(SketcherWorkspaceStatus& State, SketcherSheet& Sheet)
 
     const std::vector<InspectorOperation> Operations = { { "Block", IconSymbol::SketcherBody, "Block" }, { "Circle", IconSymbol::SketcherCircle, "Circle" },
                                                          { "Rectangle", IconSymbol::SketcherRectangle, "Rectangle" },
-                                                         { "Extrude", IconSymbol::SketcherExtrude, "Extrude", FocusedSketchCondition(State) } };
+                                                         { "Extrude", IconSymbol::SketcherExtrude, "Extrude", FocusedSketchCondition(State) },
+                                                         { "ModularLibrary", IconSymbol::SketcherLayers, "Modular" } };
     const std::string Lead       = "Create a profile, then extrude it into a solid.";
     const float       CardInner  = Width - 2.0f * CardInset;
     const float       LeadHeight = MeasureParagraph(Sheet, CardInner, Lead);
@@ -20983,6 +20987,474 @@ void DrawBevelHistory(SketcherWorkspaceStatus& State, SketcherSheet& Sheet)
     CloseSheetCard(Card);
 }
 
+// 🧩 Modular procedural components: construct from 27 B-rep generators or saved .solidarc presets, edit conditionally
+//    gated scalar/count/toggle/choice controls with throttled live viewport staging, and author per-part colour channels.
+[[nodiscard]] std::filesystem::path ResolveModularPresetRoot(const SketcherWorkspaceStatus& State)
+{
+    namespace Fs = std::filesystem;
+    std::error_code Ec {};
+#ifdef FRONTIER_REPO_ROOT_DIR
+    const Fs::path RepoPresets = Fs::path(FRONTIER_REPO_ROOT_DIR) / ModularLibrarySubdir;
+    if (Fs::is_directory(RepoPresets.parent_path(), Ec)) return RepoPresets;
+#endif
+    Fs::path Probe = State.DocumentPath.empty() ? Fs::current_path(Ec) : Fs::path(State.DocumentPath).parent_path();
+    for (int Depth = 0; Depth < 6 && !Probe.empty(); ++Depth)
+    {
+        if (Fs::is_directory(Probe / "Content" / "SolidArc", Ec)) return Probe / ModularLibrarySubdir;
+        Probe = Probe.parent_path();
+    }
+    return Fs::current_path(Ec) / ModularLibrarySubdir;
+}
+
+void EnsureModularPresetsScanned(SketcherWorkspaceStatus& State)
+{
+    if (State.Modular.PresetsScanned) return;
+    State.Modular.Presets        = EnumerateModularComponentPresets(ResolveModularPresetRoot(State));
+    State.Modular.PresetsScanned = true;
+}
+
+void InstantiateModularGenerator(SketcherWorkspaceStatus& State, const std::string& GeneratorId)
+{
+    std::string Diag;
+    SketcherDocument Fresh = ConstructModularComponentDocument(ConstructDefaultModularInstance(GeneratorId), nullptr, Diag);
+    if (!Diag.empty())
+    {
+        Announce(State, "Modular construct refused: " + Diag);
+        return;
+    }
+    State.Modular.DragKey.clear();
+    State.Modular.Preview.reset();
+    if (const ModularComponentDescriptor* Desc = FindModularComponentDescriptor(GeneratorId))
+    {
+        State.Camera.Azimuth   = Desc->OrbitYawRadians;
+        State.Camera.Elevation = Desc->OrbitPitchRadians;
+    }
+    AdoptDocument(State, std::move(Fresh), true);
+    State.InspectorTab = SketcherInspectorTab::Modular;
+    std::snprintf(State.Modular.PresetNameText.data(), State.Modular.PresetNameText.size(), "%s", State.Document.Modular.PresetName.c_str());
+    Announce(State, "Constructed " + State.Document.Modular.PresetName);
+}
+
+void StageModularPreview(SketcherWorkspaceStatus& State, const SolidArcModularInstance& Next)
+{
+    std::string Diag;
+    std::unique_ptr<SketcherDocument> Staged;
+    if (Next.GeneratorId == "Custom.TreeVariables")
+    {
+        Staged = std::make_unique<SketcherDocument>(CloneSketcherDocument(State.Document));
+        for (FeatureParameter& Param : Staged->Tree.Parameters)
+            if (SketcherUserVariableCondition(Param)) Param.Value = Next.QueryReading(Param.Name, Param.Value);
+        Staged->Modular = Next;
+        RegenerateSketcherDocument(*Staged);
+    }
+    else
+    {
+        Staged = std::make_unique<SketcherDocument>(ConstructModularComponentDocument(Next, &State.Document.Appearance, Diag));
+    }
+    if (!Diag.empty() || !Staged->Summary.PresentCondition)
+    {
+        State.Modular.Preview.reset();
+        return;
+    }
+    Staged->Selection = State.Document.Selection;
+    State.Modular.PreviewScene = BuildSketcherScene(*Staged);
+    State.Modular.Preview      = std::move(Staged);
+    ++State.Modular.Stagings;
+}
+
+void CommitModularReadings(SketcherWorkspaceStatus& State, const SolidArcModularInstance& Next, const std::string& Label, bool PushUndo = true)
+{
+    State.Modular.DragKey.clear();
+    State.Modular.Preview.reset();
+    Conclude(State, ReauthorModularComponent(State.Document, Next, Label, PushUndo));
+}
+
+[[nodiscard]] std::string SanitizePresetStem(std::string_view Raw)
+{
+    std::string Stem;
+    bool CapitalizeNext = true;
+    for (const unsigned char Ch : Raw)
+    {
+        if (std::isalnum(Ch))
+        {
+            Stem.push_back(char(CapitalizeNext ? std::toupper(Ch) : Ch));
+            CapitalizeNext = false;
+        }
+        else CapitalizeNext = true;
+    }
+    return Stem.empty() ? std::string("ModularComponent") : Stem;
+}
+
+void DrawModularComponentCards(SketcherWorkspaceStatus& State)
+{
+    SketcherModularSession& Session = State.Modular;
+    const float Spacing = ImGui::GetStyle().ItemSpacing.x;
+    const auto PairFitsInline = [](const char* FirstLabel, const char* SecondLabel)
+    {
+        const auto VisibleText = [](const char* Label) -> std::string_view
+        {
+            std::string_view View(Label);
+            const size_t Hash = View.find("##");
+            return View.substr(0, Hash);
+        };
+        const float TextW = ImGui::CalcTextSize(VisibleText(FirstLabel).data(), VisibleText(FirstLabel).data() + VisibleText(FirstLabel).size()).x
+                          + ImGui::CalcTextSize(VisibleText(SecondLabel).data(), VisibleText(SecondLabel).data() + VisibleText(SecondLabel).size()).x;
+        return TextW + 32.0f <= ImGui::GetContentRegionAvail().x;
+    };
+
+    // ── 1. Active modular parameters (shown first when a modular document is open) ──────────────────────────────
+    if (State.Document.Modular.ActiveCondition)
+    {
+        SolidArcModularInstance Working = State.Document.Modular;
+        ModularComponentDescriptor OwnedCaptured {};
+        const ModularComponentDescriptor* Desc = FindModularComponentDescriptor(Working.GeneratorId);
+        if (!Desc && Working.GeneratorId == "Custom.TreeVariables")
+        {
+            OwnedCaptured = DescribeCapturedModularComponent(State.Document);
+            Desc = &OwnedCaptured;
+        }
+        if (Desc)
+        {
+            NormalizeModularReadings(*Desc, Working);
+            size_t VisibleCount = 0u;
+            for (const ModularControlDescriptor& Control : Desc->Controls)
+                if (QueryModularControlVisible(*Desc, Control, Working)) ++VisibleCount;
+            for (const ModularControlDescriptor& Control : Working.CustomControls)
+                if (QueryModularControlVisible(*Desc, Control, Working)) ++VisibleCount;
+
+            BeginCard("Parameters", Compose("%zu active", VisibleCount).c_str());
+            ImGui::TextWrapped("%s", Working.PresetName.empty() ? Desc->Caption.c_str() : Working.PresetName.c_str());
+            ImGui::TextDisabled("%s", Working.GeneratorId.c_str());
+            if (!Desc->Summary.empty()) ImGui::TextWrapped("%s", Desc->Summary.c_str());
+            if (VisibleCount == 0u) ImGui::TextDisabled("This generator currently exposes colour channels below.");
+
+            std::string CurrentGroup;
+            auto EditControl = [&](const ModularControlDescriptor& Control)
+            {
+                if (!QueryModularControlVisible(*Desc, Control, Working)) return;
+                if (Control.Group != CurrentGroup)
+                {
+                    CurrentGroup = Control.Group;
+                    ImGui::Spacing();
+                    ImGui::TextColored(Tint(IM_COL32(0x9c, 0xb8, 0xff, 0xff)), "%s", CurrentGroup.c_str());
+                }
+
+                const std::string CaptionUnit = Control.Unit.empty() ? Control.Caption : Control.Caption + " (" + Control.Unit + ")";
+                const double Current = (Session.DragKey == Control.Key) ? Session.DragReading
+                                                                       : Working.QueryReading(Control.Key, Control.DefaultReading);
+
+                if (Control.Category == ModularControlCategory::Toggle)
+                {
+                    const bool Enabled = Current >= 0.5;
+                    const std::string Key = Control.Caption + "###ModToggle:" + Control.Key;
+                    if (ToggleButton(State, Key.c_str(), Enabled, RowSpan(1)))
+                    {
+                        SolidArcModularInstance Next = Working;
+                        Next.AssignReading(Control.Key, Enabled ? 0.0 : 1.0);
+                        CommitModularReadings(State, Next, Control.Caption + (Enabled ? " off" : " on"));
+                    }
+                    return;
+                }
+
+                if (Control.Category == ModularControlCategory::Choice)
+                {
+                    ImGui::Text("%s", Control.Caption.c_str());
+                    const int Ordinal = std::clamp(int(std::llround(Current)), 0,
+                                                   std::max(0, int(Control.ChoiceLabels.size()) - 1));
+                    const char* PreviewLabel = Control.ChoiceLabels.empty() ? "(none)" : Control.ChoiceLabels[size_t(Ordinal)].c_str();
+                    ImGui::SetNextItemWidth(-FLT_MIN);
+                    const std::string ComboKey = "###ModChoice:" + Control.Key;
+                    if (ImGui::BeginCombo(ComboKey.c_str(), PreviewLabel))
+                    {
+                        RegisterWidget(State, ComboKey.c_str());
+                        for (size_t Option = 0u; Option < Control.ChoiceLabels.size(); ++Option)
+                        {
+                            if (ImGui::Selectable(Control.ChoiceLabels[Option].c_str(), int(Option) == Ordinal))
+                            {
+                                SolidArcModularInstance Next = Working;
+                                Next.AssignReading(Control.Key, double(Option));
+                                CommitModularReadings(State, Next, Control.Caption + " · " + Control.ChoiceLabels[Option]);
+                            }
+                        }
+                        ImGui::EndCombo();
+                    }
+                    else RegisterWidget(State, ComboKey.c_str());
+                    return;
+                }
+
+                // Scalar or Count: bounded drag + throttled live B-rep preview + single undo on release
+                ImGui::Text("%s", CaptionUnit.c_str());
+                double Dragged  = Current;
+                double Low      = std::min(Control.Minimum, Control.Maximum);
+                double High     = std::max(Control.Minimum, Control.Maximum);
+                const bool IsCount = Control.Category == ModularControlCategory::Count;
+                const float Speed  = float(std::max(IsCount ? 0.08 : 1.0e-4, Control.StepIncrement * 0.5));
+                const std::string Format = IsCount ? "%.0f" : (Control.Unit == "deg" ? "%.2f°" : "%.4f");
+                const std::string SliderKey = "###ModScalar:" + Control.Key;
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                const bool Edited = ImGui::DragScalar(SliderKey.c_str(), ImGuiDataType_Double, &Dragged, Speed, &Low, &High, Format.c_str());
+                RegisterWidget(State, ("ModScalar:" + Control.Key).c_str());
+                if (IsCount) Dragged = double(std::llround(Dragged));
+                if (Edited && Dragged != Current)
+                {
+                    Session.DragKey     = Control.Key;
+                    Session.DragReading = Dragged;
+                    const double Now = ImGui::GetTime();
+                    if (Now - Session.LastStagingClock >= 0.18)
+                    {
+                        Session.LastStagingClock = Now;
+                        SolidArcModularInstance Next = Working;
+                        Next.AssignReading(Control.Key, Dragged);
+                        StageModularPreview(State, Next);
+                    }
+                }
+                if (ImGui::IsItemDeactivated() && Session.DragKey == Control.Key)
+                {
+                    const double FinalReading = Session.DragReading;
+                    const double Persisted    = State.Document.Modular.QueryReading(Control.Key, Control.DefaultReading);
+                    if (std::abs(FinalReading - Persisted) > 1.0e-12)
+                    {
+                        SolidArcModularInstance Next = State.Document.Modular;
+                        Next.AssignReading(Control.Key, FinalReading);
+                        CommitModularReadings(State, Next, Control.Caption + " = " + Compose(IsCount ? "%.0f" : "%.4g", FinalReading));
+                    }
+                    else
+                    {
+                        Session.DragKey.clear();
+                        Session.Preview.reset();
+                    }
+                }
+                if (!Control.Hint.empty()) ImGui::TextDisabled("%s", Control.Hint.c_str());
+            };
+
+            for (const ModularControlDescriptor& Control : Desc->Controls)        EditControl(Control);
+            for (const ModularControlDescriptor& Control : Working.CustomControls) EditControl(Control);
+
+            ImGui::Spacing();
+            if (PressButton(State, "Factory Reset###ModFactoryReset", RowSpan(1)))
+            {
+                SolidArcModularInstance Factory = ConstructDefaultModularInstance(Working.GeneratorId);
+                Factory.PresetName   = Working.PresetName;
+                Factory.SourcePath   = Working.SourcePath;
+                Factory.CustomControls = Working.CustomControls;
+                CommitModularReadings(State, Factory, "Modular factory reset");
+            }
+            EndCard();
+        }
+    }
+
+    // ── 2. Editable colour channels (appearance-only undo, zero B-rep regeneration) ─────────────────────────────
+    if (State.Document.Summary.PresentCondition)
+    {
+        const bool AnyPicked = !State.Document.Selection.Faces.empty() || !State.Document.Selection.Bodies.empty();
+        BeginCard("Colour Channels", Compose("%zu slots", State.Document.Appearance.ColourChannels.size()).c_str());
+        if (State.Document.Appearance.ColourChannels.empty())
+            ImGui::TextDisabled("Add an RGB + metallic/roughness/emissive channel, then apply it to picked faces or bodies.");
+        if (PressButton(State, "+ New Channel###ModAddChannel", RowSpan(1)))
+        {
+            const int Ordinal = int(State.Document.Appearance.ColourChannels.size()) + 1;
+            SketcherColourChannel Fresh {};
+            Fresh.Name      = Compose("Custom%d", Ordinal);
+            Fresh.Caption   = Compose("Channel %d", Ordinal);
+            Fresh.LinearRgb[0] = ConvertSrgbToLinear(0.32f);
+            Fresh.LinearRgb[1] = ConvertSrgbToLinear(0.48f);
+            Fresh.LinearRgb[2] = ConvertSrgbToLinear(0.72f);
+            Fresh.Metallic  = 0.35f;
+            Fresh.Roughness = 0.38f;
+            Conclude(State, ReconfigureSketcherColourChannel(State.Document, Fresh));
+        }
+
+        for (size_t Index = 0u; Index < State.Document.Appearance.ColourChannels.size(); ++Index)
+        {
+            SketcherColourChannel& Channel = State.Document.Appearance.ColourChannels[Index];
+            ImGui::PushID(int(Index));
+            float Srgb[3] = {
+                ConvertLinearToSrgb(Channel.LinearRgb[0]),
+                ConvertLinearToSrgb(Channel.LinearRgb[1]),
+                ConvertLinearToSrgb(Channel.LinearRgb[2]),
+            };
+            const std::string ColourKey = Channel.Caption + "###ModColour:" + Channel.Name;
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            const bool ColourEdited = ImGui::ColorEdit3(ColourKey.c_str(), Srgb,
+                ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoInputs);
+            RegisterWidget(State, ("ModColour:" + Channel.Name).c_str());
+            bool AnyActiveEdit = ColourEdited;
+            if (ImGui::IsItemActivated())
+            {
+                Session.EditingChannelKey = Channel.Name;
+                Session.BeforeChannelEdit = Channel;
+                Session.ChannelEditDirty  = false;
+            }
+            if (ColourEdited)
+            {
+                for (int C = 0; C < 3; ++C) Channel.LinearRgb[C] = ConvertSrgbToLinear(Srgb[C]);
+            }
+
+            const float TagW   = ImGui::CalcTextSize("M").x + ImGui::GetStyle().ItemInnerSpacing.x;
+            const float FrameW = std::max(24.0f, std::floor((ImGui::GetContentRegionAvail().x - 2.0f * Spacing - 3.0f * TagW) / 3.0f));
+            auto EditScalar = [&](const char* Label, const char* Tip, float& Quantity, float Low, float High, float Speed)
+            {
+                ImGui::SetNextItemWidth(FrameW);
+                const bool Changed = ImGui::DragScalar(Label, ImGuiDataType_Float, &Quantity, Speed, &Low, &High, "%.2f");
+                RegisterWidget(State, Label);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", Tip);
+                AnyActiveEdit = AnyActiveEdit || Changed;
+                if (ImGui::IsItemActivated())
+                {
+                    Session.EditingChannelKey = Channel.Name;
+                    Session.BeforeChannelEdit = Channel;
+                    Session.ChannelEditDirty  = false;
+                }
+            };
+            EditScalar(("M###ModMetal:" + Channel.Name).c_str(), "Metallic (0 dielectric .. 1 conductor)", Channel.Metallic, 0.0f, 1.0f, 0.01f);
+            ImGui::SameLine();
+            EditScalar(("R###ModRough:" + Channel.Name).c_str(), "Roughness (0 mirror .. 1 matte)", Channel.Roughness, 0.0f, 1.0f, 0.01f);
+            ImGui::SameLine();
+            EditScalar(("E###ModEmit:" + Channel.Name).c_str(), "Emissive multiplier", Channel.Emissive, 0.0f, 20.0f, 0.05f);
+            if (AnyActiveEdit) Session.ChannelEditDirty = true;
+
+            // Commit exactly one appearance-only undo entry when any sub-widget of this channel is released.
+            if (Session.ChannelEditDirty && Session.EditingChannelKey == Channel.Name && !ImGui::IsAnyItemActive())
+            {
+                const SketcherColourChannel FinalChannel = Channel;
+                Channel = Session.BeforeChannelEdit;
+                Session.EditingChannelKey.clear();
+                Session.ChannelEditDirty = false;
+                Conclude(State, ReconfigureSketcherColourChannel(State.Document, FinalChannel));
+            }
+
+            const std::string ApplyKey  = "Apply to Selected###ModApplyCh:" + Channel.Name;
+            const std::string SelectKey = "Select Bodies###ModSelectCh:" + Channel.Name;
+            const bool InlinePair = PairFitsInline(ApplyKey.c_str(), SelectKey.c_str());
+            if (PressButton(State, ApplyKey.c_str(), InlinePair ? RowSpan(2) : RowSpan(1), AnyPicked))
+                Conclude(State, AssignSketcherColourChannel(State.Document, Channel.Name));
+            if (InlinePair) ImGui::SameLine();
+            if (PressButton(State, SelectKey.c_str(), InlinePair ? RowSpan(2) : RowSpan(1)))
+            {
+                State.Document.Selection = {};
+                for (const auto& [BodyKey, Assigned] : State.Document.Appearance.BodyColourChannels)
+                    if (Assigned == Channel.Name) State.Document.Selection.Bodies.push_back(BodyKey);
+                RefreshSketcherScene(State, false);
+                Announce(State, Compose("Selected %zu body(ies) on channel %s", State.Document.Selection.Bodies.size(), Channel.Caption.c_str()));
+            }
+            ImGui::Spacing();
+            ImGui::PopID();
+        }
+        if (AnyPicked && PressButton(State, "Clear Channel on Selected###ModClearCh", RowSpan(1)))
+            Conclude(State, AssignSketcherColourChannel(State.Document, {}));
+        EndCard();
+    }
+
+    // ── 3. Save / capture .solidarc modular preset ──────────────────────────────────────────────────────────────
+    if (State.Document.Summary.PresentCondition)
+    {
+        BeginCard("Save Preset", ".solidarc");
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::InputTextWithHint("###ModPresetName", "Preset title (e.g. Wide Workshop Stair)",
+                                 Session.PresetNameText.data(), Session.PresetNameText.size());
+        RegisterWidget(State, "ModPresetName");
+        const bool SaveInline = PairFitsInline("Save .solidarc###ModSavePreset", "Capture Variables###ModCapture");
+        if (PressButton(State, "Save .solidarc###ModSavePreset", SaveInline ? RowSpan(2) : RowSpan(1)))
+        {
+            if (!State.Document.Modular.ActiveCondition)
+            {
+                State.Document.Modular = CaptureDocumentAsModularComponent(State.Document, Session.PresetNameText.data());
+            }
+            const std::string Title = Session.PresetNameText[0] ? std::string(Session.PresetNameText.data()) : State.Document.Modular.PresetName;
+            if (!Title.empty()) State.Document.Modular.PresetName = Title;
+            const std::filesystem::path Target = ResolveModularPresetRoot(State) / "User" / (SanitizePresetStem(Title) + ".solidarc");
+            std::string Diag;
+            if (SaveModularComponentPreset(State.Document, Target, Diag))
+            {
+                State.Document.Modular.SourcePath = Target.string();
+                Session.PresetsScanned = false;
+                Announce(State, "Saved modular preset → " + Target.string());
+            }
+            else Announce(State, "Preset save refused: " + Diag);
+        }
+        if (SaveInline) ImGui::SameLine();
+        size_t UserVariables = 0u;
+        for (const FeatureParameter& Param : State.Document.Tree.Parameters)
+            if (SketcherUserVariableCondition(Param)) ++UserVariables;
+        if (PressButton(State, "Capture Variables###ModCapture", SaveInline ? RowSpan(2) : RowSpan(1), UserVariables > 0u))
+        {
+            State.Document.Modular = CaptureDocumentAsModularComponent(State.Document, Session.PresetNameText.data());
+            Announce(State, Compose("Captured %zu user variable(s) as modular controls", UserVariables));
+        }
+        if (UserVariables == 0u && !State.Document.Modular.ActiveCondition)
+            ImGui::TextDisabled("Tip: saving wraps user FeatureTree variables (History → Variables) as custom controls.");
+        EndCard();
+    }
+
+    // ── 4. Component library: generators + saved presets ────────────────────────────────────────────────────────
+    BeginCard("Library", "27 templates");
+    const char* Categories[] = { "Architecture", "Workshop", "Production", "Presets" };
+    Session.LibraryCategory = std::clamp(Session.LibraryCategory, 0, 3);
+    const int ChipsPerRow = ImGui::GetContentRegionAvail().x >= 300.0f ? 4 : 2;
+    for (int Cat = 0; Cat < 4; ++Cat)
+    {
+        if (Cat % ChipsPerRow != 0) ImGui::SameLine();
+        if (ToggleButton(State, (std::string(Categories[Cat]) + "###ModCat" + std::to_string(Cat)).c_str(),
+                         Session.LibraryCategory == Cat, RowSpan(ChipsPerRow)))
+        {
+            Session.LibraryCategory = Cat;
+            if (Cat == 3) EnsureModularPresetsScanned(State);
+        }
+    }
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 68.0f - Spacing);
+    ImGui::InputTextWithHint("###ModFilter", "Filter…", Session.FilterText.data(), Session.FilterText.size());
+    RegisterWidget(State, "ModFilter");
+    ImGui::SameLine();
+    if (PressButton(State, "Rescan###ModRescan", ImVec2(68.0f, 0))) Session.PresetsScanned = false;
+
+    auto MatchesFilter = [&](const std::string& Text)
+    {
+        if (!Session.FilterText[0]) return true;
+        std::string Hay = Text, Needle = Session.FilterText.data();
+        std::transform(Hay.begin(), Hay.end(), Hay.begin(), [](unsigned char C) { return char(std::tolower(C)); });
+        std::transform(Needle.begin(), Needle.end(), Needle.begin(), [](unsigned char C) { return char(std::tolower(C)); });
+        return Hay.find(Needle) != std::string::npos;
+    };
+
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Tint(IM_COL32(0x12, 0x12, 0x12, 0xff)));
+    ImGui::BeginChild("ModularLibraryList", ImVec2(0, 230.0f), ImGuiChildFlags_Borders);
+    ImGui::PopStyleColor();
+    std::string           PendingGeneratorId;
+    std::filesystem::path PendingPresetPath;
+    if (Session.LibraryCategory < 3)
+    {
+        const char* Wanted = Categories[Session.LibraryCategory];
+        for (const ModularComponentDescriptor& Desc : QueryModularComponentDescriptors())
+        {
+            if (Desc.Category != Wanted || !MatchesFilter(Desc.Caption + " " + Desc.GeneratorId)) continue;
+            const std::string RowKey = Desc.Caption + "###ModGen:" + Desc.GeneratorId;
+            const bool Clicked = ImGui::Selectable(RowKey.c_str(), State.Document.Modular.GeneratorId == Desc.GeneratorId);
+            RegisterWidget(State, ("ModGen:" + Desc.GeneratorId).c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", Desc.Summary.c_str());
+            if (Clicked) PendingGeneratorId = Desc.GeneratorId;
+        }
+    }
+    else
+    {
+        EnsureModularPresetsScanned(State);
+        if (Session.Presets.empty()) ImGui::TextDisabled("No .solidarc presets found yet — save one above.");
+        for (const ModularPresetEntry& Preset : Session.Presets)
+        {
+            if (!MatchesFilter(Preset.Title + " " + Preset.GeneratorId)) continue;
+            const std::string Sub = Preset.GeneratorId.empty() ? Preset.FilePath.parent_path().filename().string() : Preset.GeneratorId;
+            const std::string RowKey = Preset.Title + "  ·  " + Sub + "###ModPresetRow:" + Preset.FilePath.string();
+            if (ImGui::Selectable(RowKey.c_str())) PendingPresetPath = Preset.FilePath;
+            RegisterWidget(State, ("ModPresetRow:" + Preset.FilePath.string()).c_str());
+        }
+    }
+    ImGui::EndChild();
+    EndCard();
+
+    if (!PendingGeneratorId.empty()) InstantiateModularGenerator(State, PendingGeneratorId);
+    else if (!PendingPresetPath.empty() && OpenDocument(State, PendingPresetPath.string(), false))
+        State.InspectorTab = SketcherInspectorTab::Modular;
+}
+
 // 📝 HTML .inspector-tabs — #070707 pill (34 px, #ffffff08 hairline, padding 3, margin 13 2 16); tabs 10 px, active #292929.
 void DrawInspectorTabs(SketcherWorkspaceStatus& State, SketcherSheet& Sheet)
 {
@@ -20992,15 +21464,40 @@ void DrawInspectorTabs(SketcherWorkspaceStatus& State, SketcherSheet& Sheet)
     Sheet.Box(Bar, SketcherInk(0x070707), 30.0f, SketcherWash(0x08));
     const struct { SketcherInspectorTab Tab; const char* Label; const char* Key; } Tabs[] = {
         { SketcherInspectorTab::Geometry, "Geometry", "InspectorGeometry" }, { SketcherInspectorTab::Transform, "Transform", "InspectorTransform" },
-        { SketcherInspectorTab::Topology, "Topology", "InspectorTopology" }, { SketcherInspectorTab::History, "History", "InspectorHistory" } };
-    constexpr int TabCount = 4;
-    float Words = 0.0f;
-    for (int Index = 0; Index < TabCount; ++Index) Words += Sheet.Measure(Tabs[Index].Label, 10.0f, SketcherWeight::Regular);
-    const float Padding = std::clamp((Bar.Width() - 2.0f - 6.0f - Words - 4.0f * float(TabCount - 1)) / float(TabCount), 8.0f, 32.0f);
-    float Widths[TabCount], Total = 0.0f;
-    for (int Index = 0; Index < TabCount; ++Index) Total += Widths[Index] = Padding + Sheet.Measure(Tabs[Index].Label, 10.0f, SketcherWeight::Regular);
-    const float Gap    = std::max(2.0f, (Bar.Width() - 2.0f - 6.0f - Total) / float(TabCount - 1));
-    float       Cursor = Bar.MinimumX + 1.0f + 3.0f;
+        { SketcherInspectorTab::Topology, "Topology", "InspectorTopology" }, { SketcherInspectorTab::Modular, "Modular", "InspectorModular" },
+        { SketcherInspectorTab::History, "History", "InspectorHistory" } };
+    constexpr int TabCount = 5;
+    // 📝 Five pills must always fit the narrowest docked Inspector column: shrink font first, then padding, then clip per pill.
+    const float InnerWidth = std::max(40.0f, Bar.Width() - 8.0f);
+    const float BaseGap    = 2.0f;
+    float       FontCss    = 10.0f;
+    float       Words[TabCount] = {};
+    float       WordSum    = 0.0f;
+    auto MeasureWords = [&]()
+    {
+        WordSum = 0.0f;
+        for (int Index = 0; Index < TabCount; ++Index) WordSum += Words[Index] = Sheet.Measure(Tabs[Index].Label, FontCss, SketcherWeight::Regular);
+    };
+    MeasureWords();
+    if (WordSum + float(TabCount) * 12.0f + float(TabCount - 1) * BaseGap > InnerWidth)
+    {
+        const float Budget = std::max(10.0f, InnerWidth - float(TabCount - 1) * BaseGap);
+        FontCss = std::clamp(FontCss * Budget / std::max(1.0f, WordSum + float(TabCount) * 8.0f), 6.0f, 10.0f);
+        MeasureWords();
+    }
+    const float Pad = std::clamp((InnerWidth - WordSum - float(TabCount - 1) * BaseGap) / (2.0f * float(TabCount)), 0.5f, 16.0f);
+    float Widths[TabCount] = {};
+    float Total = 0.0f;
+    for (int Index = 0; Index < TabCount; ++Index) Total += Widths[Index] = Words[Index] + 2.0f * Pad;
+    const float Shrink = (Total + float(TabCount - 1) * BaseGap > InnerWidth && Total > 1.0f)
+                       ? std::max(0.1f, (InnerWidth - float(TabCount - 1) * BaseGap) / Total)
+                       : 1.0f;
+    Total = 0.0f;
+    for (int Index = 0; Index < TabCount; ++Index) Total += Widths[Index] *= Shrink;
+    const float Gap = InnerWidth > Total + float(TabCount - 1) * BaseGap
+                    ? BaseGap + (InnerWidth - Total - float(TabCount - 1) * BaseGap) / float(TabCount - 1)
+                    : BaseGap;
+    float       Cursor = Bar.MinimumX + 4.0f;
     const float Height = 10.0f * SketcherStyleTokens::FontScale + 12.0f;
     for (int Index = 0; Index < TabCount; ++Index)
     {
@@ -21008,9 +21505,11 @@ void DrawInspectorTabs(SketcherWorkspaceStatus& State, SketcherSheet& Sheet)
         const SketcherPress Press  = PressSketcherRegion(State.Widgets, Tabs[Index].Key, Button);
         const bool          Active = State.InspectorTab == Tabs[Index].Tab;
         if (Active || Press.HoveredCondition) Sheet.Box(Button, SketcherInk(0x292929), 30.0f);
-        Sheet.Text(Button.MinimumX + 0.5f * Padding, 0.5f * (Button.MinimumY + Button.MaximumY), 10.0f,
+        ImGui::PushClipRect(ImVec2(Button.MinimumX, Button.MinimumY), ImVec2(Button.MaximumX, Button.MaximumY), true);
+        Sheet.Text(Button.MinimumX + std::max(1.0f, 0.5f * (Widths[Index] - Words[Index])), 0.5f * (Button.MinimumY + Button.MaximumY), FontCss,
                    SketcherInk(Active ? 0xeeeeee : Press.HoveredCondition ? 0xffffff : 0x909090),
                    Tabs[Index].Label, Active ? SketcherWeight::Regular : SketcherWeight::Light);
+        ImGui::PopClipRect();
         if (Press.ClickedCondition) State.InspectorTab = Tabs[Index].Tab;
         Cursor += Widths[Index] + Gap;
     }
@@ -21384,6 +21883,9 @@ void DrawInspector(SketcherWorkspaceStatus& State, ImVec2 Position, ImVec2 Size,
         DrawBodyCard(State);
         DrawPickedCard(State);
         DrawHistoryCard(State);
+        break;
+    case SketcherInspectorTab::Modular:
+        DrawModularComponentCards(State);
         break;
     case SketcherInspectorTab::History:
         if (!State.Document.Tree.Modifiers.empty()) DrawModifierStackCard(State);
@@ -23440,6 +23942,13 @@ bool IntakeSketcherDroppedFile(SketcherWorkspaceStatus& State, const std::string
     return true;
 }
 
+const SketcherAppearance& DisplayedSketcherAppearance(const SketcherWorkspaceStatus& State) noexcept
+{
+    if (State.Modular.Preview) return State.Modular.Preview->Appearance;
+    if (State.ParameterDrag.Preview) return State.ParameterDrag.Preview->Appearance;
+    return State.Document.Appearance;
+}
+
 const SketcherScene& DisplayedSketcherScene(const SketcherWorkspaceStatus& State)
 {
     if (State.Bevel.ActiveCondition && State.Bevel.Preview && State.Bevel.Refusal.empty()) return State.Bevel.PreviewScene;
@@ -23450,6 +23959,7 @@ const SketcherScene& DisplayedSketcherScene(const SketcherWorkspaceStatus& State
     if (State.Knife.ActiveCondition && ((State.Knife.Preview && (State.Knife.Refusal.empty() || !State.Knife.Blends.empty())) || State.Knife.RigidCondition)) return State.Knife.PreviewScene;
     if (State.Joint.ActiveCondition && State.Joint.Preview && State.Joint.Refusal.empty()) return State.Joint.PreviewScene;
     if (State.ParameterDrag.Preview) return State.ParameterDrag.PreviewScene;
+    if (State.Modular.Preview) return State.Modular.PreviewScene;
     if (State.Gizmo.DragCondition && (State.Gizmo.Preview || State.Gizmo.RigidCondition) && State.Gizmo.Refusal.empty()) return State.Gizmo.PreviewScene;
     if (State.SketchPoints.DragCondition && State.SketchPoints.Preview && State.SketchPoints.Refusal.empty()) return State.SketchPoints.PreviewScene;
     return State.Scene;
@@ -23504,10 +24014,11 @@ SketcherSceneStates DisplayedSketcherStates(const SketcherWorkspaceStatus& State
                                : &Scene == &State.Sweep.PreviewScene ? ComposeSketcherStates(Scene, State.Sweep.Preview->Selection, 0)
                                : &Scene == &State.Joint.PreviewScene ? ComposeSketcherStates(Scene, State.Joint.Preview->Selection, 0)
                                : &Scene == &State.ParameterDrag.PreviewScene ? ComposeSketcherStates(Scene, State.ParameterDrag.Preview->Selection, 0)
+                               : &Scene == &State.Modular.PreviewScene ? ComposeSketcherStates(Scene, State.Modular.Preview->Selection, 0)
                                : &Scene == &State.Gizmo.PreviewScene ? ComposeSketcherStates(Scene, State.Gizmo.Preview ? State.Gizmo.Preview->Selection : State.Document.Selection, 0)
                                                                       : ComposeSketcherStates(Scene, State.Document.Selection, State.ViewportHovered ? State.HoverIdentity : 0);
     // 📝 Matcap layers ride in bits 8 … 15 of each face word (SketcherSurface.slang).
-    const std::vector<uint32_t> Layers = ComposeSketcherMatcapLayers(Scene, State.Document.Appearance, State.Matcaps.Library);
+    const std::vector<uint32_t> Layers = ComposeSketcherMatcapLayers(Scene, DisplayedSketcherAppearance(State), State.Matcaps.Library);
     for (size_t Index = 0; Index < States.Faces.size() && Index < Layers.size(); ++Index) States.Faces[Index] |= Layers[Index];
     // 📝 Sheet faces carry StateSheetFace (bit 16) so a section never caps an open panel.
     if (State.Style.SectionEnabled)

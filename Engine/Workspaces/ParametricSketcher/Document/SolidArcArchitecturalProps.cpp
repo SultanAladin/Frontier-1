@@ -84,13 +84,14 @@ void BuildModularStair(SolidArcCadAccumulator& Rec)
             "Stair.Tread");
         Rec.LabelAndStyleBody(TreadKey, "Tread" + std::to_string(Step + 1), SketcherStudioMatcap, "Treads");
 
-        if (ClosedRisers && Step > 0)
+        if (ClosedRisers)
         {
-            const double RiserLowZ = double(Step) * Riser - 0.25 * TreadThick;
+            const double RiserLowZ = Step == 0 ? 0.0 : double(Step) * Riser - 0.25 * TreadThick;
             const double RiserTopZ = ZTop - TreadThick + ContactSink;
+            const double RiserY    = Step == 0 ? 0.5 * RiserThick : double(Step) * Going - 0.5 * RiserThick;
             const double InnerW    = (StringerStyle == 0 || StringerStyle == 1) ? Width - 2.0 * StringerThick : Width;
             const std::string RiserKey = Rec.ExtrudeCenteredRect(
-                ConstructBasisXY({ 0.0, double(Step) * Going - 0.5 * RiserThick, RiserLowZ }),
+                ConstructBasisXY({ 0.0, RiserY, RiserLowZ }),
                 0.0,
                 0.0,
                 InnerW,

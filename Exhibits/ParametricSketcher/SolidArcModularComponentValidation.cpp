@@ -104,7 +104,7 @@ bool RenderDocumentViewToBuffer(
     Style.GridEnabled     = true;
     Style.EdgesEnabled    = true;
     Style.SurfacesEnabled = true;
-    Style.EdgeStroke      = 1.35f;
+    Style.EdgeStroke      = 0.85f;
 
     VkCommandBuffer Cmd = Device.BeginSingleTimeCommands();
     Raster.Record(Cmd, Basis, Style, true, static_cast<int>(WidthPx / 2u), static_cast<int>(HeightPx / 2u));
@@ -338,7 +338,7 @@ int main()
         std::vector<uint32_t> FactoryHero {};
         uint32_t Hits = 0u;
         if (!VerifyCondition(RenderDocumentViewToBuffer(Device, Raster, FactoryDoc, FactoryScene, Matcaps,
-                             -0.95, 0.34, 0.92, 960u, 600u, FactoryHero, Hits) && Hits > 4000u,
+                             -0.95, 0.34, 1.02, 960u, 600u, FactoryHero, Hits) && Hits > 4000u,
                              "Render factory stair hero")) return 1;
         if (!VerifyCondition(WriteSketcherPng((ImageDir / "ModularStair_Factory_Hero.png").string(), 960u, 600u, FactoryHero.data()),
                              "Write ModularStair_Factory_Hero.png")) return 1;
@@ -403,7 +403,7 @@ int main()
 
         std::vector<uint32_t> RailedHero {};
         if (!VerifyCondition(RenderDocumentViewToBuffer(Device, Raster, FactoryDoc, RailedScene, Matcaps,
-                             -0.95, 0.34, 0.92, 960u, 600u, RailedHero, Hits), "Render railed stair hero")) return 1;
+                             -0.95, 0.34, 1.02, 960u, 600u, RailedHero, Hits), "Render railed stair hero")) return 1;
         if (!VerifyCondition(WriteSketcherPng((ImageDir / "ModularStair_RailedSawtooth_Hero.png").string(), 960u, 600u, RailedHero.data()),
                              "Write ModularStair_RailedSawtooth_Hero.png")) return 1;
 
@@ -445,7 +445,7 @@ int main()
         const SketcherScene MonoScene = BuildSketcherScene(MonoDoc);
         std::vector<uint32_t> MonoHero {};
         if (!VerifyCondition(RenderDocumentViewToBuffer(Device, Raster, MonoDoc, MonoScene, Matcaps,
-                             -1.05, 0.30, 0.92, 960u, 600u, MonoHero, Hits), "Render mono-spine stair hero")) return 1;
+                             -1.05, 0.30, 1.02, 960u, 600u, MonoHero, Hits), "Render mono-spine stair hero")) return 1;
         if (!VerifyCondition(WriteSketcherPng((ImageDir / "ModularStair_MonoSpineOpen_Hero.png").string(), 960u, 600u, MonoHero.data()),
                              "Write ModularStair_MonoSpineOpen_Hero.png")) return 1;
         if (!VerifyCondition(SaveModularComponentPreset(MonoDoc, PresetRoot / "Architecture" / "OpenMonoSpineStair.solidarc", Diag),
@@ -544,7 +544,7 @@ int main()
                 std::vector<uint32_t> TilePixels {};
                 uint32_t Hits = 0u;
                 if (!VerifyCondition(RenderDocumentViewToBuffer(Device, Raster, Doc, Scene, Matcaps,
-                                     Desc.OrbitYawRadians, Desc.OrbitPitchRadians, 0.94, TileW, TileH, TilePixels, Hits) && Hits > 500u,
+                                     Desc.OrbitYawRadians, Desc.OrbitPitchRadians, 1.08, TileW, TileH, TilePixels, Hits) && Hits > 500u,
                                      "Render generator preview tile")) return 1;
 
                 auto& Sheet = Arch ? ArchSheet : ShopSheet;

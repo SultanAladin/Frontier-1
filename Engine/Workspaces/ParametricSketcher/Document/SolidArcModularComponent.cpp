@@ -66,9 +66,23 @@ namespace
 [[nodiscard]] std::string UnquoteTomlString(std::string_view Text)
 {
     const std::string Trimmed = TrimAscii(Text);
-    if (Trimmed.size() >= 2u && Trimmed.front() == '"' && Trimmed.back() == '"')
-        return Trimmed.substr(1u, Trimmed.size() - 2u);
-    return {};
+    if (Trimmed.size() < 2u) return {};
+    const char Quote = Trimmed.front();
+    if ((Quote != '\'' && Quote != '"') || Trimmed.back() != Quote) return {};
+    const std::string_view Body(Trimmed.data() + 1u, Trimmed.size() - 2u);
+    if (Quote == '\'') return std::string(Body);                                             // TOML literal string (no escapes)
+    std::string Decoded;
+    Decoded.reserve(Body.size());
+    for (size_t Index = 0u; Index < Body.size(); ++Index)
+    {
+        if (Body[Index] == '\\' && Index + 1u < Body.size())
+        {
+            const char Next = Body[++Index];
+            Decoded.push_back(Next == 'n' ? '\n' : Next == 't' ? '\t' : Next);
+        }
+        else Decoded.push_back(Body[Index]);
+    }
+    return Decoded;
 }
 
 } // namespace
@@ -567,7 +581,7 @@ std::vector<ModularPresetEntry> EnumerateModularComponentPresets(
         std::string Section;
         std::string Line;
         size_t      ScannedLines = 0u;
-        while (ScannedLines++ < 4096u && std::getline(Stream, Line))
+        while (ScannedLines++ < 65536u && std::getline(Stream, Line))
         {
             if (Line.find("FRONTIER_BINARY_BOUNDARY") != std::string::npos) break;
             const std::string Trimmed = TrimAscii(Line);

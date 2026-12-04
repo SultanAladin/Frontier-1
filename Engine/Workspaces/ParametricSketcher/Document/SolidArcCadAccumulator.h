@@ -153,7 +153,7 @@ struct SolidArcCadAccumulator
         Document.Selection        = {};
         Document.Selection.Bodies = { BodyKey };
         const SketcherCommandOutcome Out = AssignSketcherMatcap(Document, MatcapName);
-        if (!Out.AcceptedCondition && Out.Refusal.find("already shows") == std::string::npos)
+        if (!Out.AcceptedCondition && Out.Refusal.find("already show") == std::string::npos)
         {
             HealthyCondition = false;
             Diagnostic       = "AssignSketcherMatcap(" + CaptionText + ", " + MatcapName + "): " + Out.Refusal;

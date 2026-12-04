@@ -965,6 +965,8 @@ std::vector<ModularComponentDescriptor> QueryWorkshopPropDescriptors()
             ConstructSrgbColourChannel("ChromeTrim", "Anodized Pulls", 0.78f, 0.80f, 0.83f, 0.95f, 0.18f),
             ConstructSrgbColourChannel("Rubber", "Casters & Top Mat", 0.08f, 0.08f, 0.09f, 0.0f, 0.85f),
         };
+        D.OrbitYawRadians   = 0.85;
+        D.OrbitPitchRadians = 0.30;
         Out.push_back(std::move(D));
     }
 
@@ -999,6 +1001,8 @@ std::vector<ModularComponentDescriptor> QueryWorkshopPropDescriptors()
             ConstructSrgbColourChannel("ChromeTrim", "Chrome Hardware", 0.80f, 0.82f, 0.85f, 0.95f, 0.16f),
             ConstructSrgbColourChannel("EmissiveDiffuser", "LED Task Diffuser", 0.95f, 0.96f, 0.98f, 0.0f, 0.30f, 2.5f),
         };
+                D.OrbitYawRadians   = 0.80;
+        D.OrbitPitchRadians = 0.30;
         Out.push_back(std::move(D));
     }
 
@@ -1022,6 +1026,8 @@ std::vector<ModularComponentDescriptor> QueryWorkshopPropDescriptors()
             ConstructSrgbColourChannel("TyreRubber", "Slick Rubber", 0.07f, 0.07f, 0.08f, 0.0f, 0.78f),
             ConstructSrgbColourChannel("RimAlloy", "Forged Alloy Rims", 0.72f, 0.74f, 0.78f, 0.95f, 0.20f),
         };
+                D.OrbitYawRadians   = 0.80;
+        D.OrbitPitchRadians = 0.30;
         Out.push_back(std::move(D));
     }
 
@@ -1050,6 +1056,8 @@ std::vector<ModularComponentDescriptor> QueryWorkshopPropDescriptors()
             ConstructSrgbColourChannel("Rubber", "Corner Wheels", 0.07f, 0.07f, 0.08f, 0.0f, 0.85f),
             ConstructSrgbColourChannel("ChromeTrim", "Caster Forks", 0.78f, 0.80f, 0.83f, 0.95f, 0.18f),
         };
+        D.OrbitYawRadians   = 0.85;
+        D.OrbitPitchRadians = 0.30;
         Out.push_back(std::move(D));
     }
 
@@ -1073,6 +1081,8 @@ std::vector<ModularComponentDescriptor> QueryWorkshopPropDescriptors()
             ConstructSrgbColourChannel("Blades", "Airfoil Blades", 0.22f, 0.25f, 0.30f, 0.80f, 0.25f),
             ConstructSrgbColourChannel("Stand", "Stand & Wire Guard", 0.70f, 0.73f, 0.77f, 0.95f, 0.20f),
         };
+                D.OrbitYawRadians   = -1.10;
+        D.OrbitPitchRadians = 0.30;
         Out.push_back(std::move(D));
     }
 
@@ -1093,6 +1103,8 @@ std::vector<ModularComponentDescriptor> QueryWorkshopPropDescriptors()
             ConstructSrgbColourChannel("Chords", "Main Chords", 0.78f, 0.80f, 0.83f, 0.92f, 0.22f),
             ConstructSrgbColourChannel("Lacing", "Web Lacing", 0.66f, 0.69f, 0.73f, 0.90f, 0.28f),
         };
+                D.OrbitYawRadians   = -0.85;
+        D.OrbitPitchRadians = 0.30;
         Out.push_back(std::move(D));
     }
 
@@ -1117,6 +1129,8 @@ std::vector<ModularComponentDescriptor> QueryWorkshopPropDescriptors()
             ConstructSrgbColourChannel("MotorMetal", "Motor & Skid", 0.17f, 0.19f, 0.22f, 0.75f, 0.35f),
             ConstructSrgbColourChannel("GasBottlePaint", "Shielding Gas Bottle", 0.22f, 0.52f, 0.80f, 0.35f, 0.30f),
         };
+                D.OrbitYawRadians   = 0.65;
+        D.OrbitPitchRadians = 0.30;
         Out.push_back(std::move(D));
     }
 
@@ -1141,6 +1155,8 @@ std::vector<ModularComponentDescriptor> QueryWorkshopPropDescriptors()
             ConstructSrgbColourChannel("SafetyYellow", "Carriages & Ramps", 0.95f, 0.74f, 0.08f, 0.30f, 0.34f),
             ConstructSrgbColourChannel("JackRed", "Cross Jack", 0.72f, 0.09f, 0.10f, 0.30f, 0.28f),
         };
+                D.OrbitYawRadians   = -2.30;
+        D.OrbitPitchRadians = 0.30;
         Out.push_back(std::move(D));
     }
 

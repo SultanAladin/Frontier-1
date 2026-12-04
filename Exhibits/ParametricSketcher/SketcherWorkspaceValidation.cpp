@@ -14,6 +14,8 @@
 #include "Engine/Input/InputExtension.h"
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherDocument.h"
 #include "Engine/Workspaces/ParametricSketcher/Document/SketcherImagePlane.h"
+#include "Engine/Workspaces/ParametricSketcher/Document/SolidArcModularComponent.h"
+#include "Exhibits/SoftwareCanvasRasterizer.h"
 #include "Engine/Workspaces/ParametricSketcher/Interface/SketcherIcons.h"
 #include "Engine/Workspaces/ParametricSketcher/Interface/SketcherProjectBrowser.h"
 #include "Engine/Workspaces/ParametricSketcher/Interface/SketcherStyleSheet.h"
@@ -850,18 +852,23 @@ int main()
                 StrictFilterOk = (BlendsDiag.VisibleSolidArcs == 0u);
             }
 
-            // Navigate into Vehicles, verify all 3 .solidarc files appear and render in MatCap+B&W and B&W CAD
+            // Navigate into Vehicles, verify every on-disk .solidarc file appears and renders (budget: 4 thumbnails/frame)
+            size_t ExpectedVehicleSolidArcs = 0u;
+            for (const auto& Entry : std::filesystem::directory_iterator(VehiclesDir))
+                if (Entry.is_regular_file() && Entry.path().extension() == ".solidarc") ++ExpectedVehicleSolidArcs;
             (void)NavigateSketcherProjectBrowser(State, VehiclesDir);
             ConfigureSketcherBrowserPreviewStyle(State, SketcherCadPreviewStyle::MatcapOverlay);
-            for (int F = 0; F < 2; ++F)
+            SketcherBrowserDiagnostic VehDiag {};
+            for (int F = 0; F < 16; ++F)
             {
                 ImGui::NewFrame();
                 Host.BeginFrame(1.0 / 60.0);
                 Dock.PresentWindowImGuiPanes(Components::HostWindowToken{ 0u });
                 Host.EndFrame(1.0 / 60.0, true, true);
                 ImGui::Render();
+                VehDiag = InspectSketcherProjectBrowser(State);
+                if (VehDiag.VisibleSolidArcs >= ExpectedVehicleSolidArcs && VehDiag.RenderedPreviews >= ExpectedVehicleSolidArcs) break;
             }
-            const SketcherBrowserDiagnostic VehDiag = InspectSketcherProjectBrowser(State);
 
             std::vector<uint8_t> MatcapBwRgba {}, PureBwRgba {}, PureMatcapRgba {};
             const std::filesystem::path EgoistPath = VehiclesDir / "Egoist.solidarc";
@@ -878,7 +885,7 @@ int main()
 
             if (!VerifyCheck(FolderPreviewOk, "Project folder containing .solidarc renders live CAD preview") ||
                 !VerifyCheck(StrictFilterOk, "Browser hides non-.solidarc files (.blend/etc.) while allowing folder navigation") ||
-                !VerifyCheck(VehDiag.VisibleSolidArcs >= 3u && VehDiag.RenderedPreviews >= 3u, "Vehicles directory lists & previews all .solidarc files") ||
+                !VerifyCheck(ExpectedVehicleSolidArcs >= 1u && VehDiag.VisibleSolidArcs >= ExpectedVehicleSolidArcs && VehDiag.RenderedPreviews >= ExpectedVehicleSolidArcs, "Vehicles directory lists & previews all .solidarc files") ||
                 !VerifyCheck(RenderOk, "CAD preview renderer produces distinct MatCap+B&W, B&W CAD, and MatCap outputs") ||
                 !VerifyCheck(SelectOpenOk, "Activating a .solidarc file opens it into SolidArc and closes the browser"))
             {
@@ -1041,6 +1048,150 @@ int main()
             Host.Finalize();
             Dock.Finalize();
             ImGui::DestroyContext(Gui);
+            return 1;
+        }
+        ++Passed;
+    }
+
+    // 11. Modular procedural component Inspector: tab click, generator instantiate, gated toggle + undo, colour channels & UI captures
+    {
+        auto& State = Host.AccessState();
+        auto StepModFrame = [&](auto&& InjectBeforeNewFrame)
+        {
+            InjectBeforeNewFrame();
+            ImGui::NewFrame();
+            Host.BeginFrame(1.0 / 60.0);
+            Dock.PresentWindowImGuiPanes(Components::HostWindowToken{ 0u });
+            Host.EndFrame(1.0 / 60.0, true, true);
+            ImGui::Render();
+        };
+
+        auto ClickWidget = [&](const std::string& Key) -> bool
+        {
+            for (int Attempt = 0; Attempt < 30; ++Attempt)
+            {
+                const ImVec4* Rect = State.Widgets.Find(Key);
+                if (Rect && !State.Widgets.ClippedCondition(Key) && State.Widgets.SettledCondition(Key))
+                {
+                    const float X = 0.5f * (Rect->x + Rect->z);
+                    const float Y = 0.5f * (Rect->y + Rect->w);
+                    StepModFrame([&]() { Io.AddMousePosEvent(X, Y); });
+                    StepModFrame([&]() { Io.AddMouseButtonEvent(ImGuiMouseButton_Left, true); });
+                    StepModFrame([&]() { Io.AddMouseButtonEvent(ImGuiMouseButton_Left, false); });
+                    StepModFrame([]() {});
+                    return true;
+                }
+                if (Rect) State.Widgets.RequestReveal(Key);
+                StepModFrame([]() {});
+            }
+            return false;
+        };
+
+        State.InspectorTab = SketcherInspectorTab::Geometry;
+        StepModFrame([]() {});
+        const char* TabKeys[5] = { "InspectorGeometry", "InspectorTransform", "InspectorTopology", "InspectorModular", "InspectorHistory" };
+        bool AllTabsFit = true;
+        float PrevRight = -1.0f;
+        for (const char* TabKey : TabKeys)
+        {
+            const ImVec4* R = State.Widgets.Find(TabKey);
+            if (!R || R->x < PrevRight - 0.01f || R->z > 1440.0f || R->z <= R->x) AllTabsFit = false;
+            else PrevRight = R->z;
+        }
+        const bool ClickMod1 = ClickWidget("InspectorModular") && State.InspectorTab == SketcherInspectorTab::Modular;
+        const bool ClickHist = ClickWidget("InspectorHistory") && State.InspectorTab == SketcherInspectorTab::History;
+        const bool ClickMod2 = ClickWidget("InspectorModular") && State.InspectorTab == SketcherInspectorTab::Modular;
+        const bool TabClicked = AllTabsFit && ClickMod1 && ClickHist && ClickMod2;
+
+        const bool WorkshopTab = ClickWidget("ModCat1") && State.Modular.LibraryCategory == 1;
+        const bool BuiltChest  = ClickWidget("ModGen:Workshop.ToolChest") &&
+                                 State.Document.Modular.ActiveCondition &&
+                                 State.Document.Modular.GeneratorId == "Workshop.ToolChest" &&
+                                 State.Document.Summary.SoundCondition &&
+                                 State.Document.Appearance.ColourChannels.size() == 4u;
+
+        StepModFrame([]() {});
+        const bool ControlsVisible = State.Widgets.Find("ModScalar:Width") != nullptr &&
+                                     State.Widgets.Find("ModScalar:DrawerRows") != nullptr &&
+                                     State.Widgets.Find("ModToggle:DoubleBank") != nullptr &&
+                                     State.Widgets.Find("ModToggle:TopHutchEnabled") != nullptr;
+        // Gated: HutchRows must be hidden until TopHutchEnabled is toggled on; BankSplitRatio visible only while DoubleBank is on.
+        const bool HutchGatedInitially = State.Widgets.Find("ModScalar:HutchRows") == nullptr;
+        const bool SplitVisibleInitially = State.Widgets.Find("ModScalar:BankSplitRatio") != nullptr;
+
+        const uint64_t RevBeforeToggle = State.Document.Revision;
+        const size_t BodiesDoubleBank  = State.Document.Summary.Bodies.size();
+        const bool ToggledSingleBank   = ClickWidget("ModToggle:DoubleBank") &&
+                                         State.Document.Modular.QueryReading("DoubleBank", 1.0) < 0.5 &&
+                                         State.Document.Revision > RevBeforeToggle &&
+                                         State.Document.Summary.Bodies.size() < BodiesDoubleBank;
+        StepModFrame([]() {});
+        const bool SplitHiddenWhenSingle = State.Widgets.Find("ModScalar:BankSplitRatio") == nullptr;
+
+        // Ctrl+Z restores DoubleBank = true
+        StepModFrame([&]()
+        {
+            Io.AddKeyEvent(ImGuiMod_Ctrl, true);
+            Io.AddKeyEvent(ImGuiKey_Z, true);
+        });
+        StepModFrame([&]()
+        {
+            Io.AddKeyEvent(ImGuiKey_Z, false);
+            Io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        });
+        RefreshSketcherScene(State, false);
+        const bool UndoRestoredBank = State.Document.Modular.QueryReading("DoubleBank", 1.0) >= 0.5 &&
+                                      State.Document.Summary.Bodies.size() == BodiesDoubleBank;
+
+        // Scroll back to top so Modular Parameters + Colour Channels are captured in the Inspector proof frame.
+        State.Widgets.RequestReveal("ModScalar:Width");
+        for (int Tick = 0; Tick < 6; ++Tick) StepModFrame([]() {});
+        const bool ColourUiPresent = State.Widgets.Find("ModColour:PaintBody") != nullptr &&
+                                     State.Widgets.Find("ModMetal:ChromeTrim") != nullptr;
+
+        const std::filesystem::path UiDir = RepoRoot / "Exhibits/Images/SolidArcModularComponents";
+        Exhibits::SoftwareRasterCanvas Canvas(1440u, 900u, { 16u, 17u, 20u, 255u });
+        Canvas.RasterizeImGuiBatches(ImGui::GetDrawData());
+        const bool WroteChestPng = Canvas.WritePngFile(UiDir / "ModularInspector_ToolChest_UI.png");
+
+        State.Widgets.RequestReveal("ModCat1");
+        for (int Tick = 0; Tick < 8; ++Tick) StepModFrame([]() {});
+        Exhibits::SoftwareRasterCanvas LibraryCanvas(1440u, 900u, { 16u, 17u, 20u, 255u });
+        LibraryCanvas.RasterizeImGuiBatches(ImGui::GetDrawData());
+        const bool WroteLibraryPng = LibraryCanvas.WritePngFile(UiDir / "ModularInspector_Library_UI.png");
+
+        // Switch to Architecture → Modular Stair (dual-gated nested railing + stringer rules)
+        const bool BuiltStair = ClickWidget("ModCat0") && ClickWidget("ModGen:Architectural.Stair") &&
+                                State.Document.Modular.GeneratorId == "Architectural.Stair" &&
+                                State.Document.Summary.SoundCondition;
+        State.Widgets.RequestReveal("ModScalar:StepCount");
+        for (int Tick = 0; Tick < 6; ++Tick) StepModFrame([]() {});
+        Exhibits::SoftwareRasterCanvas StairCanvas(1440u, 900u, { 16u, 17u, 20u, 255u });
+        StairCanvas.RasterizeImGuiBatches(ImGui::GetDrawData());
+        const bool WroteStairPng = StairCanvas.WritePngFile(UiDir / "ModularInspector_Stair_UI.png");
+
+        // Live preview routing: DisplayedSketcherScene / DisplayedSketcherAppearance follow staged modular preview.
+        State.Modular.Preview = std::make_unique<SketcherDocument>(CloneSketcherDocument(State.Document));
+        State.Modular.Preview->Appearance.ColourChannels.front().Emissive = 5.0f;
+        State.Modular.PreviewScene = State.Scene;
+        const bool PreviewRouted = &DisplayedSketcherScene(State) == &State.Modular.PreviewScene &&
+                                   DisplayedSketcherAppearance(State).ColourChannels.front().Emissive == 5.0f;
+        State.Modular.Preview.reset();
+        const bool PreviewCleared = &DisplayedSketcherScene(State) == &State.Scene;
+
+        if (!VerifyCheck(TabClicked, "Clicking 5th Inspector tab opens Modular panel") ||
+            !VerifyCheck(WorkshopTab && BuiltChest, "Workshop.ToolChest instantiates from Component Library") ||
+            !VerifyCheck(ControlsVisible && HutchGatedInitially && SplitVisibleInitially, "Modular scalar/count/toggle widgets register and obey visibility gate") ||
+            !VerifyCheck(ToggledSingleBank && SplitHiddenWhenSingle, "DoubleBank toggle re-authors ToolChest and hides BankSplitRatio") ||
+            !VerifyCheck(UndoRestoredBank, "Ctrl+Z restores modular reading and body count") ||
+            !VerifyCheck(BuiltStair && ColourUiPresent && WroteChestPng && WroteLibraryPng && WroteStairPng, "Colour channel UI + Inspector PNG captures written") ||
+            !VerifyCheck(PreviewRouted && PreviewCleared, "Staged modular preview routes scene + colour appearance"))
+        {
+            Host.Finalize();
+            Dock.Finalize();
+            TypographyRepository::AssignCurrent(nullptr);
+            ImGui::DestroyContext(Gui);
+            if (HasVulkan) Device.TeardownInterchange();
             return 1;
         }
         ++Passed;

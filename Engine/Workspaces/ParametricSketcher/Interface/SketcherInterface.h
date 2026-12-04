@@ -545,6 +545,7 @@ enum class SketcherInspectorTab : uint8_t
     Transform = 1,                                                                           // Bounds and move / rotate / scale
     Topology  = 2,                                                                           // Body audit, picked figures, history
     History   = 3,                                                                           // Construction history (feature steps), the step card
+    Modular   = 4,                                                                           // Modular procedural component library, gated controls & colour channels
 };
 
 enum class SketcherSweepVerb : uint8_t
@@ -842,6 +843,25 @@ struct SketcherParameterDrag
     int                               Stagings     = 0;                                      // [-] - Previews built (script evidence)
 };
 
+// 📝 Modular Inspector tab session: library category/filter, saved .solidarc presets, throttled live slider re-authoring.
+struct SketcherModularSession
+{
+    int                               LibraryCategory  = 0;                                    // [-]   - 0 Architecture · 1 Workshop · 2 Production · 3 Saved presets
+    std::array<char, 128>             FilterText       = {};                                   // [-]   - Case-insensitive name filter
+    std::array<char, 128>             PresetNameText   = {};                                   // [-]   - Save / capture preset title
+    std::string                       DragKey          = {};                                   // [-]   - Control key currently dragged
+    double                            DragReading      = 0.0;                                  // [unit]- Staged reading during drag
+    double                            LastStagingClock = -1.0e9;                               // [s]   - ImGui time of last staged rebuild
+    std::unique_ptr<SketcherDocument> Preview          = {};                                   // [-]   - Staged re-authored document
+    SketcherScene                     PreviewScene     = {};                                   // [-]   - Display arrays of staged document
+    int                               Stagings         = 0;                                    // [-]   - Previews built (script evidence)
+    std::vector<ModularPresetEntry>   Presets          = {};                                   // [-]   - Discovered .solidarc component presets
+    bool                              PresetsScanned   = false;                                // [-]   - Library directory scanned
+    std::string                       EditingChannelKey = {};                                  // [-]   - Colour channel name under active edit
+    SketcherColourChannel             BeforeChannelEdit = {};                                  // [-]   - Pre-edit colour channel for single-entry undo
+    bool                              ChannelEditDirty  = false;                               // [-]   - Channel mutated during active widget edit
+};
+
 // 📝 What the gizmo acts on, chosen from the selection: faces (mode 3 with faces picked) → face operations; bodies →
 //    Transform steps; sketches (loft sections, picked in mode 1 / 2 / 5 or Shift-clicked in the outliner) → plane moves.
 enum class SketcherGizmoTarget : uint8_t
@@ -1064,6 +1084,7 @@ struct SketcherWorkspaceStatus
     SketcherJointSession                  Joint          = {};                               // [-]   - Alt+J: joint card, origin glyphs, preview
     SketcherExchangeSession               Exchange       = {};                               // [-]   - Import… / Export…: STEP and STL files
     SketcherParameterDrag                 ParameterDrag  = {};                               // [-]   - Step card: dragged joint value
+    SketcherModularSession                Modular        = {};                               // [-]   - Modular component library, live drag & preset session
     bool                                  CombsEnabled   = true;                             // [-]   - Curvature combs on selected curves
     int                                   LoftContinuity = 0;                                // [-]   - Next loft: 0 G0 · 1 G1 · 2 G2 to the panel it meets
     SketcherInspectorTab                  InspectorTab   = SketcherInspectorTab::Geometry; // [-]   - Inspector tab shown
@@ -1193,6 +1214,7 @@ void RefreshSketcherMatcaps(SketcherWorkspaceStatus& State);
 [[nodiscard]] const SketcherScene& DisplayedSketcherScene(const SketcherWorkspaceStatus& State);
 
 // Per-face / per-edge state words for the displayed scene (selection, active operand, hover).
+[[nodiscard]] const SketcherAppearance& DisplayedSketcherAppearance(const SketcherWorkspaceStatus& State) noexcept;
 [[nodiscard]] SketcherSceneStates DisplayedSketcherStates(const SketcherWorkspaceStatus& State);
 
 // Split-viewport pane count (1, 2, 3, or 4), layout switcher, and GPU raster pane descriptor list.

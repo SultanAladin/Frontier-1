@@ -413,7 +413,7 @@ void SketcherWorkspaceHost::RenderViewportTarget()
         const Clock::time_point StateStart = Clock::now();
         const auto States = Sketcher::DisplayedSketcherStates(State);
         Rasterizer.AssignStates(States.Faces, States.Edges);
-        Rasterizer.AssignColourChannels(Sketcher::ComposeSketcherColourChannelBlocks(State.Document.Appearance));
+        Rasterizer.AssignColourChannels(Sketcher::ComposeSketcherColourChannelBlocks(Sketcher::DisplayedSketcherAppearance(State)));
         State.Profile.StateUploadMs = ElapsedMs(StateStart);
         State.Style.EdgeStroke = State.Options.EdgeStroke;
 

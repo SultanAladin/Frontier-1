@@ -675,10 +675,12 @@ uint32_t SketcherColourChannelSlot(const SketcherAppearance& Appearance, const s
 
 SketcherColourChannelBlock PackSketcherColourChannelBlock(const SketcherColourChannel& Channel) noexcept
 {
+    // 📝 The Sketcher viewport renders into display-referred R8G8B8A8_UNORM with an UNORM (non-sRGB) matcap atlas,
+    //    so analytic Studio & matcap recolouring multiply in display space. Documents keep true linear-sRGB storage.
     SketcherColourChannelBlock Block {};
-    Block.RgbMetallic[0]       = std::clamp(Channel.LinearRgb[0], 0.0f, 1.0f);
-    Block.RgbMetallic[1]       = std::clamp(Channel.LinearRgb[1], 0.0f, 1.0f);
-    Block.RgbMetallic[2]       = std::clamp(Channel.LinearRgb[2], 0.0f, 1.0f);
+    Block.RgbMetallic[0]       = ConvertLinearToSrgb(Channel.LinearRgb[0]);
+    Block.RgbMetallic[1]       = ConvertLinearToSrgb(Channel.LinearRgb[1]);
+    Block.RgbMetallic[2]       = ConvertLinearToSrgb(Channel.LinearRgb[2]);
     Block.RgbMetallic[3]       = std::clamp(Channel.Metallic, 0.0f, 1.0f);
     Block.RoughnessEmissive[0] = std::clamp(Channel.Roughness, 0.0f, 1.0f);
     Block.RoughnessEmissive[1] = std::max(0.0f, Channel.Emissive);

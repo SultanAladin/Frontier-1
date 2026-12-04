@@ -1074,6 +1074,10 @@ void RefreshPlacesDrives(SketcherProjectBrowserSession& Session, const SketcherW
     {
         PushPlace("Vehicles", LibraryRoot / "Vehicles", IconSymbol::SketcherSurface, false);
     }
+    if (Fs::is_directory(LibraryRoot / "ModularComponents", Ec))
+    {
+        PushPlace("Modular Components", LibraryRoot / "ModularComponents", IconSymbol::SketcherLayers, false);
+    }
     if (!Workspace.DocumentPath.empty())
     {
         const Fs::path DocParent = Fs::path(Workspace.DocumentPath).parent_path();
