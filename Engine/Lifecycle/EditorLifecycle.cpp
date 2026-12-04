@@ -4961,7 +4961,7 @@ bool EditorLifecycle::QueryRequiresContinuousRefresh() noexcept
         if (FractureWorkspaceHostPtr)
         {
             const auto& Session = FractureWorkspaceHostPtr->InspectSession();
-            if ((Session.ExecutionPhase != Workspaces::Fracture::ExecutionStripPhase::Edit && Session.Playing) ||
+            if ((Session.ExecutionPhase != Frontier::ExecutionStripPhase::Edit && Session.Playing) ||
                 (Session.DiagnosticsSession.Visible && !Session.DiagnosticsSession.Paused))
             {
                 return true;
