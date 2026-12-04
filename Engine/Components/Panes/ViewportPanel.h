@@ -227,6 +227,7 @@ public:
     using NavigationCallback          = std::function<void(ViewportNavigationDirective)>;
     using ConstructCanvasDropCallback = std::function<void(int32_t TemplateIndex, int32_t PresetIndex, Point2D CanvasLogicalPos)>;
     using ConstructApplyCallback      = std::function<void(std::string_view RegistryKey, std::string_view CustomTitle)>;
+    using WorkspaceSwitchCallback     = std::function<void(uint32_t WorkspaceIndex)>;
 
     ViewportPanel() noexcept;
     ~ViewportPanel() noexcept;
@@ -254,6 +255,7 @@ public:
     [[nodiscard]] const PhysicsTelemetryReading& QueryLastPhysicsTelemetry() const noexcept { return LastPhysicsTelemetry; }
     void ConfigureProbeReadoutText(std::string_view ReadoutText);
     void ConfigureSceneTitle(std::string_view Title);
+    void ConfigureWorkspaceSwitchCallback(WorkspaceSwitchCallback Callback);
     void ConfigureExecutionMode(ViewportExecutionMode Mode, bool Paused = false) noexcept;
     void TogglePlayPause() noexcept;
     void RequestSimulationStep() noexcept { StepRequested = true; }
@@ -276,7 +278,7 @@ public:
     void Render(
         PixelSpace&             Surface,
         Rectangle2D             Bounds,
-        const PaneInputReading& Input,
+        const PaneInputReading& IncomingInput,
         double                  Δt,
         PixelSpace*             OverlaySurface = nullptr);
 
@@ -292,6 +294,7 @@ public:
     [[nodiscard]] ConstructCategoryRail          QueryConstructRail() const noexcept { return ConstructRail; }
     [[nodiscard]] ConstructModalStage            QueryConstructStage() const noexcept { return ConstructStage; }
     [[nodiscard]] bool                           QueryProjectionDropdownOpen() const noexcept;
+    [[nodiscard]] bool                           QueryWorkspaceDropdownOpen() const noexcept { return WorkspaceDropdownOpen; }
     [[nodiscard]] ViewportProjectionPreset       QueryPrimaryProjection() const noexcept;
     [[nodiscard]] ViewportProjectionPreset       QuerySecondaryProjection() const noexcept;
     [[nodiscard]] uint32_t                       QueryActivePaneIndex() const noexcept;
@@ -343,6 +346,9 @@ private:
     Rectangle2D                RenderMenuButtonBounds      {};                                        // [px]  - Header Render menu button bounds
     bool                       ConstructSheetOpen      = false;                                   // [-]   - Construct dialog open
     bool                       ProjectionDropdownOpen  = false;                                   // [-]   - Projection selector open
+    bool                       WorkspaceDropdownOpen       = false;                           // [-]   - Workspace selector open
+    Rectangle2D                WorkspaceButtonBounds       {};                                // [px]  - Workspace selector trigger bounds
+    WorkspaceSwitchCallback    WorkspaceSelectionCallback {};                                // [-]   - Scene/Fracture transition callback
     bool                       HeaderDebugDropdownOpen = false;                                   // [-]   - Header Debug View DropdownSelector open
     bool                       DebugDropdownOpen       = false;                                   // [-]   - Debug View DropdownSelector open
     bool                       EngineDropdownOpen      = false;                                   // [-]   - Render Engine DropdownSelector open

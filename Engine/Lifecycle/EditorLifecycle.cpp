@@ -212,6 +212,19 @@ bool EditorLifecycle::Initialize(const EditorStartupConfiguration& Configuration
     Initialized = true;
     if (WorkspaceSessionPanes* Panes = Workspaces.AccessActivePanes())
     {
+        Panes->Viewport.ConfigureWorkspaceSwitchCallback(
+            [this](uint32_t WorkspaceIndex)
+            {
+                if (WorkspaceIndex == static_cast<uint32_t>(EditorAuthoringWorkspace::Scene))
+                {
+                    (void)ActivateAuthoringWorkspace(EditorAuthoringWorkspace::Scene);
+                }
+                else if (WorkspaceIndex == static_cast<uint32_t>(EditorAuthoringWorkspace::Fracture))
+                {
+                    (void)ActivateAuthoringWorkspace(EditorAuthoringWorkspace::Fracture);
+                }
+            });
+
         std::vector<OutlinerConstructTemplate> Templates;
         Templates.reserve(15u);
         Templates.push_back({ "Add Box Geometry",      "Box Specimen",      "Geometry",    "Box · OpenPBR Surface",      ConstructSlotCategory::GeometryVolume, "geometry:box"       });
@@ -266,6 +279,18 @@ bool EditorLifecycle::EnsureFractureWorkspaceReady()
     if (!FractureWorkspaceHostPtr)
     {
         FractureWorkspaceHostPtr = std::make_unique<Workspaces::Fracture::FractureWorkspaceHost>();
+        FractureWorkspaceHostPtr->AccessViewport().ConfigureWorkspaceSwitchCallback(
+            [this](uint32_t WorkspaceIndex)
+            {
+                if (WorkspaceIndex == static_cast<uint32_t>(EditorAuthoringWorkspace::Scene))
+                {
+                    (void)ActivateAuthoringWorkspace(EditorAuthoringWorkspace::Scene);
+                }
+                else if (WorkspaceIndex == static_cast<uint32_t>(EditorAuthoringWorkspace::Fracture))
+                {
+                    (void)ActivateAuthoringWorkspace(EditorAuthoringWorkspace::Fracture);
+                }
+            });
         if (StartupConfig.VulkanDevice != nullptr && StartupConfig.VulkanDevice->Ready() &&
             !StartupConfig.CompiledShaderDirectory.empty())
         {

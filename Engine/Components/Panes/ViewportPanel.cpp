@@ -305,6 +305,12 @@ void ViewportPanel::ConfigureSceneTitle(std::string_view Title)
     SceneTitle.assign(Title.begin(), Title.end());
 }
 
+void ViewportPanel::ConfigureWorkspaceSwitchCallback(WorkspaceSwitchCallback Callback)
+{
+    WorkspaceSelectionCallback = std::move(Callback);
+    WorkspaceDropdownOpen = false;
+}
+
 void ViewportPanel::ConfigureConstructCanvasDropCallback(ConstructCanvasDropCallback Callback)
 {
     OnConstructCanvasDrop = std::move(Callback);
@@ -355,6 +361,7 @@ void ViewportPanel::ConfigureRenderSettingsSheetOpen(bool Open) noexcept
     {
         ConstructSheetOpen      = false;
         ProjectionDropdownOpen  = false;
+        WorkspaceDropdownOpen   = false;
         HeaderDebugDropdownOpen = false;
     }
 }
@@ -366,6 +373,7 @@ void ViewportPanel::ConfigureConstructSheetOpen(bool Open) noexcept
     {
         RenderSettingsSheetOpen = false;
         ProjectionDropdownOpen  = false;
+        WorkspaceDropdownOpen   = false;
         HeaderDebugDropdownOpen = false;
         ConstructStage          = ConstructModalStage::Entities;
         ConstructSelectedKey.clear();
@@ -2806,7 +2814,7 @@ void ViewportPanel::RenderSettingsSheet(
 void ViewportPanel::Render(
     PixelSpace&             Surface,
     Rectangle2D             Bounds,
-    const PaneInputReading& Input,
+    const PaneInputReading& IncomingInput,
     double                  Δt,
     PixelSpace*             OverlaySurface)
 {
@@ -2815,9 +2823,24 @@ void ViewportPanel::Render(
         return;
     }
 
+    const bool WorkspaceDropdownOpenAtEntry = WorkspaceDropdownOpen;
+    PaneInputReading Input = IncomingInput;
+    if (WorkspaceDropdownOpenAtEntry)
+    {
+        const float CursorX = Input.PrimaryPointer.X;
+        const float CursorY = Input.PrimaryPointer.Y;
+        Input = {};
+        Input.PrimaryPointer.X       = CursorX;
+        Input.PrimaryPointer.Y       = CursorY;
+        Input.PrimaryPointer.Enabled = false;
+        Input.EscapePressed = IncomingInput.EscapePressed;
+    }
+
     PixelSpace&   ActiveOverlay     = (OverlaySurface != nullptr) ? *OverlaySurface : Surface;
-    const Point2D Cursor            = { Input.PrimaryPointer.X, Input.PrimaryPointer.Y };
-    const bool    OverlayOpenBefore = ConstructSheetOpen || RenderSettingsSheetOpen || RenderMenuOpen || ProjectionDropdownOpen || HeaderDebugDropdownOpen;
+    const Point2D Cursor = { IncomingInput.PrimaryPointer.X, IncomingInput.PrimaryPointer.Y };
+    const bool OverlayOpenBefore =
+        WorkspaceDropdownOpenAtEntry || ConstructSheetOpen || RenderSettingsSheetOpen || RenderMenuOpen ||
+        ProjectionDropdownOpen || HeaderDebugDropdownOpen;
 
     PushDiagnosticsSample(Δt);
     WorkspaceAppearance::ForwardInputToTextBuffer(ConstructSearchEditor, Input, Δt);
@@ -2828,8 +2851,9 @@ void ViewportPanel::Render(
     if (Input.EscapePressed)
     {
         ConstructSheetOpen           = false;
-        RenderSettingsSheetOpen            = false;
+        RenderSettingsSheetOpen       = false;
         ProjectionDropdownOpen       = false;
+        WorkspaceDropdownOpen        = false;
         HeaderDebugDropdownOpen      = false;
         ConstructSearchEditor.Active = false;
     }
@@ -2845,12 +2869,50 @@ void ViewportPanel::Render(
     const float ToolbarRight = Bounds.Right() - 12.0f;
     const float HeadingY     = Bounds.Y;
 
+    static constexpr std::array<const char*, 2u> WorkspaceOptions {{ "Scene", "Fracture" }};
+    float SceneIdentityLeft = ToolbarLeft;
+    WorkspaceButtonBounds = {};
+    if (WorkspaceSelectionCallback)
+    {
+        WorkspaceButtonBounds = { ToolbarLeft, HeadingY + 10.0f, 166.0f, 31.0f };
+        ControlPointer WorkspacePointer = IncomingInput.PrimaryPointer;
+        if (ConstructSheetOpen || RenderSettingsSheetOpen || RenderMenuOpen || ProjectionDropdownOpen || HeaderDebugDropdownOpen)
+        {
+            WorkspacePointer.Enabled = false;
+        }
+        if (DropdownSelector::ConstructButton(
+                Surface,
+                WorkspaceButtonBounds,
+                "Workspace: Scene",
+                WorkspaceDropdownOpen,
+                WorkspacePointer,
+                1.0f,
+                ControlIcon::Count,
+                OptionalTooltip::FromTitled("Workspace", "Switch between the Scene and Fracture workspaces.")).Pressed)
+        {
+            WorkspaceDropdownOpen = !WorkspaceDropdownOpen;
+            if (WorkspaceDropdownOpen)
+            {
+                ConstructSheetOpen       = false;
+                RenderSettingsSheetOpen  = false;
+                RenderMenuOpen           = false;
+                ProjectionDropdownOpen   = false;
+                HeaderDebugDropdownOpen  = false;
+            }
+        }
+        SceneIdentityLeft = WorkspaceButtonBounds.Right() + 10.0f;
+    }
+    else
+    {
+        WorkspaceDropdownOpen = false;
+    }
+
     // 1a. Left Scene Identity (24px Showcase folder-scene icon + "Scene" / "0 constructed" + PREVIEW tag)
-    WorkspaceAppearance::ConstructShowcaseFolderIcon(Surface, { ToolbarLeft, HeadingY + 13.5f }, 24.0f, WorkspaceSurfaceColors::ShowcaseSage, 1.0f);
+    WorkspaceAppearance::ConstructShowcaseFolderIcon(Surface, { SceneIdentityLeft, HeadingY + 13.5f }, 24.0f, WorkspaceSurfaceColors::ShowcaseSage, 1.0f);
     WorkspaceAppearance::ConstructWeightedText(
         Surface,
         FontWeightClass::Regular,
-        { ToolbarLeft + 34.0f, HeadingY + 11.0f },
+        { SceneIdentityLeft + 34.0f, HeadingY + 11.0f },
         13.0f,
         ColorRgba{ 226, 226, 226, 255 },
         SceneTitle);
@@ -2860,14 +2922,14 @@ void ViewportPanel::Render(
     WorkspaceAppearance::ConstructWeightedText(
         Surface,
         FontWeightClass::Regular,
-        { ToolbarLeft + 34.0f, HeadingY + 28.0f },
+        { SceneIdentityLeft + 34.0f, HeadingY + 28.0f },
         9.0f,
         WorkspaceSurfaceColors::FaintInk,
         ConstructedCaption);
 
     const float SceneNameW  = WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::Regular, 13.0f, SceneTitle);
     const float SubCaptionW = WorkspaceAppearance::MeasureWeightedTextWidth(Surface, FontWeightClass::Regular, 9.0f, ConstructedCaption);
-    const float TagX        = ToolbarLeft + 34.0f + std::max(SceneNameW, SubCaptionW) + 12.0f;
+    const float TagX        = SceneIdentityLeft + 34.0f + std::max(SceneNameW, SubCaptionW) + 12.0f;
 
     if (TagX + 58.0f < ToolbarRight - 210.0f)
     {
@@ -3464,6 +3526,31 @@ void ViewportPanel::Render(
             }
         }
     }
+
+    if (WorkspaceDropdownOpen && WorkspaceSelectionCallback)
+    {
+        const Rectangle2D WorkspaceSheetBounds = DropdownSelector::QuerySheetBounds(
+            ActiveOverlay, WorkspaceButtonBounds, WorkspaceOptions.data(), static_cast<uint32_t>(WorkspaceOptions.size()));
+        uint32_t ChosenWorkspace = 0u;
+        const ControlContact Choice = DropdownSelector::ConstructOptionSheet(
+            ActiveOverlay,
+            WorkspaceButtonBounds,
+            WorkspaceOptions.data(),
+            static_cast<uint32_t>(WorkspaceOptions.size()),
+            0u,
+            IncomingInput.PrimaryPointer,
+            ChosenWorkspace);
+        if (Choice.Clicked && ChosenWorkspace < WorkspaceOptions.size())
+        {
+            WorkspaceDropdownOpen = false;
+            WorkspaceSelectionCallback(ChosenWorkspace);
+        }
+        else if (IncomingInput.PrimaryPointer.Pressed &&
+                 !WorkspaceSheetBounds.Contains(Cursor) && !WorkspaceButtonBounds.Contains(Cursor))
+        {
+            WorkspaceDropdownOpen = false;
+        }
+    }
 }
 
 void ViewportPanel::PresentInImGuiPane(double Δt, float ScaleFactor)
@@ -3491,7 +3578,7 @@ void ViewportPanel::PresentInImGuiPane(double Δt, float ScaleFactor)
     PaneInputReading Input = WorkspaceAppearance::CaptureImGuiPaneInput(ScreenBounds, SafeScale);
     WorkspaceAppearance::EnforcePanePointerOwnership(this, Input);
     Render(WindowSurface, LogicalBounds, Input, Δt, &ForegroundSurface);
-    WorkspaceAppearance::UpdatePanePointerOwnership(this, ScreenBounds, SafeScale, Input, false);
+    WorkspaceAppearance::UpdatePanePointerOwnership(this, ScreenBounds, SafeScale, Input, QueryWorkspaceDropdownOpen());
 }
 
 } // namespace Frontier

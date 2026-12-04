@@ -1085,6 +1085,21 @@ int LaunchDesktopWorkspace(
             FractureBrowserPtr->AccessPanel().ConfigureShelfExtent(ContentShelfExtent::Closed, true);
             FractureHostPtr->AttachContentBrowserPanel(&FractureBrowserPtr->AccessPanel());
             FractureHostPtr->AttachVulkanDevice(DeviceInterchange, CompiledShaderDir);
+            FractureHostPtr->AccessViewport().ConfigureWorkspaceSwitchCallback(
+                [&](uint32_t WorkspaceIndex)
+                {
+                    if (WorkspaceIndex == static_cast<uint32_t>(EditorAuthoringWorkspace::Scene) &&
+                        EnsureEditorLifecycleReady(
+                            InitialOptions.StartupProjectSpacePath,
+                            {},
+                            false,
+                            InitialOptions.StartupProjectSceneVariantIndex) &&
+                        EditorLoopPtr != nullptr)
+                    {
+                        (void)EditorLoopPtr->ActivateAuthoringWorkspace(EditorAuthoringWorkspace::Scene);
+                        CurrentSurface = ActiveHostSurface::WorldEditorSurface;
+                    }
+                });
             FractureHostReady = true;
         }
         return true;
@@ -1708,34 +1723,6 @@ int LaunchDesktopWorkspace(
             const float HostUiScale = std::clamp(StandaloneControlCentre.QueryInterfaceScaleFactor(), 0.75f, 2.0f);
             ControlAppearance::ConfigureTheme(StandaloneControlCentre.QueryThemeRepository());
 
-            // Standalone Fracture is rendered directly into the foreground draw list, so the
-            // EditorLifecycle menu is not present here. Give this host the same workspace switcher
-            // and reserve its menu-bar height so the Fracture panels do not paint over it.
-            float MenuBarHeightPx = 0.0f;
-            if (ImGui::BeginMainMenuBar())
-            {
-                MenuBarHeightPx = ImGui::GetWindowHeight();
-                if (ImGui::BeginMenu("Workspace"))
-                {
-                    if (ImGui::MenuItem("Scene", nullptr, false))
-                    {
-                        if (EnsureEditorLifecycleReady(
-                                InitialOptions.StartupProjectSpacePath,
-                                {},
-                                false,
-                                InitialOptions.StartupProjectSceneVariantIndex) &&
-                            EditorLoopPtr != nullptr)
-                        {
-                            (void)EditorLoopPtr->ActivateAuthoringWorkspace(EditorAuthoringWorkspace::Scene);
-                            CurrentSurface = ActiveHostSurface::WorldEditorSurface;
-                        }
-                    }
-                    (void)ImGui::MenuItem("Fracture", nullptr, true, false);
-                    ImGui::EndMenu();
-                }
-                ImGui::EndMainMenuBar();
-            }
-
             PixelSpace StudioSurface(ImGui::GetForegroundDrawList(), Point2D{ 0.0f, 0.0f }, HostUiScale);
             const Point2D MouseLogical = StudioSurface.QueryMousePosition();
             ContentBrowserPointerInput PtrInput {};
@@ -1749,12 +1736,11 @@ int LaunchDesktopWorkspace(
                 PtrInput.DoubleClicked = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
                 PtrInput.WheelDeltaY   = Io.MouseWheel;
             }
-            const float MenuBarHeightLogical = MenuBarHeightPx / HostUiScale;
             const Rectangle2D LogicalBounds {
                 0.0f,
-                MenuBarHeightLogical,
+                0.0f,
                 FullBounds.Width / HostUiScale,
-                std::max(0.0f, FullBounds.Height / HostUiScale - MenuBarHeightLogical),
+                FullBounds.Height / HostUiScale,
             };
             FractureHostPtr->RenderStudio(StudioSurface, LogicalBounds, PtrInput, Dt);
             StandaloneControlCentre.Render(FullBounds, Dt, static_cast<float>(1.0 / Dt));
