@@ -6,6 +6,15 @@ Deferred items live in [Backlog.md](Backlog.md); architectural invariants live i
 
 ---
 
+## 2026-12-05 — Bounded volumetric smoke follow-up
+
+- Existing C++/Slang rolling fluid retained; image-payload budget, source-coordinate expiry, one-time retirement, clean restart and depth-safe reconstruction verified.
+- **109 CPU / 148 Vulkan checks passed**, plus **32/32** fluid regression checks. New native edge-depth control: **172 incorrectly modified foreground pixels → 0**.
+- Actual AutoSpace depth-enabled burnout capture refreshed. Physical-GPU timing remains unmeasured; an inherited render-feed static assertion still fails.
+- Details and reproduction: [BoundedSmokeLifecycleReport.md](Plans/BoundedSmokeLifecycleReport.md).
+
+---
+
 ## Milestone Overview
 
 | Phase | Milestone | Status | Primary Domains |

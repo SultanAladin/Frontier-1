@@ -75,6 +75,11 @@ void ComputeEntry(uint3 dispatchThreadId : SV_DispatchThreadID)
     float excess = temperature - ambientTemp;
     excess = max(0.0, excess - deltaTime * cooling * (0.35 * excess + 0.02 * excess * excess * excess));
     temperature = ambientTemp + excess;
+    // Match CPU extinction and eliminate half-float tails before they can circulate through advection again.
+    if (density < 1.0e-4) density = 0.0;
+    if (fuel < 1.0e-4) fuel = 0.0;
+    if (excess < 1.0e-3) temperature = ambientTemp;
+    if (fuel == 0.0 && reaction < 1.0e-4) reaction = 0.0;
 
     gOutputState[cell] = float4(max(density, 0.0), temperature, max(fuel, 0.0), reaction);
 }

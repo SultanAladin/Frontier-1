@@ -81,6 +81,72 @@ float3 LinearToSrgb(float3 c)
     return pow(clamp(c, float3(0.0, 0.0, 0.0), float3(1.0, 1.0, 1.0)), float3(1.0 / 2.2, 1.0 / 2.2, 1.0 / 2.2));
 }
 
+// Match the conservative 2x2 opaque limit used when this half-resolution texel was marched.
+float QueryBlockOpaqueDistance(int2 HalfPixel)
+{
+    float Distance = uParams.CamForwardFar.w;
+    int2 Extent = int2(uParams.DimsFrameGBuf.xy);
+    for (int Y = 0; Y < 2; ++Y)
+    {
+        for (int X = 0; X < 2; ++X)
+        {
+            int2 Pixel = min(HalfPixel * 2 + int2(X, Y), Extent - 1);
+            float4 OpaquePosition = LoadFluidOpaqueWorldPosition(Pixel);
+            if (asuint(OpaquePosition.w) != 0u)
+            {
+                Distance = min(Distance, length(OpaquePosition.xyz - uParams.CamOriginFovTan.xyz));
+            }
+        }
+    }
+    return Distance;
+}
+
+float4 SampleDepthClippedPlume(int2 Pixel)
+{
+    if (uParams.DimsFrameGBuf.w == 0u)
+    {
+        // With no scene depth there are no opaque silhouettes to preserve.
+        return gPlumeMarch.SampleLevel(gLinearClamp,
+            (float2(Pixel) + 0.5) / float2(uParams.DimsFrameGBuf.xy), 0.0);
+    }
+
+    uint Width, Height;
+    gPlumeMarch.GetDimensions(Width, Height);
+    int2 MaximumPixel = int2(Width, Height) - 1;
+    // Two full-resolution pixels per march texel, including odd viewport dimensions.
+    float2 HalfPosition = (float2(Pixel) + 0.5) * 0.5 - 0.5;
+    int2 FirstPixel = int2(floor(HalfPosition));
+    float2 Fraction = frac(HalfPosition);
+    float4 OpaquePosition = LoadFluidOpaqueWorldPosition(Pixel);
+    if (asuint(OpaquePosition.w) == 0u)
+    {
+        // Sky cannot occlude the volume, so avoid sixteen full-resolution depth reads here.
+        return gPlumeMarch.SampleLevel(gLinearClamp,
+            (HalfPosition + 0.5) / float2(Width, Height), 0.0);
+    }
+    float OpaqueDistance = length(OpaquePosition.xyz - uParams.CamOriginFovTan.xyz);
+    float DistanceTolerance = max(0.005, OpaqueDistance * 1.0e-4);
+    float4 Accumulation = float4(0.0, 0.0, 0.0, 0.0);
+    float TotalWeight = 0.0;
+    for (int Y = 0; Y < 2; ++Y)
+    {
+        for (int X = 0; X < 2; ++X)
+        {
+            int2 HalfPixel = clamp(FirstPixel + int2(X, Y), int2(0, 0), MaximumPixel);
+            float Weight = (X == 0 ? 1.0 - Fraction.x : Fraction.x) *
+                           (Y == 0 ? 1.0 - Fraction.y : Fraction.y);
+            // A farther/sky texel may include smoke BEHIND this foreground pixel. Never interpolate it across the edge.
+            if (QueryBlockOpaqueDistance(HalfPixel) <= OpaqueDistance + DistanceTolerance)
+            {
+                Accumulation += gPlumeMarch.Load(int3(HalfPixel, 0)) * Weight;
+                TotalWeight += Weight;
+            }
+        }
+    }
+    return TotalWeight > 1.0e-5 ? Accumulation / TotalWeight
+        : gPlumeMarch.Load(int3(min(Pixel / 2, MaximumPixel), 0));
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void CompositeFluidVolumeEntry(uint3 tid : SV_DispatchThreadID)
@@ -90,9 +156,8 @@ void CompositeFluidVolumeEntry(uint3 tid : SV_DispatchThreadID)
     if (tid.x >= fullW || tid.y >= fullH) return;
 
     int2   px        = int2(tid.xy);
-    float2 uv        = (float2(px) + 0.5) / float2(fullW, fullH);
     float4 worldSrgb = gWorldDisplay.Load(int3(px, 0));
-    float4 plume     = gPlumeMarch.SampleLevel(gLinearClamp, uv, 0.0);
+    float4 plume     = SampleDepthClippedPlume(px);
 
     float3 inScatter     = max(plume.rgb, float3(0.0, 0.0, 0.0));
     float  transmittance = clamp(plume.a, 0.0, 1.0);

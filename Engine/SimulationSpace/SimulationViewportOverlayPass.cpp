@@ -1593,7 +1593,8 @@ bool SimulationViewportOverlayPass::CompositeOntoGpuViewport(
     BuildVulkanViewProjection(request.Camera, aspect, viewProj, invViewProj, camForward, focalPixels, hF);
 
     const bool hasWorldSource = (request.WorldSourceView != VK_NULL_HANDLE && BlitPipe_.Pipeline != VK_NULL_HANDLE);
-    const bool drawFluid = request.DrawFluidVolume && FluidPipelineReady_ &&
+    const bool drawFluid = request.DrawFluidVolume && request.RenderFeed.FluidVolume.HasActiveFluid &&
+                           FluidPipelineReady_ &&
                            request.RenderFeed.FluidVolume.GpuResident &&
                            request.RenderFeed.FluidVolume.StateViewHandle != 0ull &&
                            request.RenderFeed.FluidVolume.PressureViewHandle != 0ull;
@@ -1611,6 +1612,7 @@ bool SimulationViewportOverlayPass::CompositeOntoGpuViewport(
     const bool useDepthOccludedComputeFluid =
         FluidComputeReady_ &&
         request.DrawFluidVolume &&
+        request.RenderFeed.FluidVolume.HasActiveFluid &&
         !drawDeform &&
         !drawParticles &&
         request.WorldSourceView != VK_NULL_HANDLE &&

@@ -29,9 +29,10 @@ struct SparseTileSlotEntry
 {
     std::array<int32_t, 3> TileCoord     { 0, 0, 0 }; // [-] - Unbounded world tile coordinates (tx, ty, tz)
     bool                   Pinned        = false;     // [-] - True while a ReleaseSource overlaps this tile
-    uint64_t               AllocatedTick = 0u;        // [-] - Solver step tick when this slot was allocated
-    float                  MeanDensity   = 0.0f;      // [-] - Volume-averaged occupancy metric
-    float                  PeakDensity   = 0.0f;      // [-] - Maximum occupancy metric in tile
+    uint64_t               AllocatedTick  = 0u;       // [-] - Solver step tick when this slot was allocated
+    uint64_t               LastPinnedTick = 0u;       // [-] - Last source overlap, independent of allocation age
+    float                  MeanDensity    = 0.0f;     // [-] - Volume-averaged occupancy metric
+    float                  PeakDensity    = 0.0f;     // [-] - Maximum occupancy metric in tile
 };
 
 struct SparsePinnedSource
@@ -162,10 +163,12 @@ public:
 
     /// Pins active source tiles, recenters 64x16x64 lookup window, evaluates 3xSlot RGBA32F occupancy readback
     /// for 6-face growth (>0.0025) & empty-tile eviction (<0.0015 & peak<0.02 & age>90), and repacks GPU tables.
+    /// maximumUnpinnedTicks enables source-only expiry without occupancy readback (0 disables this limit).
     void ScheduleTiles(
         std::span<const SparsePinnedSource> activeSources,
         uint64_t currentTick,
-        std::span<const float> occupancyReadbackRgba = {});
+        std::span<const float> occupancyReadbackRgba = {},
+        uint64_t maximumUnpinnedTicks = 0u);
 
     /// Repacks LookupTexels (64x1024 int16) & SlotTableTexels (SlotCount x 4 int32) and updates bounding box.
     void RebuildGpuTables();

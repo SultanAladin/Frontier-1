@@ -1850,6 +1850,17 @@ if(BUILD_TESTING)
     frontier_register_exhibit(ParticleGpuPhysicsValidation              Exhibits/ParticleGpuPhysicsValidation.cpp)
     frontier_register_exhibit(FluidSolverValidation                     Exhibits/FluidSolverValidation.cpp)
     frontier_register_exhibit(VehicleTyreSmokeValidation                Exhibits/VehicleTyreSmokeValidation.cpp)
+    # Fluid preset reads and deterministic proof images are repository-relative.
+    set_tests_properties(FluidSolverValidation VehicleTyreSmokeValidation PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+    if(UNIX AND NOT ANDROID AND EXISTS "${CMAKE_SOURCE_DIR}/ExternalPackages/VulkanCompute/SwiftShader/vk_swiftshader_icd.json")
+        add_test(NAME VehicleTyreSmokeVulkanValidation
+            COMMAND VehicleTyreSmokeValidation --gpu "${FRONTIER_COMPILED_SHADER_DIR}")
+        set_tests_properties(VehicleTyreSmokeVulkanValidation PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+            ENVIRONMENT "VK_ICD_FILENAMES=${CMAKE_SOURCE_DIR}/ExternalPackages/VulkanCompute/SwiftShader/vk_swiftshader_icd.json"
+            TIMEOUT 180)
+    endif()
     frontier_register_exhibit(SimulationCodecValidation                 Exhibits/SimulationCodecValidation.cpp)
     frontier_register_exhibit(DeformableSolverValidation                Exhibits/DeformableSolverValidation.cpp)
     frontier_register_exhibit(VertexMotionAtlasValidation               Exhibits/VertexMotionAtlasValidation.cpp)

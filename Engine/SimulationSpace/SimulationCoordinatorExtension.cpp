@@ -159,7 +159,7 @@ void SimulationCoordinatorExtension::Tick(double deltaSeconds) noexcept
                     gasView.UserContext = this;
                     const auto fluidFeed = FluidGpuExecutor_.InspectVolumeGpuFeed();
                     ParticleGpuExecutor_.BindExternalFluidVelocityView(
-                        fluidFeed.VelocityViewHandle, fluidFeed.GpuResident);
+                        fluidFeed.VelocityViewHandle, fluidFeed.GpuResident && fluidFeed.HasActiveFluid);
                 }
                 else
                 {

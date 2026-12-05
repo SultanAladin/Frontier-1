@@ -412,7 +412,11 @@ int32_t SparseTileBank::AllocateTile(
     if (existing >= 0)
     {
         auto& entry = Entries[static_cast<size_t>(existing)];
-        if (entry.has_value()) entry->Pinned = entry->Pinned || pinned;
+        if (entry.has_value())
+        {
+            entry->Pinned = entry->Pinned || pinned;
+            if (pinned) entry->LastPinnedTick = currentTick;
+        }
         return existing;
     }
 
@@ -444,7 +448,7 @@ int32_t SparseTileBank::AllocateTile(
         slot = weakest;
     }
 
-    Entries[static_cast<size_t>(slot)] = SparseTileSlotEntry { tile, pinned, currentTick, 0.0f, 0.0f };
+    Entries[static_cast<size_t>(slot)] = SparseTileSlotEntry { tile, pinned, currentTick, currentTick, 0.0f, 0.0f };
     ++AllocationCount;
     TablesDirty = true;
     return slot;
@@ -463,7 +467,8 @@ void SparseTileBank::FreeTile(const int32_t slot)
 void SparseTileBank::ScheduleTiles(
     const std::span<const SparsePinnedSource> activeSources,
     const uint64_t currentTick,
-    const std::span<const float> occupancyReadbackRgba)
+    const std::span<const float> occupancyReadbackRgba,
+    const uint64_t maximumUnpinnedTicks)
 {
     // Reference: FluidSolver.js L259-L307
     if (!SparseMode) return;
@@ -528,6 +533,18 @@ void SparseTileBank::ScheduleTiles(
     for (const auto& tile : required)
     {
         (void)AllocateTile(tile, true, currentTick, 0.0f);
+    }
+
+    if (maximumUnpinnedTicks > 0u)
+    {
+        for (size_t Slot = 0u; Slot < Entries.size(); ++Slot)
+        {
+            if (Entries[Slot] && !Entries[Slot]->Pinned && currentTick >= Entries[Slot]->LastPinnedTick &&
+                currentTick - Entries[Slot]->LastPinnedTick >= maximumUnpinnedTicks)
+            {
+                FreeTile(static_cast<int32_t>(Slot));
+            }
+        }
     }
 
     const size_t expectedReadbackFloats = static_cast<size_t>(SlotCount) * 12u; // 3 texels x 4 floats per slot

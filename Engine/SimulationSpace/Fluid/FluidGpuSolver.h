@@ -409,6 +409,9 @@ public:
     static constexpr uint32_t kTripleBufferSlots    = 3u;
     static constexpr uint32_t kMaxOccupancyFloat4s  = 3u * 256u;
 
+    // Ten RGBA16F solve images plus half-resolution lighting; independent of distance travelled.
+    static constexpr uint64_t MaximumVolumeImageBytes = 128ull * 1024ull * 1024ull;
+
     FluidVulkanGpuExecutor() = default;
     ~FluidVulkanGpuExecutor();
 

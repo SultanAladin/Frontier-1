@@ -745,6 +745,10 @@ void RunFluidThermodynamicsCpu(
                 float excess = temperature - ambientTemp;
                 excess = std::max(0.0f, excess - dt * cooling * (0.35f * excess + 0.02f * excess * excess * excess));
                 temperature = ambientTemp + excess;
+                if (density < 1.0e-4f) density = 0.0f;
+                if (fuel < 1.0e-4f) fuel = 0.0f;
+                if (excess < 1.0e-3f) temperature = ambientTemp;
+                if (fuel == 0.0f && reaction < 1.0e-4f) reaction = 0.0f;
 
                 outputState.Cells[outputState.LinearIndex(ix, iy, iz)] = {
                     std::max(density, 0.0f),
@@ -1272,7 +1276,21 @@ bool FluidVulkanGpuExecutor::Initialize(
     const std::filesystem::path& compiledShaderDirectory)
 {
     Teardown();
-    GridCells_      = { std::max(4u, gridCells[0]), std::max(4u, gridCells[1]), std::max(4u, gridCells[2]) };
+    // Reject unsafe requests before allocating CPU fields or Vulkan images. Never grow with world travel.
+    for (uint32_t Extent : gridCells)
+    {
+        if (Extent < kMinimumFixedCells || Extent > kMaximumFixedCells) return false;
+    }
+    if (!std::isfinite(cellSizeMeters) || cellSizeMeters < 0.01f) return false;
+    for (float Centre : centreMeters)
+    {
+        if (!std::isfinite(Centre) || std::abs(static_cast<double>(Centre) / cellSizeMeters) > 1.0e9) return false;
+    }
+    const uint64_t CellCount = static_cast<uint64_t>(gridCells[0]) * gridCells[1] * gridCells[2];
+    const uint64_t LightCells = static_cast<uint64_t>((gridCells[0] + 1u) / 2u) *
+        ((gridCells[1] + 1u) / 2u) * ((gridCells[2] + 1u) / 2u);
+    if (CellCount * 80ull + LightCells * 8ull + 24ull > MaximumVolumeImageBytes) return false;
+    GridCells_      = gridCells;
     SunGridCells_   = { std::max(2u, (GridCells_[0] + 1u) / 2u), std::max(2u, (GridCells_[1] + 1u) / 2u), std::max(2u, (GridCells_[2] + 1u) / 2u) };
     CellSizeMeters_ = std::max(0.01f, cellSizeMeters);
     LastPressureIdx_ = 0u;
@@ -1297,6 +1315,7 @@ bool FluidVulkanGpuExecutor::Initialize(
     if (Interchange_ != nullptr && Interchange_->Ready())
     {
         GpuLiveReady_ = InitializeGpuResources(compiledShaderDirectory);
+        if (!GpuLiveReady_) return false;
     }
     (void)OccupancyReadbackRing_.Initialize(kMaxOccupancyFloat4s, GpuLiveReady_ ? Interchange_ : nullptr);
     Telemetry_.Route = GpuLiveReady_ ? FluidExecutionRoute::VulkanComputeGpu : FluidExecutionRoute::HeadlessCpuMirror;
@@ -1340,6 +1359,11 @@ bool FluidVulkanGpuExecutor::RelocateWorldGrid(
     const FluidColliderBox* SolidBox) noexcept
 {
     if (!Initialized_) return false;
+    for (float Coordinate : targetWorldMeters)
+    {
+        if (!std::isfinite(Coordinate) || std::abs(static_cast<double>(Coordinate) / CellSizeMeters_) > 1.0e9)
+            return false;
+    }
 
     const float cell = std::max(1.0e-5f, CellSizeMeters_);
     const std::array<int32_t, 3> shift {
@@ -1414,17 +1438,19 @@ void FluidVulkanGpuExecutor::ExecuteStep(
     float deltaTimeSeconds,
     const FluidColliderBox* SolidBox)
 {
-    if (!Initialized_ || deltaTimeSeconds <= 0.0f) return;
+    if (!Initialized_ || !std::isfinite(deltaTimeSeconds) || deltaTimeSeconds <= 0.0f) return;
 
     // Track active emitting sources & pin their unbounded world tiles in SparseTileBank
     bool anyEmitting = false;
     std::array<SparsePinnedSource, 6u> pinnedSources {};
     size_t pinnedCount = 0u;
-    for (size_t i = 0u; i < sources.size(); ++i)
+    size_t PackedCount = 0u;
+    for (const auto& s : sources)
     {
-        const auto& s = sources[i];
-        if (s.Enabled && s.EnvelopeWeight > 0.0f &&
-            (s.Density > 1.0e-4f || s.Fuel > 1.0e-4f || s.Temperature > 0.05f))
+        // Match BuildFluidInjectUniforms: disabled sources consume no slots; momentum-only sources do.
+        if (!s.Enabled || s.EnvelopeWeight <= 0.0f) continue;
+        if (PackedCount++ >= kMaximumReleaseSources) break;
+        if (s.Density > 1.0e-4f || s.Fuel > 1.0e-4f || s.Temperature > 0.05f)
         {
             anyEmitting = true;
             if (pinnedCount < pinnedSources.size())
@@ -1440,16 +1466,20 @@ void FluidVulkanGpuExecutor::ExecuteStep(
     if (anyEmitting)
     {
         ActiveFluidTimerSec_ = IdleGraceSeconds_;
-        WorldTileBank_.ScheduleTiles(
-            std::span<const SparsePinnedSource>(pinnedSources.data(), pinnedCount),
-            Telemetry_.CompletedTicks,
-            {});
     }
     else if (ActiveFluidTimerSec_ > 0.0f)
     {
         ActiveFluidTimerSec_ = std::max(0.0f, ActiveFluidTimerSec_ - deltaTimeSeconds);
     }
 
+    // These slots describe sources within the fixed rolling volume, not additional GPU volume allocations.
+    // Unpin on EVERY tick, including cooldown, and recycle abandoned source coordinates during continuous driving.
+    const float SolveRate = FixedStepRateHz_ > 1.0f ? FixedStepRateHz_ : 60.0f;
+    WorldTileBank_.ScheduleTiles(
+        std::span<const SparsePinnedSource>(pinnedSources.data(), pinnedCount),
+        Telemetry_.CompletedTicks, {},
+        static_cast<uint64_t>(std::ceil(IdleGraceSeconds_ * SolveRate)));
+    const bool PreviouslyActive = Telemetry_.HasActiveFluid;
     Telemetry_.HasActiveFluid      = (ActiveFluidTimerSec_ > 0.0f) || !IdleEarlyOutEnabled_;
     Telemetry_.ResidentSparseTiles = WorldTileBank_.QueryResidentTileCount();
 
@@ -1457,7 +1487,22 @@ void FluidVulkanGpuExecutor::ExecuteStep(
     if (IdleEarlyOutEnabled_ && ActiveFluidTimerSec_ <= 0.0f)
     {
         Telemetry_.IdleSkippedTicks += 1ull;
-        ResidentClearPending_ = (Telemetry_.CompletedTicks != 0u);
+        if (PreviouslyActive)
+        {
+            // Retire once. Retain fixed allocations for reuse, but no dead gas can become visible on wake.
+            WorldTileBank_.ResetTiles();
+            Telemetry_.ResidentSparseTiles = 0u;
+            ResidentClearPending_ = GpuLiveReady_ && Telemetry_.CompletedTicks != 0u;
+            headlessFallbackState.State.Clear();
+            headlessFallbackState.Velocity.Clear();
+            headlessFallbackState.Pressure.Clear();
+            headlessFallbackState.Curl.Clear();
+            headlessFallbackState.Divergence.Clear();
+            headlessFallbackState.ScratchA.Clear();
+            headlessFallbackState.ScratchB.Clear();
+            headlessFallbackState.ScratchC.Clear();
+            StepAccumulatorSec_ = 0.0f;
+        }
         PendingShiftCells_  = { 0, 0, 0 };
         PendingShiftActive_ = false;
         return;
@@ -1659,7 +1704,9 @@ bool FluidVulkanGpuExecutor::InitializeGpuResources(const std::filesystem::path&
     Telemetry_.VorticityPipelineReady  = (ProgCurl_ != UINT32_MAX && ProgVorticity_ != UINT32_MAX);
     Telemetry_.TracerDebrisReady       = (ProgTracerUpdate_ != UINT32_MAX && ProgDebrisUpdate_ != UINT32_MAX);
 
-    if (ProgInject_ == UINT32_MAX || ProgAdvect_ == UINT32_MAX || ProgGradient_ == UINT32_MAX)
+    if (ProgInject_ == UINT32_MAX || ProgAdvect_ == UINT32_MAX || ProgGradient_ == UINT32_MAX ||
+        ProgThermo_ == UINT32_MAX || ProgForces_ == UINT32_MAX || ProgDivergence_ == UINT32_MAX ||
+        ProgPressure_ == UINT32_MAX || ProgShift_ == UINT32_MAX || ProgSunTransmittance_ == UINT32_MAX)
     {
         ReleaseGpuResources();
         return false;
@@ -1704,12 +1751,18 @@ bool FluidVulkanGpuExecutor::InitializeGpuResources(const std::filesystem::path&
         1u, 1u, VK_FORMAT_R32G32B32A32_SINT,
         VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
 
-    if (ImgVelocity_[0].ImageHandle == VK_NULL_HANDLE || ImgState_[0].ImageHandle == VK_NULL_HANDLE ||
-        ImgSunLight_.ImageHandle == VK_NULL_HANDLE ||
-        ImgDummy2DFloat_.ImageHandle == VK_NULL_HANDLE || ImgDummy2DInt_.ImageHandle == VK_NULL_HANDLE)
+    const std::array<const DeviceImageResource*, 13> RequiredImages {
+        &ImgVelocity_[0], &ImgVelocity_[1], &ImgState_[0], &ImgState_[1],
+        &ImgPressure_[0], &ImgPressure_[1], &ImgCurl_, &ImgDivergence_,
+        &ImgScratchA_, &ImgScratchB_, &ImgSunLight_, &ImgDummy2DFloat_, &ImgDummy2DInt_
+    };
+    for (const DeviceImageResource* Image : RequiredImages)
     {
-        ReleaseGpuResources();
-        return false;
+        if (Image->ImageHandle == VK_NULL_HANDLE || Image->ViewHandle == VK_NULL_HANDLE)
+        {
+            ReleaseGpuResources();
+            return false;
+        }
     }
 
     // One-shot Vulkan 1.2 layout transition (UNDEFINED -> GENERAL) & zero-clear for all 13 GPU images before first use.
@@ -1776,6 +1829,16 @@ bool FluidVulkanGpuExecutor::InitializeGpuResources(const std::filesystem::path&
 
         InitCommand_.CmdBuffer      = initCmd;
         InitCommand_.TimelineSignal = Interchange_->DispatchCommandBufferAsync(initCmd);
+        if (InitCommand_.TimelineSignal == 0u)
+        {
+            ReleaseGpuResources();
+            return false;
+        }
+    }
+    else
+    {
+        ReleaseGpuResources();
+        return false;
     }
 
     BufForceRecords_ = Encoder_.AllocateHostWritableBuffer(
@@ -1822,9 +1885,40 @@ bool FluidVulkanGpuExecutor::InitializeGpuResources(const std::filesystem::path&
         BufDebrisUbo_[s]     = Encoder_.AllocateHostWritableBuffer(512ull, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     }
 
+    const std::array<const DeviceBufferResource*, 10> RequiredBuffers {
+        &BufForceRecords_, &BufOccupancy_, &BufCoverage_, &BufCoverageReset_,
+        &BufTracers_[0], &BufTracers_[1], &BufDebrisPos_[0], &BufDebrisPos_[1], &BufDebrisVel_[0], &BufDebrisVel_[1]
+    };
+    for (const DeviceBufferResource* Buffer : RequiredBuffers)
+    {
+        if (Buffer->BufferHandle == VK_NULL_HANDLE)
+        {
+            ReleaseGpuResources();
+            return false;
+        }
+    }
+    for (uint32_t Slot = 0u; Slot < kTripleBufferSlots; ++Slot)
+    {
+        const std::array<const DeviceBufferResource*, 14> UniformBuffers {
+            &BufInjectUbo_[Slot], &BufInjectVelUbo_[Slot], &BufAdvectUbo_[Slot], &BufAdvectBwdUbo_[Slot],
+            &BufMacCormackUbo_[Slot], &BufThermoUbo_[Slot], &BufForcesUbo_[Slot], &BufVortUbo_[Slot],
+            &BufDivUbo_[Slot], &BufPressUbo_[Slot], &BufGradUbo_[Slot], &BufSunUbo_[Slot],
+            &BufTracerUbo_[Slot], &BufDebrisUbo_[Slot]
+        };
+        for (const DeviceBufferResource* Buffer : UniformBuffers)
+        {
+            if (Buffer->BufferHandle == VK_NULL_HANDLE || Buffer->HostAddress == nullptr)
+            {
+                ReleaseGpuResources();
+                return false;
+            }
+        }
+    }
+
     const uint64_t singleVolBytes =
         static_cast<uint64_t>(GridCells_[0]) * GridCells_[1] * GridCells_[2] * 8ull; // RGBA16F = 8B/voxel
-    Telemetry_.AllocatedImageBytes = singleVolBytes * 10ull;
+    Telemetry_.AllocatedImageBytes = singleVolBytes * 10ull +
+        static_cast<uint64_t>(SunGridCells_[0]) * SunGridCells_[1] * SunGridCells_[2] * 8ull + 24ull;
     return true;
 }
 
@@ -2326,7 +2420,7 @@ FluidGpuVolumeFeedHandle FluidVulkanGpuExecutor::InspectVolumeGpuFeed() const no
     feed.LastSubmittedTimeline = Telemetry_.LastSubmittedTimeline;
     feed.ResidentSparseTiles   = Telemetry_.ResidentSparseTiles;
     feed.GpuResident           = GpuLiveReady_ && Telemetry_.RealGpuDispatched;
-    feed.HasActiveFluid        = Telemetry_.HasActiveFluid;
+    feed.HasActiveFluid        = Telemetry_.HasActiveFluid && !ResidentClearPending_;
 #if FRONTIER_FLUID_HAS_VULKAN
     if (GpuLiveReady_)
     {

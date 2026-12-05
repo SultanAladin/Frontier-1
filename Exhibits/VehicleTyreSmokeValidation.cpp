@@ -25,6 +25,7 @@
 #include <filesystem>
 #include <cstdio>
 #include <iostream>
+#include <limits>
 #include <string_view>
 #include <vector>
 
@@ -222,8 +223,8 @@ void VerifyChassisObstructionCpu()
     SleepingSolver.ExecuteStep(SleepingVolume, Settings, SleepSources, {}, {}, 1.0f / 30.0f);
     for (uint32_t Tick = 0u; Tick < 20u; ++Tick) SleepingSolver.ExecuteStep(SleepingVolume, Settings, {}, {}, {}, 0.05f);
     Check(!SleepingSolver.InspectTelemetry().HasActiveFluid &&
-          std::any_of(SleepingVolume.State.Cells.begin(), SleepingVolume.State.Cells.end(), [](const auto& Cell) { return Cell[0] > 0.001f; }),
-          "Sleep hides a still-resident tail without paying to clear the volume on idle ticks");
+          std::all_of(SleepingVolume.State.Cells.begin(), SleepingVolume.State.Cells.end(), [](const auto& Cell) { return Cell[0] == 0.0f; }),
+          "Sleep retires CPU gas once instead of retaining expired smoke for the next wake");
     SleepSources[0].Density = 0.0f;
     SleepingSolver.ExecuteStep(SleepingVolume, Settings, SleepSources, {}, {}, 1.0f / 30.0f);
     Check(std::all_of(SleepingVolume.State.Cells.begin(), SleepingVolume.State.Cells.end(), [](const auto& Cell) { return Cell[0] == 0.0f; }),
@@ -264,6 +265,125 @@ void VerifyChassisObstructionCpu()
     }
     Check(Frontier::Codecs::WriteLosslessRgba8PngFile("Exhibits/Images/VehicleTyreFluid/ChassisObstruction.png", Width, Height, Pixels),
           "CPU oriented-box renderer diagnostic PNG written (not an AutoSpace car capture)");
+}
+
+void VerifySmokeRetirementCpu()
+{
+    using namespace Frontier::SimulationSpace::Fluid;
+    std::cout << "\n[Test 5C] Bounded rolling smoke retirement and reuse\n";
+    FluidVulkanGpuExecutor Solver;
+    Check(!Solver.Initialize({ 160u, 160u, 160u }, 0.25f, {}),
+          "Oversized volume rejected before CPU or GPU allocation");
+    Check(!Solver.Initialize({ UINT32_MAX, UINT32_MAX, UINT32_MAX }, 0.25f, {}),
+          "Overflow-sized volume rejected before dimension multiplication");
+    Check(!Solver.Initialize({ 8u, 8u, 8u }, std::numeric_limits<float>::quiet_NaN(), {}),
+          "Non-finite cell size rejected");
+    Check(Solver.Initialize({ 8u, 8u, 8u }, 0.25f, { 0.0f, 1.0f, 0.0f }), "Reusable bounded volume initialized");
+    Solver.SetIdleEarlyOutEnabled(true, 0.5f);
+    FluidCpuSimulationState Simulation;
+    Simulation.InitializeFixed({ 8u, 8u, 8u }, 0.25f, { 0.0f, 1.0f, 0.0f });
+    const auto QueryCapacity = [&]()
+    {
+        return Simulation.State.Cells.capacity() + Simulation.Velocity.Cells.capacity() +
+            Simulation.Pressure.Cells.capacity() + Simulation.Curl.Cells.capacity() +
+            Simulation.Divergence.Cells.capacity() + Simulation.ScratchA.Cells.capacity() +
+            Simulation.ScratchB.Cells.capacity() + Simulation.ScratchC.Cells.capacity();
+    };
+    const size_t Capacity = QueryCapacity();
+    FluidStepSettings Settings;
+    Settings.Boundary = FluidBoundaryOrdinal::OpenAll;
+    Settings.Advection = FluidAdvectionOrdinal::SemiLagrangian;
+    Settings.Buoyancy = Settings.Gravity = Settings.Vorticity = 0.0f;
+    Settings.PressureIterations = 2u;
+    std::array<FluidReleaseSourceParameters, 1> Sources {};
+    Sources[0].PositionMeters = { -0.5f, 1.0f, 0.0f };
+    Sources[0].RadiusMeters = 0.35f;
+    Sources[0].VelocityMps = {};
+    Sources[0].Density = 8.0f;
+    Sources[0].Temperature = Sources[0].Fuel = Sources[0].Jitter = 0.0f;
+    bool Retired = true, Reused = true, Bounded = true, Sleeping = true;
+    for (uint32_t Cycle = 0u; Cycle < 24u; ++Cycle)
+    {
+        const std::array<float, 3> Centre { static_cast<float>(Cycle) * 9.0f, 1.0f, -static_cast<float>(Cycle) * 4.0f };
+        (void)Solver.RelocateWorldGrid(Simulation, Centre, Settings.Boundary, {});
+        Sources[0].PositionMeters = { Centre[0] - 0.5f, Centre[1], Centre[2] };
+        Solver.ExecuteStep(Simulation, Settings, Sources, {}, {}, 1.0f / 30.0f);
+        Reused = Reused && std::any_of(Simulation.State.Cells.begin(), Simulation.State.Cells.end(),
+            [](const auto& Cell) { return Cell[0] > 0.01f; });
+        for (uint32_t Tick = 0u; Tick < 17u; ++Tick)
+        {
+            Solver.ExecuteStep(Simulation, Settings, {}, {}, {}, 1.0f / 30.0f);
+        }
+        Retired = Retired && !Solver.InspectVolumeGpuFeed().HasActiveFluid &&
+            Solver.InspectWorldTileBank().QueryResidentTileCount() == 0u;
+        for (const auto* Field : { &Simulation.State, &Simulation.Velocity, &Simulation.Pressure,
+                                  &Simulation.Curl, &Simulation.Divergence,
+                                  &Simulation.ScratchA, &Simulation.ScratchB, &Simulation.ScratchC })
+        {
+            Retired = Retired && std::all_of(Field->Cells.begin(), Field->Cells.end(),
+                [](const auto& Cell) { return Cell == std::array<float, 4>{}; });
+        }
+        const auto Completed = Solver.InspectTelemetry().CompletedTicks;
+        Solver.ExecuteStep(Simulation, Settings, {}, {}, {}, 0.1f);
+        Sleeping = Sleeping && Completed == Solver.InspectTelemetry().CompletedTicks;
+        Bounded = Bounded && QueryCapacity() == Capacity &&
+            Solver.InspectVolumeGpuFeed().GridCells == std::array<uint32_t, 3>{ 8u, 8u, 8u };
+    }
+    Check(Retired, "24 emission/cooldown cycles retire all scalar, velocity, pressure and scratch contents and source slots");
+    Check(Reused, "Fresh smoke is injected after every retirement and long-distance relocation");
+    Check(Sleeping, "Dead smoke never causes additional simulation ticks");
+    Check(Bounded, "Repeated travel and restart retain exactly the original field capacities");
+
+    // Reuse in place: waking at the original position must be identical to a brand-new solve.
+    (void)Solver.RelocateWorldGrid(Simulation, { 0.0f, 1.0f, 0.0f }, Settings.Boundary, {});
+    Sources[0].PositionMeters = { 0.5f, 1.0f, 0.0f };
+    Solver.ExecuteStep(Simulation, Settings, Sources, {}, {}, 1.0f / 30.0f);
+    FluidCpuSimulationState Fresh;
+    Fresh.InitializeFixed({ 8u, 8u, 8u }, 0.25f, { 0.0f, 1.0f, 0.0f });
+    StepFluidSimulationCpu(Fresh, Settings, Sources, {}, {}, 1.0f / 30.0f);
+    Check(Simulation.State.Cells == Fresh.State.Cells && Simulation.Velocity.Cells == Fresh.Velocity.Cells &&
+          Simulation.Pressure.Cells == Fresh.Pressure.Cells, "Reused smoke fields match a fresh solve exactly; no stale gas returns");
+
+    SparseTileBank Tiles;
+    Tiles.ConfigureInfinite(16u, 0.25f, 4u);
+    const std::array<SparsePinnedSource, 1> Pin { SparsePinnedSource{ { 2.0f, 2.0f, 2.0f }, 0.1f } };
+    Tiles.ScheduleTiles(Pin, 0u, {}, 5u);
+    Tiles.ScheduleTiles(Pin, 100u, {}, 5u);
+    Tiles.ScheduleTiles({}, 104u, {}, 5u);
+    Check(Tiles.QueryResidentTileCount() == 1u && !Tiles.QuerySlots()[0]->Pinned,
+          "Stopping unpins source coordinates while retaining the most recent overlap age");
+    Tiles.ScheduleTiles({}, 105u, {}, 5u);
+    Check(Tiles.QueryResidentTileCount() == 0u && Tiles.QueryFreeCount() == 1u,
+          "Abandoned source slots expire without waiting for a nonexistent sparse occupancy readback");
+
+    FluidVulkanGpuExecutor PackedSolver;
+    Check(PackedSolver.Initialize({ 8u, 8u, 8u }, 0.25f, { 0.0f, 1.0f, 0.0f }), "Packed-source lifecycle initialized");
+    PackedSolver.SetIdleEarlyOutEnabled(true, 0.5f);
+    FluidCpuSimulationState PackedSimulation;
+    PackedSimulation.InitializeFixed({ 8u, 8u, 8u }, 0.25f, { 0.0f, 1.0f, 0.0f });
+    std::array<FluidReleaseSourceParameters, 7> PackedSources {};
+    for (auto& Source : PackedSources)
+    {
+        Source.Density = Source.Fuel = Source.Temperature = 0.0f;
+        Source.VelocityMps = {};
+    }
+    PackedSources[6] = Sources[0];
+    PackedSolver.ExecuteStep(PackedSimulation, Settings, PackedSources, {}, {}, 1.0f / 30.0f);
+    Check(PackedSolver.InspectTelemetry().CompletedTicks == 0u,
+          "A seventh source excluded by the six-slot injection ABI cannot keep dead smoke alive");
+    for (size_t Index = 0u; Index < 6u; ++Index) PackedSources[Index].Enabled = false;
+    PackedSolver.ExecuteStep(PackedSimulation, Settings, PackedSources, {}, {}, 1.0f / 30.0f);
+    Check(PackedSolver.InspectTelemetry().CompletedTicks == 1u,
+          "Disabled entries do not block fresh smoke later in the source list");
+
+    FluidThermodynamicsUniformBlock Thermodynamics {};
+    Thermodynamics.Volume = Fresh.TileBank.BuildVolumeUniforms(FluidBoundaryOrdinal::OpenAll, {});
+    Thermodynamics.ThermoControl = { 1.0f / 30.0f, 0.0f, 0.0f, 0.0f };
+    Fresh.State.Cells.assign(Fresh.State.Cells.size(), { 5.0e-5f, 5.0e-4f, 5.0e-5f, 0.0f });
+    RunFluidThermodynamicsCpu(Thermodynamics, Fresh.State, Fresh.ScratchA);
+    Check(std::all_of(Fresh.ScratchA.Cells.begin(), Fresh.ScratchA.Cells.end(),
+              [](const auto& Cell) { return Cell == std::array<float, 4>{}; }),
+          "Sub-visible smoke, fuel and thermal tails reach exact zero instead of circulating forever");
 }
 
 #if FRONTIER_FLUID_HAS_VULKAN && FRONTIER_SIM_OVERLAY_HAS_VULKAN
@@ -318,6 +438,83 @@ bool ReadNativeFluidWords(
     Device.FreeCommandBuffer(Commands);
     Device.ReleaseBuffer(Staging);
     return Completed;
+}
+
+void VerifySmokeRetirementGpu(
+    Frontier::GeometricRaster::VulkanInterchange& Device,
+    const std::filesystem::path& ShaderDirectory)
+{
+    using namespace Frontier::SimulationSpace::Fluid;
+    std::cout << "\n[Test 7] Native Vulkan bounded retirement/restart soak\n";
+    FluidVulkanGpuExecutor Solver;
+    Check(Solver.AttachVulkanInterchange(&Device) &&
+          Solver.Initialize({ 8u, 8u, 8u }, 0.25f, { 0.0f, 1.0f, 0.0f }, ShaderDirectory),
+          "Native restart soak initialized");
+    if (Solver.InspectTelemetry().Route != FluidExecutionRoute::VulkanComputeGpu) return;
+    Solver.SetIdleEarlyOutEnabled(true, 0.5f);
+    Solver.SetFixedStepRateHz(30.0f);
+    Solver.SetUseMacCormackAdvection(false);
+    FluidCpuSimulationState UnusedCpu;
+    FluidStepSettings Settings;
+    Settings.Boundary = FluidBoundaryOrdinal::OpenAll;
+    Settings.Buoyancy = Settings.Gravity = Settings.Vorticity = 0.0f;
+    Settings.PressureIterations = 2u;
+    std::array<FluidReleaseSourceParameters, 1> Sources {};
+    Sources[0].RadiusMeters = 0.35f;
+    Sources[0].VelocityMps = {};
+    Sources[0].Density = 8.0f;
+    Sources[0].Temperature = Sources[0].Fuel = Sources[0].Jitter = 0.0f;
+    const auto ImageBytes = Solver.InspectTelemetry().AllocatedImageBytes;
+    const auto TrackedBytes = Device.QueryTrackedAllocatedBytes();
+    const auto InitialVelocity = Solver.InspectVolumeGpuFeed().VelocityViewHandle;
+    bool NewSmoke = true, Retired = true, Bounded = true, HiddenUntilCleared = true;
+    std::vector<uint16_t> ReusedWords;
+    for (uint32_t Cycle = 0u; Cycle < 12u; ++Cycle)
+    {
+        const std::array<float, 3> Centre { static_cast<float>(Cycle) * 9.0f, 1.0f, -static_cast<float>(Cycle) * 4.0f };
+        (void)Solver.RelocateWorldGrid(UnusedCpu, Centre, Settings.Boundary, {});
+        Sources[0].PositionMeters = { Centre[0] - 0.5f, Centre[1], Centre[2] };
+        Solver.ExecuteStep(UnusedCpu, Settings, Sources, {}, {}, 1.0f / 60.0f);
+        if (Cycle > 0u) HiddenUntilCleared = HiddenUntilCleared && !Solver.InspectVolumeGpuFeed().HasActiveFluid;
+        Solver.ExecuteStep(UnusedCpu, Settings, Sources, {}, {}, 1.0f / 60.0f);
+        const auto Feed = Solver.InspectVolumeGpuFeed();
+        (void)Device.AwaitTimelineTick(Feed.LastSubmittedTimeline);
+        const bool Read = ReadNativeFluidWords(Device, Solver.InspectActiveStateImage(), ReusedWords);
+        bool DensityPresent = false;
+        for (size_t Word = 0u; Word < ReusedWords.size(); Word += 4u)
+            DensityPresent = DensityPresent || (ReusedWords[Word] & 0x7fffu) > 0u;
+        NewSmoke = NewSmoke && Read && DensityPresent && Feed.HasActiveFluid;
+        for (uint32_t Tick = 0u; Tick < 12u; ++Tick)
+            Solver.ExecuteStep(UnusedCpu, Settings, {}, {}, {}, 0.05f);
+        const auto Completed = Solver.InspectTelemetry().CompletedTicks;
+        const auto Dispatches = Solver.InspectTelemetry().TotalDispatches;
+        Solver.ExecuteStep(UnusedCpu, Settings, {}, {}, {}, 0.05f);
+        Retired = Retired && !Solver.InspectVolumeGpuFeed().HasActiveFluid &&
+            Solver.InspectTelemetry().ResidentSparseTiles == 0u &&
+            Completed == Solver.InspectTelemetry().CompletedTicks && Dispatches == Solver.InspectTelemetry().TotalDispatches;
+        Bounded = Bounded && Solver.InspectTelemetry().AllocatedImageBytes == ImageBytes &&
+            Device.QueryTrackedAllocatedBytes() == TrackedBytes && UnusedCpu.State.Cells.empty();
+    }
+    Check(NewSmoke, "Every native restart injects new smoke into the reused volume");
+    Check(Retired, "Native cooldown removes source residency and performs zero further dispatches");
+    Check(HiddenUntilCleared, "A wake between 30 Hz solves never exposes expired GPU contents");
+    Check(Bounded && InitialVelocity != 0u, "Twelve native travel/restart cycles keep image payload and tracked buffer allocation constant");
+
+    (void)Solver.RelocateWorldGrid(UnusedCpu, { 0.0f, 1.0f, 0.0f }, Settings.Boundary, {});
+    Sources[0].PositionMeters = { 0.5f, 1.0f, 0.0f };
+    Solver.ExecuteStep(UnusedCpu, Settings, Sources, {}, {}, 1.0f / 30.0f);
+    (void)Device.AwaitTimelineTick(Solver.InspectVolumeGpuFeed().LastSubmittedTimeline);
+    const bool ReusedRead = ReadNativeFluidWords(Device, Solver.InspectActiveStateImage(), ReusedWords);
+    FluidVulkanGpuExecutor Fresh;
+    Check(Fresh.AttachVulkanInterchange(&Device) &&
+          Fresh.Initialize({ 8u, 8u, 8u }, 0.25f, { 0.0f, 1.0f, 0.0f }, ShaderDirectory), "Fresh native comparison initialized");
+    Fresh.SetUseMacCormackAdvection(false);
+    Fresh.ExecuteStep(UnusedCpu, Settings, Sources, {}, {}, 1.0f / 30.0f);
+    (void)Device.AwaitTimelineTick(Fresh.InspectVolumeGpuFeed().LastSubmittedTimeline);
+    std::vector<uint16_t> FreshWords;
+    const bool FreshRead = ReadNativeFluidWords(Device, Fresh.InspectActiveStateImage(), FreshWords);
+    Check(ReusedRead && FreshRead && ReusedWords == FreshWords,
+          "Native reuse matches a newly allocated solve bit-for-bit; no expired smoke is re-simulated");
 }
 
 void VerifyNativeFluidOcclusion(const std::filesystem::path& ShaderDirectory)
@@ -390,7 +587,9 @@ void VerifyNativeFluidOcclusion(const std::filesystem::path& ShaderDirectory)
     std::vector<std::array<float, 4>> Positions(Width * Height);
     const auto ObstructedPixel = [](uint32_t X, uint32_t Y)
     {
-        return X >= Width / 2u - 32u && X < Width / 2u + 8u && Y >= 40u && Y < Height - 10u;
+        const bool Body = X >= Width / 2u - 32u && X < Width / 2u + 9u && Y >= 40u && Y < Height - 10u;
+        const bool ThinEdge = (X == 183u || X == 195u + Y / 9u) && Y >= 45u && Y < Height - 20u;
+        return Body || ThinEdge;
     };
     for (uint32_t Y = 0u; Y < Height; ++Y)
     {
@@ -516,12 +715,12 @@ void VerifyNativeFluidOcclusion(const std::filesystem::path& ShaderDirectory)
         uint32_t UnoccludedChanged = 0u;
         uint32_t OccludedChanged = 0u;
         uint32_t VisibleSmokePixels = 0u;
-        for (uint32_t Y = 44u; Y < Height - 14u; ++Y)
+        for (uint32_t Y = 0u; Y < Height; ++Y)
         {
-            for (uint32_t X = 4u; X < Width - 4u; ++X)
+            for (uint32_t X = 0u; X < Width; ++X)
             {
                 const size_t Pixel = (static_cast<size_t>(Y) * Width + X) * 4u;
-                if (X >= Width / 2u - 28u && X < Width / 2u + 4u)
+                if (ObstructedPixel(X, Y))
                 {
                     if (std::memcmp(UnoccludedPixels.data() + Pixel, WorldPixels.data() + Pixel, 4u) != 0) ++UnoccludedChanged;
                     if (std::memcmp(OccludedPixels.data() + Pixel, WorldPixels.data() + Pixel, 4u) != 0) ++OccludedChanged;
@@ -533,7 +732,7 @@ void VerifyNativeFluidOcclusion(const std::filesystem::path& ShaderDirectory)
             }
         }
         Check(UnoccludedChanged > 20u, "Control image contains actual native fluid over the foreground test region");
-        Check(OccludedChanged == 0u, "Opaque foreground pixels remain bit-exact after 2x2 min-depth fluid occlusion");
+        Check(OccludedChanged == 0u, "Every foreground pixel, including odd boundaries and single-pixel edges, remains bit-exact");
         Check(VisibleSmokePixels > 20u, "Unblocked smoke/fire remains visible beside the occluder");
         Check(std::memcmp(OccludedPixels.data(), WorldPixels.data(), 4u) == 0, "An untouched sky pixel is bit-exact through inverse/forward ACES compositing");
         Check(Frontier::Codecs::WriteLosslessRgba8PngFile(OutputDirectory / "NativeFluidDepthOcclusion.png", Width, Height, OccludedPixels),
@@ -669,6 +868,7 @@ void VerifyNativeFluidOcclusion(const std::filesystem::path& ShaderDirectory)
     Solver.Teardown();
     Device.ReleaseImage2D(PositionImage);
     Device.ReleaseImage2D(WorldImage);
+    VerifySmokeRetirementGpu(Device, ShaderDirectory);
 }
 #endif
 
@@ -1133,6 +1333,7 @@ int main(int ArgumentCount, char** Arguments)
     }
 
     VerifyChassisObstructionCpu();
+    VerifySmokeRetirementCpu();
 
     if (ArgumentCount > 1 && std::string_view(Arguments[1]) == "--gpu")
     {
