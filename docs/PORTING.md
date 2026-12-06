@@ -150,3 +150,16 @@ Port this to a miniaudio node graph, or to FMOD/Wwise with RPM, throttle and spe
 - Data: `TITLES` (masthead style) and `ISSUES` (cover data, feature, short article, specs). Covers and pages are generated SVG/HTML.
 - Reader: two-page spreads `[-,0] [1,2] [3,4] [5,6] [7,-]`. A page turn is a 3D leaf (`rotateY` 0 → ±180°, `backface-visibility`) whose front shows the current page and whose back shows the next one. Without a purchase, only pages 1–3 are readable, then a paywall page.
 
+
+## 8. Round 6 changes
+
+### Launch ordering (app drawer bug)
+- `OS.launch()` now emits `closepanels` right after `beforelaunch`, so the app drawer, Control Centre and similar panels always close before an app window comes forward. The launcher also closes the drawer whenever `OS.mode` leaves `home`. As a final safety net, CSS hides `.drawer` while `#device[data-mode="app"|"recents"]`.
+- The drawer's swipe-down-to-close and the home grid's page swipe no longer use pointer capture. They track movement on `window` instead. Capturing the pointer on the container retargeted `pointerup`/`click` away from the icons, so taps fired the long-press menu instead of launching. On native: hit-test the icon first, and only promote the gesture to a pan after a 12–14 px slop.
+- Drawer icons: tap closes the drawer, then launches. Long-press (550 ms without moving more than 10 px) opens the icon menu.
+
+### Play Store redesign (`js/apps/store.js`, `css/round6.css`)
+- Layout: a 290 px navigation rail (sections with an update badge and a Credits wallet card), plus a main column (greeting, search, scrolling body).
+- For you: an auto-advancing hero carousel (7 s per slide, swipeable, with a tab strip whose progress bar shows the timer), category tiles, tinted recommendation cards, a "Game of the week" banner, Top charts (rated/free/paid), theme packs and a Credits promo.
+- Cards and detail pages take their tint from the item's icon colours (`--c1/--c2`). Detail: a hero header with stat pills, a screenshot strip, about/tags, a rating histogram with your own rating, reviews, and "You might also like".
+- The carousel timer stops in `onPause`/`onDestroy` and restarts in `onResume`.

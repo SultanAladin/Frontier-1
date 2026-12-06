@@ -15,7 +15,7 @@ const notifications = [];
 class OSImpl extends Emitter {
   constructor() {
     super();
-    this.version = '1.5.0';
+    this.version = '1.6.0';
     // Build id injected by tools/serve.py (<meta name="frontier-build">); static hosting falls back to the release tag.
     this.build = document.querySelector('meta[name="frontier-build"]')?.content || 'FRT1.261206.003';
   }
@@ -76,6 +76,7 @@ class OSImpl extends Emitter {
     if (!def) return toast('App not found');
     if (!this.isInstalled(id)) return toast(`${def.name} is not installed`);
     this.emit('beforelaunch', id);
+    this.emit('closepanels'); // app drawer / Control Centre must never stay on top of a launching app
     let task = running.get(id);
     const prev = foreground && running.get(foreground);
     if (prev && prev !== task && mode === 'app') this._pause(prev, true);

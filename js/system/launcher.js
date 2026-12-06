@@ -44,6 +44,8 @@ export const Launcher = {
     this.buildDrawer();
     this.buildRecents();
     OS.on('closepanels', () => this.toggleDrawer(false));
+    // safety net: whenever anything brings an app (or recents) to the front, the drawer goes away
+    OS.on('change', () => { if (OS.mode !== 'home' && this.drawerOpen) this.toggleDrawer(false); });
     OS.on('back-home', () => this.goPage(0));
   },
 
@@ -170,11 +172,30 @@ export const Launcher = {
     document.getElementById('home-layer').classList.toggle('on-stage', onStage);
   },
   bindPaging() {
+    // Page swipe. Listeners go on window instead of using pointer capture: capturing on the grid
+    // would retarget pointerup/click away from the icons, so taps would not launch apps.
     let w = 0, sw = false;
-    onDrag(this.gridWrap, {
-      start: (p, e) => { if (this._dragging) return false; w = this.gridWrap.offsetWidth; sw = false; this.pages.style.transition = 'none'; },
-      move: (p, d) => { if (this._dragging) return; if (Math.abs(d.dx) > 12) sw = true; if (sw) this.pages.style.transform = `translateX(${-this.page * w + d.dx}px)`; if (d.dy < -120 && !sw) { sw = true; this.toggleDrawer(true); } },
-      end: (p, d) => { if (this._dragging) return; this.pages.style.transition = ''; if (sw && Math.abs(d.dx) > 140) this.goPage(this.page - Math.sign(d.dx)); else this.goPage(this.page); if (sw) this._suppressClick = Date.now(); },
+    this.gridWrap.addEventListener('pointerdown', (e) => {
+      if (e.button || this._dragging) return;
+      const k = dev().getBoundingClientRect().width / 1920 || 1, x0 = e.clientX, y0 = e.clientY;
+      w = this.gridWrap.offsetWidth; sw = false; this.pages.style.transition = 'none';
+      const d = (ev) => ({ dx: (ev.clientX - x0) / k, dy: (ev.clientY - y0) / k });
+      const mv = (ev) => {
+        if (this._dragging) return;
+        const { dx, dy } = d(ev);
+        if (Math.abs(dx) > 12) sw = true;
+        if (sw) this.pages.style.transform = `translateX(${-this.page * w + dx}px)`;
+        if (dy < -120 && !sw) { sw = true; this.toggleDrawer(true); }
+      };
+      const up = (ev) => {
+        window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+        if (this._dragging) return;
+        const { dx } = d(ev);
+        this.pages.style.transition = '';
+        if (sw && Math.abs(dx) > 140) this.goPage(this.page - Math.sign(dx)); else this.goPage(this.page);
+        if (sw) this._suppressClick = Date.now();
+      };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     });
   },
   bindIcon(a, id) {
@@ -243,10 +264,18 @@ export const Launcher = {
       this.dgrid.innerHTML = '';
       for (const d of apps) {
         const a = h('div.home-app', { html: appIcon(d, 104) + `<div class="lbl ellipsis">${esc(d.name)}</div>` });
-        a.onclick = () => { OS.launch(d.id, null, a); this.toggleDrawer(false); };
-        a.oncontextmenu = (e) => { e.preventDefault(); const r = toDevice(a.getBoundingClientRect()); contextMenu(r.x, r.y + r.h - 10, iconMenu(d.id, true)); };
-        let t; a.addEventListener('pointerdown', () => (t = setTimeout(() => a.oncontextmenu(new Event('contextmenu')), 550)));
-        a.addEventListener('pointerup', () => clearTimeout(t)); a.addEventListener('pointermove', () => clearTimeout(t));
+        // tap = launch (drawer closes first so the app is never left underneath it); long-press = menu
+        let t = null, held = false, p0 = null;
+        const cancel = () => { clearTimeout(t); t = null; };
+        a.addEventListener('pointerdown', (e) => {
+          if (e.button) return;
+          held = false; p0 = [e.clientX, e.clientY];
+          t = setTimeout(() => { t = null; held = true; Sound.tap(); a.oncontextmenu(new Event('contextmenu')); }, 550);
+        });
+        a.addEventListener('pointermove', (e) => { if (p0 && Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) > 10) cancel(); });
+        a.addEventListener('pointerup', cancel); a.addEventListener('pointercancel', cancel); a.addEventListener('pointerleave', cancel);
+        a.onclick = () => { cancel(); if (held || this._drawerSwiped) return; this.toggleDrawer(false); OS.launch(d.id, null, a); };
+        a.oncontextmenu = (e) => { e.preventDefault(); cancel(); const r = toDevice(a.getBoundingClientRect()); contextMenu(r.x, r.y + r.h - 10, iconMenu(d.id, true)); };
         this.dgrid.append(a);
       }
       if (!apps.length) this.dgrid.append(h('div.dim', { style: { gridColumn: '1/-1', textAlign: 'center', padding: '40px' } }, `No apps match “${search.value}”. Try the Play Store.`));
@@ -254,7 +283,20 @@ export const Launcher = {
     search.addEventListener('input', render);
     this._renderDrawer = () => { search.value = ''; render(); };
     OS.on('packages', render);
-    onDrag(this.drawer, { start: (p, e) => !e.target.closest('input,button,.home-app') || true, end: (p, d) => { if (d.dy > 180 && this.dgrid.scrollTop <= 0) this.toggleDrawer(false); } });
+    // swipe down to close. No pointer capture here: capturing would steal pointerup/click from the
+    // icons (taps would never launch and the long-press menu would fire instead).
+    this.drawer.addEventListener('pointerdown', (e) => {
+      if (e.button || e.target.closest('input,button')) return;
+      const y0 = e.clientY, x0 = e.clientX, top = this.dgrid.scrollTop <= 0; this._drawerSwiped = false;
+      const mv = (ev) => { if (Math.abs(ev.clientY - y0) > 14 || Math.abs(ev.clientX - x0) > 14) this._drawerSwiped = true; };
+      const up = (ev) => {
+        window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+        const k = dev().getBoundingClientRect().width / 1920 || 1;
+        if (top && (ev.clientY - y0) / k > 180) this.toggleDrawer(false);
+        setTimeout(() => (this._drawerSwiped = false), 0);
+      };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    });
   },
   toggleDrawer(v = !this.drawerOpen) {
     if (v === this.drawerOpen) return;
@@ -326,7 +368,7 @@ export const Launcher = {
 
 function iconMenu(id, inDrawer = false) {
   const def = OS.app(id);
-  const items = [{ label: 'Open', icon: 'right', action: () => OS.launch(id) }];
+  const items = [{ label: 'Open', icon: 'right', action: () => { Launcher.toggleDrawer(false); OS.launch(id); } }];
   if (inDrawer && !OS.homeLayout().includes(id)) items.push({ label: 'Add to home', icon: 'plus', action: () => { OS.setHomeLayout([...OS.homeLayout(), id]); toast(`${def.name} added to home`); } });
   if (!inDrawer) items.push({ label: 'Remove from home', icon: 'minus', action: () => OS.setHomeLayout(OS.homeLayout().filter((x) => x !== id)) });
   const docked = dockApps().includes(id);
