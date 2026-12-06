@@ -8,7 +8,7 @@ import { Sound } from '../core/sound.js';
 import { contextMenu, dialog, toast, avatar } from '../core/ui.js';
 import { Vehicle } from '../core/vehicle.js';
 import { Screensaver } from './screensaver.js';
-import { clockStr, tempStr, dockApps, setDock } from './shell.js';
+import { clockStr, tempStr } from './shell.js';
 import { HomeStage } from './homestage.js';
 import { sheet } from '../core/ui.js';
 import { WIDGETS, DEFAULT_WIDGETS, SUGGESTED, CAMERA } from './widgets.js';
@@ -371,8 +371,6 @@ function iconMenu(id, inDrawer = false) {
   const items = [{ label: 'Open', icon: 'right', action: () => { Launcher.toggleDrawer(false); OS.launch(id); } }];
   if (inDrawer && !OS.homeLayout().includes(id)) items.push({ label: 'Add to home', icon: 'plus', action: () => { OS.setHomeLayout([...OS.homeLayout(), id]); toast(`${def.name} added to home`); } });
   if (!inDrawer) items.push({ label: 'Remove from home', icon: 'minus', action: () => OS.setHomeLayout(OS.homeLayout().filter((x) => x !== id)) });
-  const docked = dockApps().includes(id);
-  items.push({ label: docked ? 'Unpin from dock' : 'Pin to dock', icon: 'bookmark', action: () => setDock(docked ? dockApps().filter((x) => x !== id) : [...dockApps(), id]) });
   items.push({ label: 'App info', icon: 'info', action: () => OS.launch('settings', { page: 'app', id }) });
   if (!def.system) items.push('-', { label: 'Uninstall', icon: 'trash', danger: true, action: async () => { if (await dialog({ title: `Uninstall ${def.name}?`, body: 'The app and its data will be removed. You can reinstall it from the Play Store.', buttons: [{ id: 'c', label: 'Cancel' }, { id: 'u', label: 'Uninstall', danger: true }] }) === 'u') { OS.uninstall(id); toast(`${def.name} uninstalled`); } } });
   return items;

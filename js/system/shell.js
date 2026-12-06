@@ -1,11 +1,11 @@
-// System shell: theme application, status bar, navigation bar (with climate + dock), notification shade,
+// System shell: theme application, status bar, Android-style navigation bar, notification shade,
 // heads-up notifications, edge-swipe back gesture and FPS overlay.
 import { OS } from '../core/os.js';
-import { Settings, Store } from '../core/store.js';
-import { h, el, esc, $, $$, timeAgo, hexToRgb, Loop, onDrag, clamp } from '../core/util.js';
+import { Settings } from '../core/store.js';
+import { h, el, esc, $, $$, timeAgo, hexToRgb, Loop, onDrag } from '../core/util.js';
 import { icon, appIcon } from '../core/icons.js';
 import { Sound } from '../core/sound.js';
-import { Slider, Switch, sheet, toast, contextMenu, SliderRow } from '../core/ui.js';
+import { sheet, toast } from '../core/ui.js';
 import { Vehicle } from '../core/vehicle.js';
 import { Match } from '../services/match.js';
 import { Comms } from '../services/comms.js';
@@ -101,88 +101,19 @@ function buildStatusBar() {
 }
 
 /* ========================= navigation bar ========================== */
+// Android-style three-button navigation: Back ◁ · Home ○ · Recents □, centred on a slim bar.
+// Climate and volume live in the Control Centre; the app drawer opens with a swipe up on Home.
+// C++ port: NavBar with three NavButtons (same glyphs, 72 px bar).
+const NAV_GLYPH = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M16.5 4.8v14.4L5.8 12z"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="7.6"/></svg>',
+  recents: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="5.4" y="5.4" width="13.2" height="13.2" rx="2.2"/></svg>',
+};
 function buildNavBar() {
   const root = document.getElementById('navbar');
   root.innerHTML = '';
-  const nb = h('div.nb');
-  const climate = (side) => {
-    const key = side === 'L' ? 'cabinL' : 'cabinR', seatKey = side === 'L' ? 'seatHeatL' : 'seatHeatR';
-    const wrap = h('div.nb-climate' + (side === 'R' ? '.right' : ''));
-    const t = h('div.nb-temp.num');
-    const minus = h('button.icon-btn', { html: icon('down') }), plus = h('button.icon-btn', { html: icon('up') });
-    const seat = h('button.icon-btn.seatheat', { html: icon('seat') + '<i><b></b><b></b><b></b></i>' });
-    const fan = h('button.icon-btn', { html: icon('fan') });
-    const upd = () => {
-      const v = Vehicle.s[key];
-      t.innerHTML = Settings.get('system.tempUnit') === 'F' ? `${Math.round(v * 9 / 5 + 32)}<sup>°F</sup>` : `${v.toFixed(1)}<sup>°</sup>`;
-      $$(seat, 'b').forEach((b, i) => b.classList.toggle('on', i < Vehicle.s[seatKey]));
-    };
-    minus.onclick = () => { Sound.tick(); Vehicle.s[key] = clamp(Vehicle.s[key] - 0.5, 16, 30); upd(); };
-    plus.onclick = () => { Sound.tick(); Vehicle.s[key] = clamp(Vehicle.s[key] + 0.5, 16, 30); upd(); };
-    seat.onclick = () => { Sound.tick(); Vehicle.s[seatKey] = (Vehicle.s[seatKey] + 1) % 4; upd(); };
-    fan.onclick = () => { Sound.tick(); climateSheet(); };
-    t.onclick = () => climateSheet();
-    if (side === 'L') wrap.append(fan, seat, minus, t, plus); else wrap.append(minus, t, plus, seat);
-    upd(); Settings.on('change:system.tempUnit', upd); Vehicle.on('climate', upd);
-    return wrap;
-  };
-  const center = h('div.nb-center');
-  const mk = (ic, fn, cls = '') => { const b = h('button.nb-btn' + cls, { html: icon(ic) }); b.onclick = () => { Sound.tap(); fn(); }; return b; };
-  const appsBtn = mk('apps', () => Launcher.toggleDrawer());
-  center.append(appsBtn, mk('back', () => OS.back()), mk('home', () => OS.home(), '.nb-home'), mk('recents', () => OS.recents()), h('div.nb-sep'));
-  const dock = h('div.nb-dock');
-  center.append(dock);
-  const vol = h('div.nb-vol');
-  const volIc = h('button.icon-btn.ghost'), volVal = h('span.vol-val');
-  const vm = h('button.icon-btn.ghost.sm', { html: icon('minus') }), vp = h('button.icon-btn.ghost.sm', { html: icon('plus') });
-  const updVol = () => { const v = Settings.get('sound.master'); volVal.textContent = Math.round(v * 30); volIc.innerHTML = icon(v === 0 ? 'mute' : 'volume'); };
-  vm.onclick = () => { Settings.set('sound.master', Math.max(0, +(Settings.get('sound.master') - 1 / 30).toFixed(3))); Sound.tick(); };
-  vp.onclick = () => { Settings.set('sound.master', Math.min(1, +(Settings.get('sound.master') + 1 / 30).toFixed(3))); Sound.tick(); };
-  volIc.onclick = () => { const v = Settings.get('sound.master'); if (v > 0) { Store.set('vol.prev', v); Settings.set('sound.master', 0); } else Settings.set('sound.master', Store.get('vol.prev', 0.6)); };
-  vol.append(volIc, vm, volVal, vp);
-  updVol(); Settings.on('change:sound.master', updVol);
-  center.append(h('div.nb-sep'), vol);
-  nb.append(climate('L'), center, climate('R'));
-  root.append(nb);
-
-  const renderDock = () => {
-    dock.innerHTML = '';
-    const ids = dockApps();
-    for (const id of ids) {
-      const def = OS.app(id); if (!def) continue;
-      const d = h('div.dock-app', { html: appIcon(def, 64), title: def.name });
-      d.classList.toggle('running', OS.running.some((t) => t.def.id === id));
-      d.onclick = () => OS.launch(id, null, d);
-      d.oncontextmenu = (e) => { e.preventDefault(); const r = d.getBoundingClientRect(), D = dev().getBoundingClientRect(), s = D.width / 1920; contextMenu((r.left - D.left) / s, (r.top - D.top) / s - 200, [{ label: 'Unpin from dock', icon: 'close', action: () => setDock(dockApps().filter((x) => x !== id)) }, { label: 'App info', icon: 'info', action: () => OS.launch('settings', { page: 'app', id }) }]); };
-      let t; d.addEventListener('pointerdown', () => { t = setTimeout(() => d.oncontextmenu(new Event('contextmenu')), 600); });
-      d.addEventListener('pointerup', () => clearTimeout(t)); d.addEventListener('pointerleave', () => clearTimeout(t));
-      dock.append(d);
-    }
-  };
-  renderDock();
-  OS.on('change', renderDock); OS.on('packages', renderDock); OS.on('dock', renderDock);
-}
-const DOCK_DEFAULT = ['gamecenter', 'configurator', 'paint', 'sensors', 'exchange'];
-export function dockApps() {
-  // v1.8 migration: apps removed from the system (Navigation, Radio, Feed, …) leave gaps — refill once
-  let d = Store.get('dock', null);
-  if (d && !Store.get('dock.v18')) { const keep = d.filter((id) => OS.app(id)); for (const id of DOCK_DEFAULT) if (keep.length < 5 && !keep.includes(id)) keep.push(id); d = keep; Store.set('dock', d); Store.set('dock.v18', true); }
-  return (d || DOCK_DEFAULT).filter((id) => OS.isInstalled(id));
-}
-export function setDock(ids) { Store.set('dock', ids.slice(0, 6)); OS.emit('dock'); }
-
-function climateSheet() {
-  const s = Vehicle.s;
-  const body = h('div.col');
-  body.append(
-    SliderRow('Fan speed', { min: 0, max: 7, step: 1, value: s.fan, onInput: (v) => (s.fan = v) }, (v) => (v ? v : 'Off')),
-    h('div.row', { style: { gap: '20px', flexWrap: 'wrap' } },
-      ...[['A/C', 'ac'], ['Auto', 'auto'], ['Recirculate', 'recirc'], ['Front defrost', 'defrost'], ['Sync zones', 'sync']].map(([l, k]) => {
-        const sw = Switch(!!s[k], (v) => { s[k] = v; if (k === 'sync' && v) { s.cabinR = s.cabinL; Vehicle.emit('climate'); } });
-        return h('div.card.flat.row', { style: { flex: '1 1 30%', padding: '18px 22px' } }, h('div.grow.h3', l), sw);
-      })),
-  );
-  sheet(body, { title: 'Climate' });
+  const mk = (id, label, fn) => { const b = h('button.nb-btn', { html: NAV_GLYPH[id], 'aria-label': label, dataset: { nav: id } }); b.onclick = () => { Sound.tap(); fn(); }; return b; };
+  root.append(h('div.nb', mk('back', 'Back', () => OS.back()), mk('home', 'Home', () => OS.home()), mk('recents', 'Recents', () => OS.recents())));
 }
 
 /* ====================== control centre (shade) ===================== */

@@ -1,7 +1,7 @@
 /* ==========================================================================
    System UI: status bar, navigation bar, launcher, drawer, shade, recents, overlays
    ========================================================================== */
-#device { --sb: 60px; --nb: 112px; --dim: 0; }
+#device { --sb: 60px; --nb: 72px; --dim: 0; }
 #device::after { content: ""; position: absolute; inset: 0; background: #000; opacity: var(--dim); pointer-events: none; z-index: 9999; transition: opacity .3s; }
 #wallpaper { position: absolute; inset: 0; background-size: cover; background-position: center; transition: opacity .6s, filter .4s; }
 #device[data-mode="app"] #wallpaper { filter: brightness(.6) blur(6px); }
@@ -39,30 +39,12 @@
 .sb-right .off { opacity: .3; }
 .sb-gear { font-family: var(--font-num); font-weight: 700; color: var(--accent); }
 
-/* ---------------- navigation bar ---------------- */
-.nb { height: 100%; display: flex; align-items: center; padding: 0 26px; gap: 14px; background: linear-gradient(0deg, rgba(0,0,0,.85), rgba(0,0,0,.45)); border-top: 1px solid var(--line); backdrop-filter: blur(20px); }
-#device[data-theme="light"] .nb { background: linear-gradient(0deg, rgba(255,255,255,.9), rgba(255,255,255,.6)); }
-.nb-climate { display: flex; align-items: center; gap: 6px; width: 330px; }
-.nb-climate.right { justify-content: flex-end; }
-.nb-temp { font-family: var(--font-num); font-size: 2em; font-weight: 600; width: 104px; text-align: center; cursor: pointer; }
-.nb-temp sup { font-size: .5em; color: var(--text-dim); }
-.nb-climate .icon-btn { width: 56px; height: 56px; background: transparent; border-color: transparent; color: var(--text-dim); }
-.nb-climate .seatheat { position: relative; }
-.nb-climate .seatheat i { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); display: flex; gap: 3px; }
-.nb-climate .seatheat i b { width: 6px; height: 3px; border-radius: 2px; background: var(--surface-3); }
-.nb-climate .seatheat i b.on { background: var(--accent); }
-.nb-center { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; }
-.nb-btn { width: 88px; height: 76px; border-radius: 22px; display: grid; place-items: center; background: transparent; border: 0; color: var(--text); transition: background .2s, transform .12s; }
-.nb-btn:active { transform: scale(.9); background: var(--surface-2); }
-.nb-btn svg { width: 34px; height: 34px; }
-.nb-btn.nb-home svg { width: 38px; height: 38px; stroke-width: 2.2; }
-.nb-sep { width: 1px; height: 48px; background: var(--line-2); margin: 0 10px; }
-.nb-dock { display: flex; gap: 12px; align-items: center; }
-.nb-dock .dock-app { position: relative; cursor: pointer; transition: transform .15s; }
-.nb-dock .dock-app:active { transform: scale(.88); }
-.nb-dock .dock-app.running::after { content: ""; position: absolute; bottom: -9px; left: 50%; width: 18px; height: 4px; border-radius: 2px; background: var(--accent); transform: translateX(-50%); }
-.nb-vol { display: flex; align-items: center; gap: 6px; }
-.nb-vol .vol-val { font-family: var(--font-num); width: 36px; text-align: center; font-weight: 600; }
+/* ---------------- navigation bar (Android three-button) ---------------- */
+.nb { height: 100%; display: flex; align-items: center; justify-content: center; gap: 150px; background: #000; }
+#device[data-theme="light"] .nb { background: #f2f2f4; }
+.nb-btn { width: 120px; height: 60px; border-radius: 30px; display: grid; place-items: center; background: transparent; border: 0; color: var(--text); opacity: .9; transition: background .2s, transform .12s; }
+.nb-btn:active { transform: scale(.92); background: var(--surface-2); }
+.nb-btn svg { width: 30px; height: 30px; }
 
 /* ---------------- app icons ---------------- */
 .appicon { position: relative; width: var(--s); height: var(--s); flex: none; filter: drop-shadow(0 calc(var(--s) * .08) calc(var(--s) * .12) rgba(0,0,0,.45)); }

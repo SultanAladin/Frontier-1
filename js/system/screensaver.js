@@ -46,7 +46,7 @@ export const SAVERS = [
       S.on(Vehicle, 'paint', () => view.setPaint(Vehicle.paint));
       const perf = Vehicle.performance();
       info.innerHTML = `<div class="cap">Frontier reference vehicle</div><div class="sss-name">${esc(Vehicle.config.name)}</div><div class="dim">${Vehicle.config.drivetrain.layout} · ${Vehicle.config.gearbox.mode === 'auto' ? 'Automatic' : 'Manual'} ${Vehicle.config.gearbox.gears}-speed · ${Vehicle.paint.finish} ${esc(Vehicle.paint.zones.body.toUpperCase())}</div>`;
-      specs.innerHTML = [['Power', `${perf.power ?? '—'} kW`], ['0–100', `${perf.accel ?? '—'} s`], ['Top speed', `${perf.top ?? '—'} km/h`], ['Mesh', `${CV.stats.triangles.toLocaleString()} tris`]].map(([k, v]) => `<div><span class="cap">${k}</span><b class="num">${v}</b></div>`).join('');
+      specs.innerHTML = [['Power', `${perf.power ?? '—'} kW`], ['0–100', `${perf.accel ?? '—'} s`], ['Top speed', `${perf.top ?? '—'} km/h`], ['Drivetrain', Vehicle.config.drivetrain?.layout ?? 'AWD']].map(([k, v]) => `<div><span class="cap">${k}</span><b class="num">${v}</b></div>`).join('');
       S.every(1000, () => { clock.innerHTML = `<div class="t num">${clockStr()}</div><div class="dim">${dateStr()}</div>`; });
     },
   },

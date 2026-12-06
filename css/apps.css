@@ -1,7 +1,7 @@
 /* ==========================================================================
    Frontier OS — application styles
    Each app root (.app-body) receives a class named after the app (.settings, .store, .feed …).
-   Layouts are fixed-grid (1920 × 908 app area) to keep the C++ port 1:1 (see docs/PORTING.md).
+   Layouts are fixed-grid (1920 × 948 app area) to keep the C++ port 1:1 (see docs/PORTING.md).
    ========================================================================== */
 
 /* ---------- shared helpers ---------- */
