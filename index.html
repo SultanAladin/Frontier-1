@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <title>Frontier OS — Vehicle HMI</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/system.css" />
+  <link rel="stylesheet" href="css/apps.css" />
+</head>
+<body>
+  <!-- The physical display. Fixed 1920x1080 logical resolution, scaled to fit the window. -->
+  <div id="stage">
+    <div id="device">
+      <div id="wallpaper"></div>
+      <div id="home-layer"></div>
+      <div id="app-layer"></div>
+      <div id="recents-layer"></div>
+      <div id="drawer-layer"></div>
+      <div id="statusbar"></div>
+      <div id="navbar"></div>
+      <div id="shade-layer"></div>
+      <div id="headsup-layer"></div>
+      <div id="overlay-layer"></div>
+      <div id="toast-layer"></div>
+      <div id="boot-layer"></div>
+    </div>
+  </div>
+  <noscript>Frontier OS needs JavaScript.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

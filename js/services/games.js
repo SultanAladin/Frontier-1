@@ -1,0 +1,28 @@
+// Game catalogue & library (games live inside Game Center; installed via the Play Store).
+import { Emitter, Store } from '../core/store.js';
+
+export const GAMES = [
+  { id: 'lanerush', name: 'Lane Rush', genre: 'Arcade racer', dev: 'Frontier Games', rating: 4.7, size: 34, c1: '#ff6a1a', c2: '#3a0f2e', glyph: 'car', preinstalled: true, desc: 'Weave through neon traffic at ever-increasing speed. Grab boost cells, chain near-misses for multipliers and survive as long as you can.', controls: '← → / A D / tap left-right halves · Space = boost' },
+  { id: 'lightsout', name: 'Lights Out', genre: 'Reaction', dev: 'Frontier Games', rating: 4.5, size: 8, c1: '#ff2d46', c2: '#1a0508', glyph: 'traffic', preinstalled: true, desc: 'The classic race-start reaction test. Five red lights, then lights out — launch as fast as you can. Jump the start and you\'re penalised.', controls: 'Tap / Space when the lights go out' },
+  { id: 'fusion', name: 'Fusion 2048', genre: 'Puzzle', dev: 'Gridline Studio', rating: 4.6, size: 12, c1: '#e8b04a', c2: '#3a2306', glyph: 'grid', preinstalled: false, desc: 'Merge power cells to reach the 2048 reactor core. Swipe or use the arrow keys. Perfect for short lobby waits.', controls: 'Swipe / arrow keys' },
+  { id: 'breaker', name: 'Barrier Break', genre: 'Arcade', dev: 'Pixel Apex', rating: 4.4, size: 18, c1: '#22d3ee', c2: '#062a3a', glyph: 'shield', preinstalled: false, desc: 'Smash through layered barriers with a plasma puck. Power-ups, multi-ball and 12 handcrafted stages.', controls: 'Drag / ← → to move · Tap / Space to launch' },
+];
+
+class GameLib extends Emitter {
+  get installed() { return Store.get('games.installed', GAMES.filter((g) => g.preinstalled).map((g) => g.id)); }
+  isInstalled(id) { return this.installed.includes(id); }
+  install(id) { const l = this.installed; if (!l.includes(id)) { l.push(id); Store.set('games.installed', l); } this.emit('change'); }
+  uninstall(id) { Store.set('games.installed', this.installed.filter((x) => x !== id)); this.emit('change'); }
+  best(id) { return Store.get('games.best.' + id, 0); }
+  setBest(id, v, lowerIsBetter = false) { const b = this.best(id); if (!b || (lowerIsBetter ? v < b : v > b)) { Store.set('games.best.' + id, v); return true; } return false; }
+}
+export const Games = new GameLib();
+
+export function gameCover(g, w = 360, h = 220) {
+  return `<div class="game-cover" style="width:${w}px;height:${h}px;--c1:${g.c1};--c2:${g.c2}">
+    <div class="gc-grid"></div><div class="gc-glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${coverGlyph(g.glyph)}</svg></div>
+    <div class="gc-name">${g.name}</div></div>`;
+}
+function coverGlyph(k) {
+  return { car: '<path d="M4 15.5V12l2-5h12l2 5v3.5"/><path d="M3 15.5h18v2.5H3z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>', traffic: '<circle cx="5" cy="12" r="2.2"/><circle cx="9.5" cy="12" r="2.2"/><circle cx="14" cy="12" r="2.2"/><circle cx="18.5" cy="12" r="2.2"/>', grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>', shield: '<rect x="3" y="4" width="5" height="3" rx="1"/><rect x="9.5" y="4" width="5" height="3" rx="1"/><rect x="16" y="4" width="5" height="3" rx="1"/><rect x="6" y="8.5" width="5" height="3" rx="1"/><rect x="13" y="8.5" width="5" height="3" rx="1"/><circle cx="12" cy="16" r="1.5"/><path d="M8 20.5h8"/>' }[k] || '';
+}

@@ -1,0 +1,220 @@
+// Settings — system & personalisation (Android "Settings" equivalent, two-pane HMI layout).
+import { OS } from '../core/os.js';
+import { Settings, Store } from '../core/store.js';
+import { h, el, esc, $, $$ } from '../core/util.js';
+import { icon, appIcon } from '../core/icons.js';
+import { Switch, SliderRow, Seg, ListItem, dialog, toast, prompt, avatar } from '../core/ui.js';
+import { GPU } from '../gfx/wire.js';
+import { WALLPAPERS, wallpaperCSS } from '../system/wallpaper.js';
+import { Sound } from '../core/sound.js';
+
+const ACCENTS = [['Ember', '#ff6a1a'], ['Signal Red', '#ff2d46'], ['Gold', '#e8b04a'], ['Lime', '#3dffa8'], ['Cyan', '#22d3ee'], ['Azure', '#2f7bff'], ['Violet', '#8b5cf6'], ['Rose', '#ff4d8d']];
+const THEMES = [['carbon', 'Carbon', '#121418'], ['oled', 'OLED Black', '#000'], ['midnight', 'Midnight', '#0c1426'], ['light', 'Light', '#eef1f5']];
+const FONTS = [['Rajdhani', 'Rajdhani', 'Technical HUD'], ['Inter', 'Inter', 'Clean neo-grotesk'], ['Orbitron', 'Orbitron', 'Wide futuristic'], ['JetBrains Mono', 'JetBrains Mono', 'Monospace'], ['System', 'System UI', 'Platform default']];
+
+OS.register({
+  id: 'settings', name: 'Settings', system: true, category: 'System', version: '1.0.0', size: 12,
+  icon: { bg: ['#f1f3f6', '#c9ced6'] },
+  desc: 'Personalise Frontier OS — themes, fonts, icons, sound, connectivity, apps and system options.',
+  create(ctx) {
+    const root = ctx.root;
+    root.classList.add('settings');
+    const nav = h('div.set-nav.scroll');
+    const pane = h('div.set-pane.scroll');
+    root.append(nav, pane);
+    const S = Settings;
+    const set = (k) => (v) => S.set(k, v);
+    const group = (title, ...kids) => h('div.set-group', title ? h('div.cap.set-gtitle', title) : null, ...kids);
+    const sw = (k) => Switch(S.get(k), set(k));
+
+    const sections = [
+      { id: 'profile', icon: 'user', label: 'Driver profile', sub: () => S.get('system.driverName') },
+      { id: 'display', icon: 'sun', label: 'Display & theme', sub: () => THEMES.find((t) => t[0] === S.get('display.theme'))?.[1] },
+      { id: 'fonts', icon: 'text', label: 'Fonts & text', sub: () => S.get('display.font') },
+      { id: 'home', icon: 'grid', label: 'Home & icons', sub: () => `${S.get('display.iconShape')} · ${S.get('display.iconStyle')}` },
+      { id: 'sound', icon: 'volume', label: 'Sound', sub: () => `Master ${Math.round(S.get('sound.master') * 100)}%` },
+      { id: 'notifications', icon: 'bell', label: 'Notifications', sub: () => (S.get('system.dnd') ? 'Do not disturb' : 'On') },
+      { id: 'network', icon: 'wifi', label: 'Connectivity', sub: () => (S.get('system.wifi') ? 'Wi-Fi on' : 'Wi-Fi off') },
+      { id: 'apps', icon: 'apps', label: 'Apps', sub: () => `${OS.installed().length} installed` },
+      { id: 'units', icon: 'globe', label: 'Units & time', sub: () => `${S.get('system.units')} · ${S.get('system.clock24') ? '24h' : '12h'}` },
+      { id: 'system', icon: 'chip', label: 'System', sub: () => 'Renderer, developer, reset' },
+      { id: 'about', icon: 'info', label: 'About', sub: () => `Frontier OS ${OS.version}` },
+    ];
+    let cur = 'display';
+    const renderNav = () => {
+      nav.innerHTML = '';
+      nav.append(h('div.h1.set-title', 'Settings'));
+      for (const s of sections) {
+        const b = h('div.set-nav-item' + (s.id === cur ? '.on' : ''), { html: `${icon(s.icon)}<div><b>${s.label}</b><small>${esc(s.sub() || '')}</small></div>` });
+        b.onclick = () => { Sound.tick(); show(s.id); };
+        nav.append(b);
+      }
+    };
+    const show = (id) => { cur = id; renderNav(); pane.innerHTML = ''; pane.scrollTop = 0; const content = R[id](); pane.append(h('div.h1', sections.find((s) => s.id === id).label), content); };
+
+    const R = {
+      profile() {
+        const name = S.get('system.driverName');
+        const card = h('div.card.row', { style: { gap: '26px' } }, avatar(name, 110), h('div.grow', h('div.h1', name), h('div.dim', 'Primary driver · Synced to vehicle')));
+        const edit = h('button.btn', { html: icon('edit') + 'Rename' });
+        edit.onclick = async () => { const v = await prompt({ title: 'Driver name', value: name }); if (v) { S.set('system.driverName', v.slice(0, 24)); show('profile'); } };
+        card.append(edit);
+        return h('div.col', card, group('Preferences',
+          h('div.list', ListItem({ icon: 'seat', title: 'Seat & mirror memory', sub: 'Position 2 saved', right: Switch(true, () => {}) }), ListItem({ icon: 'car', title: 'Default drive mode', sub: 'Applied on start-up', right: Seg([{ id: 'comfort', label: 'Comfort' }, { id: 'sport', label: 'Sport' }, { id: 'track', label: 'Track' }], Store.get('defaultMode', 'sport'), (v) => Store.set('defaultMode', v)) }))));
+      },
+      display() {
+        const themes = h('div.set-cards');
+        for (const [id, label, col] of THEMES) {
+          const c = h('div.theme-card' + (S.get('display.theme') === id ? '.on' : ''), { html: `<div class="tc-prev" style="background:${col}"><i style="background:${id === 'light' ? '#fff' : 'rgba(255,255,255,.08)'}"></i><i style="background:var(--accent)"></i></div><b>${label}</b>` });
+          c.onclick = () => { S.set('display.theme', id); show('display'); };
+          themes.append(c);
+        }
+        const accents = h('div.row', { style: { flexWrap: 'wrap', gap: '18px' } });
+        for (const [n, c] of ACCENTS) { const s = h('div.swatch' + (S.get('display.accent') === c ? '.on' : ''), { title: n, style: { background: c, width: '64px', height: '64px' } }); s.onclick = () => { S.set('display.accent', c); show('display'); }; accents.append(s); }
+        const custom = h('input', { type: 'color', value: S.get('display.accent'), style: { width: '64px', height: '64px', border: 0, background: 'none', padding: 0, cursor: 'pointer' } });
+        custom.oninput = () => S.set('display.accent', custom.value);
+        accents.append(custom);
+        const walls = h('div.set-cards');
+        for (const w of WALLPAPERS) {
+          const c = h('div.wall-card' + (S.get('display.wallpaper') === w.id ? '.on' : ''), { html: `<div class="wc-prev"></div><b>${w.name}</b>` });
+          $(c, '.wc-prev').style.background = wallpaperCSS(w.id, S.get('display.accent')); $(c, '.wc-prev').style.backgroundSize = 'cover';
+          c.onclick = () => { S.set('display.wallpaper', w.id); show('display'); };
+          walls.append(c);
+        }
+        return h('div.col',
+          group('Theme', themes),
+          group('Accent colour', accents),
+          group('Wallpaper', walls),
+          group('Screen', h('div.card.col', SliderRow('Brightness', { min: 0.2, max: 1, step: 0.01, value: S.get('display.brightness'), onInput: set('display.brightness') }, (v) => Math.round(v * 100) + '%'),
+            h('div.row', h('div.grow', h('div.h3', 'Animations'), h('div.dim', 'Window, launch and transition motion')), sw('display.animations')))));
+      },
+      fonts() {
+        const list = h('div.list');
+        for (const [id, label, sub] of FONTS) {
+          const stack = id === 'System' ? 'system-ui' : `"${id}"`;
+          const li = ListItem({ title: h('span', { style: { fontFamily: stack, fontSize: '1.2em' } }, label), sub, right: S.get('display.font') === id ? el(icon('check', 'accent')) : null, onClick: () => { S.set('display.font', id); show('fonts'); }, chevron: false });
+          li.querySelector('.li-sub').style.fontFamily = stack;
+          list.append(li);
+        }
+        const preview = h('div.card', h('div.cap', 'Preview'), h('div.h1', { style: { margin: '10px 0' } }, '0–100 km/h in 2.9 s'), h('div.dim', 'The quick brown fox jumps over the lazy dog. 1234567890'));
+        return h('div.col', group('Typeface', list), group('Size', h('div.card', SliderRow('Font scale', { min: 0.8, max: 1.3, step: 0.05, value: S.get('display.fontScale'), onChange: set('display.fontScale') }, (v) => Math.round(v * 100) + '%'))), preview);
+      },
+      home() {
+        const shapes = h('div.set-cards');
+        for (const [id, label] of [['squircle', 'Squircle'], ['circle', 'Circle'], ['rounded', 'Rounded'], ['teardrop', 'Teardrop']]) {
+          const c = h('div.shape-card' + (S.get('display.iconShape') === id ? '.on' : ''), { html: `<div class="sc-prev" data-shape="${id}">${appIcon(OS.app('navigation'), 84)}</div><b>${label}</b>` });
+          c.onclick = () => { S.set('display.iconShape', id); show('home'); };
+          shapes.append(c);
+        }
+        return h('div.col',
+          group('Icon shape', shapes),
+          group('Icon style', h('div.card', Seg([{ id: 'gloss', label: 'Gloss' }, { id: 'flat', label: 'Flat' }, { id: 'mono', label: 'Monochrome' }], S.get('display.iconStyle'), set('display.iconStyle'), 'block'))),
+          group('Layout', h('div.list',
+            ListItem({ icon: 'grid', title: 'Grid columns', right: Seg([{ id: 5, label: '5' }, { id: 6, label: '6' }, { id: 7, label: '7' }], S.get('display.gridCols'), (v) => S.set('display.gridCols', +v)) }),
+            ListItem({ icon: 'text', title: 'Show app labels', right: sw('display.showLabels') }),
+            ListItem({ icon: 'back', title: 'Edge swipe back gesture', sub: 'Swipe from the left edge to go back', right: sw('system.gestures') }),
+            ListItem({ icon: 'refresh', title: 'Reset home layout', onClick: () => { Store.del('home.layout'); Store.del('dock'); OS.emit('layout'); OS.emit('dock'); toast('Home layout reset'); } }))));
+      },
+      sound() {
+        const pct = (v) => Math.round(v * 100) + '%';
+        return h('div.col',
+          group('Volume', h('div.card.col',
+            SliderRow('Master', { min: 0, max: 1, step: 0.01, value: S.get('sound.master'), onInput: set('sound.master') }, pct),
+            SliderRow('Media & games', { min: 0, max: 1, step: 0.01, value: S.get('sound.media'), onInput: set('sound.media') }, pct),
+            SliderRow('Team comms', { min: 0, max: 1, step: 0.01, value: S.get('sound.comms'), onInput: set('sound.comms') }, pct),
+            SliderRow('Alerts & notifications', { min: 0, max: 1, step: 0.01, value: S.get('sound.alerts'), onInput: set('sound.alerts'), onChange: () => Sound.notify() }, pct))),
+          group('Interface', h('div.list', ListItem({ icon: 'volume', title: 'Touch sounds', right: sw('sound.ui') })), h('div.card', SliderRow('Touch sound volume', { min: 0, max: 1, step: 0.01, value: S.get('sound.uiVolume'), onInput: set('sound.uiVolume'), onChange: () => Sound.tap() }, pct))),
+          h('div.card.row', el(icon('engine')), h('div.grow', h('div.h3', 'Vehicle sound'), h('div.dim', 'Engine, exhaust and active sound design live in the Audio app')), Object.assign(h('button.btn', 'Open Audio'), { onclick: () => OS.launch('audio') })));
+      },
+      notifications() {
+        const blocked = new Set(Store.get('notif.blocked', []));
+        const apps = h('div.list');
+        for (const id of OS.installed()) {
+          const d = OS.app(id);
+          apps.append(ListItem({ icon: appIcon(d, 48), title: d.name, right: Switch(!blocked.has(id), (v) => { v ? blocked.delete(id) : blocked.add(id); Store.set('notif.blocked', [...blocked]); }) }));
+        }
+        return h('div.col', group('General', h('div.list',
+          ListItem({ icon: 'belloff', title: 'Do not disturb', sub: 'Silence all notifications and heads-up banners', right: sw('system.dnd') }),
+          ListItem({ icon: 'bell', title: 'Heads-up banners', sub: 'Show notifications on top of apps', right: sw('notif.headsUp') }))), group('Per app', apps));
+      },
+      network() {
+        const nets = [['Frontier-Paddock', 4, true], ['Pit-Lane-5G', 3, false], ['Team_Alpha_Hotspot', 2, false], ['Guest-Track', 1, false]];
+        const wl = h('div.list');
+        if (S.get('system.wifi')) nets.forEach(([n, s, c]) => wl.append(ListItem({ icon: 'wifi', title: n, sub: c ? 'Connected' : 'Saved', right: c ? h('span.tag.ok', 'Connected') : null, onClick: () => toast(c ? 'Already connected' : `Connecting to ${n}…`) })));
+        const bl = h('div.list');
+        if (S.get('system.bluetooth')) [['Pilot Headset X2', 'Connected · comms'], ['Phone', 'Connected · notifications'], ['Racing Wheel BT', 'Paired']].forEach(([n, s]) => bl.append(ListItem({ icon: 'bluetooth', title: n, sub: s, onClick: () => toast(n) })));
+        return h('div.col',
+          group('Wi-Fi', h('div.list', ListItem({ icon: 'wifi', title: 'Wi-Fi', right: Switch(S.get('system.wifi'), (v) => { S.set('system.wifi', v); show('network'); }) })), wl),
+          group('Bluetooth', h('div.list', ListItem({ icon: 'bluetooth', title: 'Bluetooth', right: Switch(S.get('system.bluetooth'), (v) => { S.set('system.bluetooth', v); show('network'); }) })), bl),
+          group('Mobile', h('div.list', ListItem({ icon: 'signal', title: 'Telematics modem', sub: 'LTE · Strong signal', right: h('span.tag.ok', 'Online') }))));
+      },
+      apps() {
+        const list = h('div.list');
+        for (const id of OS.installed()) {
+          const d = OS.app(id);
+          list.append(ListItem({ icon: appIcon(d, 48), title: d.name, sub: `${OS.installedVersion(id)} · ${(d.size + Store.usage('app.' + id) / 1e6).toFixed(1)} MB${OS.running.some((t) => t.def.id === id) ? ' · Running' : ''}`, onClick: () => appInfo(id) }));
+        }
+        const store = h('button.btn', { html: icon('download') + 'Get more apps' }); store.onclick = () => OS.launch('store');
+        return h('div.col', group(`${OS.installed().length} apps installed`, list), store);
+      },
+      units() {
+        return h('div.col', group('Units', h('div.list',
+          ListItem({ icon: 'gauge', title: 'Distance & speed', right: Seg([{ id: 'metric', label: 'km/h' }, { id: 'imperial', label: 'mph' }], S.get('system.units'), set('system.units')) }),
+          ListItem({ icon: 'thermo', title: 'Temperature', right: Seg([{ id: 'C', label: '°C' }, { id: 'F', label: '°F' }], S.get('system.tempUnit'), set('system.tempUnit')) }))),
+          group('Time', h('div.list', ListItem({ icon: 'clock', title: '24-hour clock', right: sw('system.clock24') }), ListItem({ icon: 'globe', title: 'Time zone', sub: Intl.DateTimeFormat().resolvedOptions().timeZone, right: h('span.dim', 'Automatic') }))));
+      },
+      system() {
+        return h('div.col',
+          group('Graphics', h('div.list',
+            ListItem({ icon: 'threeD', title: 'Renderer', sub: `Active: ${GPU.info}. Changes apply after restart.`, right: Seg([{ id: 'auto', label: 'Auto' }, { id: 'canvas', label: 'Canvas 2D' }], S.get('system.renderer'), (v) => { S.set('system.renderer', v); dialog({ title: 'Restart required', body: 'Restart Frontier OS now to switch renderer?', buttons: [{ id: 'n', label: 'Later' }, { id: 'y', label: 'Restart', primary: true }] }).then((r) => r === 'y' && location.reload()); }) }),
+            ListItem({ icon: 'gauge', title: 'Show FPS overlay', right: sw('system.devFps') }))),
+          group('Tasks', h('div.list', ListItem({ icon: 'close', title: 'Stop all running apps', sub: `${OS.running.length} running`, onClick: () => { OS.killAll(); OS.launch('settings'); toast('All apps stopped'); show('system'); } }))),
+          group('Reset', h('div.list',
+            ListItem({ icon: 'refresh', title: 'Reset settings', sub: 'Theme, fonts, sound and preferences', onClick: async () => { if (await dialog({ title: 'Reset all settings?', buttons: [{ id: 'n', label: 'Cancel' }, { id: 'y', label: 'Reset', danger: true }] }) === 'y') { S.reset(); show('system'); toast('Settings reset'); } } }),
+            ListItem({ icon: 'trash', title: 'Factory reset', sub: 'Erase all apps data, setups, liveries and restart', iconColor: 'var(--danger)', onClick: async () => { if (await dialog({ title: 'Factory reset?', body: 'This erases everything stored on this HMI.', buttons: [{ id: 'n', label: 'Cancel' }, { id: 'y', label: 'Erase everything', danger: true }] }) === 'y') { Store.clearAll(); location.reload(); } } }))));
+      },
+      about() {
+        const rows = [['OS', `Frontier OS ${OS.version}`], ['Build', OS.build], ['Renderer', GPU.info], ['Display', '1920 × 1080 · scaled ' + (document.getElementById('device').getBoundingClientRect().width / 1920).toFixed(2) + '×'], ['Runtime', 'HTML5 + WebGPU (portable to C++ / Dawn)'], ['Fonts', 'Rajdhani, Inter, Orbitron, JetBrains Mono (SIL OFL)'], ['Uptime', Math.round(performance.now() / 60000) + ' min']];
+        const card = h('div.card.row', { style: { gap: '30px' } }, h('div.about-logo', 'F'), h('div', h('div.h1', 'Frontier OS'), h('div.dim', 'Vehicle HMI operating system')));
+        const list = h('div.list'); rows.forEach(([a, b]) => list.append(ListItem({ title: a, right: h('span.dim', b) })));
+        let taps = 0; card.onclick = () => { if (++taps === 5) { S.set('system.devFps', true); toast('Developer overlay enabled'); } };
+        return h('div.col', card, list);
+      },
+    };
+
+    function appInfo(id) {
+      const d = OS.app(id);
+      const body = h('div.app-info.scroll');
+      const render = () => {
+        body.innerHTML = '';
+        const running = OS.running.some((t) => t.def.id === id);
+        const head = h('div.card.row', { style: { gap: '26px' } }, el(appIcon(d, 120)), h('div.grow', h('div.h1', d.name), h('div.dim', `${d.dev} · v${OS.installedVersion(id)}`), h('div.dim', d.category)));
+        const open = h('button.btn.primary', 'Open'); open.onclick = () => OS.launch(id);
+        const stop = h('button.btn', { disabled: !running }, 'Force stop'); stop.onclick = () => { OS.kill(id); toast(`${d.name} stopped`); render(); };
+        const un = h('button.btn.danger', { disabled: d.system }, 'Uninstall');
+        un.onclick = async () => { if (await dialog({ title: `Uninstall ${d.name}?`, buttons: [{ id: 'n', label: 'Cancel' }, { id: 'y', label: 'Uninstall', danger: true }] }) === 'y') { OS.uninstall(id); ctx.pop(); show('apps'); toast(`${d.name} uninstalled`); } };
+        head.append(h('div.row', open, stop, un));
+        const blocked = new Set(Store.get('notif.blocked', []));
+        const list = h('div.list',
+          ListItem({ icon: 'storage', title: 'Storage', sub: `App ${d.size} MB · Data ${(Store.usage('app.' + id) / 1024).toFixed(1)} KB`, right: Object.assign(h('button.btn.sm', 'Clear data'), { onclick: (e) => { e.stopPropagation(); Object.keys(localStorage).filter((k) => k.startsWith('frontier.app.' + id + '.')).forEach((k) => localStorage.removeItem(k)); OS.kill(id); toast('Data cleared'); render(); } }) }),
+          ListItem({ icon: 'bell', title: 'Notifications', right: Switch(!blocked.has(id), (v) => { v ? blocked.delete(id) : blocked.add(id); Store.set('notif.blocked', [...blocked]); }) }),
+          ListItem({ icon: 'info', title: 'Status', sub: running ? 'Running in background' : 'Stopped' }),
+          ListItem({ icon: 'shield', title: 'Permissions', sub: d.permissions || 'No special permissions' }));
+        body.append(head, list, h('div.card.dim', d.desc || ''));
+      };
+      render();
+      ctx.push('App info', body);
+    }
+
+    renderNav(); show(cur);
+    return {
+      onIntent(intent) {
+        if (!intent) return;
+        ctx.popAll();
+        if (intent.page === 'app') { show('apps'); appInfo(intent.id); }
+        else if (R[intent.page]) show(intent.page);
+      },
+      onResume() { renderNav(); if (cur === 'apps' || cur === 'system') show(cur); },
+    };
+  },
+});
