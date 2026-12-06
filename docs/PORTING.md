@@ -166,3 +166,9 @@ Port this to a miniaudio node graph, or to FMOD/Wwise with RPM, throttle and spe
 - For you: an auto-advancing hero carousel (7 s per slide, swipeable, with a tab strip whose progress bar shows the timer), category tiles, tinted recommendation cards, a "Game of the week" banner, Top charts (rated/free/paid), theme packs and a Credits promo.
 - Cards and detail pages take their tint from the item's icon colours (`--c1/--c2`). Detail: a hero header with stat pills, a screenshot strip, about/tags, a rating histogram with your own rating, reviews, and "You might also like".
 - The carousel timer stops in `onPause`/`onDestroy` and restarts in `onResume`.
+
+### Wallet simplification (v1.6.2)
+- Left: available balance, the four actions (Send · Swap · Buy · Bonus) and "Your coins": three rows, each with a balance and its ≈ value in Credits.
+- Right tabs: **Overview** (the selected coin: large balance, ≈ value, a single "1 PXC = ¢128" line and Buy/Swap/Send), **Materials** (refuel card plus a material card for each item: balance and quick-buy chips) and **Activity** (All / Received / Spent).
+- Removed: the rates board (sell/buy tables, cross rate, stats strip), the Currencies/Materials switch, the fixed-rate pill and net-worth line, and the per-unit rate on every row. The swap footer shows only the new balance (plus the fee when there is one).
+- Intents are unchanged. `{tab:'markets'}` now maps to Overview.

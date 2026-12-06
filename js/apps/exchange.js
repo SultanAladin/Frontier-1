@@ -123,21 +123,20 @@ OS.register({
   desc: 'Your wallet, exchange and coin calculator in one. See every currency and your available balance, send coins to friends, swap PixelCoin, NitroCoin and Credits, buy paint materials and race fuel, see the fixed rate board and claim your daily bonus.',
   create(ctx) {
     const root = ctx.root; root.classList.add('wallet');
-    let hide = Store.get('wallet.hide', false), group = 'coins', sel = 'PXC', view = 'markets';
+    let hide = Store.get('wallet.hide', false), sel = 'PXC', view = 'coin';
     const left = h('div.wl-left'), stage = h('div.wl-stage');
     root.append(left, stage);
 
     /* =============================== wallet home =============================== */
     const avail = () => COINS.reduce((s, id) => s + Wallet.balance(id) * Wallet.rate(id), 0);
-    const balV = h('span.wl-bal-n'), balSub = h('div.wl-bal-sub');
+    const balV = h('span.wl-bal-n');
     const eye = h('button.wl-eye', { html: hide ? SVG.eyeoff : SVG.eye, title: 'Hide balances' });
     const acts = h('div.wl-acts');
-    const seg = h('div.wl-seg', { html: '<i class="wl-seg-thumb"></i><button data-g="coins">Currencies</button><button data-g="materials">Materials</button>' });
     const list = h('div.wl-list.scroll');
     left.append(
       h('div.wl-top', h('div.wl-brand', { html: `<span class="wl-brand-ic">${SVG.wallet}</span><b>Wallet</b>` }), eye),
-      h('div.wl-bal', h('div.wl-cap', 'Available balance'), h('div.wl-bal-v', h('sup', '¢'), balV), balSub),
-      acts, seg, list,
+      h('div.wl-bal', h('div.wl-cap', 'Available balance'), h('div.wl-bal-v', h('sup', '¢'), balV)),
+      acts, h('div.wl-cap.wl-list-cap', 'Your coins'), list,
     );
     const ACTS = [['send', 'Send', SVG.send], ['swap', 'Swap', SVG.swap], ['buy', 'Buy', SVG.buy], ['bonus', 'Bonus', SVG.gift]];
     for (const [id, label, svg] of ACTS) {
@@ -153,17 +152,14 @@ OS.register({
     }
     eye.onclick = () => { hide = !hide; Store.set('wallet.hide', hide); eye.innerHTML = hide ? SVG.eyeoff : SVG.eye; root.classList.toggle('wl-hidden', hide); Sound.tick(); };
     root.classList.toggle('wl-hidden', hide);
-    seg.onclick = (e) => { const b = e.target.closest('button'); if (!b || b.dataset.g === group) return; group = b.dataset.g; Sound.tick(); renderList(); if (group === 'materials' && view === 'markets') setView('materials'); if (group === 'coins' && view === 'materials') setView('markets'); };
 
     const rows = new Map();
     function renderList() {
-      seg.dataset.g = group; $$(seg, 'button').forEach((b) => b.classList.toggle('on', b.dataset.g === group));
       list.innerHTML = ''; rows.clear();
-      const ids = group === 'coins' ? COINS : MATERIALS;
-      ids.forEach((id, i) => {
+      COINS.forEach((id, i) => {
         const a = ASSETS[id];
-        const r = h('div.wl-row' + (id === sel ? '.on' : ''), { style: { '--i': i }, html: `${coin(id, 52)}<div class="wl-row-n"><b>${a.name}</b><small>${a.kind === 'credits' ? 'Store currency · stable' : `${cr(Wallet.rate(id), 2)} / ${a.unit}`}</small></div><div class="wl-row-r"><b class="wl-num wl-row-bal"></b><small class="wl-row-val"></small></div>` });
-        r.onclick = () => { Sound.tick(); sel = id; $$(list, '.wl-row').forEach((x) => x.classList.toggle('on', x === r)); if (a.kind === 'material') setView('materials', id); else setView('markets'); };
+        const r = h('div.wl-row' + (id === sel ? '.on' : ''), { style: { '--i': i }, html: `${coin(id, 52)}<div class="wl-row-n"><b>${a.name}</b><small>${a.unit}</small></div><div class="wl-row-r"><b class="wl-num wl-row-bal"></b><small class="wl-row-val"></small></div>` });
+        r.onclick = () => { Sound.tick(); sel = id; $$(list, '.wl-row').forEach((x) => x.classList.toggle('on', x === r)); setView('coin'); };
         rows.set(id, r); list.append(r);
       });
       updList(true);
@@ -172,12 +168,11 @@ OS.register({
       for (const [id, r] of rows) {
         const a = ASSETS[id], bal = Wallet.balance(id);
         const bEl = $(r, '.wl-row-bal'); first ? (bEl._v = bal, bEl.textContent = fmtAmt(id, bal, false)) : tween(bEl, bal, (v) => fmtAmt(id, v, false));
-        $(r, '.wl-row-val').innerHTML = `${a.kind === 'credits' ? 'CR' : cr(bal * Wallet.rate(id))}`;
+        $(r, '.wl-row-val').innerHTML = a.kind === 'credits' ? 'Credits' : `≈ ${cr(bal * Wallet.rate(id))}`;
       }
     }
     function updBalance(flash) {
       tween(balV, avail(), (v) => Math.round(v).toLocaleString(), 900, !!flash);
-      balSub.innerHTML = `<span class="wl-pill wl-fixed">${SVG.lock} Fixed rates</span><span>Net worth <b class="wl-num">${cr(Wallet.netWorth)}</b> incl. materials</span>`;
       $(acts, '[data-a=bonus]').classList.toggle('ready', Wallet.dailyAvailable);
     }
     function claim(btn) {
@@ -192,13 +187,13 @@ OS.register({
     // A view stack: [base view] + pushed flow screens. Each screen = { el, keys?(k), onBack?() }.
     const stack = [];
     const topbar = h('div.wl-stbar');
-    const tabs = h('div.wl-tabs', { html: '<i class="wl-tab-thumb"></i><button data-v="markets">Rates</button><button data-v="materials">Materials</button><button data-v="activity">Activity</button>' });
+    const tabs = h('div.wl-tabs', { html: '<i class="wl-tab-thumb"></i><button data-v="coin">Overview</button><button data-v="materials">Materials</button><button data-v="activity">Activity</button>' });
     topbar.append(tabs);
     tabs.onclick = (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== view) { Sound.tick(); setView(b.dataset.v); } };
     const base = h('div.wl-scr.wl-base');
     stage.append(base);
     function setView(v, focus) {
-      const order = ['markets', 'materials', 'activity'], dir = order.indexOf(v) >= order.indexOf(view) ? 1 : -1;
+      const order = ['coin', 'materials', 'activity'], dir = order.indexOf(v) >= order.indexOf(view) ? 1 : -1;
       view = v; while (stack.length) closeTop(true);
       $$(tabs, 'button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
       const i = order.indexOf(v); tabs.style.setProperty('--x', i);
@@ -224,41 +219,34 @@ OS.register({
 
     /* -------------------------------- views -------------------------------- */
     const VIEWS = {
-      // Rates: crypto trades at FIXED prices (no charts / no 24 h change) — a clean conversion board.
-      markets(body) {
-        if (ASSETS[sel].kind !== 'crypto') sel = sel === 'CR' ? 'CR' : 'PXC';
-        const id = sel === 'CR' ? 'PXC' : sel, a = ASSETS[id], other = id === 'PXC' ? 'NTR' : 'PXC', v = Wallet.rate(id);
-        const pick = h('div.wl-mpick', { html: ['PXC', 'NTR'].map((x) => `<button data-id="${x}" class="${x === id ? 'on' : ''}">${coin(x, 30)}${x}</button>`).join('') });
-        const head = h('div.wl-mhead', { html: `${coin(id, 72)}<div><div class="wl-h1">${a.name} <span class="wl-faint">${a.unit}</span></div><div class="wl-dim">Crypto · fixed rate · ${(FEE * 100).toFixed(1)}% network fee</div></div><div class="grow"></div>` });
-        head.append(pick);
-        const pr = h('div.wl-price', { html: `<sup>¢</sup><span class="wl-num">${v.toFixed(2)}</span><span class="wl-pill wl-fixed">${SVG.lock} Fixed rate</span>` });
-        const row = (l, r, k) => `<div class="wl-rate" style="--i:${k}"><span>${l}</span><i></i><b class="wl-num">${r}</b></div>`;
-        const sell = [1, 5, 10, 25].map((n, k) => row(`${coin(id, 26)} ${n} ${a.unit}`, `${cr(n * v * (1 - FEE))}`, k)).join('');
-        const buy = [100, 500, 1000, 5000].map((n, k) => row(`${coin('CR', 26)} ${n.toLocaleString()} CR`, `${fmtAmt(id, Wallet.quote('CR', id, n).out)}`, k + 4)).join('');
-        const cross = Wallet.rate(id) / Wallet.rate(other);
-        const board = h('div.wl-board', { html: `
-          <div class="wl-card wl-bcol"><div class="wl-cap">Sell ${a.unit} → Credits</div>${sell}</div>
-          <div class="wl-card wl-bcol"><div class="wl-cap">Buy ${a.unit} with Credits</div>${buy}</div>
-          <div class="wl-card wl-bcol wl-bside"><div class="wl-cap">Cross rate</div><div class="wl-cross">${coin(id, 40)}<b class="wl-num">1 ${a.unit}</b><span>=</span><b class="wl-num">${cross.toFixed(cross > 10 ? 2 : 4)} ${ASSETS[other].unit}</b>${coin(other, 40)}</div>
-            <div class="wl-dim" style="line-height:1.5">Frontier coins are pegged to the in-game Credit — prices never move, so what you see is exactly what you get. Only the ${(FEE * 100).toFixed(1)}% network fee applies to crypto swaps and transfers.</div></div>` });
-        const stats = h('div.wl-stats', { html: [['You hold', fmtAmt(id, Wallet.balance(id))], ['Value', cr(Wallet.balance(id) * v)], ['Rate', `${cr(v, 2)} / ${a.unit}`], ['Network fee', `${(FEE * 100).toFixed(1)}%`]].map(([k, x]) => `<div><span class="wl-cap">${k}</span><b class="wl-num">${x}</b></div>`).join('') });
-        const actRow = h('div.wl-mact', { html: `<button class="wl-btn white" data-a="buy">${SVG.buy}Buy ${a.unit}</button><button class="wl-btn" data-a="swap">${SVG.swap}Swap</button><button class="wl-btn" data-a="send">${SVG.send}Send</button>` });
-        body.append(head, h('div.wl-prow', pr), board, h('div.wl-mfoot', stats, actRow));
-        pick.onclick = (e) => { const b = e.target.closest('button'); if (b) { sel = b.dataset.id; Sound.tick(); $$(list, '.wl-row').forEach((x) => x.classList.toggle('on', rows.get(sel) === x)); setView('markets'); } };
-        actRow.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; Sound.tap(); ({ buy: () => openSwap({ from: 'CR', to: id }), swap: () => openSwap({ from: id, to: 'CR' }), send: () => openSend(id) })[b.dataset.a](); };
+      // Overview: the selected coin — balance, its value in Credits, one simple rate line, three actions.
+      coin(body) {
+        const id = COINS.includes(sel) ? sel : 'PXC', a = ASSETS[id], bal = Wallet.balance(id), isCr = a.kind === 'credits';
+        const card = h('div.wl-card.wl-ov', { html: `
+          <div class="wl-ov-coin">${coin(id, 112)}</div>
+          <div class="wl-ov-name">${a.name}</div>
+          <div class="wl-ov-bal"><span class="wl-num wl-row-bal">${fmtAmt(id, bal, false)}</span><small>${a.unit}</small></div>
+          <div class="wl-ov-val">${isCr ? 'Spend in the Play Store, Paint and Lighting' : `≈ <b class="wl-num">${cr(bal * Wallet.rate(id))}</b>`}</div>
+          ${isCr ? '' : `<div class="wl-ov-rate">1 ${a.unit} = ${cr(Wallet.rate(id), 2)}</div>`}` });
+        const actRow = h('div.wl-ov-acts', { html: isCr
+          ? `<button class="wl-btn white" data-a="get">${SVG.buy}Get Credits</button><button class="wl-btn" data-a="send">${SVG.send}Send</button>`
+          : `<button class="wl-btn white" data-a="buy">${SVG.buy}Buy</button><button class="wl-btn" data-a="swap">${SVG.swap}Swap</button><button class="wl-btn" data-a="send">${SVG.send}Send</button>` });
+        actRow.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; Sound.tap(); ({ buy: () => openSwap({ from: 'CR', to: id }), swap: () => openSwap({ from: id, to: 'CR' }), get: () => openSwap({ from: 'PXC', to: 'CR' }), send: () => openSend(id) })[b.dataset.a](); };
+        card.append(actRow);
+        body.append(card);
       },
 
       materials(body, focus) {
         const grid = h('div.wl-mats');
         const s = Vehicle.s, missing = (1 - s.fuel) * TANK_L, have = Wallet.balance('FUEL'), use = Math.min(missing, have);
-        const ref = h('div.wl-card.wl-refuel', { html: `<div class="wl-refuel-l">${coin('FUEL', 60)}<div><div class="wl-h3">Refuel ${esc(Vehicle.config.name)}</div><div class="wl-dim">Tank ${TANK_L} L · ${Vehicle.rangeKm} km range · you have ${fmtAmt('FUEL', have)}</div></div></div><div class="wl-tank"><i style="width:${s.fuel * 100}%"></i><i class="add" style="left:${s.fuel * 100}%;width:${(use / TANK_L) * 100}%"></i><b>${Math.round(s.fuel * 100)}%</b></div>` });
+        const ref = h('div.wl-card.wl-refuel', { html: `<div class="wl-refuel-l">${coin('FUEL', 60)}<div><div class="wl-h3">Refuel</div><div class="wl-dim">${Vehicle.rangeKm} km range</div></div></div><div class="wl-tank"><i style="width:${s.fuel * 100}%"></i><i class="add" style="left:${s.fuel * 100}%;width:${(use / TANK_L) * 100}%"></i><b>${Math.round(s.fuel * 100)}%</b></div>` });
         const rb = h('button.wl-btn.white', { html: icon('fuel') + (missing < 0.5 ? 'Tank is full' : use + 1e-6 >= missing ? `Fill up · ${missing.toFixed(1)} L` : use > 0 ? `Add ${use.toFixed(1)} L` : 'Buy race fuel') });
         rb.disabled = missing < 0.5;
         rb.onclick = () => { if (use <= 0) return openSwap({ from: 'CR', to: 'FUEL', want: Math.ceil(missing) }); if (refuel()) { const t = $(ref, '.wl-tank i'); t.style.width = Vehicle.s.fuel * 100 + '%'; $(ref, '.wl-tank .add').style.width = '0%'; setTimeout(() => setView('materials'), 900); } };
         ref.append(rb); grid.append(ref);
         MATERIALS.forEach((id, i) => {
           const a = ASSETS[id], bal = Wallet.balance(id), r = Wallet.rate(id);
-          const c = h('div.wl-card.wl-mat' + (focus === id ? '.focus' : ''), { 'data-id': id, style: { '--i': i }, html: `<div class="wl-mat-h">${coin(id, 52)}<div class="grow"><div class="wl-h3">${a.name}</div><div class="wl-dim">${esc(a.use)}</div></div></div><div class="wl-mat-bal"><span class="wl-num">${fmtAmt(id, bal, false)}</span><small>${a.unit}</small></div><div class="wl-dim">${cr(r, 2)} / ${a.unit} · fixed</div>` });
+          const c = h('div.wl-card.wl-mat' + (focus === id ? '.focus' : ''), { 'data-id': id, style: { '--i': i }, html: `<div class="wl-mat-h">${coin(id, 52)}<div class="grow"><div class="wl-h3">${a.name}</div></div></div><div class="wl-mat-bal"><span class="wl-num">${fmtAmt(id, bal, false)}</span><small>${a.unit}</small></div>` });
           const steps = { BASE: [1, 5], CLEAR: [1, 5], FX: [20, 100], CHROME: [1, 5], FUEL: [10, 40] }[id];
           const row = h('div.wl-mat-buy');
           for (const n of steps) { const b = h('button.wl-chip', `+${n} ${a.unit} · ${cr(Math.ceil(n * r))}`); b.onclick = () => buy(id, n, b, c); row.append(b); }
@@ -272,13 +260,14 @@ OS.register({
       activity(body) {
         const L = Wallet.log; let f = 'all';
         const ICON = { convert: SVG.swap, earn: SVG.gift, spend: icon('brush'), purchase: icon('download'), send: SVG.send, refuel: icon('fuel') };
-        const filt = h('div.wl-filt', { html: [['all', 'All'], ['convert', 'Swaps'], ['send', 'Sent'], ['spend', 'Spending'], ['purchase', 'Store'], ['earn', 'Rewards']].map(([k, l]) => `<button data-f="${k}" class="${k === f ? 'on' : ''}">${l}</button>`).join('') + `<span class="grow"></span><span class="wl-dim">${L.length} transactions</span>` });
+        const filt = h('div.wl-filt', { html: [['all', 'All'], ['in', 'Received'], ['out', 'Spent']].map(([k, l]) => `<button data-f="${k}" class="${k === f ? 'on' : ''}">${l}</button>`).join('') });
         const lst = h('div.wl-ledger.scroll');
         const render = () => {
           lst.innerHTML = '';
-          const rs = L.filter((t) => f === 'all' || t.type === f || (f === 'spend' && t.type === 'refuel'));
+          const net = (t) => t.items.reduce((a, it) => a + it.amt * (Wallet.rate(it.id) || 1), 0);
+          const rs = L.filter((t) => f === 'all' || (f === 'in' ? t.type === 'earn' || (t.type !== 'convert' && net(t) > 0) : ['spend', 'purchase', 'send', 'refuel'].includes(t.type)));
           if (!rs.length) { lst.append(h('div.wl-empty', { html: `${SVG.wallet}<div>No transactions yet</div><small>Swap some coins or claim your daily bonus.</small>` })); return; }
-          rs.forEach((t, i) => lst.append(h('div.wl-tx', { style: { '--i': Math.min(i, 12) }, html: `<span class="wl-tx-ic t-${t.type}">${ICON[t.type] || icon('info')}</span><div class="wl-tx-t"><b>${esc(t.memo || t.type)}</b><small>${timeAgo(t.t)} · ${t.type}${t.fee ? ` · fee ${cr(t.fee, 2)}` : ''}</small></div><div class="wl-tx-a">${t.items.map((it) => `<b class="wl-num ${it.amt >= 0 ? 'ok' : ''}">${it.amt >= 0 ? '+' : '−'}${fmtAmt(it.id, Math.abs(it.amt))}</b>`).join('')}</div>` })));
+          rs.forEach((t, i) => lst.append(h('div.wl-tx', { style: { '--i': Math.min(i, 12) }, html: `<span class="wl-tx-ic t-${t.type}">${ICON[t.type] || icon('info')}</span><div class="wl-tx-t"><b>${esc(t.memo || t.type)}</b><small>${timeAgo(t.t)}</small></div><div class="wl-tx-a">${t.items.map((it) => `<b class="wl-num ${it.amt >= 0 ? 'ok' : ''}">${it.amt >= 0 ? '+' : '−'}${fmtAmt(it.id, Math.abs(it.amt))}</b>`).join('')}</div>` })));
         };
         filt.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; f = b.dataset.f; $$(filt, 'button').forEach((x) => x.classList.toggle('on', x === b)); Sound.tick(); render(); };
         body.append(filt, lst); render();
@@ -445,7 +434,8 @@ OS.register({
         amtA.classList.toggle('empty', !F.amt); amtA.classList.toggle('over', (parseFloat(F.amt) || 0) > Wallet.balance(F.from) + 1e-9);
         est.set(fmtAmt(F.to, Q.out || 0, false));
         const crypto = A.kind === 'crypto' || B.kind === 'crypto';
-        info.innerHTML = `<div><span>Rate</span><b class="wl-num">1 ${A.unit} = ${((r) => r.toFixed(r < 1 ? 4 : B.dp > 2 ? B.dp : 2))(Wallet.rate(F.from) / Wallet.rate(F.to))} ${B.unit}</b></div><div><span>Spread</span><b class="wl-num">${crypto ? `${(FEE * 100).toFixed(1)}% · ${cr(Q.fee || 0, 2)}` : 'None'}</b></div><div><span>${B.kind === 'material' ? 'Use' : 'You\'ll have'}</span><b class="wl-num">${B.kind === 'material' ? esc(B.use) + ' · non-refundable' : fmtAmt(F.to, Wallet.balance(F.to) + (Q.ok ? Q.out : 0))}</b></div>`;
+        // keep it simple: what you'll end up with, plus the fee only when there is one
+        info.innerHTML = `<div><span>${B.kind === 'material' ? 'You\'ll have' : 'New balance'}</span><b class="wl-num">${fmtAmt(F.to, Wallet.balance(F.to) + (Q.ok ? Q.out : 0))}</b></div>${crypto && Q.fee ? `<div><span>Fee</span><b class="wl-num">${cr(Q.fee, 2)}</b></div>` : ''}`;
         review.classList.toggle('dim', !Q.ok);
         sw.disabled = B.kind === 'material';
       };
@@ -469,7 +459,7 @@ OS.register({
         h('div.wl-sh-head', back, h('b', 'Review transaction'), cancel),
         h('div.wl-sh-cap', 'Estimated amount to receive'),
         h('div.wl-sh-amt', big.el, h('span', ' ' + B.unit)),
-        h('div.wl-sh-row', { html: `<span>Spread</span><b class="wl-num">${Q.fee ? cr(Q.fee, 2) : '0'}</b>` }),
+        Q.fee ? h('div.wl-sh-row', { html: `<span>Fee</span><b class="wl-num">${cr(Q.fee, 2)}</b>` }) : '',
         h('div.wl-sh-row', { html: `<span>You pay</span><b class="wl-num">${fmtAmt(F.from, parseFloat(F.amt))}</b>` }),
         h('div.wl-sh-pair', { html: `<div><b>${A.name}</b><small>${A.unit}</small></div><span class="wl-sh-arrow">${SVG.right}</span><div class="r"><b>${B.name}</b><small>${B.unit}</small></div>` }),
         go,
@@ -544,7 +534,10 @@ OS.register({
 
     /* ============================ live updates ============================ */
     const off1 = () => {}; // rates are fixed — no live re-pricing
-    const off2 = Wallet.on('change', () => { if (!ctx.visible) return; updList(false); updBalance(true); });
+    const off2 = Wallet.on('change', () => {
+      if (!ctx.visible) return; updList(false); updBalance(true);
+      if (view === 'coin' && !stack.length) { const b = $(base, '.wl-view'); if (b) { b.innerHTML = ''; VIEWS.coin(b); } }
+    });
     ctx.own(off1); ctx.own(off2);
     const kd = (e) => {
       if (!ctx.visible || e.target.closest?.('input,textarea')) return;
@@ -554,14 +547,14 @@ OS.register({
     };
     window.addEventListener('keydown', kd); ctx.own(() => window.removeEventListener('keydown', kd));
 
-    renderList(); updBalance(); setView('markets');
+    renderList(); updBalance(); setView('coin');
     return {
       onIntent(intent) {
         if (!intent) return;
         if (intent.tab === 'convert') { closeAll(); openSwap({ from: 'PXC', to: 'CR' }); }
-        else if (intent.tab === 'materials') { group = 'materials'; renderList(); setView('materials'); }
+        else if (intent.tab === 'materials') setView('materials');
         else if (intent.tab === 'ledger' || intent.tab === 'activity') setView('activity');
-        else if (intent.tab === 'markets') setView('markets');
+        else if (intent.tab === 'markets' || intent.tab === 'coin') setView('coin');
         if (intent.send) { closeAll(); openSend(intent.asset || 'PXC', intent.send); }
         const needs = intent.needs || (intent.to ? { [intent.to]: +intent.want || 0 } : null);
         if (needs) {
