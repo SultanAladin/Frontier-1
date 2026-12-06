@@ -3,24 +3,18 @@
 // A tap dismisses it; tapping a live card dismisses and opens the related app.
 // C++ port: ScreenSaverService (idle timer + inhibitors) hosting ScreenSaver views on the top layer.
 import { OS } from '../core/os.js';
-import { Settings, Store } from '../core/store.js';
-import { h, el, esc, $, Loop, fitCanvas, clamp, timeAgo } from '../core/util.js';
+import { Settings } from '../core/store.js';
+import { h, el, esc, Loop, fitCanvas, clamp } from '../core/util.js';
 import { icon } from '../core/icons.js';
-import { avatar } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
 import { Vehicle } from '../core/vehicle.js';
 import { Match } from '../services/match.js';
 import { Comms } from '../services/comms.js';
-import { Feed } from '../services/feed.js';
-import { Wallet, ASSETS, fmtAmt } from '../services/wallet.js';
-import { WireView } from '../gfx/wire.js';
 import { SolidView } from '../gfx/solid.js';
 import { CV } from '../gfx/controlvehicle.js';
-import { buildCarMesh, G } from '../gfx/carmesh.js';
-import { clockStr, tempStr, speedStr } from './shell.js';
+import { clockStr, tempStr } from './shell.js';
 
 const dev = () => document.getElementById('device');
-const greet = () => { const hr = new Date().getHours(); return hr < 5 ? 'Late night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'; };
 const dateStr = (d = new Date()) => d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
 /** Helper owning subscriptions/timers for one saver instance. */
@@ -34,72 +28,9 @@ function scope() {
     destroy() { offs.forEach((f) => { try { f(); } catch {} }); },
   };
 }
-const xrayColors = (view) => {
-  const p = Vehicle.paint.zones.body;
-  view.setColors({ [G.BODY]: ['#2ee6d6', 0.55], [G.GLASS]: ['#2ee6d6', 0.25], [G.FRAME]: ['#2e7bff', 0.18], [G.ENGINE]: ['#3dffa8', 0.75], [G.GEARBOX]: ['#3dffa8', 0.6], [G.DRIVE_F]: ['#3dffa8', Vehicle.config.drivetrain.layout === 'RWD' ? 0.08 : 0.6], [G.DRIVE_R]: ['#3dffa8', Vehicle.config.drivetrain.layout === 'FWD' ? 0.08 : 0.6], [G.SUSP]: ['#3dffa8', 0.45], [G.BRAKES]: [Vehicle.paint.zones.calipers, 0.5], [G.FL]: ['#ff8a1a', 0.9], [G.FR]: ['#ff8a1a', 0.9], [G.RL]: ['#ff8a1a', 0.9], [G.RR]: ['#ff8a1a', 0.9], [G.AERO]: [p, 0.8], [G.INTERIOR]: ['#2ee6d6', 0.15], [G.GROUND]: ['#2ee6d6', 0.2] });
-};
-const fmt2 = (n) => String(n).padStart(2, '0');
 
 /* ================================ savers ================================ */
 export const SAVERS = [
-  {
-    id: 'dashboard', name: 'Dashboard', desc: 'Clock, x-ray vehicle with tyre pressures, match, comms and wallet',
-    mount(root, S, open) {
-      root.classList.add('ss-dash');
-      const clock = h('div.ssd-clock'), veh = h('div.card.ssd-vehicle.hud-frame'), side = h('div.ssd-side');
-      root.append(clock, veh, side);
-      S.every(1000, () => {
-        const t = clockStr().split(' ');
-        clock.innerHTML = `<div><div class="t">${t[0]}${t[1] ? `<small>${t[1]}</small>` : ''}</div><div class="d">${dateStr()}</div></div><div class="g"><div class="big">${tempStr(Vehicle.s.outside)}</div><div class="dim">${greet()}, ${esc(Settings.get('system.driverName'))}</div></div>`;
-      });
-      // vehicle x-ray (top view) + TPMS
-      const cv = h('canvas'); veh.append(cv);
-      const head = h('div.wv-head'); veh.append(head);
-      const tires = [0, 1, 2, 3].map((i) => { const t = h('div.wv-tire'); Object.assign(t.style, [{ left: '17%', top: '28%' }, { right: '17%', top: '28%' }, { left: '17%', bottom: '30%' }, { right: '17%', bottom: '30%' }][i]); veh.append(t); return t; });
-      const foot = h('div.wv-foot'); veh.append(foot);
-      const view = new WireView(cv, { mesh: buildCarMesh(Vehicle.config, { detail: 0.8 }), yaw: 0, pitch: 1.5, dist: 9.6, target: [0, 0.3, 0], interactive: false, fov: 0.55 });
-      xrayColors(view); S.own(() => view.destroy());
-      let tt = 0; view.onFrame = (dt) => { tt += dt; view.goal.yaw = Math.sin(tt * 0.22) * 0.3; view.goal.pitch = 1.3 + Math.sin(tt * 0.17) * 0.14; };
-      const upd = () => {
-        head.innerHTML = `<div><div class="cap">Vehicle</div><div class="h2">${esc(Vehicle.config.name)}</div></div><div style="text-align:right"><div class="cap">Drive mode</div><div class="h3 accent">${Vehicle.s.driveMode.toUpperCase()}</div></div>`;
-        Vehicle.s.tires.forEach((t, i) => (tires[i].innerHTML = `<b>${Math.round(t.p * 100)}</b><small> kPa</small><span>${Math.round(t.t)}°C</span>`));
-        foot.innerHTML = `<div><span class="cap">Range</span><b>${Vehicle.rangeKm} km</b></div><div><span class="cap">Odometer</span><b>${Math.round(Vehicle.s.odo).toLocaleString()} km</b></div><div><span class="cap">Setup</span><b>${Vehicle.config.drivetrain.layout} · ${Vehicle.config.gearbox.mode === 'auto' ? 'Auto' : 'Manual'}</b></div><div><span class="cap">Fuel</span><b>${Math.round(Vehicle.s.fuel * 100)}%</b></div>`;
-      };
-      upd(); S.on(Vehicle, 'state', upd);
-      veh.onclick = () => open('vehicle');
-      // side: match, comms, PixelCoin, feed
-      const match = h('div.card.w-match'), comms = h('div.card.w-comms'), coin = h('div.card.ssd-coin'), feed = h('div.card.ssd-feed');
-      side.append(h('div.w-row', match, comms), coin, feed);
-      const updMatch = () => {
-        const ph = Match.phase;
-        const slots = Array.from({ length: Match.slots }, (_, i) => `<i class="${i < Match.filled && ph !== 'idle' && ph !== 'searching' ? 'on' : ''}"></i>`).join('');
-        let main, sub;
-        if (ph === 'idle') { main = '<span class="h2">Ready to race?</span>'; sub = 'Tap to find a match'; }
-        else if (ph === 'searching') { main = '<span class="h2">Searching<span class="dim">…</span></span>'; sub = Match.mode; }
-        else if (ph === 'lobby') { main = `<span class="count">${fmt2(Math.floor(Match.secondsLeft / 60))}:${fmt2(Match.secondsLeft % 60)}</span>`; sub = `${Match.map.name} · ${Match.mode}`; }
-        else if (ph === 'readycheck') { main = '<span class="h2 accent">Match ready!</span>'; sub = 'Tap to accept'; }
-        else { main = `<span class="h2">${ph === 'launching' ? 'Launching…' : 'In match'}</span>`; sub = Match.map.name; }
-        match.innerHTML = `<div class="row"><span class="cap grow">Game Center</span>${ph !== 'idle' ? '<span class="tag accent">LIVE</span>' : ''}</div><div style="margin-top:10px">${main}</div><div class="dim ellipsis" style="margin-top:6px">${esc(sub)}</div><div class="w-slots">${slots}</div>`;
-      };
-      updMatch(); S.on(Match, 'change', updMatch);
-      match.onclick = () => { if (Match.phase === 'idle') Match.queue(); open('gamecenter'); };
-      const updComms = () => {
-        const ch = Comms.channel(); const sp = Comms.speaking && Comms.speaking.ch === ch.id ? Comms.speaking.member : null;
-        comms.innerHTML = `<div class="row"><span class="cap grow">Comms · ${ch.freq}</span>${sp ? '<span class="tag ok">RX</span>' : ''}</div><div class="h2" style="margin-top:10px">${esc(ch.name)}</div><div class="dim ellipsis" style="margin-top:6px">${sp ? `${esc(sp.name)} is speaking…` : `${ch.members.filter((m) => m.online).length} online`}</div><div class="talkers"></div>`;
-        const tk = $(comms, '.talkers'); ch.members.slice(0, 5).forEach((m) => { const a = avatar(m.name, 44); if (m.speaking) a.classList.add('speaking'); if (!m.online) a.style.opacity = 0.35; tk.append(a); });
-      };
-      updComms(); S.on(Comms, 'change', updComms);
-      comms.onclick = () => open('radio');
-      const updCoin = () => {
-        coin.innerHTML = `<div class="row"><span class="cap grow">PixelCoin</span><span class="tag">Fixed rate</span></div><div class="row" style="margin-top:8px;align-items:baseline"><span class="ssd-big num">${Wallet.rate('PXC').toFixed(2)}</span><span class="dim">CR / PXC</span></div><div class="ssd-rates"><span>1 NTR <b class="num">= ${Wallet.rate('NTR').toFixed(2)} CR</b></span><span>Net worth <b class="num">${fmtAmt('CR', Wallet.netWorth)}</b></span></div><div class="ssd-coins">${['PXC', 'NTR', 'CR'].map((id) => `<div><span class="cap">${id}</span><b class="num">${fmtAmt(id, Wallet.balance(id), false)}</b></div>`).join('')}</div>`;
-      };
-      updCoin(); S.on(Wallet, 'change', updCoin);
-      coin.onclick = () => open('exchange');
-      const updFeed = () => { const p = Feed.latest; if (!p) return; feed.innerHTML = ''; feed.append(avatar(p.author, 56), h('div.grow', { html: `<div class="row"><b>${esc(p.author)}</b><span class="faint">· ${timeAgo(p.t)}</span></div><div class="txt dim">${esc(p.text)}</div>` })); };
-      updFeed(); S.on(Feed, 'change', updFeed);
-      feed.onclick = () => open('feed');
-    },
-  },
   {
     id: 'showroom', name: 'Showroom', desc: 'Your Controlled Integrator — solid, painted, on a turntable',
     mount(root, S) {
@@ -115,24 +46,6 @@ export const SAVERS = [
       info.innerHTML = `<div class="cap">Frontier reference vehicle</div><div class="sss-name">${esc(Vehicle.config.name)}</div><div class="dim">${Vehicle.config.drivetrain.layout} · ${Vehicle.config.gearbox.mode === 'auto' ? 'Automatic' : 'Manual'} ${Vehicle.config.gearbox.gears}-speed · ${Vehicle.paint.finish} ${esc(Vehicle.paint.zones.body.toUpperCase())}</div>`;
       specs.innerHTML = [['Power', `${perf.power ?? '—'} kW`], ['0–100', `${perf.accel ?? '—'} s`], ['Top speed', `${perf.top ?? '—'} km/h`], ['Mesh', `${CV.stats.triangles.toLocaleString()} tris`]].map(([k, v]) => `<div><span class="cap">${k}</span><b class="num">${v}</b></div>`).join('');
       S.every(1000, () => { clock.innerHTML = `<div class="t num">${clockStr()}</div><div class="dim">${dateStr()}</div>`; });
-    },
-  },
-  {
-    id: 'hologram', name: 'X-ray hologram', desc: 'Rotating wireframe with live subsystem read-outs',
-    mount(root, S) {
-      root.classList.add('ss-holo');
-      const cv = h('canvas'); root.append(cv);
-      const view = new WireView(cv, { mesh: buildCarMesh(Vehicle.config), yaw: -2.2, pitch: 0.32, dist: 7.2, target: [0, 0.45, 0], interactive: false, autoRotate: 0.22, fov: 0.55 });
-      xrayColors(view); view.setColors({ [G.GROUND]: ['#2ee6d6', 0.35], [G.ENGINE]: ['#3dffa8', 0.9] }); S.own(() => view.destroy());
-      const L = h('div.ssh-col.left'), R = h('div.ssh-col.right'), top = h('div.ssh-top');
-      root.append(top, L, R);
-      const item = (k, v, c = '') => `<div class="ssh-item ${c}"><span class="cap">${k}</span><b class="num">${v}</b></div>`;
-      S.every(500, () => {
-        const s = Vehicle.s, c = Vehicle.config;
-        top.innerHTML = `<div class="ssh-time num">${clockStr()}</div><div class="cap">${esc(c.name)} · systems nominal</div>`;
-        L.innerHTML = item('Engine', `${Math.round(s.rpm)} rpm`) + item('Gear', s.gear) + item('Speed', speedStr(s.speed)) + item('Fuel', `${Math.round(s.fuel * 100)}%`);
-        R.innerHTML = s.tires.map((t, i) => item(['FL', 'FR', 'RL', 'RR'][i] + ' tyre', `${Math.round(t.p * 100)} kPa · ${Math.round(t.t)}°`, t.p < 2.1 ? 'warn' : '')).join('');
-      });
     },
   },
   {

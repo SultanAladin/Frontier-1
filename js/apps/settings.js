@@ -18,9 +18,7 @@ const FONTS = [['Rajdhani', 'Rajdhani', 'Technical HUD'], ['Inter', 'Inter', 'Cl
 
 /** Static (CSS-only) miniature of each saver for the picker. */
 function saverThumb(id) {
-  if (id === 'dashboard') return '<i class="t">12:48</i><i class="car"></i><i class="c1"></i><i class="c2"></i><i class="c3"></i>';
   if (id === 'showroom') return '<i class="floor"></i><i class="car solid"></i><i class="name">CONTROLLED INTEGRATOR</i>';
-  if (id === 'hologram') return '<i class="car wire"></i><i class="l"></i><i class="r"></i>';
   if (id === 'cluster') return '<i class="g1"></i><i class="g2"></i><i class="gear">D</i>';
   return '<i class="big">12:48</i>';
 }
@@ -159,7 +157,7 @@ OS.register({
         }
         const start = h('button.btn.primary', { html: icon('moon') + 'Start now' }); start.onclick = () => Screensaver.start();
         return h('div.col',
-          h('div.card.row', el(icon('moon')), h('div.grow', h('div.h3', 'The dashboard is now a screen saver'), h('div.dim', 'The home screen is dedicated to apps. When the HMI sits idle, the selected saver takes over; tap anywhere to return. Live cards (match, comms, wallet) open their app directly.')), start),
+          h('div.card.row', el(icon('moon')), h('div.grow', h('div.h3', 'Idle screen'), h('div.dim', 'When the HMI sits idle, the selected saver takes over: your car in the showroom, the sport cluster or a minimal night clock. Tap anywhere to return.')), start),
           group('Choose a saver', cards),
           group('Start after', h('div.card', Seg(SAVER_TIMES.map((t) => ({ id: t, label: t ? fmtT(t) : 'Never' })), S.get('display.saverTimeout'), (v) => { S.set('display.saverTimeout', +v); renderNav(); }, 'block'))),
           group('Home screen', h('div.list', ListItem({ icon: 'grid', title: 'Widget strip', sub: 'Compact clock, match, comms and wallet cards above the app grid', right: sw('display.homeWidgets') }))));

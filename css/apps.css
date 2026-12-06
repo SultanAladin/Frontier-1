@@ -653,17 +653,13 @@
 .sv-meta .btn { align-self: flex-start; margin-top: 8px; }
 .sv-prev { height: 170px; background: #000; position: relative; overflow: hidden; }
 .sv-prev i { position: absolute; display: block; font-style: normal; }
-.sv-prev[data-saver="dashboard"] { background: radial-gradient(260px 160px at 30% 60%, rgba(46,230,214,.18), transparent), #030405; }
-.sv-prev[data-saver="dashboard"] .t { left: 16px; top: 10px; font-family: var(--font-num); font-size: 2.2em; font-weight: 600; color: #fff; }
 .sv-prev .car { width: 60px; height: 120px; border: 2px solid #2ee6d6; border-radius: 24px; box-shadow: 0 0 12px rgba(46,230,214,.6), inset 0 0 10px rgba(46,230,214,.3); }
-.sv-prev[data-saver="dashboard"] .car { left: 70px; top: 70px; height: 88px; width: 44px; border-radius: 18px; }
 .sv-prev .c1, .sv-prev .c2, .sv-prev .c3 { right: 14px; width: 120px; height: 34px; border-radius: 8px; background: rgba(255,255,255,.08); }
 .sv-prev .c1 { top: 52px; } .sv-prev .c2 { top: 92px; background: rgba(var(--accent-rgb), .25); } .sv-prev .c3 { top: 132px; height: 24px; }
 .sv-prev[data-saver="showroom"] { background: radial-gradient(260px 100px at 50% 75%, #1b2130, #000); }
 .sv-prev .floor { left: 10%; right: 10%; top: 62%; height: 50px; border-radius: 50%; background: radial-gradient(closest-side, rgba(var(--accent-rgb), .35), transparent); }
 .sv-prev .car.solid { left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(90deg); width: 52px; height: 150px; border: 0; background: linear-gradient(90deg, #0f3b8c, #2f7bff 45%, #9cc0ff 50%, #2f7bff 55%, #0f3b8c); box-shadow: 0 0 24px rgba(47,123,255,.4); }
 .sv-prev .name { left: 0; right: 0; top: 12px; text-align: center; font-family: Orbitron, sans-serif; font-size: .8em; letter-spacing: .1em; color: rgba(255,255,255,.7); }
-.sv-prev[data-saver="hologram"] { background: radial-gradient(200px 120px at 50% 55%, rgba(46,230,214,.2), transparent), #010203; }
 .sv-prev .car.wire { left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(70deg) skewX(-10deg); }
 .sv-prev .l, .sv-prev .r { top: 40px; width: 70px; height: 90px; background: repeating-linear-gradient(180deg, rgba(46,230,214,.35) 0 3px, transparent 3px 22px); }
 .sv-prev .l { left: 16px; } .sv-prev .r { right: 16px; background: repeating-linear-gradient(180deg, rgba(255,138,26,.4) 0 3px, transparent 3px 22px); }

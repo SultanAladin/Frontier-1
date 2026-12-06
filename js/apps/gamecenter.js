@@ -189,9 +189,9 @@ OS.register({
         },
       };
       let paused = false;
-      ctx.push(g.name, page, { onPop: () => { inst.destroy(); game = null; Sound.close(); } });
+      ctx.push(g.name, page, { onPop: () => { inst.destroy(); game = null; if (Games.active === inst) Games.active = null; Sound.close(); } });
       const inst = GAME_IMPL[id](host, api);
-      game = inst;
+      game = inst; Games.active = inst; // debug / QA handle (FrontierOS.debug.Games.active)
       pause.onclick = () => { paused = !paused; pause.innerHTML = icon(paused ? 'play' : 'pause'); paused ? inst.pause() : inst.resume(); page.classList.toggle('paused', paused); };
       restart.onclick = () => { over?.remove(); over = null; inst.restart(); };
       const updLobby = () => { lob.innerHTML = Match.phase === 'lobby' ? `${icon('flag')} Match in <b class="num">${String(Math.floor(Match.secondsLeft / 60)).padStart(2, '0')}:${String(Match.secondsLeft % 60).padStart(2, '0')}</b>` : Match.phase === 'searching' ? `${icon('search')} Searching…` : ''; };

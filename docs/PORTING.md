@@ -89,7 +89,7 @@ The C++ store can keep the same keys and JSON shapes, so a profile can be export
 
 ### Screen saver
 
-- Settings keys: `display.saver` (`dashboard` · `showroom` · `hologram` · `cluster` · `clock`), `display.saverTimeout` (seconds, 0 = never), `display.homeWidgets`.
+- Settings keys: `display.saver` (`showroom` · `cluster` · `clock`; unknown ids fall back to the first saver), `display.saverTimeout` (seconds, 0 = never), `display.homeWidgets`.
 - While a saver runs `#device[data-saver="on"]` is set; every renderer's `visible()` skips canvases outside `#saver-layer`, so only the saver draws.
 - The idle timer is inhibited by open dialogs, push-to-talk and the boot sequence; a match ready-check dismisses the saver.
 
@@ -137,10 +137,13 @@ Port this to a miniaudio node graph, or to FMOD/Wwise with RPM, throttle and spe
 - `Wallet.rate()` values are constants. `change24()` returns 0, there is no history and no `rates` event. The swap fee is 0.8 %.
 
 ### Solitaire Royale (`js/apps/solitaire.js`)
+- No rival seats: it is a single-player table.
+- Auto-complete: as soon as every tableau card is face up (`canAuto`), `maybeAuto()` waits 450 ms and then plays the lowest playable card every 150 ms. Cards can come from the tableau, the waste or straight from the stock, which is always solvable with draw-1 and unlimited recycles. Input and undo are locked meanwhile.
+- Tableau fan: face-up offset is 0.34 × card height, face-down 0.12. Long columns compress face-down cards first (to a minimum of 0.05), then face-up cards (to a minimum of 0.25, which still shows the full rank + suit index strip).
 - The rule core uses plain arrays of `{s, r, up}`: `canFound`, `canTab`, `doMove`, `snap` / `undo`. The renderer only positions card elements, so the C++ port can reuse the rules unchanged.
 - Scoring:
   - waste → tableau: +5
-  - → foundation: +10, plus a streak bonus
+  - → foundation: +10 (no streak bonus)
   - reveal a card: +5
   - foundation → tableau: −15
   - recycle the stock: −20

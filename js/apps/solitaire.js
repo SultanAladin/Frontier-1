@@ -1,13 +1,12 @@
 // Solitaire Royale — Klondike (draw 1) in the "poker table" style: pure black table, crisp white
-// rounded cards (big rank + suit, red #e74c3c / black), striped backs, a row of player seats with
-// a dealer badge and yellow chips, dark pill buttons and a combo panel.
-// Rivals are simulated players racing the same deal (cosmetic, live scores).
+// rounded cards (rank + suit in a top index strip, red #e74c3c / black), striped backs, dark pill
+// buttons and a combo panel. Tableau columns fan so every face-up card's index strip stays readable.
+// Once every tableau card is face up the game auto-completes (cards fly home on their own).
 // Contract (Game Center): solitaire(host, api) → { pause, resume, destroy, restart }.
 // C++ port: pure rule core (piles, canFound/canTab, move, snapshot/undo) + a sprite renderer;
 // everything DOM-specific lives in layout()/render helpers below.
-import { h, clamp, rnd } from '../core/util.js';
+import { h, rnd } from '../core/util.js';
 import { Sound } from '../core/sound.js';
-import { personaURL } from '../core/persona.js';
 
 const SUIT_PATH = [
   '<path d="M12 2C9.2 5.9 4 8.8 4 13.2a4 4 0 007 2.7L10 21h4l-1-5.1a4 4 0 007-2.7C20 8.8 14.8 5.9 12 2z"/>',
@@ -18,22 +17,20 @@ const SUIT_PATH = [
 const suitSVG = (s, cls) => `<svg class="${cls}" viewBox="0 0 24 24">${SUIT_PATH[s]}</svg>`;
 const RANK = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const isRed = (c) => c.s === 1 || c.s === 2;
-const RIVALS = ['Morgan S.', 'Kai R.', 'Rhea', 'Theo V.'];
 const fmtT = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 export function solitaire(host, api) {
   const root = h('div.sol');
-  const seats = h('div.sol-seats');
   const table = h('div.sol-table');
   const bar = h('div.sol-bar');
-  root.append(h('div.sol-main', seats, table), bar);
+  root.append(h('div.sol-main', table), bar);
   host.append(root);
 
   /* ------------------------------ cards & slots ------------------------------ */
   const cards = [];
   for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) {
     const c = { s, r, up: false, id: cards.length };
-    c.el = h('div.sol-card' + (isRed(c) ? '.red' : ''), { html: `<div class="sc-face"><b class="sc-r">${RANK[r]}</b>${suitSVG(s, 'sc-s')}${suitSVG(s, 'sc-big')}</div>` });
+    c.el = h('div.sol-card' + (isRed(c) ? '.red' : ''), { html: `<div class="sc-face"><b class="sc-r">${RANK[r]}</b>${suitSVG(s, 'sc-s')}${suitSVG(s, 'sc-mid')}</div>` });
     c.el._card = c;
     cards.push(c);
   }
@@ -47,20 +44,18 @@ export function solitaire(host, api) {
   cards.forEach((c) => table.append(c.el));
 
   /* ---------------------------------- state ---------------------------------- */
-  let P, score, moves, t, streak, hist, paused = false, won = false, autoT = null, rivals = [], dealer = 0, lastLabel = 'Deal', drag = null;
+  let P, score, moves, t, hist, paused = false, won = false, autoT = null, autoKick = null, lastLabel = 'Deal', drag = null;
   const G = {};
 
   function deal() {
-    clearInterval(autoT); autoT = null; won = false; root.classList.remove('won');
+    clearInterval(autoT); autoT = null; clearTimeout(autoKick); autoKick = null; won = false; root.classList.remove('won', 'auto');
     const deck = [...cards];
     for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
     P = { stock: [], waste: [], found: [[], [], [], []], tab: [[], [], [], [], [], [], []] };
     let k = 0;
     for (let i = 0; i < 7; i++) for (let j = 0; j <= i; j++) { const c = deck[k++]; c.up = j === i; P.tab[i].push(c); }
     while (k < 52) { const c = deck[k++]; c.up = false; P.stock.push(c); }
-    score = 0; moves = 0; t = 0; streak = 0; hist = []; lastLabel = 'Deal';
-    rivals = RIVALS.map((name) => ({ name, score: 0, home: 0, pace: rnd(0.55, 1.25) }));
-    dealer = (dealer + 1) % 5;
+    score = 0; moves = 0; t = 0; hist = []; lastLabel = 'Deal';
     cards.forEach((c) => { c.el.classList.remove('flip', 'hint', 'drag'); c.el.style.removeProperty('--d'); });
     // deal animation: everything starts on the stock, then flies out staggered
     layout(); const sx = G.x(0), sy = G.topY;
@@ -72,15 +67,16 @@ export function solitaire(host, api) {
     render();
     setTimeout(() => cards.forEach((c) => (c.el.style.transitionDelay = '')), 900);
     Sound.open();
-    hud(); renderSeats(); renderBar();
+    hud(); renderBar();
   }
 
   /* --------------------------------- geometry -------------------------------- */
   function layout() {
     const W = table.clientWidth || 1600, H = table.clientHeight || 600;
-    const cw = Math.max(54, Math.min(((W - 60) / 7) * 0.84, (H - 30) / 2.85 / 1.4, 160));
-    const ch = cw * 1.4, step = cw / 0.84, boardW = step * 6 + cw;
-    Object.assign(G, { W, H, cw, ch, step, left: (W - boardW) / 2, topY: 6, tabY: 6 + ch + 24, bottom: H - 8 });
+    // height budget: top row + gap + one full card + ~2.4 card heights of fanned tableau
+    const cw = Math.max(54, Math.min(((W - 60) / 7) * 0.8, (H - 40) / 3.5 / 1.4, 160));
+    const ch = cw * 1.4, step = cw / 0.8, boardW = step * 6 + cw;
+    Object.assign(G, { W, H, cw, ch, step, left: (W - boardW) / 2, topY: 6, tabY: 6 + ch + 22, bottom: H - 6 });
     G.x = (i) => G.left + i * step;
     table.style.setProperty('--cw', cw + 'px');
     table.style.setProperty('--ch', ch + 'px');
@@ -97,11 +93,17 @@ export function solitaire(host, api) {
     P.waste.forEach((c, i) => { const k = Math.max(0, i - (wn - 3)); pos.set(c, [G.x(1) + k * G.cw * 0.3, G.topY, 100 + i]); });
     P.found.forEach((f, fi) => f.forEach((c, i) => pos.set(c, [G.x(3 + fi), G.topY, 200 + i])));
     P.tab.forEach((col, ti) => {
-      const dOff = G.ch * 0.1, uOff = G.ch * 0.26;
-      let need = 0; col.forEach((c, i) => { if (i < col.length - 1) need += c.up ? uOff : dOff; });
-      const avail = G.bottom - G.tabY - G.ch, f = need > avail ? avail / need : 1;
+      // Face-up cards fan by UP (index strip fully visible + a gap). When a column runs out of room,
+      // squeeze face-down cards first (down to DMIN), then face-up cards, never below UMIN, which
+      // still shows the whole rank + suit strip.
+      const UP = G.ch * 0.34, UMIN = G.ch * 0.26, DOWN = G.ch * 0.12, DMIN = G.ch * 0.05;
+      let nU = 0, nD = 0; col.forEach((c, i) => { if (i < col.length - 1) c.up ? nU++ : nD++; });
+      const avail = G.bottom - G.tabY - G.ch;
+      let u = UP, d = DOWN;
+      if (nU * u + nD * d > avail) d = Math.max(DMIN, (avail - nU * u) / Math.max(1, nD));
+      if (nU * u + nD * d > avail) u = Math.max(UMIN, (avail - nD * d) / Math.max(1, nU));
       let y = G.tabY;
-      col.forEach((c, i) => { pos.set(c, [G.x(ti), y, 300 + i]); y += (c.up ? uOff : dOff) * f; });
+      col.forEach((c, i) => { pos.set(c, [G.x(ti), y, 300 + i]); y += c.up ? u : d; });
     });
     return pos;
   }
@@ -130,15 +132,16 @@ export function solitaire(host, api) {
     for (let i = 0; i < 4; i++) if (P.found[i].includes(c)) return { kind: 'found', arr: P.found[i], i };
     for (let i = 0; i < 7; i++) if (P.tab[i].includes(c)) return { kind: 'tab', arr: P.tab[i], i };
   }
-  const snap = () => ({ st: P.stock.map((c) => c.id), wa: P.waste.map((c) => c.id), fo: P.found.map((f) => f.map((c) => c.id)), ta: P.tab.map((col) => col.map((c) => [c.id, c.up])), score, moves, streak, lastLabel });
+  const snap = () => ({ st: P.stock.map((c) => c.id), wa: P.waste.map((c) => c.id), fo: P.found.map((f) => f.map((c) => c.id)), ta: P.tab.map((col) => col.map((c) => [c.id, c.up])), score, moves, lastLabel });
   function undo() {
-    if (!hist.length || won) return Sound.error();
+    if (!hist.length || won || autoT) return Sound.error();
+    clearTimeout(autoKick); autoKick = null;
     const s = hist.pop(), C = (id) => cards[id];
     P.stock = s.st.map((id) => { const c = C(id); c.up = false; return c; });
     P.waste = s.wa.map((id) => { const c = C(id); c.up = true; return c; });
     P.found = s.fo.map((f) => f.map((id) => { const c = C(id); c.up = true; return c; }));
     P.tab = s.ta.map((col) => col.map(([id, up]) => { const c = C(id); c.up = up; return c; }));
-    ({ score, moves, streak } = s); lastLabel = 'Undo';
+    ({ score, moves } = s); lastLabel = 'Undo';
     Sound.tick(); render(); hud();
   }
   function flash(label, pts) { lastLabel = label; renderCombo(pts); }
@@ -152,9 +155,8 @@ export function solitaire(host, api) {
     to.push(...stack);
     moves++;
     let pts = 0, label;
-    if (dest.kind === 'found') { streak++; pts = 10 + (streak - 1) * 5; label = streak > 1 ? `Streak ×${streak}` : stack[0].r === 1 ? 'Ace up' : 'Home'; Sound.success(); }
+    if (dest.kind === 'found') { pts = 10; label = stack[0].r === 1 ? 'Ace up' : autoT ? 'Auto' : 'Home'; autoT ? Sound.tick() : Sound.success(); }
     else {
-      streak = 0;
       if (from.kind === 'waste') { pts = 5; label = 'Play'; }
       else if (from.kind === 'found') { pts = -15; label = 'Take back'; }
       else label = stack.length >= 3 ? `Run ×${stack.length}` : 'Move';
@@ -165,7 +167,7 @@ export function solitaire(host, api) {
     score = Math.max(0, score + pts);
     flash(label, pts);
     render(); hud();
-    if (P.found.every((f) => f.length === 13)) win();
+    if (P.found.every((f) => f.length === 13)) win(); else maybeAuto();
   }
   function draw() {
     if (won) return;
@@ -173,7 +175,7 @@ export function solitaire(host, api) {
     if (P.stock.length) { const c = P.stock.pop(); c.up = true; P.waste.push(c); Sound.tick(); flash('Draw', 0); }
     else if (P.waste.length) { P.stock = P.waste.reverse().map((c) => ((c.up = false), c)); P.waste = []; score = Math.max(0, score - 20); Sound.tap(); flash('Recycle', -20); }
     else { hist.pop(); return Sound.error(); }
-    streak = 0; moves++; render(); hud();
+    moves++; render(); hud(); maybeAuto();
   }
   /** Best automatic destination for a card (tap to move). */
   function autoDest(c) {
@@ -214,19 +216,31 @@ export function solitaire(host, api) {
     stack.forEach((x) => x.el.classList.add('hint')); setTimeout(() => stack.forEach((x) => x.el.classList.remove('hint')), 2200);
     Sound.tick();
   }
-  const canAuto = () => !won && !P.stock.length && !P.waste.length && P.tab.every((col) => col.every((c) => c.up));
+  // "Almost finished" = every tableau card is face up. From there the deal is always solvable (draw-1,
+  // unlimited recycles), so the game finishes itself: lowest playable card first, taken from the
+  // tableau, the waste or straight out of the stock.
+  const canAuto = () => !won && P.tab.every((col) => col.every((c) => c.up)) && P.found.some((f) => f.length < 13);
+  function maybeAuto() {
+    if (autoT || autoKick || won || !canAuto()) return;
+    autoKick = setTimeout(() => { autoKick = null; autoFinish(); }, 450);
+  }
   function autoFinish() {
     if (!canAuto() || autoT) return;
+    root.classList.add('auto'); flash('Auto-complete', 0);
     autoT = setInterval(() => {
-      if (paused) return;
+      if (paused || drag) return;
+      const fi = (c) => [0, 1, 2, 3].find((i) => canFound(c, i));
       let best = null;
-      P.tab.forEach((col) => { const c = top(col); if (c && (!best || c.r < best.r) && [0, 1, 2, 3].some((i) => canFound(c, i))) best = c; });
-      if (!best) { clearInterval(autoT); autoT = null; return; }
-      doMove([best], { kind: 'found', i: [0, 1, 2, 3].find((i) => canFound(best, i)) });
-    }, 120);
+      const consider = (c) => { if (c && fi(c) != null && (!best || c.r < best.r)) best = c; };
+      P.tab.forEach((col) => consider(top(col)));
+      P.waste.forEach(consider); P.stock.forEach(consider);
+      if (!best) { clearInterval(autoT); autoT = null; root.classList.remove('auto'); return; }
+      best.up = true;
+      doMove([best], { kind: 'found', i: fi(best) });
+    }, 150);
   }
   function win() {
-    won = true; clearInterval(autoT); autoT = null;
+    won = true; clearInterval(autoT); autoT = null; root.classList.remove('auto');
     const bonus = Math.max(0, Math.round((900 - t) * 2));
     score += bonus; flash(bonus ? `Time +${bonus}` : 'Cleared', bonus); hud();
     setTimeout(() => {
@@ -277,18 +291,7 @@ export function solitaire(host, api) {
   table.addEventListener('pointerup', endDrag);
   table.addEventListener('pointercancel', endDrag);
 
-  /* ------------------------------- seats / bar ------------------------------- */
-  function renderSeats() {
-    const you = { name: 'You', score, home: P.found.reduce((a, f) => a + f.length, 0), you: true };
-    const list = [rivals[0], rivals[1], you, rivals[2], rivals[3]];
-    const lead = Math.max(...list.map((p) => p.score));
-    seats.innerHTML = '';
-    list.forEach((p, i) => {
-      const s = h('div.sol-seat' + (p.you ? '.you' : '') + (p.score === lead && lead > 0 ? '.lead' : ''));
-      s.innerHTML = `<div class="sol-av"><img src="${personaURL(p.you ? 'Pilot' : p.name)}" alt="">${i === dealer ? '<i class="sol-d">D</i>' : ''}</div><small>${p.name}</small><b class="num">${p.score.toLocaleString()}</b><span class="sol-chip num">${p.home}</span>`;
-      seats.append(s);
-    });
-  }
+  /* ----------------------------------- bar ----------------------------------- */
   const btn = (label, fn, cls = '') => { const b = h('button.sol-btn' + cls, { html: label }); b.onclick = (e) => { e.stopPropagation(); fn(); }; return b; };
   const bDraw = btn('', draw), bUndo = btn('Undo', undo), bHint = btn('Hint', hint), bAuto = btn('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>', autoFinish, '.round');
   bAuto.title = 'Auto-finish';
@@ -299,18 +302,18 @@ export function solitaire(host, api) {
     if (!P) return;
     bDraw.innerHTML = P.stock.length ? `Draw <span>${P.stock.length}</span>` : P.waste.length ? 'Recycle <span>−20</span>' : 'Draw';
     bDraw.disabled = !P.stock.length && !P.waste.length;
-    bUndo.disabled = !hist.length || won;
+    bUndo.disabled = !hist.length || won || !!autoT;
     const a = canAuto(); bAuto.disabled = !a; bAuto.classList.toggle('hot', a);
   }
   function renderCombo(pts = 0) {
-    combo.innerHTML = `<b class="sol-cl">${lastLabel}</b><img src="${personaURL('Pilot')}" alt=""><span class="num">${score.toLocaleString()}</span>${pts ? `<em class="${pts > 0 ? 'up' : 'dn'}">${pts > 0 ? '+' : ''}${pts}</em>` : ''}`;
+    combo.innerHTML = `<b class="sol-cl">${lastLabel}</b><span class="num">${score.toLocaleString()}</span>${pts ? `<em class="${pts > 0 ? 'up' : 'dn'}">${pts > 0 ? '+' : ''}${pts}</em>` : ''}`;
     combo.classList.remove('pop'); void combo.offsetWidth; combo.classList.add('pop');
   }
   function hud() {
     api.setScore(score);
     api.setInfo(`Moves ${moves} · ${fmtT(t)}`);
     clock.textContent = fmtT(t);
-    renderSeats(); renderBar();
+    renderBar();
   }
 
   /* ------------------------------ timers & keys ------------------------------ */
@@ -318,10 +321,7 @@ export function solitaire(host, api) {
   const tick = setInterval(() => {
     if (paused || won || !api.visible()) return;
     t += 0.5; acc++;
-    if (acc % 2 === 0) {
-      rivals.forEach((r) => { if (r.home < 52 && Math.random() < 0.32 * r.pace) { const home = Math.random() < 0.45; r.score += home ? 10 : 5; if (home) r.home++; } });
-      hud();
-    } else clock.textContent = fmtT(t);
+    if (acc % 2 === 0) hud(); else clock.textContent = fmtT(t);
   }, 500);
   const onKey = (e) => {
     if (!api.visible()) return;
@@ -338,7 +338,7 @@ export function solitaire(host, api) {
     pause() { paused = true; },
     resume() { paused = false; },
     restart() { deal(); renderCombo(); },
-    destroy() { clearInterval(tick); clearInterval(autoT); window.removeEventListener('keydown', onKey); ro.disconnect(); root.remove(); },
+    destroy() { clearInterval(tick); clearInterval(autoT); clearTimeout(autoKick); window.removeEventListener('keydown', onKey); ro.disconnect(); root.remove(); },
     // exposed for tests / C++ parity checks
     _state: () => ({ P, score, moves, canAuto: canAuto() }),
   };
