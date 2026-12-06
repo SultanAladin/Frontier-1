@@ -713,6 +713,7 @@
 .veh-fuel .tag { display: inline-flex; align-items: center; gap: 6px; } .veh-fuel .tag svg { width: 16px; height: 16px; flex: none; }
 
 /* ---- Glimmer Run platformer touch pad ---- */
+.pf-hud { position: absolute; inset: 0; pointer-events: none; }
 .pf-pad { position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between; padding: 0 30px 26px; pointer-events: none; }
 .pf-pad > div { display: flex; gap: 18px; pointer-events: auto; }
 .pf-btn { width: 104px; height: 104px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); background: rgba(10,12,16,.38); color: #fff; font: 700 22px Rajdhani, var(--font); letter-spacing: .08em; backdrop-filter: blur(6px); touch-action: none; }

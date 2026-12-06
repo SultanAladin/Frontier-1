@@ -1,5 +1,8 @@
-// Glimmer Legends — a 2.5D side-scroller for lobby waits (Game Center), in the spirit of Rayman Legends.
-// Gameplay is strictly 2D (one plane), but the world is drawn with a real perspective camera:
+// Glimmer Legends — a 3D platformer for lobby waits (Game Center), in the spirit of Rayman Legends.
+// The world, hero, enemies and props are real 3D models rendered with WebGL2 (see glimmer3d.js +
+// gfx/gl3d.js: sun shadows, fog, ink outlines, a camera that flies in, leads your run and orbits you on
+// stage clear). Movement stays on one plane like Rayman Legends. If WebGL2 is unavailable, the original
+// painted 2.5D canvas renderer below is used as a fallback:
 //   • platforms are extruded blocks (grass top face, soil front face, side walls) seen from slightly above;
 //   • the background is built from hills and billboards placed at real depths (parallax, haze and
 //     depth-of-field blur come from the projection), with blurred foreground foliage in front of the camera;
@@ -13,6 +16,7 @@
 // block faces become quads, sprites are pre-baked textures.
 import { h, fitCanvas, Loop, clamp, seeded } from '../core/util.js';
 import { Sound } from '../core/sound.js';
+import { createGlimmerScene } from './glimmer3d.js';
 
 /* --------------------------------- tuning --------------------------------- */
 const T = 64, ROWS = 14, VIS = 10.2;                  // tile size (world units), level height, visible rows
@@ -240,18 +244,23 @@ function genLevel(n) {
 
 /* ---------------------------------- game ---------------------------------- */
 export function glimmerRun(host, api) {
-  const cv = h('canvas.game-canvas'); host.append(cv);
+  // 3D renderer (WebGL2) with a transparent 2D HUD canvas on top; painted 2.5D canvas as the fallback
+  const glCv = h('canvas.game-canvas'); host.append(glCv);
+  let scene = null;
+  try { scene = createGlimmerScene(glCv, { T, ROWS, VIS, BIOMES, fbm, G0, SIZES_H: WORLD_H }); } catch (e) { console.warn('[Glimmer] 3D renderer unavailable, using 2.5D canvas', e); scene = null; }
+  let cv;
+  if (scene) { cv = h('canvas.game-canvas.pf-hud'); host.append(cv); } else { glCv.remove(); cv = h('canvas.game-canvas'); host.append(cv); }
   const pad = h('div.pf-pad');
   const btn = (cls, label, k) => { const b = h('button.pf-btn.' + cls, label); const on = (e) => { e.preventDefault(); keys.add(k); }; const off = () => keys.delete(k); b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off); return b; };
   pad.append(h('div.pf-l', btn('l', '◀', 'arrowleft'), btn('r', '▶', 'arrowright')), h('div.pf-r', btn('p', 'PUNCH', 'x'), btn('j', 'JUMP', ' ')));
   host.append(pad);
   window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
 
-  let L, P, cam, parts, fists, flying, score, hearts, lums, teens, levelN, paused = false, over = false, banner, t = 0, last = {}, shake = 0, hitStop = 0, kingT = 0, clear = null, bump = 0, tip = null;
+  let L, P, cam, parts, fists, flying, score, hearts, lums, teens, levelN, paused = false, over = false, banner, t = 0, last = {}, shake = 0, hitStop = 0, kingT = 0, clear = null, bump = 0, tip = null, introT = 0;
   let W = 0, H = 0, W2 = 0, H2 = 0, F = 1, k0 = 1, eyeY = 0, vOff = 0, RAT = 1, ema = 1 / 60, warm = 0, lite = false;
   const kz = (z) => F / (CAM_D + z);
   const startLevel = (n) => {
-    levelN = n; L = genLevel(n); parts = []; fists = []; flying = []; teens = 0; lums = 0; kingT = 0; clear = null;
+    levelN = n; L = genLevel(n); parts = []; fists = []; flying = []; teens = 0; lums = 0; kingT = 0; clear = null; introT = 0;
     P = { x: L.start.x, y: L.start.y, vx: 0, vy: 0, w: 34, h: 60, on: false, coyote: 0, buf: 0, face: 1, inv: 0, sq: 1, run: 0, cp: { ...L.start }, heli: false, wall: 0, wallT: 0, lock: 0, charge: 0, punchT: 0, sprintT: 0, plat: null, win: 0 };
     cam = { x: P.x, y: P.y - 120 };
     banner = { text: `${n + 1}-${(n % 3) + 1}  ${L.biome.name}`, sub: 'Free the Teensies · collect the Lums', t: 3 };
@@ -264,7 +273,7 @@ export function glimmerRun(host, api) {
   const burst = (x, y, col, n = 12, sp = 300, g = 900) => { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, s = sp * (0.3 + Math.random()); parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 120, life: 0.5 + Math.random() * 0.5, max: 1, col, r: 3 + Math.random() * 5, g }); } };
   const stars = (x, y) => { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; parts.push({ x, y, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, life: 0.35, max: 0.35, col: '#fff', r: 6, g: 0, star: true }); } };
   const addScore = (v) => { score += v; api.setScore(score); };
-  const toScreen = (x, y) => [W2 + (x - cam.x) * k0, H2 + (y - cam.y) * k0];
+  const toScreen = (x, y) => (scene ? scene.project(x, y) : [W2 + (x - cam.x) * k0, H2 + (y - cam.y) * k0]);
   const gainLum = (x, y, n = 1) => { for (let i = 0; i < n; i++) { const [sx, sy] = toScreen(x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 30); flying.push({ sx, sy, t: -i * 0.06, v: kingT > 0 ? 2 : 1 }); } };
   const hurt = (dir = -P.face) => {
     if (P.inv > 0 || clear) return; hearts--; P.inv = 1.8; P.vy = -640; P.vx = dir * 320; P.lock = 0.25; shake = 0.35; Sound.error?.(); burst(P.x, P.y - 30, '#ff4d6d', 16);
@@ -439,6 +448,27 @@ export function glimmerRun(host, api) {
   }
   const B = () => L.biome;
 
+  /* ------------------------------ render (3D) ------------------------------ */
+  function render3d(dt) {
+    const fc = fitCanvas(cv, 1.5); W = fc.w; H = fc.h; W2 = W / 2; H2 = H * 0.5; RAT = fc.ratio;
+    k0 = H / (VIS * T);
+    // camera look-at on the play plane: look-ahead, vertical dead-zone, clamped to the level
+    const vw = W / k0, vh = H / k0;
+    const tx = clamp(P.x + P.face * 150 + P.vx * 0.25, vw * 0.5 - T, L.W * T - vw * 0.5 + T);
+    const ty = Math.min(P.y - vh * 0.1, ROWS * T - vh * 0.5 + T * 0.2);
+    cam.x += (tx - cam.x) * Math.min(1, dt * 4.5); cam.y += (ty - cam.y) * Math.min(1, dt * (P.on ? 3.5 : 1.6));
+    introT += dt;
+    scene.render({ P, L, cam, t, dt, fists, parts, clear, kingT, shake, intro: introT / 2.6, RUN, SPRINT });
+    const g = cv.getContext('2d'); g.setTransform(RAT, 0, 0, RAT, 0, 0); g.clearRect(0, 0, W, H);
+    lightRays(g, 0.7);
+    const vg = g.createRadialGradient(W2, H2, H * 0.4, W2, H2, H * 1.08); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(10,0,30,.38)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+    if (kingT > 0) { g.fillStyle = `rgba(255,60,120,${0.07 + Math.sin(t * 8) * 0.03})`; g.fillRect(0, 0, W, H); }
+    // "Thanks!" from freed Teensies, anchored to their 3D position
+    for (const e of L.ents) if (e.k === 'cage' && e.open && e.ot < 1.4) { const [sx, sy] = scene.project(e.x, e.y - 160 - e.ot * 30); g.globalAlpha = Math.min(1, (1.4 - e.ot) * 3); txt(g, 'Thanks!', sx, sy, 30, 'center', '#fff'); g.globalAlpha = 1; }
+    hud(g);
+  }
+
   /* -------------------------------- render --------------------------------- */
   function render(dt) {
     const fc = fitCanvas(cv, 1.5); W = fc.w; H = fc.h; W2 = W / 2; H2 = H * 0.5;
@@ -529,8 +559,8 @@ export function glimmerRun(host, api) {
       g.drawImage(atScale(s, sc * RAT), sx - (s.pad + sw / 2) * sc, sy - (s.pad + shh) * sc, s.c.width * sc, s.c.height * sc);
     }
   }
-  function lightRays(g) {
-    const Bm = B(); g.save(); g.globalCompositeOperation = 'lighter';
+  function lightRays(g, k = 1) {
+    const Bm = B(); g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = k;
     for (let i = 0; i < 5; i++) {
       const bx = ((i * 0.23 + 0.1) * W - cam.x * 0.03 * k0 + W * 4) % (W * 1.3) - W * 0.15, w0 = 40 + hash(i, 3) * 90, sway = Math.sin(t * 0.3 + i) * 30;
       const a = 0.05 + Math.sin(t * 0.5 + i * 1.7) * 0.025;
@@ -953,7 +983,8 @@ export function glimmerRun(host, api) {
     ema = ema * 0.92 + Math.min(dt, 0.25) * 0.08; warm += dt;
     if (warm > 1.5) { if (!lite && ema > 1 / 24) lite = true; else if (lite && ema < 1 / 50) lite = false; }
     dt = Math.min(dt, 0.1);
-    if (paused || over) { render(0); return; }
+    const draw = scene ? render3d : render;
+    if (paused || over) { draw(0); return; }
     // fixed-step simulation (≤ 1/60 s per step) so game speed is frame-rate independent
     const n = Math.max(1, Math.ceil(dt / (1 / 60))), h = dt / n;
     for (let i = 0; i < n && !over; i++) {
@@ -961,11 +992,16 @@ export function glimmerRun(host, api) {
       if (hitStop > 0) { hitStop -= h; continue; }
       physics(h); if (!over) entities(h);
     }
-    render(dt);
+    draw(dt);
   });
   return {
     pause() { paused = true; }, resume() { paused = false; },
     restart() { reset(); },
-    destroy() { loop(); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); keys.clear(); },
+    destroy() { loop(); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); keys.clear(); scene?.destroy(); },
+    /** QA: 0 = full (shadows 2048, 1.5× res), 1 = balanced, 2 = fast (no shadows); auto-adapts unless locked. */
+    setQuality(q, lock = true) { scene?.setQuality(q, lock); },
+    /** QA: jump straight to stage n (0-based; biome = n % 3). */
+    stage(n) { startLevel(n | 0); },
+    get renderer() { return scene ? `3d (tier ${scene.tier})` : '2.5d canvas'; },
   };
 }
