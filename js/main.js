@@ -61,6 +61,8 @@ await CV.load();
 adoptControlVehicle();
 
 /* ---------------- shell ---------------- */
+// v1.8.3: the orange accent is retired — profiles still on the old default move to neutral
+if (String(Settings.get('display.accent')).toLowerCase() === '#ff6a1a') Settings.set('display.accent', '#e8eaed');
 buildShell(Launcher);
 Launcher.build();
 OS.home();
@@ -72,12 +74,12 @@ window.FrontierShade = Shade; // debug handle
 /* ---------------- boot sequence ---------------- */
 const EMBLEM = `<svg class="bt-mark" viewBox="0 0 200 200" fill="none">
   <defs>
-    <linearGradient id="btg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ee6d6"/><stop offset=".55" stop-color="#3d8bff"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient>
-    <linearGradient id="btf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2ee6d6" stop-opacity=".28"/><stop offset="1" stop-color="#ff6a1a" stop-opacity=".1"/></linearGradient>
+    <linearGradient id="btg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ee6d6"/><stop offset=".55" stop-color="#3d8bff"/><stop offset="1" stop-color="#e8eaed"/></linearGradient>
+    <linearGradient id="btf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2ee6d6" stop-opacity=".28"/><stop offset="1" stop-color="#e8eaed" stop-opacity=".1"/></linearGradient>
   </defs>
   <path class="bt-hex" d="M100 10 178 55v90l-78 45-78-45V55z" stroke="url(#btg)" stroke-width="4" fill="url(#btf)"/>
   <path class="bt-f" d="M72 150V52h66M72 98h48" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
-  <path class="bt-chev" d="M118 128l20 22 20-22" stroke="#ff6a1a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="bt-chev" d="M118 128l20 22 20-22" stroke="#e8eaed" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
 
 /* Brand boot animation (Samsung/Android-style): emblem draws itself, light sweep and letter reveal,

@@ -22,6 +22,7 @@ export function applyTheme() {
   const acc = s.get('display.accent');
   d.style.setProperty('--accent', acc);
   d.style.setProperty('--accent-rgb', hexToRgb(acc).join(','));
+  { const [r, g, b] = hexToRgb(acc); d.style.setProperty('--on-accent', (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.62 ? '#0b0c0f' : '#ffffff'); }
   const font = s.get('display.font');
   const stacks = { Rajdhani: '"Rajdhani", "Inter", system-ui, sans-serif', Inter: '"Inter", system-ui, sans-serif', Orbitron: '"Orbitron", "Rajdhani", sans-serif', 'JetBrains Mono': '"JetBrains Mono", ui-monospace, monospace', System: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' };
   d.style.setProperty('--font', stacks[font] || stacks.Rajdhani);
@@ -101,10 +102,11 @@ function buildStatusBar() {
 }
 
 /* ========================= navigation bar ========================== */
-// Android-style three-button navigation: Back ◁ · Home ○ · Recents □, centred on a slim bar.
-// Climate and volume live in the Control Centre; the app drawer opens with a swipe up on Home.
-// C++ port: NavBar with three NavButtons (same glyphs, 72 px bar).
+// Android-style navigation: App grid ⋮⋮⋮ · Back ◁ · Home ○ · Recents □, centred on a slim bar.
+// Climate and volume live in the Control Centre; the app grid also opens with a swipe up on Home.
+// C++ port: NavBar with four NavButtons (same glyphs, 72 px bar).
 const NAV_GLYPH = {
+  apps: `<svg viewBox="0 0 24 24" fill="currentColor">${[6, 12, 18].map((y) => [6, 12, 18].map((x) => `<circle cx="${x}" cy="${y}" r="1.75"/>`).join('')).join('')}</svg>`,
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M16.5 4.8v14.4L5.8 12z"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="7.6"/></svg>',
   recents: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="5.4" y="5.4" width="13.2" height="13.2" rx="2.2"/></svg>',
@@ -113,7 +115,7 @@ function buildNavBar() {
   const root = document.getElementById('navbar');
   root.innerHTML = '';
   const mk = (id, label, fn) => { const b = h('button.nb-btn', { html: NAV_GLYPH[id], 'aria-label': label, dataset: { nav: id } }); b.onclick = () => { Sound.tap(); fn(); }; return b; };
-  root.append(h('div.nb', mk('back', 'Back', () => OS.back()), mk('home', 'Home', () => OS.home()), mk('recents', 'Recents', () => OS.recents())));
+  root.append(h('div.nb', mk('apps', 'Apps', () => Launcher.toggleDrawer()), mk('back', 'Back', () => OS.back()), mk('home', 'Home', () => OS.home()), mk('recents', 'Recents', () => OS.recents())));
 }
 
 /* ====================== control centre (shade) ===================== */

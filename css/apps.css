@@ -133,7 +133,7 @@
 .fd-compose textarea { flex: 1; }
 .fd-attach-chip { display: inline-flex; align-self: flex-start; align-items: center; gap: 10px; padding: 4px 6px 4px 16px; border-radius: 14px; background: rgba(var(--accent-rgb), .14); color: var(--accent); font-weight: 600; }
 .fd-attach-chip svg { width: 22px; height: 22px; }
-.fd-pending { align-self: center; position: sticky; top: 0; z-index: 3; display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 24px; border-radius: 26px; border: 0; background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 10px 30px rgba(var(--accent-rgb), .4); flex: none; }
+.fd-pending { align-self: center; position: sticky; top: 0; z-index: 3; display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 24px; border-radius: 26px; border: 0; background: var(--accent); color: var(--on-accent); font-weight: 700; box-shadow: 0 10px 30px rgba(var(--accent-rgb), .4); flex: none; }
 .fd-pending svg { width: 22px; height: 22px; }
 .fd-list { display: flex; flex-direction: column; gap: 18px; }
 .fd-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 60px; color: var(--text-faint); }
@@ -272,7 +272,7 @@
 .gc-ring { position: relative; width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--accent) var(--p), var(--surface-3) 0); }
 .gc-ring::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--surface-solid); }
 .gc-ring .avatar { position: relative; }
-.gc-lvl { position: absolute; right: -6px; bottom: -4px; min-width: 40px; height: 34px; padding: 0 8px; border-radius: 17px; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; border: 3px solid var(--surface-solid); }
+.gc-lvl { position: absolute; right: -6px; bottom: -4px; min-width: 40px; height: 34px; padding: 0 8px; border-radius: 17px; background: var(--accent); color: var(--on-accent); font-weight: 700; display: grid; place-items: center; border: 3px solid var(--surface-solid); }
 .gc-stats { display: flex; gap: 40px; }
 .gc-stats > div { display: flex; flex-direction: column; align-items: center; }
 .gc-stats b { font-size: 1.8em; line-height: 1.1; }

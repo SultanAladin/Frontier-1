@@ -215,7 +215,7 @@ mark { background: rgba(255, 214, 10, .35); color: inherit; border-radius: 3px; 
 .mx-newlist .mx-row { color: var(--text); --mx-dim: var(--text-dim); --mx-hover: var(--surface-2); --mx-bg: var(--surface-solid); --mx-acc: var(--accent); }
 .mx-newlist .mx-rt small { color: var(--text-dim); }
 .mx-check { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line-2); display: grid; place-items: center; font-style: normal; }
-.mx-row.on .mx-check { background: var(--accent); border-color: var(--accent); color: #fff; }
+.mx-row.on .mx-check { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .mx-newlist .mx-row.on::before { display: none; }
 .mx-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .mx-chips:empty { display: none; }

@@ -40,7 +40,7 @@
 .sb-gear { font-family: var(--font-num); font-weight: 700; color: var(--accent); }
 
 /* ---------------- navigation bar (Android three-button) ---------------- */
-.nb { height: 100%; display: flex; align-items: center; justify-content: center; gap: 150px; background: #000; }
+.nb { height: 100%; display: flex; align-items: center; justify-content: center; gap: 120px; background: #000; }
 #device[data-theme="light"] .nb { background: #f2f2f4; }
 .nb-btn { width: 120px; height: 60px; border-radius: 30px; display: grid; place-items: center; background: transparent; border: 0; color: var(--text); opacity: .9; transition: background .2s, transform .12s; }
 .nb-btn:active { transform: scale(.92); background: var(--surface-2); }
@@ -203,7 +203,7 @@
 .qs .qs-ic { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--surface-3); flex: none; }
 .qs .qs-ic svg { width: 28px; height: 28px; }
 .qs.on { background: rgba(var(--accent-rgb), .16); border-color: rgba(var(--accent-rgb), .45); }
-.qs.on .qs-ic { background: var(--accent); color: #fff; }
+.qs.on .qs-ic { background: var(--accent); color: var(--on-accent); }
 .qs b { display: block; font-size: 1em; } .qs small { color: var(--text-dim); font-size: .8em; }
 .shade-bright { display: flex; align-items: center; gap: 18px; }
 .shade-bright svg { width: 32px; height: 32px; color: var(--text-dim); }

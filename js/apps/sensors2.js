@@ -6,6 +6,10 @@ import { Seg, SliderRow, toast } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
 import { Vehicle } from '../core/vehicle.js';
 import { Sensors, INVENTORY } from '../services/sensors.js';
+import { Settings } from '../core/store.js';
+
+// active-state highlight follows the user's accent (neutral by default since v1.8.3)
+const ACC = () => Settings.get('display.accent') || '#e8eaed';
 import { ZC, pt, sector, arc, carTop, carSide, DEFS, card, stat, compassPt } from './sensorkit.js';
 
 const setH = (el, s) => { if (el._h !== s) { el._h = s; el.innerHTML = s; } };
@@ -173,8 +177,8 @@ export function tyres() {
 const SIDE_CAR = (hood, trunk) => `<g transform="translate(20 40) scale(1.7)">
   <path d="M6 66 L8 48 Q10 41 20 39 L40 26 Q46 22 56 22 L102 22 Q110 22 113 30 L116 48 L117 66 Z" fill="#e9edf2" fill-opacity=".14" stroke="#e9edf2" stroke-width="1.4"/>
   <path d="M44 29 L56 26 H74 V40 H34 Z M78 26 H100 Q106 26 108 32 L110 40 H78 Z" fill="#e9edf2" fill-opacity=".1" stroke="#e9edf2" stroke-opacity=".5"/>
-  <path d="${hood ? 'M8 46 L4 22 L36 34' : 'M8 46 L22 39 L38 38'}" fill="none" stroke="${hood ? '#ff6a1a' : '#e9edf2'}" stroke-width="${hood ? 3 : 1.4}" stroke-linejoin="round"/>
-  <path d="${trunk ? 'M116 48 L122 22 L112 24' : 'M113 31 L116 48'}" fill="none" stroke="${trunk ? '#ff6a1a' : '#e9edf2'}" stroke-width="${trunk ? 3 : 1.4}" stroke-linejoin="round"/>
+  <path d="${hood ? 'M8 46 L4 22 L36 34' : 'M8 46 L22 39 L38 38'}" fill="none" stroke="${hood ? ACC() : '#e9edf2'}" stroke-width="${hood ? 3 : 1.4}" stroke-linejoin="round"/>
+  <path d="${trunk ? 'M116 48 L122 22 L112 24' : 'M113 31 L116 48'}" fill="none" stroke="${trunk ? ACC() : '#e9edf2'}" stroke-width="${trunk ? 3 : 1.4}" stroke-linejoin="round"/>
   <circle cx="30" cy="68" r="11" fill="#0b0c0f" stroke="#e9edf2" stroke-width="3"/><circle cx="96" cy="68" r="11" fill="#0b0c0f" stroke="#e9edf2" stroke-width="3"/>
   <ellipse cx="62" cy="82" rx="70" ry="5" fill="#000" opacity=".5"/>
 </g>`;
@@ -200,22 +204,22 @@ export function chassis() {
   const tile = (title, svg, ctl, on) => `<div class="sn-tile${on ? ' on' : ''}"><div class="sn-tt">${title}</div><div class="sn-tsvg">${svg}</div><div class="sn-tctl">${ctl}</div></div>`;
   function update() {
     const c = S.chassis, st = S.steer, spd = S.speed;
-    const diff = (k, x, y, label) => `<g data-act="${k}" class="sn-tap"><rect x="${x - 70}" y="${y - 26}" width="140" height="52" fill="transparent"/><path d="M${x} ${y - 20}l17 10v20l-17 10-17-10v-20z" fill="${c[k] ? '#ff6a1a' : '#11141a'}" stroke="${c[k] ? '#ffb27a' : '#4a8fe0'}" stroke-width="2" ${c[k] ? 'filter="url(#snGlow)"' : ''}/>${c[k] ? `<path d="M${x - 6} ${y - 1}h12v9h-12z M${x - 3.5} ${y - 1}v-3a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="#fff" stroke-width="2"/>` : ''}<text x="${x + 30}" y="${y - 3}" class="sn-dl">${label}</text><text x="${x + 30}" y="${y + 15}" class="sn-ds" fill="${c[k] ? '#ff8a3d' : '#5aa0ff'}">${c[k] ? 'LOCKED' : 'UNLOCKED'}</text></g>`;
+    const diff = (k, x, y, label) => `<g data-act="${k}" class="sn-tap"><rect x="${x - 70}" y="${y - 26}" width="140" height="52" fill="transparent"/><path d="M${x} ${y - 20}l17 10v20l-17 10-17-10v-20z" fill="${c[k] ? ACC() : '#11141a'}" stroke="${c[k] ? '#ffb27a' : '#4a8fe0'}" stroke-width="2" ${c[k] ? 'filter="url(#snGlow)"' : ''}/>${c[k] ? `<path d="M${x - 6} ${y - 1}h12v9h-12z M${x - 3.5} ${y - 1}v-3a3.5 3.5 0 0 1 7 0v3" fill="none" stroke="#fff" stroke-width="2"/>` : ''}<text x="${x + 30}" y="${y - 3}" class="sn-dl">${label}</text><text x="${x + 30}" y="${y + 15}" class="sn-ds" fill="${c[k] ? ACC() : '#5aa0ff'}">${c[k] ? 'LOCKED' : 'UNLOCKED'}</text></g>`;
     const diffs = `<svg viewBox="0 0 300 230">${DEFS}<path d="M70 40H130M70 190H130M100 40V190" stroke="#e9edf2" stroke-opacity=".5" stroke-width="3"/><rect x="56" y="22" width="14" height="36" rx="4" fill="#2a2d33"/><rect x="130" y="22" width="14" height="36" rx="4" fill="#2a2d33"/><rect x="56" y="172" width="14" height="36" rx="4" fill="#2a2d33"/><rect x="130" y="172" width="14" height="36" rx="4" fill="#2a2d33"/>${diff('diffF', 100, 40, 'FRONT')}${diff('diffC', 100, 115, 'CENTRE')}${diff('diffR', 100, 190, 'REAR')}</svg>`;
     const rwsAng = c.crab ? st * 0.9 : c.rws === 'off' ? 0 : c.rws === 'on' ? -clamp(st, -35, 35) * 0.28 : spd < 60 ? -clamp(st, -35, 35) * 0.22 : clamp(st, -35, 35) * 0.08;
-    const rwsSvg = `<svg viewBox="0 0 300 230">${DEFS}<g transform="translate(108 8) scale(.48)">${carTop({ wheels: { f: clamp(st, -35, 35) * 0.9, r: rwsAng }, tyres: ['#2a2d33', '#2a2d33', Math.abs(rwsAng) > 0.5 ? '#ff6a1a' : '#2a2d33', Math.abs(rwsAng) > 0.5 ? '#ff6a1a' : '#2a2d33'], stroke: '#cfd6df' })}</g>
-      ${Math.abs(rwsAng) > 0.5 ? `<path d="${arc(150, 175, 80, 120, 160)}" fill="none" stroke="#ff6a1a" stroke-width="3"/><path d="${arc(150, 175, 80, 20, 60)}" fill="none" stroke="#ff6a1a" stroke-width="3"/>` : ''}
+    const rwsSvg = `<svg viewBox="0 0 300 230">${DEFS}<g transform="translate(108 8) scale(.48)">${carTop({ wheels: { f: clamp(st, -35, 35) * 0.9, r: rwsAng }, tyres: ['#2a2d33', '#2a2d33', Math.abs(rwsAng) > 0.5 ? ACC() : '#2a2d33', Math.abs(rwsAng) > 0.5 ? ACC() : '#2a2d33'], stroke: '#cfd6df' })}</g>
+      ${Math.abs(rwsAng) > 0.5 ? `<path d="${arc(150, 175, 80, 120, 160)}" fill="none" stroke="${ACC()}" stroke-width="3"/><path d="${arc(150, 175, 80, 20, 60)}" fill="none" stroke="${ACC()}" stroke-width="3"/>` : ''}
       <text x="150" y="226" text-anchor="middle" class="sn-dl">REAR ${sgn(rwsAng, 1)}°</text></svg>`;
     const rwsCtl = ['auto', 'on', 'off'].map((m) => `<button data-act="rws:${m}" class="${c.rws === m ? 'on' : ''}">${m.toUpperCase()}</button>`).join('');
-    const crabSvg = `<svg viewBox="0 0 300 230">${DEFS}<g transform="translate(108 8) scale(.48)">${carTop({ wheels: { f: c.crab ? 18 : 0, r: c.crab ? 18 : 0 }, stroke: '#cfd6df', tyres: c.crab ? ['#ff6a1a', '#ff6a1a', '#ff6a1a', '#ff6a1a'] : undefined })}</g>
-      ${[-1, 1].map((sd) => `<path d="M${150 + sd * 90} ${150} l${28} -44" stroke="${c.crab ? '#ff6a1a' : '#3a3e47'}" stroke-width="4" stroke-linecap="round"/><path d="M${150 + sd * 90 + 28} ${106} l-14 2 m14 -2 l2 14" stroke="${c.crab ? '#ff6a1a' : '#3a3e47'}" stroke-width="4" stroke-linecap="round"/>`).join('')}</svg>`;
+    const crabSvg = `<svg viewBox="0 0 300 230">${DEFS}<g transform="translate(108 8) scale(.48)">${carTop({ wheels: { f: c.crab ? 18 : 0, r: c.crab ? 18 : 0 }, stroke: '#cfd6df', tyres: c.crab ? [ACC(), ACC(), ACC(), ACC()] : undefined })}</g>
+      ${[-1, 1].map((sd) => `<path d="M${150 + sd * 90} ${150} l${28} -44" stroke="${c.crab ? ACC() : '#3a3e47'}" stroke-width="4" stroke-linecap="round"/><path d="M${150 + sd * 90 + 28} ${106} l-14 2 m14 -2 l2 14" stroke="${c.crab ? ACC() : '#3a3e47'}" stroke-width="4" stroke-linecap="round"/>`).join('')}</svg>`;
     const tq = S.torque;
     const oct = (r) => [...Array(8)].map((_, i) => pt(150, 112, r, 22.5 + i * 45).map((v) => v.toFixed(1)).join(' ')).join(' L');
     const torqueSvg = `<svg viewBox="0 0 300 230"><path d="M${oct(100)}Z" fill="#0d1014" stroke="#4a8fe0" stroke-opacity=".5" stroke-width="2"/><path d="M${oct(88)}Z" fill="none" stroke="#4a8fe0" stroke-opacity=".2"/>
       <rect x="120" y="${82 - tq.f * 50}" width="60" height="${tq.f * 50}" rx="4" fill="#4a8fe0"/><rect x="120" y="142" width="60" height="${tq.r * 50}" rx="4" fill="#4a8fe0"/>
       <text x="150" y="102" text-anchor="middle" class="sn-dl">F ${Math.round(tq.f * 100)}%</text><text x="150" y="134" text-anchor="middle" class="sn-dl">R ${Math.round(tq.r * 100)}%</text>
       ${tq.regen > 0.04 ? `<path d="${arc(150, 112, 74, 200, 200 + tq.regen * 140)}" fill="none" stroke="#39e08a" stroke-width="8" stroke-linecap="round"/><text x="150" y="40" text-anchor="middle" class="sn-ds" fill="#39e08a">REGEN ${Math.round(tq.regen * 100)}%</text>` : ''}
-      <text x="150" y="226" text-anchor="middle" class="sn-ds" fill="#ff8a3d">AXLE TORQUE</text></svg>`;
+      <text x="150" y="226" text-anchor="middle" class="sn-ds" fill="${ACC()}">AXLE TORQUE</text></svg>`;
     const d = Vehicle.s.doors;
     grid.innerHTML = [
       tile('Locking differentials', diffs, '<span class="sn-hint">Tap a differential to lock or unlock it</span>', c.diffF || c.diffC || c.diffR),

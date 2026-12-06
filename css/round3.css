@@ -297,7 +297,7 @@
 .bt-rings i { position: absolute; left: -110px; top: -176px; width: 220px; height: 220px; border-radius: 50%; border: 2px solid rgba(46,230,214,.5); opacity: 0; }
 .bt.go .bt-rings i { animation: btRing 1.6s calc(1.15s + var(--d, 0s)) cubic-bezier(.1,.6,.3,1) forwards; }
 .bt-rings i:nth-child(2) { --d: .18s; border-color: rgba(61,139,255,.45); }
-.bt-rings i:nth-child(3) { --d: .36s; border-color: rgba(255,106,26,.4); }
+.bt-rings i:nth-child(3) { --d: .36s; border-color: rgba(232,234,237,.4); }
 @keyframes btRing { 0% { opacity: .9; transform: scale(.6); } 100% { opacity: 0; transform: scale(5); } }
 .bt-s2 { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 150px; opacity: 0; pointer-events: none; transition: opacity .9s .2s; }
 .bt-s2 canvas { width: 1100px; height: 520px; filter: drop-shadow(0 0 8px rgba(46, 230, 214, .55)); }

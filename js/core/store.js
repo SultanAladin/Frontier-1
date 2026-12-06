@@ -33,7 +33,7 @@ export const Store = {
 
 export const SETTING_DEFAULTS = {
   'display.theme': 'carbon',        // carbon | oled | midnight | light
-  'display.accent': '#ff6a1a',
+  'display.accent': '#e8eaed',
   'display.font': 'Rajdhani',
   'display.fontScale': 1,
   'display.iconShape': 'squircle',  // squircle | circle | rounded | teardrop

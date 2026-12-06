@@ -220,3 +220,12 @@ Port this to a miniaudio node graph, or to FMOD/Wwise with RPM, throttle and spe
 - **Our vehicle in Sensors:** `gfx/cartop.js` bakes the engine mesh, via the top-view rasteriser, into `solid()` (owner's paint, tyres cut out), `xray(colour)` (part boundaries and shading creases), `overlay(hood|trunk|head|tail)` and `side()` (side elevation plus roof-line profile, hood/tail hinge points). `TOP.wheels` holds measured wheel centres. `sensorkit.carTop()` and `carSide()` compose them into SVG, with tyres drawn separately so they can steer, crab and show their state. C++: bake these to RGBA8 textures at load and draw them as quads, with tyre quads rotated per wheel.
 - **Navigation bar (v1.8.2):** the long bar (climate, app dock and volume) is replaced by an Android three-button bar: Back ◁, Home ○, Recents □, centred on a 72 px black bar (`--nb: 72px`, so the app area is now 1920×948). The dock and its "Pin to dock" menu are removed. Climate and volume are reached from the Control Centre, and the app drawer opens with a swipe up on Home. The Showroom saver no longer shows the mesh triangle count; it shows the drivetrain instead.
 
+
+## Nav bar app grid + neutral accent (v1.8.3)
+- Nav bar is now four buttons: **App grid** (3×3 dots → `Launcher.toggleDrawer()`) · Back · Home · Recents, gap 120 px.
+- The orange accent is retired. Default `--accent` is `#e8eaed` (neutral white); `ACCENTS` starts with Neutral and Silver.
+- New `--on-accent` token: text/icons drawn on an accent fill (primary buttons, segmented-on, badges, switch knob, QS tiles).
+  `applyTheme` derives it from the accent's luminance (> 0.62 → `#0b0c0f`, else `#fff`). C++: same rule in the theme resolver.
+- Migration: on boot, a stored `display.accent` of `#ff6a1a` is rewritten to `#e8eaed`.
+- Sensors › Chassis active highlights (locked diffs, steered rear wheels, crab walk, hood/tailgate) follow the accent.
+- Warning colours (park-assist proximity, `.sn-stat.warn`), game art, paints, app icon art and the Ember GT theme pack keep their own colours.

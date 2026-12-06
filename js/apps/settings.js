@@ -10,7 +10,7 @@ import { Themes, THEME_PACKS } from '../services/themes.js';
 import { Sound } from '../core/sound.js';
 import { Screensaver, SAVERS } from '../system/screensaver.js';
 
-const ACCENTS = [['Ember', '#ff6a1a'], ['Signal Red', '#ff2d46'], ['Gold', '#e8b04a'], ['Lime', '#3dffa8'], ['Cyan', '#22d3ee'], ['Azure', '#2f7bff'], ['Violet', '#8b5cf6'], ['Rose', '#ff4d8d']];
+const ACCENTS = [['Neutral', '#e8eaed'], ['Silver', '#a3a9b2'], ['Signal Red', '#ff2d46'], ['Gold', '#e8b04a'], ['Lime', '#3dffa8'], ['Cyan', '#22d3ee'], ['Azure', '#2f7bff'], ['Violet', '#8b5cf6'], ['Rose', '#ff4d8d']];
 const THEMES = [['carbon', 'Carbon', '#121418'], ['oled', 'OLED Black', '#000'], ['midnight', 'Midnight', '#0c1426'], ['light', 'Light', '#eef1f5']];
 const fmtT = (s) => (s < 60 ? `${s} s` : `${s / 60} min`);
 const SAVER_TIMES = [0, 15, 30, 60, 120, 300, 600];

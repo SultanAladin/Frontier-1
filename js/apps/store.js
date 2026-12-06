@@ -142,7 +142,7 @@ OS.register({
     const tint = (it) => {
       if (it.kind === 'game') return [it.g.c1, it.g.c2];
       const bg = it.def.icon?.bg;
-      return Array.isArray(bg) ? [bg[0], bg[1] || bg[0]] : [bg || '#ff6a1a', bg || '#ff6a1a'];
+      return Array.isArray(bg) ? [bg[0], bg[1] || bg[0]] : [bg || '#3a3f48', bg || '#3a3f48'];
     };
     const tintStyle = (it) => { const [c1, c2] = tint(it); return { '--c1': c1, '--c2': c2 }; };
     const priceLabel = (it) => (priceOf(it) ? `${priceOf(it)} CR` : 'Free');
