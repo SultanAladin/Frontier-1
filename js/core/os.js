@@ -15,8 +15,9 @@ const notifications = [];
 class OSImpl extends Emitter {
   constructor() {
     super();
-    this.version = '1.0.0';
-    this.build = 'FRT1.261206.001';
+    this.version = '1.3.0';
+    // Build id injected by tools/serve.py (<meta name="frontier-build">); static hosting falls back to the release tag.
+    this.build = document.querySelector('meta[name="frontier-build"]')?.content || 'FRT1.261206.003';
   }
 
   /* ------------------------- Package manager ------------------------- */

@@ -6,8 +6,10 @@ General Purpose Editor
 An Android-style in-car operating system for the Frontier vehicle game, written in plain HTML, CSS and ES-module JavaScript, with WebGPU for rendering (it falls back to Canvas2D). There is no build step.
 
 ```bash
-python3 tools/serve.py 8000   # no-cache static server; then open http://localhost:8000
+python3 tools/serve.py 8000   # then open http://localhost:8000
 ```
+
+Use `tools/serve.py` rather than `python -m http.server`. It disables caching and serves every file under a build-stamped URL (`/v/<build>/…`), so a browser that cached an older build can never mix old modules with new ones. The running build id appears on the boot screen and in Settings › About.
 
 - **Shell:** launcher (full-width app grid plus a compact widget strip), selectable screen savers (Dashboard, Showroom, X-ray hologram, Sport cluster, Night clock — idle timeout or manual start), brand boot animation, app drawer, recents, an Android-style Control Centre (room-style tile groups with counts, ↗ deep links, mint toggles, thermostat −/+, brightness/volume pills and a Messages feed with inline reply), heads-up notifications, status bar and a nav bar with an HVAC/volume dock. Supports back, home, recents and gestures.
 - **Apps:** Game Center (matchmaking, lobby, playable games including Glimmer Run, a side-scrolling platformer), Play Store, Feed, Navigation, Car Configurator, Paint, Audio (engine/exhaust synth), Radio (team voice comms), Settings, Vehicle, Exchange (coin wallet & converter), Missions, Messaging+ (Messenger-style three-column contacts & group chat with searchable contacts and messages), Nexus (a web-style browser whose `frontier://` pages are live lobbies and game sessions), plus Telemetry, Lap Timer, Pit Crew and Notes from the store.

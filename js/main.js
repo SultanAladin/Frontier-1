@@ -87,7 +87,7 @@ function boot() {
   const bar = h('div.boot-bar', h('i'));
   const log = h('div.boot-log');
   stage2.append(cv, bar, log);
-  b.append(rings, brand, stage2, h('div.bt-foot', { html: `Powered by <b>Frontier OS</b> ${OS.version}` }));
+  b.append(rings, brand, stage2, h('div.bt-foot', { html: `Powered by <b>Frontier OS</b> ${OS.version} · build ${OS.build}` }));
   L.append(b);
   requestAnimationFrame(() => b.classList.add('go'));
   setTimeout(() => Sound.success?.(), 900);
