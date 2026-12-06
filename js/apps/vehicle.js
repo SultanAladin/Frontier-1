@@ -67,7 +67,8 @@ OS.register({
         const lights = Seg([{ id: 'off', label: 'Off' }, { id: 'auto', label: 'Auto' }, { id: 'low', label: 'Low' }, { id: 'high', label: 'High' }], s.lights, (v) => { s.lights = v; Vehicle.emit('state', s); }, 'block');
         const modes = h('div.veh-modes');
         DRIVE_MODES.forEach((m) => { const b = h('button.veh-mode' + (s.driveMode === m.id ? '.on' : ''), { html: `${icon(m.icon)}<b>${m.label}</b>`, style: '--c:' + m.c }); b.onclick = () => { Sound.tick(); s.driveMode = m.id; Vehicle.emit('state', s); render(); }; modes.append(b); });
-        const fuel = h('div.veh-fuel', { html: `<div class="row"><span class="cap grow">Fuel</span><b class="num">${Math.round(s.fuel * 100)}%</b></div><div class="progress"><i style="width:${s.fuel * 100}%"></i></div><div class="dim">${units() ? Math.round(Vehicle.rangeKm * 0.621) + ' mi' : Vehicle.rangeKm + ' km'} range</div>` });
+        const fuel = h('div.veh-fuel', { html: `<div class="row"><span class="cap grow">Fuel</span><b class="num">${Math.round(s.fuel * 100)}%</b></div><div class="progress"><i style="width:${s.fuel * 100}%"></i></div><div class="row"><span class="dim grow">${units() ? Math.round(Vehicle.rangeKm * 0.621) + ' mi' : Vehicle.rangeKm + ' km'} range</span><span class="tag accent">${icon('fuel')} Refuel</span></div>` });
+        fuel.style.cursor = 'pointer'; fuel.onclick = () => OS.launch('exchange', { tab: 'materials' });
         const drive = h('button.btn.lg.block' + (Vehicle.driving ? '.danger' : '.primary'), { html: icon(Vehicle.driving ? 'stop' : 'play') + (Vehicle.driving ? 'End test drive' : 'Start test drive') });
         drive.onclick = () => { testDrive(!Vehicle.driving); render(); };
         return [

@@ -116,6 +116,7 @@ export class WireView {
   visible() {
     const c = this.canvas;
     if (!c.isConnected || c.offsetParent === null) return false;
+    if (deviceEl().dataset.saver === 'on' && !c.closest('#saver-layer')) return false;
     const win = c.closest('.app-window');
     if (win && !win.classList.contains('active')) return false;
     if (c.closest('#home-layer') && deviceEl().dataset.mode !== 'home') return false;

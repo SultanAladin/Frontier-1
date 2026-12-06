@@ -3,6 +3,7 @@
 // which is how the Configurator highlights subsystems and how Paint tints the body.
 // C++ port: identical generator — emits a std::vector<WireVertex> uploaded once to a GPU buffer.
 import { DEFAULT_CONFIG } from '../core/vehicle.js';
+import { CV } from './controlvehicle.js';
 
 export const G = { BODY: 0, GLASS: 1, FRAME: 2, ENGINE: 3, GEARBOX: 4, DRIVE_F: 5, DRIVE_R: 6, SUSP: 7, BRAKES: 8, FL: 9, FR: 10, RL: 11, RR: 12, AERO: 13, INTERIOR: 14, GROUND: 15 };
 
@@ -44,6 +45,24 @@ function spline(keys, u) {
 }
 
 export const DIMS = { L: 4.5, W: 1.96, wheelR: 0.345, wheelW: 0.3, track: 0.84, zF: 1.36, zR: -1.34, rideY: 0.345 };
+/** Called once the Controlled Integrator binaries are decoded: internals snap to its real axle geometry. */
+export function adoptControlVehicle() {
+  if (!CV.ready) return;
+  const w = CV.wheels;
+  Object.assign(DIMS, { W: CV.bounds.max[0] * 2, wheelR: w[0].r, wheelW: 0.396 * 0.7234, track: Math.abs(w[0].x), zF: w[0].z, zR: w[2].z, rideY: w[0].y });
+}
+// FCT1 part-group code → wire colour group
+const CV_GROUP = { 6: G.BODY, 7: G.GLASS, 8: G.BODY, 9: G.GLASS, 10: G.BRAKES, 11: G.BRAKES, 12: G.BODY, 13: G.AERO, 14: G.AERO, 15: G.AERO };
+function cvShell(b, rideAdj) {
+  const e = CV.edges.body;
+  for (let i = 0; i < e.length; i += 4) b.v.push(e[i], e[i + 1] + rideAdj, e[i + 2], CV_GROUP[e[i + 3]] ?? G.BODY);
+  const wg = [G.FL, G.FR, G.RL, G.RR];
+  CV.edges.wheels.forEach((w, k) => {
+    const t = w.tyre, r = w.rim;
+    for (let i = 0; i < t.length; i += 4) b.v.push(t[i], t[i + 1], t[i + 2], wg[k]);
+    for (let i = 0; i < r.length; i += 4) b.v.push(r[i], r[i + 1], r[i + 2], G.BRAKES);
+  });
+}
 
 export function buildCarMesh(cfg = DEFAULT_CONFIG, { detail = 1 } = {}) {
   const b = new Builder();
@@ -55,7 +74,10 @@ export function buildCarMesh(cfg = DEFAULT_CONFIG, { detail = 1 } = {}) {
   const top = (u) => spline(topKeys, u) + rideAdj;
   const cabin = (u) => sm(0.24, 0.36, u) * (1 - sm(0.56, 0.68, u));
 
+  const real = CV.ready && CV.edges;
+  if (real) cvShell(b, rideAdj);
   const N = 30, M = Math.round(46 * detail);
+  if (!real) {
   const rings = [];
   for (let j = 0; j <= M; j++) {
     const u = j / M, z = -half + u * L;
@@ -81,20 +103,23 @@ export function buildCarMesh(cfg = DEFAULT_CONFIG, { detail = 1 } = {}) {
   const hl = (s) => { const z = half - 0.28, y = 0.58 + rideAdj; b.poly([[s * 0.42, y, z + 0.18], [s * 0.78, y + 0.02, z - 0.05], [s * 0.82, y - 0.05, z - 0.12], [s * 0.45, y - 0.05, z + 0.12]], G.AERO, true); };
   hl(1); hl(-1);
   b.poly([[-0.85, 0.72 + rideAdj, -half + 0.03], [0.85, 0.72 + rideAdj, -half + 0.03]], G.AERO);
+  }
 
   // ---- wheels, brakes, suspension ----
-  const R = DIMS.wheelR, W = DIMS.wheelW, wy = 0.345 + rideAdj * 0.2;
+  const R = DIMS.wheelR, W = DIMS.wheelW, wy = DIMS.rideY + rideAdj * 0.2;
   const corners = [[DIMS.track, DIMS.zF, G.FL, 1], [-DIMS.track, DIMS.zF, G.FR, 1], [DIMS.track, DIMS.zR, G.RL, 0], [-DIMS.track, DIMS.zR, G.RR, 0]];
   for (const [x, z, g, front] of corners) {
     const s = Math.sign(x), wW = front ? W : W * 1.15;
     const o = [x + s * wW / 2, wy, z], i = [x - s * wW / 2, wy, z];
     const nT = Math.round(28 * detail);
+    if (!real) {
     const outer = b.circle(o, R, 'x', nT, g), inner = b.circle(i, R, 'x', nT, g);
     b.circle([x + s * wW * 0.32, wy, z], R * 0.94, 'x', nT, g);
     b.circle([x - s * wW * 0.32, wy, z], R * 0.94, 'x', nT, g);
     for (let k = 0; k < nT; k += 1) b.seg(outer[k], inner[k], g);
     b.circle([x + s * wW / 2, wy, z], R * 0.66, 'x', nT, g);
     for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; b.seg([x + s * wW / 2, wy + Math.sin(a) * 0.06, z + Math.cos(a) * 0.06], [x + s * wW / 2, wy + Math.sin(a) * R * 0.64, z + Math.cos(a) * R * 0.64], g); }
+    }
     // brake disc + caliper
     const bx = x - s * 0.02;
     b.circle([bx, wy, z], R * 0.56, 'x', 24, G.BRAKES); b.circle([bx, wy, z], R * 0.3, 'x', 16, G.BRAKES);
@@ -143,6 +168,7 @@ export function buildCarMesh(cfg = DEFAULT_CONFIG, { detail = 1 } = {}) {
   b.seg([-0.09, wy, DIMS.zF], [-DIMS.track + 0.1, wy, DIMS.zF], G.DRIVE_F); b.seg([0.09, wy, DIMS.zF], [DIMS.track - 0.1, wy, DIMS.zF], G.DRIVE_F);
   for (let k = 0; k < 12; k++) { const z0 = -0.3 + k * 0.13; b.seg([0, ey - 0.06, z0], [0, ey - 0.06, z0 + 0.09], G.DRIVE_F); }
 
+  if (!real) {
   // ---- aero: wing, splitter, diffuser ----
   const wingY = 1.0 + rideAdj + cfg.aero.rear * 0.012, ang = cfg.aero.rear * 0.035;
   const wz = -half + 0.2;
@@ -154,6 +180,7 @@ export function buildCarMesh(cfg = DEFAULT_CONFIG, { detail = 1 } = {}) {
   b.poly([[-0.8, 0.1 + rideAdj, half - 0.1], [-0.5, 0.1 + rideAdj, half + spl], [0.5, 0.1 + rideAdj, half + spl], [0.8, 0.1 + rideAdj, half - 0.1]], G.AERO);
   for (let k = -3; k <= 3; k++) b.seg([k * 0.16, 0.14 + rideAdj, -half + 0.45], [k * 0.16, 0.24 + rideAdj, -half - 0.02], G.AERO);
 
+  }
   // ---- interior ----
   for (const s of [1, -1]) {
     const sx = s * 0.33;

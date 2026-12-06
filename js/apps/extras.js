@@ -179,49 +179,6 @@ OS.register({
   },
 });
 
-/* =============================== Calculator =============================== */
-OS.register({
-  id: 'calculator', name: 'Calculator', category: 'Utilities', version: '1.2.0', size: 3, rating: 4.4, dev: 'Frontier Systems',
-  icon: { bg: ['#ff9f2e', '#ff6a1a'] },
-  desc: 'Calculator with a race fuel-strategy mode.',
-  create(ctx) {
-    const root = ctx.root; root.classList.add('calc');
-    let expr = '', last = '0', mode = 'std';
-    const disp = h('div.calc-disp', h('div.calc-expr'), h('div.calc-val.num'));
-    const keys = h('div.calc-keys');
-    const fuel = h('div.calc-fuel');
-    const ev = (s) => { if (!/^[\d+\-*/().%\s]+$/.test(s)) throw new Error('bad'); const v = Function('"use strict";return (' + s.replace(/%/g, '/100') + ')')(); if (!isFinite(v)) throw new Error('nan'); return +v.toFixed(10); };
-    const upd = () => { $(disp, '.calc-expr').textContent = expr.replace(/\*/g, '×').replace(/\//g, '÷') || ' '; let v = last; try { if (expr) v = String(ev(expr)); } catch {} $(disp, '.calc-val').textContent = v; };
-    const press = (k) => {
-      Sound.tick();
-      if (k === 'C') { expr = ''; last = '0'; }
-      else if (k === '⌫') expr = expr.slice(0, -1);
-      else if (k === '=') { try { last = String(ev(expr)); expr = last; } catch { last = 'Error'; expr = ''; Sound.error(); } }
-      else if (k === '±') expr = expr.startsWith('-') ? expr.slice(1) : '-' + expr;
-      else expr += { '×': '*', '÷': '/' }[k] || k;
-      upd();
-    };
-    ['C', '±', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '-', '1', '2', '3', '+', '0', '.', '⌫', '='].forEach((k) => { const b = h('button.calc-k' + (/[÷×\-+=]/.test(k) ? '.op' : /[C±%⌫]/.test(k) ? '.fn' : ''), k); b.onclick = () => press(k); keys.append(b); });
-    const kd = (e) => { if (!ctx.visible || mode !== 'std' || e.target.closest('input')) return; const m = { Enter: '=', Backspace: '⌫', Escape: 'C', '*': '×', '/': '÷' }; const k = m[e.key] || e.key; if (/^[\d.+\-%=]$|^[×÷⌫C]$/.test(k)) { e.preventDefault(); press(k); } };
-    window.addEventListener('keydown', kd); ctx.own(() => window.removeEventListener('keydown', kd));
-    // fuel strategy
-    const fs = Store.get('calc.fuel', { laps: 20, perLap: 2.3, tank: 60, margin: 1 });
-    const out = h('div.calc-out');
-    const recalc = () => { Store.set('calc.fuel', fs); const need = fs.laps * fs.perLap + fs.margin * fs.perLap; const stops = Math.max(0, Math.ceil(need / fs.tank) - 1); out.innerHTML = `<div><span class="cap">Fuel needed</span><b class="num">${need.toFixed(1)} L</b></div><div><span class="cap">Pit stops</span><b class="num">${stops}</b></div><div><span class="cap">Start fuel</span><b class="num">${Math.min(fs.tank, need / (stops + 1)).toFixed(1)} L</b></div><div><span class="cap">Laps per tank</span><b class="num">${Math.floor(fs.tank / fs.perLap)}</b></div>`; };
-    fuel.append(
-      SliderRow('Race laps', { min: 1, max: 80, step: 1, value: fs.laps, onInput: (v) => { fs.laps = v; recalc(); } }),
-      SliderRow('Consumption / lap', { min: 0.5, max: 6, step: 0.05, value: fs.perLap, onInput: (v) => { fs.perLap = v; recalc(); } }, (v) => v.toFixed(2) + ' L'),
-      SliderRow('Tank capacity', { min: 20, max: 120, step: 1, value: fs.tank, onInput: (v) => { fs.tank = v; recalc(); } }, (v) => v + ' L'),
-      SliderRow('Safety margin', { min: 0, max: 3, step: 0.5, value: fs.margin, onInput: (v) => { fs.margin = v; recalc(); } }, (v) => v + ' laps'),
-      out,
-    );
-    const seg = Seg([{ id: 'std', label: 'Standard', icon: 'grid' }, { id: 'fuel', label: 'Fuel strategy', icon: 'fuel' }], mode, (v) => { mode = v; keys.classList.toggle('hidden', v !== 'std'); disp.classList.toggle('hidden', v !== 'std'); fuel.classList.toggle('hidden', v !== 'fuel'); }, 'block');
-    fuel.classList.add('hidden');
-    root.append(h('div.calc-wrap', seg, disp, keys, fuel));
-    upd(); recalc();
-  },
-});
-
 /* ================================= Notes ================================= */
 OS.register({
   id: 'notes', name: 'Notes', category: 'Productivity', version: '1.1.0', baseVersion: '1.0.4', size: 4, rating: 4.5, dev: 'Frontier Systems',

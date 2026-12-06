@@ -4,7 +4,7 @@ import { Emitter, Store } from './store.js';
 import { clamp, lerp, Loop } from './util.js';
 
 export const DEFAULT_CONFIG = {
-  name: 'Frontier GT-R',
+  name: 'Controlled Integrator',
   suspension: { rideF: 105, rideR: 112, springF: 85, springR: 95, bumpF: 6, reboundF: 7, bumpR: 6, reboundR: 8, arbF: 6, arbR: 4, camberF: -2.6, camberR: -1.8, toeF: 0.0, toeR: 0.15, travel: 'sport' },
   drivetrain: { layout: 'AWD', split: 35, diffFront: 'open', diffCenter: 'viscous', diffRear: 'lsd', preload: 60, lockAccel: 45, lockDecel: 25, tc: 4, esc: 'sport' },
   gearbox: { mode: 'auto', gears: 7, final: 3.7, ratios: [3.25, 2.21, 1.65, 1.29, 1.04, 0.86, 0.72], shiftRpm: 7300, style: 'sport', launch: true, paddles: true, clutch: 'dct' },
@@ -28,6 +28,7 @@ class VehicleImpl extends Emitter {
   constructor() {
     super();
     this.config = merge(DEFAULT_CONFIG, Store.get('vehicle.config'));
+    if (this.config.name === 'Frontier GT-R') this.config.name = DEFAULT_CONFIG.name; // migrate to the engine's reference vehicle
     this.paint = merge(DEFAULT_PAINT, Store.get('vehicle.paint'));
     this.s = {
       speed: 0, rpm: 850, gear: 'P', gearIdx: 0, throttle: 0, brake: 0, fuel: 0.68, odo: Store.get('vehicle.odo', 12873.4), trip: 0,

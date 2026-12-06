@@ -6,6 +6,10 @@ import { icon } from '../core/icons.js';
 import { Seg, Switch, SliderRow, toast, dialog, prompt, Tabs } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
 import { Vehicle, DEFAULT_PAINT } from '../core/vehicle.js';
+import { SolidView } from '../gfx/solid.js';
+import { CV } from '../gfx/controlvehicle.js';
+import { TV, buildTopView, renderTop, catAt, clipToPaintable, outlineCat } from '../gfx/topview.js';
+import { Wallet, paintBill, ASSETS, fmtAmt } from '../services/wallet.js';
 
 const CW = 400, CH = 880; // car artwork space (front = top)
 const P = {
@@ -21,7 +25,7 @@ const P = {
   tail: 'M70,826 C120,846 280,846 330,826 L326,838 C280,856 120,856 74,838 Z',
 };
 const PALETTE = ['#d01a2a', '#ff6a1a', '#ffb020', '#f4d03f', '#3dbb5c', '#0f6b4f', '#22d3ee', '#1f5fd6', '#14213d', '#6b3fa0', '#ff4d8d', '#f4f4f4', '#b8bcc4', '#6b7078', '#2a2d33', '#111317', '#8a6d3b', '#c0a062'];
-const ZONES = [['body', 'Body'], ['hood', 'Hood'], ['roof', 'Roof'], ['mirrors', 'Mirrors'], ['rims', 'Rims'], ['calipers', 'Brake calipers'], ['glass', 'Window tint']];
+const ZONES = [['body', 'Body'], ['hood', 'Hood'], ['roof', 'Roof'], ['mirrors', 'Mirrors & trim'], ['rims', 'Rims'], ['calipers', 'Brake calipers'], ['glass', 'Window tint']];
 const FINISHES = [['gloss', 'Gloss'], ['metallic', 'Metallic'], ['pearl', 'Pearl'], ['satin', 'Satin'], ['matte', 'Matte'], ['chrome', 'Chrome']];
 const PATTERNS = [['none', 'None'], ['stripes', 'Racing stripes'], ['side', 'Side stripes'], ['chevron', 'Chevrons'], ['split', 'Split tone'], ['fade', 'Gradient fade'], ['hex', 'Hex camo'], ['flames', 'Flames'], ['checker', 'Checkered']];
 
@@ -34,6 +38,7 @@ function flakePattern(g) {
 
 /** Draw the full car (top-down) into g, in CW×CH space. */
 export function renderCar(g, paint, strokes) {
+  if (buildTopView()) return renderTop(g, paint, strokes); // the engine's Controlled Integrator
   const z = paint.zones, L = paint.livery;
   g.save();
   // shadow
@@ -133,6 +138,15 @@ OS.register({
     const wheelCv = h('canvas.pt-wheel');
     center.append(tools, stageEl, h('div.pt-wheelbox', wheelCv, h('div.cap', 'Wheel')));
     const dirty = h('span.tag.accent.hidden', 'Unsaved');
+    // 2D top view (editable) ⇄ 3D shaded preview of the real ControlVehicle mesh (SolidView, orbit by dragging)
+    let view3d = false, solid = null; const cv3 = h('canvas.pt-canvas3d.hidden');
+    stageEl.append(cv3);
+    const viewSeg = Seg([{ id: '2d', label: 'Top view' }, { id: '3d', label: '3D preview' }], '2d', (v) => {
+      view3d = v === '3d'; cv3.classList.toggle('hidden', !view3d); cv.classList.toggle('hidden', view3d);
+      if (view3d && !solid && CV.ready) { solid = new SolidView(cv3, { paint, yaw: 0.85, pitch: 0.3, dist: 7.2, target: [0, 0.5, 0], autoRotate: 0.12, interactive: true, fov: 0.5 }); ctx.own(() => solid.destroy()); }
+      draw();
+    }, 'pt-viewseg');
+    if (CV.ready) stageEl.append(viewSeg);
 
     // ---------- rendering ----------
     let layout = { s: 1, ox: 0, oy: 0 };
@@ -146,9 +160,11 @@ OS.register({
       layout = { s, ox: (w - CW * s) / 2, oy: (H - CH * s) / 2 };
       g.translate(layout.ox, layout.oy); g.scale(s, s);
       renderCar(g, paint, strokes);
-      if (mode === 'zones') { const zp = { body: paths.body, hood: paths.hood, roof: paths.roof, mirrors: null, glass: paths.windshield }[zone]; if (zp) { g.setLineDash([10, 8]); g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 2.5 / s; g.stroke(zp); g.setLineDash([]); } if (zone === 'mirrors') { g.setLineDash([8, 6]); g.strokeStyle = '#fff'; g.lineWidth = 2.5 / s; g.stroke(paths.mirrorR); g.stroke(paths.mirrorL); g.setLineDash([]); } }
+      if (mode === 'zones' && TV.ready) outlineCat(g, { body: ['body'], hood: ['hood'], roof: ['canopy'], mirrors: ['trim'], glass: ['glass'], rims: ['rim'] }[zone] || []);
+      else if (mode === 'zones') { const zp = { body: paths.body, hood: paths.hood, roof: paths.roof, mirrors: null, glass: paths.windshield }[zone]; if (zp) { g.setLineDash([10, 8]); g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 2.5 / s; g.stroke(zp); g.setLineDash([]); } if (zone === 'mirrors') { g.setLineDash([8, 6]); g.strokeStyle = '#fff'; g.lineWidth = 2.5 / s; g.stroke(paths.mirrorR); g.stroke(paths.mirrorL); g.setLineDash([]); } }
       if (mode === 'brush' && brush.mirror) { g.setLineDash([6, 10]); g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1.5 / s; g.beginPath(); g.moveTo(200, 0); g.lineTo(200, CH); g.stroke(); g.setLineDash([]); }
       const wf = fitCanvas(wheelCv); const wg = wheelCv.getContext('2d'); wg.setTransform(wf.ratio, 0, 0, wf.ratio, 0, 0); renderWheel(wg, wf.w, paint.zones.rims, paint.zones.calipers, paint.finish);
+      if (view3d && solid) solid.setPaint(paint, isBlank() ? null : strokes);
       dirty.classList.toggle('hidden', JSON.stringify({ ...paint, strokes: null }) === JSON.stringify({ ...Vehicle.paint, strokes: null }) && !strokesDirty);
     }
     let strokesDirty = false;
@@ -158,18 +174,20 @@ OS.register({
     const toCar = (p) => ({ x: (p.x - layout.ox) / layout.s, y: (p.y - layout.oy) / layout.s });
     let lastP = null;
     const dab = (a, b) => {
-      sctx.save(); sctx.clip(paths.body);
+      sctx.save(); if (!TV.ready) sctx.clip(paths.body);
       sctx.globalCompositeOperation = brush.eraser ? 'destination-out' : 'source-over';
       sctx.strokeStyle = brush.color; sctx.globalAlpha = brush.opacity; sctx.lineWidth = brush.size; sctx.lineCap = 'round'; sctx.lineJoin = 'round';
       const line = (p, q) => { sctx.beginPath(); sctx.moveTo(p.x, p.y); sctx.lineTo(q.x, q.y); sctx.stroke(); };
       line(a, b); if (brush.mirror) line({ x: CW - a.x, y: a.y }, { x: CW - b.x, y: b.y });
       sctx.restore();
+      if (TV.ready) clipToPaintable(sctx);
     };
     onDrag(cv, {
       start: (p) => {
         const q = toCar(p);
         if (mode === 'zones') { // pick zone by hit-testing
           const g = cv.getContext('2d');
+          if (TV.ready) { const c = catAt(q.x, q.y); const zz = { body: 'body', hood: 'hood', canopy: 'roof', trim: 'mirrors', glass: 'glass', rim: 'rims', tyre: 'rims', plastic: 'body' }[c]; if (zz) { zone = zz; Sound.tick(); renderLeft(); syncPicker(); draw(); } return false; }
           const hit = ['mirrorR', 'mirrorL', 'windshield', 'rearglass', 'roof', 'hood', 'body'].find((k) => g.isPointInPath(paths[k], q.x, q.y));
           if (hit) { zone = { mirrorR: 'mirrors', mirrorL: 'mirrors', windshield: 'glass', rearglass: 'glass' }[hit] || hit; Sound.tick(); renderLeft(); syncPicker(); draw(); }
           return false;
@@ -191,9 +209,29 @@ OS.register({
       tools.append(h('div.spacer'), dirty, h('div.spacer'));
       const rnd = tb('refresh', 'Randomise', () => { const pick = () => PALETTE[Math.floor(Math.random() * PALETTE.length)]; paint.zones.body = paint.zones.hood = pick(); paint.zones.roof = Math.random() < 0.5 ? '#111317' : paint.zones.body; paint.livery.pattern = PATTERNS[Math.floor(Math.random() * PATTERNS.length)][0]; paint.livery.color = pick(); paint.livery.color2 = pick(); paint.finish = FINISHES[Math.floor(Math.random() * FINISHES.length)][0]; syncPicker(); renderRight(); renderLeft(); draw(); });
       const reset = h('button.btn.sm', 'Revert'); reset.onclick = () => { paint = clone(Vehicle.paint); loadStrokes(paint.strokes); strokesDirty = false; renderLeft(); renderRight(); draw(); };
-      const apply = h('button.btn.sm.primary', { html: icon('check') + 'Apply paint' }); apply.onclick = () => { paint.strokes = isBlank() ? null : strokes.toDataURL(); Vehicle.paint = clone(paint); Vehicle.savePaint(); strokesDirty = false; draw(); Sound.success(); toast('Paint applied to vehicle'); };
+      const apply = h('button.btn.sm.primary', { html: icon('check') + 'Apply paint' }); apply.onclick = () => applyPaint();
       tools.append(reset, apply);
     };
+    // Applying a paint job consumes materials from the Wallet (bought in Exchange with credits / PixelCoin).
+    async function applyPaint() {
+      const strokesUrl = isBlank() ? null : strokes.toDataURL();
+      const bill = paintBill(Vehicle.paint, paint, strokesDirty);
+      const costs = bill.costs, ids = Object.keys(costs);
+      if (ids.length) {
+        const short = Wallet.shortfall(costs), missing = Object.keys(short).length;
+        const crNeed = Math.ceil(Wallet.shortfallCredits(costs));
+        const body = h('div.pt-bill', { html: ids.map((id) => `<div class="pt-bill-row${short[id] ? ' short' : ''}"><i style="background:${ASSETS[id].color}"></i><span class="grow">${ASSETS[id].name}</span><b class="num">${fmtAmt(id, costs[id])}</b><small>in wallet ${fmtAmt(id, Wallet.balance(id))}</small></div>`).join('') + `<div class="dim" style="margin-top:12px">${missing ? `Missing materials cost <b>${crNeed.toLocaleString()} CR</b> · you have ${fmtAmt('CR', Wallet.balance('CR'))}.` : `Covers: ${bill.items.join(', ')}. Materials are taken from your wallet.`}</div>` });
+        const buttons = [{ id: 'c', label: 'Cancel' }];
+        if (missing) { buttons.push({ id: 'x', label: 'Open Exchange' }); if (crNeed <= Wallet.balance('CR')) buttons.push({ id: 'b', label: `Buy & apply · ${crNeed.toLocaleString()} CR`, primary: true }); }
+        else buttons.push({ id: 'a', label: 'Apply paint', primary: true });
+        const r = await dialog({ title: 'Paint job — bill of materials', icon: 'brush', body, buttons });
+        if (r === 'x') { OS.launch('exchange', { needs: Object.fromEntries(Object.entries(short).map(([id, v]) => [id, Math.ceil(v * 10) / 10])), back: 'paint' }); return; }
+        if (r === 'b') { if (!Wallet.buyShortfall(costs)) { Sound.error(); return toast('Not enough credits'); } }
+        else if (r !== 'a') return;
+        if (!Wallet.spend(costs, 'Paint job · ' + bill.items.join(', '))) { Sound.error(); return toast('Not enough materials'); }
+      }
+      paint.strokes = strokesUrl; Vehicle.paint = clone(paint); Vehicle.savePaint(); strokesDirty = false; draw(); Sound.success(); toast('Paint applied to vehicle');
+    }
     const isBlank = () => { const d = sctx.getImageData(0, 0, CW, CH).data; for (let i = 3; i < d.length; i += 64) if (d[i]) return false; return true; };
 
     // ---------- left: modes ----------

@@ -21,6 +21,12 @@ Each module maps to one native subsystem.
 | `js/gfx/carmesh.js` | Procedural wireframe car mesh grouped by part (`G.BODY`, `G.ENGINE`, `G.FL` …) | Same generator in C++, or load a mesh tagged with the same group IDs |
 | `js/services/match.js` | Match-making state machine (idle → searching → lobby → readycheck → launching → ingame → finished) | Thin client over the game's matchmaking/session service |
 | `js/services/comms.js` | Voice channels, PTT/open/VOX, members, transcript | Wrapper over the game VoIP layer (Vivox, EOS, Steam, WebRTC native) |
+| `js/services/wallet.js` | Economy: balances, live rates (random walk), quotes with crypto fee, conversions, materials, purchases, ledger, daily bonus | `WalletService` backed by the game backend; same API (`quote`, `convert`, `spend`, `purchase`, `claimDaily`) |
+| `js/services/missions.js` | Daily/weekly objectives tracked from service events; race prize payouts | `MissionService` subscribed to the same signals |
+| `js/system/screensaver.js` | Screen saver ("Daydream") service: idle timer, inhibitors, saver views on `#saver-layer` | `ScreenSaverService` + `IScreenSaver` views on the top system layer |
+| `js/gfx/controlvehicle.js` | FCT1 `.face` decoder; assembles body + 4× rim/tyre from the engine assets | Native engine already owns these meshes — reuse the asset directly |
+| `js/gfx/solid.js` | Shaded WebGPU renderer (WGSL, MSAA 4×, per-slot paint, livery projected from the top view) with Canvas2D painter's fallback | Dawn pipeline; vertex layout `pos3 nrm3 slot part` (32 B), uniform block 384 B |
+| `js/gfx/topview.js` | Orthographic top-view masks from the real mesh + paint/livery compositor | Render-to-texture pass in the engine |
 | `js/services/feed.js`, `games.js` | Social feed and lobby-game library | REST/WebSocket clients |
 | `js/system/*` | Shell: status bar, nav bar with climate, notification shade, launcher, drawer, recents, wallpaper | `SystemUI` process/module |
 
@@ -54,6 +60,8 @@ All data uses `localStorage` under the `frontier.` prefix:
 | `home.layout`, `dock` | Home layout and dock |
 | `vehicle.config`, `vehicle.paint` | Vehicle setup and livery |
 | `comms.state` | Comms preferences |
+| `wallet.balances`, `wallet.log`, `wallet.owned`, `wallet.daily`, `wallet.streak` | Economy |
+| `missions.state`, `service.state` | Missions progress, Pit Crew service intervals |
 | `cfg.presets`, `paint.garage`, `audio.state`, `notes.list`, `lt.state`, `tel.sessions` | App data |
 
 The C++ store can keep the same keys and JSON shapes, so a profile can be exported from the web build and loaded natively.
@@ -63,6 +71,12 @@ The C++ store can keep the same keys and JSON shapes, so a profile can be export
 - `WireView` checks for `navigator.gpu`. If it is present, it draws thick anti-aliased lines with a WGSL pipeline (instanced quads, additive glow pass).
 - Otherwise it falls back to Canvas2D. Settings › System › Renderer can force the fallback.
 - On native, create the same pipeline with Dawn. The vertex layout is `[x, y, z, group]` floats. Colours are a 16-entry `vec4` uniform array indexed by group.
+
+### Screen saver
+
+- Settings keys: `display.saver` (`dashboard` · `showroom` · `hologram` · `cluster` · `clock`), `display.saverTimeout` (seconds, 0 = never), `display.homeWidgets`.
+- While a saver runs `#device[data-saver="on"]` is set; every renderer's `visible()` skips canvases outside `#saver-layer`, so only the saver draws.
+- The idle timer is inhibited by open dialogs, push-to-talk and the boot sequence; a match ready-check dismisses the saver.
 
 ## 6. Audio engine (Audio app)
 

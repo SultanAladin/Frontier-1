@@ -9,8 +9,8 @@ import { Vehicle } from '../core/vehicle.js';
 import { Match } from '../services/match.js';
 import { Comms } from '../services/comms.js';
 import { Feed } from '../services/feed.js';
-import { WireView } from '../gfx/wire.js';
-import { buildCarMesh, G } from '../gfx/carmesh.js';
+import { Wallet, fmtAmt } from '../services/wallet.js';
+import { Screensaver } from './screensaver.js';
 import { clockStr, tempStr, dockApps, setDock } from './shell.js';
 
 const dev = () => document.getElementById('device');
@@ -22,11 +22,16 @@ export const Launcher = {
 
   build() {
     const L = document.getElementById('home-layer');
+    // The dashboard (big clock, x-ray vehicle, TPMS) now lives in the screen saver (system/screensaver.js);
+    // home is dedicated to apps with a compact, optional widget strip on top.
     const home = h('div.home');
-    this.left = h('div.home-left'); this.right = h('div.home-right');
-    home.append(this.left, this.right);
+    this.strip = h('div.home-strip');
+    this.right = h('div.home-main');
+    home.append(this.strip, this.right);
     L.append(home);
     this.buildWidgets();
+    const applyStrip = () => home.classList.toggle('no-strip', !Settings.get('display.homeWidgets'));
+    applyStrip(); Settings.on('change', (k) => { if (k === 'display.homeWidgets' || k === '*') applyStrip(); });
     this.gridWrap = h('div.home-grid-wrap');
     this.pages = h('div.home-pages');
     this.gridWrap.append(this.pages);
@@ -46,86 +51,69 @@ export const Launcher = {
 
   /* ----------------------------- widgets ----------------------------- */
   buildWidgets() {
-    // clock / greeting
-    const clock = h('div.w-clock');
+    const S = this.strip;
+    // clock / weather
+    const clock = h('div.hs-clock');
     const updClock = () => {
-      const d = new Date(), hr = d.getHours();
-      const greet = hr < 5 ? 'Late night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
-      const t = clockStr(d), parts = t.split(' ');
-      clock.innerHTML = `<div><div class="t">${parts[0]}${parts[1] ? `<small>${parts[1]}</small>` : ''}</div><div class="d">${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
-        <div class="g"><div class="big">${tempStr(Vehicle.s.outside)}</div><div class="dim">${greet}, ${esc(Settings.get('system.driverName'))}</div></div>`;
+      const d = new Date(), parts = clockStr(d).split(' ');
+      clock.innerHTML = `<div class="t">${parts[0]}${parts[1] ? `<small>${parts[1]}</small>` : ''}</div><div class="m"><b>${tempStr(Vehicle.s.outside)}</b><span>${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>`;
     };
     updClock(); setInterval(updClock, 5000); Settings.on('change', updClock);
+    clock.onclick = () => Screensaver.start();
+    clock.title = 'Start screen saver';
 
-    // vehicle hologram + TPMS (WebGPU)
-    const veh = h('div.card.w-vehicle.hud-frame');
-    const cv = h('canvas');
-    veh.append(cv);
-    const head = h('div.wv-head', { html: `<div><div class="cap">Vehicle</div><div class="h2" id="wv-name"></div></div><div style="text-align:right"><div class="cap">Drive mode</div><div class="h3 accent" id="wv-mode"></div></div>` });
-    veh.append(head);
-    const tires = ['FL', 'FR', 'RL', 'RR'].map((n, i) => { const t = h('div.wv-tire'); Object.assign(t.style, [{ left: '13%', top: '30%' }, { right: '13%', top: '30%' }, { left: '13%', bottom: '24%' }, { right: '13%', bottom: '24%' }][i]); veh.append(t); return t; });
-    const foot = h('div.wv-foot'); veh.append(foot);
-    this.left.append(clock, veh);
-    const view = new WireView(cv, { mesh: buildCarMesh(Vehicle.config, { detail: 0.8 }), yaw: 0, pitch: 1.5, dist: 8.6, target: [0, 0.3, 0], interactive: false, fov: 0.55 });
-    const colorize = () => {
-      const p = Vehicle.paint.zones.body;
-      view.setColors({ [G.BODY]: ['#2ee6d6', 0.55], [G.GLASS]: ['#2ee6d6', 0.25], [G.FRAME]: ['#2e7bff', 0.18], [G.ENGINE]: ['#3dffa8', 0.75], [G.GEARBOX]: ['#3dffa8', 0.6], [G.DRIVE_F]: ['#3dffa8', Vehicle.config.drivetrain.layout === 'RWD' ? 0.08 : 0.6], [G.DRIVE_R]: ['#3dffa8', Vehicle.config.drivetrain.layout === 'FWD' ? 0.08 : 0.6], [G.SUSP]: ['#3dffa8', 0.45], [G.BRAKES]: [Vehicle.paint.zones.calipers, 0.5], [G.FL]: ['#ff8a1a', 0.9], [G.FR]: ['#ff8a1a', 0.9], [G.RL]: ['#ff8a1a', 0.9], [G.RR]: ['#ff8a1a', 0.9], [G.AERO]: [p, 0.7], [G.INTERIOR]: ['#2ee6d6', 0.15], [G.GROUND]: ['#2ee6d6', 0.2] });
-    };
-    colorize();
-    Vehicle.on('config', () => { view.setMesh(buildCarMesh(Vehicle.config, { detail: 0.8 })); colorize(); });
-    Vehicle.on('paint', colorize);
-    let tt = 0; view.onFrame = (dt) => { tt += dt; view.goal.yaw = Math.sin(tt * 0.25) * 0.25; view.goal.pitch = 1.32 + Math.sin(tt * 0.18) * 0.12; };
-    const updVeh = () => {
-      $(veh, '#wv-name').textContent = Vehicle.config.name;
-      $(veh, '#wv-mode').textContent = Vehicle.s.driveMode.toUpperCase();
-      Vehicle.s.tires.forEach((t, i) => (tires[i].innerHTML = `<b>${Math.round(t.p * 100)}</b><small> kPa</small><span>${Math.round(t.t)}°C</span>`));
-      foot.innerHTML = `<div><span class="cap">Range</span><b>${Vehicle.rangeKm} km</b></div><div><span class="cap">Odometer</span><b>${Math.round(Vehicle.s.odo).toLocaleString()} km</b></div><div><span class="cap">Setup</span><b>${Vehicle.config.drivetrain.layout} · ${Vehicle.config.gearbox.mode === 'auto' ? 'Auto' : 'Manual'}</b></div>`;
-    };
-    updVeh(); Vehicle.on('state', updVeh); Vehicle.on('config', updVeh);
-    veh.onclick = () => OS.launch('vehicle', null, veh);
-
-    // match + comms widgets
-    const row = h('div.w-row');
-    const match = h('div.card.w-match');
-    const comms = h('div.card.w-comms');
-    row.append(match, comms);
-    this.left.append(row);
+    // match
+    const match = h('div.card.hs-card.hs-match');
     const updMatch = () => {
       const ph = Match.phase;
       const slots = Array.from({ length: Match.slots }, (_, i) => `<i class="${i < Match.filled && ph !== 'idle' && ph !== 'searching' ? 'on' : ''}"></i>`).join('');
       let main, sub;
-      if (ph === 'idle') { main = '<span class="h2">Ready to race?</span>'; sub = 'Tap to find a match'; }
-      else if (ph === 'searching') { main = '<span class="h2">Searching<span class="dim">…</span></span>'; sub = Match.mode; }
-      else if (ph === 'lobby') { main = `<span class="count">${String(Math.floor(Match.secondsLeft / 60)).padStart(2, '0')}:${String(Match.secondsLeft % 60).padStart(2, '0')}</span>`; sub = `${Match.map.name} · ${Match.mode}`; }
-      else if (ph === 'readycheck') { main = '<span class="h2 accent">Match ready!</span>'; sub = 'Tap to accept'; }
-      else if (ph === 'launching') { main = '<span class="h2">Launching…</span>'; sub = Match.map.name; }
-      else { main = '<span class="h2">In match</span>'; sub = Match.map.name; }
-      match.innerHTML = `<div class="row"><span class="cap grow">Game Center</span>${ph !== 'idle' ? '<span class="tag accent">LIVE</span>' : ''}</div><div style="margin-top:10px">${main}</div><div class="dim ellipsis" style="margin-top:6px">${esc(sub)}</div><div class="w-slots">${slots}</div>`;
+      if (ph === 'idle') { main = 'Find a match'; sub = 'Game Center'; }
+      else if (ph === 'searching') { main = 'Searching…'; sub = Match.mode; }
+      else if (ph === 'lobby') { main = `${String(Math.floor(Match.secondsLeft / 60)).padStart(2, '0')}:${String(Match.secondsLeft % 60).padStart(2, '0')}`; sub = `${Match.map.name} · lobby`; }
+      else if (ph === 'readycheck') { main = 'Match ready!'; sub = 'Tap to accept'; }
+      else if (ph === 'launching') { main = 'Launching…'; sub = Match.map.name; }
+      else { main = 'In match'; sub = Match.map.name; }
+      match.innerHTML = `<div class="hs-ic" style="--c:#ff6a1a">${icon('flag')}</div><div class="grow"><div class="row"><b class="ellipsis">${main}</b>${ph !== 'idle' ? '<span class="tag accent">LIVE</span>' : ''}</div><small class="ellipsis">${esc(sub)}</small><div class="w-slots">${slots}</div></div>`;
     };
     updMatch(); Match.on('change', updMatch);
     match.onclick = () => { if (Match.phase === 'idle') Match.queue(); OS.launch('gamecenter', null, match); };
+
+    // comms
+    const comms = h('div.card.hs-card.hs-comms');
     const updComms = () => {
       const ch = Comms.channel();
       const sp = Comms.speaking && Comms.speaking.ch === ch.id ? Comms.speaking.member : null;
-      comms.innerHTML = `<div class="row"><span class="cap grow">Comms · ${ch.freq}</span>${Comms.transmitting ? '<span class="tag live">TX</span>' : sp ? '<span class="tag ok">RX</span>' : ''}</div><div class="h2" style="margin-top:10px">${esc(ch.name)}</div><div class="dim ellipsis" style="margin-top:6px">${sp ? `${esc(sp.name)} is speaking…` : `${ch.members.filter((m) => m.online).length} online`}</div><div class="talkers"></div>`;
+      comms.innerHTML = `<div class="hs-ic" style="--c:#22d3ee">${icon('headset')}</div><div class="grow"><div class="row"><b class="ellipsis">${esc(ch.name)}</b>${Comms.transmitting ? '<span class="tag live">TX</span>' : sp ? '<span class="tag ok">RX</span>' : ''}</div><small class="ellipsis">${sp ? `${esc(sp.name)} speaking…` : `${ch.freq} · ${ch.members.filter((m) => m.online).length} online`}</small><div class="talkers"></div></div>`;
       const tk = $(comms, '.talkers');
-      ch.members.slice(0, 5).forEach((m) => { const a = avatar(m.name, 44); if (m.speaking) a.classList.add('speaking'); if (!m.online) a.style.opacity = 0.35; tk.append(a); });
+      ch.members.slice(0, 5).forEach((m) => { const a = avatar(m.name, 30); if (m.speaking) a.classList.add('speaking'); if (!m.online) a.style.opacity = 0.35; tk.append(a); });
     };
     updComms(); Comms.on('change', updComms);
     comms.onclick = () => OS.launch('radio', null, comms);
 
-    // feed strip (right column, top)
-    const feed = h('div.card.w-feed');
+    // wallet
+    const wallet = h('div.card.hs-card.hs-wallet');
+    const updWallet = () => {
+      const ch = Wallet.change24('PXC');
+      wallet.innerHTML = `<div class="hs-ic" style="--c:#e8b04a">${icon('coin')}</div><div class="grow"><div class="row"><b class="num">${fmtAmt('CR', Wallet.balance('CR'))}</b></div><small class="ellipsis">PXC ${Wallet.rate('PXC').toFixed(2)} <span style="color:${ch >= 0 ? 'var(--ok)' : 'var(--danger)'}">${ch >= 0 ? '▲' : '▼'}${(Math.abs(ch) * 100).toFixed(1)}%</span>${Wallet.dailyAvailable ? ' · <span class="accent">bonus ready</span>' : ''}</small></div>`;
+    };
+    updWallet(); Wallet.on('change', updWallet); Wallet.on('rates', updWallet);
+    wallet.onclick = () => OS.launch('exchange', null, wallet);
+
+    // feed
+    const feed = h('div.card.hs-card.w-feed');
     const updFeed = () => {
       const p = Feed.latest; if (!p) return;
       feed.innerHTML = '';
-      feed.append(avatar(p.author, 64));
+      feed.append(avatar(p.author, 48));
       feed.append(h('div.grow', { html: `<div class="row"><b>${esc(p.author)}</b><span class="faint">· ${timeAgo(p.t)}</span>${Feed.pending.length ? `<span class="tag accent">${Feed.pending.length} new</span>` : ''}</div><div class="txt dim">${esc(p.text)}</div>` }));
-      feed.append(el(icon('right', 'chev')));
     };
     updFeed(); Feed.on('change', updFeed); Feed.on('pending', updFeed); setInterval(updFeed, 30000);
     feed.onclick = () => OS.launch('feed', null, feed);
-    this.right.prepend(feed);
+
+    const saver = h('button.icon-btn.hs-saver', { html: icon('moon'), title: 'Screen saver' });
+    saver.onclick = () => Screensaver.start();
+    S.append(clock, match, comms, wallet, feed, saver);
   },
 
   /* ------------------------------ grid ------------------------------- */
@@ -140,7 +128,7 @@ export const Launcher = {
       const page = h('div.home-page', { style: { gridTemplateColumns: `repeat(${cols}, 1fr)` } });
       ids.slice(p * per, (p + 1) * per).forEach((id) => {
         const def = OS.app(id);
-        const a = h('div.home-app', { html: appIcon(def, cols > 6 ? 100 : 116) + `<div class="lbl ellipsis">${esc(def.name)}</div>` });
+        const a = h('div.home-app', { html: appIcon(def, cols > 8 ? 112 : 128) + `<div class="lbl ellipsis">${esc(def.name)}</div>` });
         a.dataset.id = id;
         if (notifApps.has(id)) a.append(h('i.notif-dot'));
         this.bindIcon(a, id);
@@ -166,8 +154,6 @@ export const Launcher = {
       move: (p, d) => { if (this._dragging) return; if (Math.abs(d.dx) > 12) sw = true; if (sw) this.pages.style.transform = `translateX(${-this.page * w + d.dx}px)`; if (d.dy < -120 && !sw) { sw = true; this.toggleDrawer(true); } },
       end: (p, d) => { if (this._dragging) return; this.pages.style.transition = ''; if (sw && Math.abs(d.dx) > 140) this.goPage(this.page - Math.sign(d.dx)); else this.goPage(this.page); if (sw) this._suppressClick = Date.now(); },
     });
-    // swipe up from widgets area also opens the drawer
-    onDrag(this.left, { start: (p, e) => !e.target.closest('canvas'), end: (p, d) => { if (d.dy < -160 && Math.abs(d.dx) < 120) this.toggleDrawer(true); } });
   },
   bindIcon(a, id) {
     let timer, held = false, menu = null, dragging = false, start, rect;

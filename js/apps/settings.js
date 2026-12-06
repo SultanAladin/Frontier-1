@@ -7,10 +7,22 @@ import { Switch, SliderRow, Seg, ListItem, dialog, toast, prompt, avatar } from 
 import { GPU } from '../gfx/wire.js';
 import { WALLPAPERS, wallpaperCSS } from '../system/wallpaper.js';
 import { Sound } from '../core/sound.js';
+import { Screensaver, SAVERS } from '../system/screensaver.js';
 
 const ACCENTS = [['Ember', '#ff6a1a'], ['Signal Red', '#ff2d46'], ['Gold', '#e8b04a'], ['Lime', '#3dffa8'], ['Cyan', '#22d3ee'], ['Azure', '#2f7bff'], ['Violet', '#8b5cf6'], ['Rose', '#ff4d8d']];
 const THEMES = [['carbon', 'Carbon', '#121418'], ['oled', 'OLED Black', '#000'], ['midnight', 'Midnight', '#0c1426'], ['light', 'Light', '#eef1f5']];
+const fmtT = (s) => (s < 60 ? `${s} s` : `${s / 60} min`);
+const SAVER_TIMES = [0, 15, 30, 60, 120, 300, 600];
 const FONTS = [['Rajdhani', 'Rajdhani', 'Technical HUD'], ['Inter', 'Inter', 'Clean neo-grotesk'], ['Orbitron', 'Orbitron', 'Wide futuristic'], ['JetBrains Mono', 'JetBrains Mono', 'Monospace'], ['System', 'System UI', 'Platform default']];
+
+/** Static (CSS-only) miniature of each saver for the picker. */
+function saverThumb(id) {
+  if (id === 'dashboard') return '<i class="t">12:48</i><i class="car"></i><i class="c1"></i><i class="c2"></i><i class="c3"></i>';
+  if (id === 'showroom') return '<i class="floor"></i><i class="car solid"></i><i class="name">CONTROLLED INTEGRATOR</i>';
+  if (id === 'hologram') return '<i class="car wire"></i><i class="l"></i><i class="r"></i>';
+  if (id === 'cluster') return '<i class="g1"></i><i class="g2"></i><i class="gear">D</i>';
+  return '<i class="big">12:48</i>';
+}
 
 OS.register({
   id: 'settings', name: 'Settings', system: true, category: 'System', version: '1.0.0', size: 12,
@@ -30,6 +42,7 @@ OS.register({
     const sections = [
       { id: 'profile', icon: 'user', label: 'Driver profile', sub: () => S.get('system.driverName') },
       { id: 'display', icon: 'sun', label: 'Display & theme', sub: () => THEMES.find((t) => t[0] === S.get('display.theme'))?.[1] },
+      { id: 'saver', icon: 'moon', label: 'Screen saver', sub: () => `${SAVERS.find((x) => x.id === S.get('display.saver'))?.name || '—'} · ${S.get('display.saverTimeout') ? fmtT(S.get('display.saverTimeout')) : 'Never'}` },
       { id: 'fonts', icon: 'text', label: 'Fonts & text', sub: () => S.get('display.font') },
       { id: 'home', icon: 'grid', label: 'Home & icons', sub: () => `${S.get('display.iconShape')} · ${S.get('display.iconStyle')}` },
       { id: 'sound', icon: 'volume', label: 'Sound', sub: () => `Master ${Math.round(S.get('sound.master') * 100)}%` },
@@ -99,6 +112,22 @@ OS.register({
         const preview = h('div.card', h('div.cap', 'Preview'), h('div.h1', { style: { margin: '10px 0' } }, '0–100 km/h in 2.9 s'), h('div.dim', 'The quick brown fox jumps over the lazy dog. 1234567890'));
         return h('div.col', group('Typeface', list), group('Size', h('div.card', SliderRow('Font scale', { min: 0.8, max: 1.3, step: 0.05, value: S.get('display.fontScale'), onChange: set('display.fontScale') }, (v) => Math.round(v * 100) + '%'))), preview);
       },
+      saver() {
+        const cards = h('div.saver-cards');
+        for (const sv of SAVERS) {
+          const c = h('div.saver-card' + (S.get('display.saver') === sv.id ? '.on' : ''), { html: `<div class="sv-prev" data-saver="${sv.id}">${saverThumb(sv.id)}</div><div class="sv-meta"><b>${sv.name}</b><small>${sv.desc}</small></div>` });
+          c.onclick = () => { Sound.tick(); S.set('display.saver', sv.id); show('saver'); };
+          const pv = h('button.btn.sm', { html: icon('play') + 'Preview' }); pv.onclick = (e) => { e.stopPropagation(); Screensaver.start(sv.id); };
+          $(c, '.sv-meta').append(pv);
+          cards.append(c);
+        }
+        const start = h('button.btn.primary', { html: icon('moon') + 'Start now' }); start.onclick = () => Screensaver.start();
+        return h('div.col',
+          h('div.card.row', el(icon('moon')), h('div.grow', h('div.h3', 'The dashboard is now a screen saver'), h('div.dim', 'The home screen is dedicated to apps. When the HMI sits idle, the selected saver takes over; tap anywhere to return. Live cards (match, comms, wallet) open their app directly.')), start),
+          group('Choose a saver', cards),
+          group('Start after', h('div.card', Seg(SAVER_TIMES.map((t) => ({ id: t, label: t ? fmtT(t) : 'Never' })), S.get('display.saverTimeout'), (v) => { S.set('display.saverTimeout', +v); renderNav(); }, 'block'))),
+          group('Home screen', h('div.list', ListItem({ icon: 'grid', title: 'Widget strip', sub: 'Compact clock, match, comms and wallet cards above the app grid', right: sw('display.homeWidgets') }))));
+      },
       home() {
         const shapes = h('div.set-cards');
         for (const [id, label] of [['squircle', 'Squircle'], ['circle', 'Circle'], ['rounded', 'Rounded'], ['teardrop', 'Teardrop']]) {
@@ -110,7 +139,7 @@ OS.register({
           group('Icon shape', shapes),
           group('Icon style', h('div.card', Seg([{ id: 'gloss', label: 'Gloss' }, { id: 'flat', label: 'Flat' }, { id: 'mono', label: 'Monochrome' }], S.get('display.iconStyle'), set('display.iconStyle'), 'block'))),
           group('Layout', h('div.list',
-            ListItem({ icon: 'grid', title: 'Grid columns', right: Seg([{ id: 5, label: '5' }, { id: 6, label: '6' }, { id: 7, label: '7' }], S.get('display.gridCols'), (v) => S.set('display.gridCols', +v)) }),
+            ListItem({ icon: 'grid', title: 'Grid columns', right: Seg([{ id: 6, label: '6' }, { id: 7, label: '7' }, { id: 8, label: '8' }, { id: 9, label: '9' }], S.get('display.gridCols'), (v) => S.set('display.gridCols', +v)) }),
             ListItem({ icon: 'text', title: 'Show app labels', right: sw('display.showLabels') }),
             ListItem({ icon: 'back', title: 'Edge swipe back gesture', sub: 'Swipe from the left edge to go back', right: sw('system.gestures') }),
             ListItem({ icon: 'refresh', title: 'Reset home layout', onClick: () => { Store.del('home.layout'); Store.del('dock'); OS.emit('layout'); OS.emit('dock'); toast('Home layout reset'); } }))));

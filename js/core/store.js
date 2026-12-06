@@ -41,8 +41,11 @@ export const SETTING_DEFAULTS = {
   'display.wallpaper': 'aurora',    // aurora | topo | wire | rain | carbon
   'display.brightness': 0.9,
   'display.animations': true,
-  'display.gridCols': 6,
+  'display.gridCols': 8,
   'display.showLabels': true,
+  'display.saver': 'dashboard',     // dashboard | showroom | hologram | cluster | clock
+  'display.saverTimeout': 60,       // seconds idle before the screen saver starts (0 = never)
+  'display.homeWidgets': true,      // compact widget strip above the app grid
   'system.clock24': true,
   'system.units': 'metric',         // metric | imperial
   'system.tempUnit': 'C',

@@ -6,6 +6,7 @@ import { icon, appIcon } from '../core/icons.js';
 import { Tabs, dialog, toast, avatar } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
 import { GAMES, Games, gameCover } from '../services/games.js';
+import { Wallet, fmtAmt } from '../services/wallet.js';
 
 const REVIEWERS = ['Kaida_R', 'Mirage', 'Torque_Twin', 'Saffron', 'Echo-7', 'Halcyon', 'Juno'];
 const REVIEW_TXT = ['Exactly what I needed between races. Smooth and fast.', 'Love the hologram style, fits the cockpit perfectly.', 'Works great with the wheel controls.', 'Solid update, the new layout is much clearer.', 'Would be 5 stars with more customisation.', 'Super responsive even mid-race.'];
@@ -25,7 +26,11 @@ OS.register({
     const search = h('input', { placeholder: 'Search apps & games' });
     const field = h('div.field.grow', { html: icon('search') }); field.append(search);
     const tabs = Tabs([{ id: 'foryou', label: 'For you' }, { id: 'apps', label: 'Apps' }, { id: 'games', label: 'Games' }, { id: 'updates', label: 'Updates' }, { id: 'library', label: 'Library' }], state.tab, (t) => { state.tab = t; search.value = ''; state.q = ''; render(); });
-    head.append(h('div.row', h('div.st-logo', { html: appIcon(OS.app('store'), 56) }), h('div.h2', 'Play Store'), field), tabs);
+    const balChip = h('button.chip.st-bal');
+    const renderBal = () => { balChip.innerHTML = `${icon('coin')}<b class="num">${fmtAmt('CR', Wallet.balance('CR'))}</b>`; };
+    balChip.onclick = () => OS.launch('exchange', { tab: 'convert' });
+    renderBal(); ctx.own(Wallet.on('change', renderBal));
+    head.append(h('div.row', h('div.st-logo', { html: appIcon(OS.app('store'), 56) }), h('div.h2', 'Play Store'), field, balChip), tabs);
     const body = h('div.st-body.scroll');
     root.append(head, body);
     search.addEventListener('input', () => { state.q = search.value.trim().toLowerCase(); render(); });
@@ -41,6 +46,29 @@ OS.register({
     const iconFor = (it, size) => (it.kind === 'app' ? appIcon(it.def, size) : `<div class="st-gicon" style="--s:${size}px;background:linear-gradient(150deg,${it.g.c1},${it.g.c2})">${icon(it.g.glyph)}</div>`);
     const stars = (r) => `<span class="stars">${'★'.repeat(Math.round(r))}<i>${'★'.repeat(5 - Math.round(r))}</i></span>`;
 
+    // ---- pricing: system / preinstalled apps are free, others cost Credits (bought in Exchange) ----
+    const priceOf = (it) => {
+      if (it.system || (it.def && it.def.preinstalled !== false && it.kind === 'app')) return 0;
+      const explicit = it.kind === 'app' ? it.def.price : it.g.price;
+      if (explicit != null) return explicit;
+      const hsh = hashStr(it.id);
+      return hsh % 4 === 0 ? 0 : [149, 249, 399, 599, 199][hsh % 5];
+    };
+    const owned = (it) => priceOf(it) === 0 || Wallet.owns(it.id) || installed(it);
+    async function buyFlow(it) {
+      const price = priceOf(it), bal = Wallet.balance('CR');
+      const body = h('div.col', { style: { gap: '14px' } },
+        h('div.row', { style: { gap: '18px' }, html: iconFor(it, 84) + `<div class="grow"><div class="h2">${esc(it.name)}</div><div class="dim">${esc(it.dev || 'Frontier')} · ${esc(it.cat)}</div></div>` }),
+        h('div.st-bill', { html: `<div><span>Price</span><b class="num">${price.toLocaleString()} CR</b></div><div><span>Your Credits</span><b class="num">${fmtAmt('CR', bal)}</b></div><div class="${bal >= price ? '' : 'short'}"><span>After purchase</span><b class="num">${bal >= price ? fmtAmt('CR', bal - price) : `short ${fmtAmt('CR', price - bal)}`}</b></div>` }),
+        h('div.dim', 'Purchases are tied to your driver profile — reinstalling later is free.'));
+      const buttons = bal >= price ? [{ id: 'c', label: 'Cancel' }, { id: 'b', label: `Buy · ${price} CR`, primary: true }] : [{ id: 'c', label: 'Cancel' }, { id: 'x', label: 'Get Credits in Exchange', primary: true }];
+      const r = await dialog({ title: 'Confirm purchase', icon: 'download', body, buttons });
+      if (r === 'x') return OS.launch('exchange', { to: 'CR', want: Math.ceil(price - bal), back: 'store' });
+      if (r !== 'b') return;
+      if (!Wallet.purchase(it.id, price, it.name)) { Sound.error?.(); return toast('Purchase failed'); }
+      toast(`Purchased ${it.name} · −${price} CR`); renderBal(); startJob(it, false);
+    }
+
     function actionBtn(it, big = false) {
       const b = h('button.btn' + (big ? '.lg' : '.sm') + '.st-act');
       const paint = () => {
@@ -50,6 +78,7 @@ OS.register({
         b.disabled = false;
         if (needsUpdate(it)) { b.textContent = 'Update'; b.classList.add('primary'); }
         else if (installed(it)) b.textContent = 'Open';
+        else if (!owned(it)) { b.innerHTML = `<span class="st-price">${priceOf(it)} CR</span>`; b.classList.add('primary'); }
         else { b.textContent = 'Install'; b.classList.add('primary'); }
       };
       b.onclick = (e) => {
@@ -57,6 +86,7 @@ OS.register({
         if (jobs.has(it.id)) return;
         if (needsUpdate(it)) return startJob(it, true);
         if (installed(it)) return it.kind === 'app' ? OS.launch(it.id) : OS.launch('gamecenter', { play: it.gid });
+        if (!owned(it)) return buyFlow(it);
         startJob(it, false);
       };
       b._paint = paint; paint();
@@ -160,7 +190,7 @@ OS.register({
       if (installed(it) && !it.system) { const u = h('button.btn.lg', 'Uninstall'); u.onclick = () => uninstall(it); acts.prepend(u); }
       top.append(acts);
       const reviews = Math.floor(r() * 9000 + 400);
-      const stats = h('div.st-stats', { html: `<div><b>${it.rating} ★</b><span>${reviews.toLocaleString()} reviews</span></div><div><b>${it.size} MB</b><span>Size</span></div><div><b>${it.version}</b><span>Version</span></div><div><b>3+</b><span>Rated for 3+</span></div><div><b>${Math.floor(r() * 900 + 50)}K+</b><span>Downloads</span></div>` });
+      const stats = h('div.st-stats', { html: `<div><b>${it.rating} ★</b><span>${reviews.toLocaleString()} reviews</span></div><div><b>${it.size} MB</b><span>Size</span></div><div><b>${it.version}</b><span>Version</span></div><div><b>${priceOf(it) ? priceOf(it) + ' CR' : 'Free'}</b><span>${priceOf(it) ? (Wallet.owns(it.id) ? 'Purchased' : 'Price') : 'No purchase'}</span></div><div><b>${Math.floor(r() * 900 + 50)}K+</b><span>Downloads</span></div>` });
       const shots = h('div.st-shots');
       for (let k = 0; k < 4; k++) {
         const hue = (hashStr(it.id) % 360 + k * 40) % 360;

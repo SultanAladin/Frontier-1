@@ -9,6 +9,7 @@ import { Match, MAPS, MODES, PLAYERS } from '../services/match.js';
 import { GAMES, Games, gameCover } from '../services/games.js';
 import { GAME_IMPL } from './games.js';
 import { Comms } from '../services/comms.js';
+import { Vehicle } from '../core/vehicle.js';
 
 const ACH = [
   { id: 'first', name: 'First Blood', desc: 'Finish your first ranked race', test: (p) => p.races >= 1 },
@@ -73,7 +74,7 @@ OS.register({
         banner.innerHTML = `${trackSvg(m.id, true)}<div><span class="tag live">LOBBY</span><div class="h1" style="margin-top:10px">${esc(m.name)}</div><div class="dim">${esc(Match.mode)} · ${m.len} · ${Match.filled}/${Match.slots} players</div></div><div class="gc-count"><span class="cap">${label}</span><b class="num">${ph === 'ingame' ? '🏁' : String(Math.floor(Match.secondsLeft / 60)).padStart(2, '0') + ':' + String(Match.secondsLeft % 60).padStart(2, '0')}</b></div>`;
         main.append(banner);
         const grid = h('div.gc-slots');
-        const me = { name: 'You', car: 'Frontier GT-R', rating: Match.profile.rating, ready: Match.ready, ping: 18, me: true };
+        const me = { name: 'You', car: Vehicle.config.name, rating: Match.profile.rating, ready: Match.ready, ping: 18, me: true };
         [me, ...Match.players].forEach((p) => grid.append(h('div.gc-slot' + (p.me ? '.me' : '') + (p.ready ? '.ready' : ''), avatar(p.name, 52), h('div.grow', { html: `<b>${esc(p.name)}</b><div class="dim">${esc(p.car)} · ${p.rating}</div>` }), h('div', { html: `<span class="tag ${p.ready ? 'ok' : ''}">${p.ready ? 'READY' : 'NOT READY'}</span><div class="faint num" style="text-align:right;margin-top:4px">${p.ping} ms</div>` }))));
         for (let i = Match.filled; i < Match.slots; i++) grid.append(h('div.gc-slot.empty', { html: `<div class="spinner"></div><span class="dim">Waiting for player…</span>` }));
         main.append(grid);

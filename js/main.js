@@ -7,8 +7,10 @@ import { dialog, toast } from './core/ui.js';
 import { Sound } from './core/sound.js';
 import { buildShell } from './system/shell.js';
 import { Launcher } from './system/launcher.js';
+import { Screensaver } from './system/screensaver.js';
 import { WireView, GPU } from './gfx/wire.js';
-import { buildCarMesh, G } from './gfx/carmesh.js';
+import { buildCarMesh, G, adoptControlVehicle } from './gfx/carmesh.js';
+import { CV } from './gfx/controlvehicle.js';
 import { Match } from './services/match.js';
 import { Comms } from './services/comms.js';
 import { Feed } from './services/feed.js';
@@ -26,6 +28,9 @@ import './apps/audio.js';
 import './apps/radio.js';
 import './apps/vehicle.js';
 import './apps/extras.js';
+import './apps/exchange.js';
+import './apps/missions.js';
+import './apps/pitcrew.js';
 
 /* ---------------- display scaling (fixed 1920x1080 HMI panel) ---------------- */
 const device = document.getElementById('device');
@@ -41,10 +46,16 @@ window.addEventListener('resize', fit); fit();
 document.body.insertAdjacentHTML('afterbegin', ICON_DEFS);
 document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input,textarea')) e.preventDefault(); });
 
+/* ---------------- vehicle model (engine FCT1 binaries) ---------------- */
+await CV.load();
+adoptControlVehicle();
+
 /* ---------------- shell ---------------- */
 buildShell(Launcher);
 Launcher.build();
 OS.home();
+Screensaver.init();
+window.FrontierSaver = Screensaver; // debug handle
 
 /* ---------------- boot sequence ---------------- */
 function boot() {
