@@ -606,13 +606,6 @@
 .lt-s { width: 74px; text-align: right; font-family: var(--font-num); color: var(--text-dim); }
 .lt-s.pur { color: #b77bff; font-weight: 700; }
 
-/* ================================ CALCULATOR ================================ */
-.calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-.calc-k { height: 96px; border-radius: 24px; border: 1px solid var(--line); background: var(--surface-2); font-size: 1.8em; font-weight: 600; transition: transform .08s; }
-.calc-k:active { transform: scale(.95); }
-.calc-k.op { background: var(--accent); color: #fff; border-color: transparent; }
-.calc-k.fn { background: var(--surface-3); }
-
 /* ================================ NOTES ================================ */
 .app-body.notes { grid-template-columns: 560px 1fr; }
 .nt-side { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
@@ -633,80 +626,7 @@
 #device[data-theme="light"] .cfg-stage, #device[data-theme="light"] .veh-stage, #device[data-theme="light"] .au-stage,
 #device[data-theme="light"] .rd-dialwrap, #device[data-theme="light"] .lt-stage, #device[data-theme="light"] .pt-stage { color: #f2f4f7; }
 
-/* ================================ Exchange ================================ */
-.app-body.exchange { display: grid; grid-template-columns: 520px 1fr; }
-.ex-side { padding: 30px 26px; border-right: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
-.ex-worth { padding: 4px 8px 14px; }
-.ex-worth-v { font-size: 3.4em; font-weight: 600; line-height: 1.05; margin: 4px 0; }
-.ex-daily { display: flex; align-items: center; gap: 16px; padding: 16px 18px; margin-bottom: 8px; }
-.ex-daily > svg { width: 34px; height: 34px; color: var(--text-faint); flex: none; }
-.ex-daily.ready { border-color: rgba(var(--accent-rgb), .5); background: linear-gradient(120deg, rgba(var(--accent-rgb), .18), transparent); }
-.ex-daily.ready > svg { color: var(--accent); }
-.ex-daily b { display: block; font-size: 1.12em; } .ex-daily small { color: var(--text-dim); }
-.ex-gt { padding: 14px 8px 4px; }
-.ex-asset { display: flex; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 18px; cursor: pointer; transition: background .2s; }
-.ex-asset:hover, .ex-asset.on { background: var(--surface-2); }
-.ex-asset b { display: block; font-size: 1.08em; font-weight: 600; } .ex-asset small { color: var(--text-dim); font-size: .9em; }
-.ex-asset-r { text-align: right; } .ex-asset-r b { font-size: 1.2em; }
-.ex-coin { width: var(--s); height: var(--s); flex: none; border-radius: 50%; display: inline-grid; place-items: center; font-family: var(--font-num); font-weight: 700; font-size: calc(var(--s) * .5); color: #fff; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 70%, #fff), var(--c) 55%, color-mix(in srgb, var(--c) 60%, #000)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 40%, transparent), 0 4px 14px color-mix(in srgb, var(--c) 35%, transparent); }
-.ex-coin svg { width: 56%; height: 56%; }
-.ex-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.ex-head { padding: 22px 40px 0; }
-.ex-pane { flex: 1; min-height: 0; padding: 24px 40px 30px; display: flex; flex-direction: column; gap: 18px; }
-/* markets */
-.ex-mchips { display: flex; gap: 10px; flex-wrap: wrap; } .ex-mchips .chip { display: flex; align-items: center; gap: 8px; }
-.ex-mhead { display: flex; align-items: center; gap: 20px; }
-.ex-price { text-align: right; } .ex-price .num { font-size: 3em; font-weight: 600; line-height: 1; } .ex-price small { font-size: .4em; color: var(--text-dim); }
-.ex-chartbox { flex: 1; min-height: 0; padding: 0; position: relative; overflow: hidden; }
-.ex-chart { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
-.ex-tip { position: absolute; padding: 8px 14px; border-radius: 12px; background: var(--surface-solid); border: 1px solid var(--line-2); pointer-events: none; display: flex; flex-direction: column; min-width: 140px; }
-.ex-tip small { color: var(--text-dim); }
-.ex-mstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-.ex-mstats .card { padding: 14px 18px; } .ex-mstats b { display: block; font-size: 1.5em; font-weight: 600; margin-top: 4px; }
-.ex-macts { gap: 14px; }
-/* convert */
-.ex-pane.ex-convert { display: grid; grid-template-columns: 1fr 440px; gap: 30px; align-items: start; }
-.ex-cv { display: flex; flex-direction: column; gap: 12px; position: relative; }
-.ex-box { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
-.ex-box.to { background: linear-gradient(140deg, rgba(var(--accent-rgb), .08), var(--surface)); }
-.ex-pick { display: flex; gap: 8px; flex-wrap: wrap; }
-.ex-pick button { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 600; font-size: 1em; transition: all .15s; }
-.ex-pick button.on { border-color: var(--accent); background: rgba(var(--accent-rgb), .16); box-shadow: 0 0 0 1px var(--accent); }
-.ex-amt { display: flex; align-items: baseline; gap: 12px; }
-.ex-amt .num { font-size: 3.6em; font-weight: 600; line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 640px; }
-.ex-amt small { font-size: 1.3em; color: var(--text-dim); }
-.ex-quick { margin-left: auto; display: flex; gap: 8px; }
-.ex-swap { position: absolute; left: 50%; top: 214px; transform: translateX(-50%); z-index: 2; background: var(--surface-solid); border: 1px solid var(--line-2); width: 64px; height: 64px; }
-.ex-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 20px; padding: 6px 6px; }
-.ex-info b { display: block; font-size: 1.12em; margin-top: 2px; } .ex-info .full { grid-column: 1 / -1; }
-.ex-go { height: 76px; font-size: 1.25em; justify-content: center; }
-.ex-go:disabled { opacity: .5; }
-.ex-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.ex-keys .calc-k { height: 104px; }
-.ex-keys .calc-k:nth-last-child(-n+2) { height: 80px; }
-/* materials */
-.ex-mats { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; overflow-y: auto; align-content: start; padding-bottom: 10px; }
-.ex-mat, .ex-refuel { display: flex; flex-direction: column; gap: 8px; padding: 18px 22px; }
-.ex-mat .row { gap: 16px; }
-.ex-mat-bal .num { font-size: 2.3em; font-weight: 600; } .ex-mat-bal small { font-size: 1.1em; color: var(--text-dim); margin-left: 6px; }
-.ex-mat-buy { gap: 8px; flex-wrap: nowrap; margin-top: auto; } .ex-mat-buy .btn { padding-left: 12px; padding-right: 12px; white-space: nowrap; }
-.ex-refuel { grid-column: span 3; display: grid; grid-template-columns: 1.1fr 1fr auto; align-items: center; gap: 12px 30px; background: linear-gradient(120deg, rgba(57,224,138,.1), var(--surface)); }
-.ex-refuel > .row { gap: 16px; grid-row: span 2; }
-.ex-tank { height: 18px; border-radius: 9px; background: var(--surface-3); position: relative; overflow: hidden; }
-.ex-tank i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #1f9c5c, #39e08a); border-radius: 9px; }
-.ex-tank i.add { background: repeating-linear-gradient(45deg, rgba(57,224,138,.6) 0 8px, rgba(57,224,138,.25) 8px 16px); border-radius: 0; }
-.ex-refuel .btn { grid-row: 1 / span 2; grid-column: 3; height: 70px; }
-/* ledger */
-.ex-lhead { gap: 14px; }
-.ex-ledger { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-.ex-tx { gap: 16px; }
-.ex-tx-ic { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; flex: none; background: var(--surface-3); }
-.ex-tx-ic svg { width: 26px; height: 26px; }
-.ex-tx-ic.t-earn { color: var(--warn); background: rgba(255,176,32,.14); } .ex-tx-ic.t-convert { color: #a78bfa; background: rgba(167,139,250,.14); }
-.ex-tx-ic.t-spend, .ex-tx-ic.t-refuel { color: var(--accent); background: rgba(var(--accent-rgb), .14); } .ex-tx-ic.t-purchase { color: #22d3ee; background: rgba(34,211,238,.14); }
-.ex-tx-amts { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-.ex-tx-amts b { font-size: 1.12em; }
-.ex-empty { padding: 60px; text-align: center; }
+/* Wallet (id 'exchange') lives in css/wallet.css */
 
 /* Paint — bill of materials dialog */
 .pt-bill { display: flex; flex-direction: column; gap: 8px; min-width: 560px; }

@@ -103,10 +103,11 @@ class WalletImpl extends Emitter {
     for (const [id, v] of Object.entries(miss)) { const crAmt = v * this.rate(id) * 1.0001; this.convert('CR', id, Math.min(crAmt, this.balance('CR')), `Bought ${ASSETS[id].name}`); }
     return true;
   }
-  send(to, id, amt) {
-    if (amt <= 0 || amt > this.balance(id)) return null;
-    this.bal[id] -= amt;
-    return this._tx('send', [{ id, amt: -amt }], `Sent to ${to}`);
+  /** Send `amt` of `id` to a player; `fee` (same asset) is the network fee chosen by speed. */
+  send(to, id, amt, fee = 0) {
+    if (amt <= 0 || amt + fee > this.balance(id) + 1e-9) return null;
+    this.bal[id] = Math.max(0, this.balance(id) - amt - fee);
+    return this._tx('send', [{ id, amt: -(amt + fee) }], `Sent to ${to}`, fee ? { fee: fee * this.rate(id) } : {});
   }
   // ---- store purchases ----
   owns(itemId) { return this.owned.has(itemId); }

@@ -31,7 +31,8 @@ Each module maps to one native subsystem.
 | `js/services/contacts.js` | People directory, contacts, presence, DM/group conversations, message kinds (text, photo, like, invite, location, livery, coins, file), reactions, search | `ContactsService` / `MessagingService` over the game's social backend |
 | `js/services/sessions.js` | Public session registry behind Nexus (`frontier://lobby/<slug>`), search & filters, bookmarks, history, hosting | `SessionDirectory` client; URLs map 1:1 to session IDs |
 | `js/services/skins.js` | Skin & premium-paint catalogue, rarity, daily Item Shop rotation, purchase via Wallet, skin artwork drawn in top-view livery space | `CosmeticsService`; artwork baked into livery textures |
-| `js/apps/platformer.js` | Glimmer Run platformer (tile map, physics, enemies, collectibles) implementing the Game Center game contract | Native mini-game module with the same `create/pause/resume/destroy/restart` contract |
+| `js/apps/platformer.js` | Glimmer Legends 2.5D platformer: 2D gameplay plane inside a perspective world (`kz(z)=F/(CAM_D+z)`, eye height `EYE`), extruded tile blocks with visible top faces, depth ridges + baked billboard sprites (blur/fog baked, cached at quantised screen scales), fixed-step simulation (≤1/60 s) and adaptive quality (`lite` drops far billboards when frames are slow) | Native mini-game module with the same `create/pause/resume/destroy/restart` contract; the depth layers map 1:1 onto quads in the engine's 3D pass |
+| `js/apps/exchange.js` | **Wallet** (id `exchange`; replaces Calculator + Exchange): wallet home (available balance, actions, assets with sparklines) and a stage view-stack — Markets / Materials / Activity plus Send → Confirm (fee speed, face-ID) → Success and Swap → Review sheet → Success flows; intents `{tab}`, `{needs, back}`, `{to, want, back}`, `{send, asset}` | `WalletActivity` with a push/pop view stack; `Roller` (rolling digits) and keypad are reusable widgets |
 | `js/system/controlcentre.js` | Control Centre: data-driven `TILES`/`GROUPS` tables, pills, Messages feed (Contacts + notifications) | `ControlCentre` SystemUI panel driven by the same tables |
 | `js/system/*` | Shell: status bar, nav bar with climate, notification shade, launcher, drawer, recents, wallpaper | `SystemUI` process/module |
 
@@ -65,7 +66,7 @@ All data uses `localStorage` under the `frontier.` prefix:
 | `home.layout`, `dock` | Home layout and dock |
 | `vehicle.config`, `vehicle.paint` | Vehicle setup and livery |
 | `comms.state` | Comms preferences |
-| `wallet.balances`, `wallet.log`, `wallet.owned`, `wallet.daily`, `wallet.streak` | Economy |
+| `wallet.balances`, `wallet.log`, `wallet.owned`, `wallet.daily`, `wallet.streak`, `wallet.hide` | Economy (`wallet.hide` = Wallet privacy blur) |
 | `missions.state`, `service.state` | Missions progress, Pit Crew service intervals |
 | `msg.state` (v3), `mx.light` | Messaging+ conversations/contacts, light theme |
 | `sessions.bookmarks`, `sessions.history`, `sessions.mine` | Nexus |

@@ -1,4 +1,4 @@
-// Extra apps distributed through the Play Store: Telemetry, Lap Timer, Calculator (with fuel strategy), Notes.
+// Extra apps distributed through the Play Store: Telemetry, Lap Timer, Notes. (The old Calculator now lives inside the Wallet app.)
 import { OS } from '../core/os.js';
 import { Store } from '../core/store.js';
 import { h, el, esc, $, $$, fitCanvas, clamp, Loop, fmtMs, timeAgo, uid } from '../core/util.js';
