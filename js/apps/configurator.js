@@ -211,8 +211,7 @@ OS.register({
             sec('Power & torque', curve),
             sec('Turbo', sl('Boost pressure', e, 'boost', 0.5, 2.2, 0.05, (v) => v.toFixed(2) + ' bar', false, drawCurve)),
             sec('Rev limiter', sl('Limiter', e, 'limiter', 6000, 9200, 100, (v) => v + ' rpm', false, drawCurve)),
-            sec('Throttle response', seg([{ id: 'soft', label: 'Soft' }, { id: 'linear', label: 'Linear' }, { id: 'sharp', label: 'Sharp' }], e, 'response')),
-            h('div.card.flat.row', el(icon('volume')), h('div.grow.dim', 'Engine & exhaust sound is configured in the Audio app.'), Object.assign(h('button.btn.sm', 'Audio'), { onclick: () => OS.launch('audio') }))];
+            sec('Throttle response', seg([{ id: 'soft', label: 'Soft' }, { id: 'linear', label: 'Linear' }, { id: 'sharp', label: 'Sharp' }], e, 'response'))];
         },
         tires() {
           const t = c.tires;

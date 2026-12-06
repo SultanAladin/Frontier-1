@@ -226,7 +226,7 @@ OS.register({
           <div class="wl-ov-coin">${coin(id, 112)}</div>
           <div class="wl-ov-name">${a.name}</div>
           <div class="wl-ov-bal"><span class="wl-num wl-row-bal">${fmtAmt(id, bal, false)}</span><small>${a.unit}</small></div>
-          <div class="wl-ov-val">${isCr ? 'Spend in the Play Store, Paint and Lighting' : `≈ <b class="wl-num">${cr(bal * Wallet.rate(id))}</b>`}</div>
+          <div class="wl-ov-val">${isCr ? 'Spend in the Play Store, Paint and Cockpit' : `≈ <b class="wl-num">${cr(bal * Wallet.rate(id))}</b>`}</div>
           ${isCr ? '' : `<div class="wl-ov-rate">1 ${a.unit} = ${cr(Wallet.rate(id), 2)}</div>`}` });
         const actRow = h('div.wl-ov-acts', { html: isCr
           ? `<button class="wl-btn white" data-a="get">${SVG.buy}Get Credits</button><button class="wl-btn" data-a="send">${SVG.send}Send</button>`

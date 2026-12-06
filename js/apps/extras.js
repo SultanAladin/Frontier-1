@@ -6,7 +6,6 @@ import { icon } from '../core/icons.js';
 import { Seg, Switch, SliderRow, toast, dialog, prompt, contextMenu } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
 import { Vehicle } from '../core/vehicle.js';
-import { Feed } from '../services/feed.js';
 
 const accent = () => getComputedStyle(document.getElementById('device')).getPropertyValue('--accent').trim();
 
@@ -58,7 +57,6 @@ OS.register({
       sessions.forEach((s) => {
         const c = h('div.card.tel-sess', { html: `<div class="row"><b class="grow">${new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b><span class="faint">${timeAgo(s.at)}</span></div><div class="tel-sstats"><div><span class="cap">Duration</span><b>${fmtMs(s.dur).slice(0, 5)}</b></div><div><span class="cap">Top</span><b>${s.max}</b></div><div><span class="cap">Avg</span><b>${s.avg}</b></div><div><span class="cap">Peak G</span><b>${s.maxG}</b></div></div>` });
         c.oncontextmenu = (e) => { e.preventDefault(); sessions.splice(sessions.indexOf(s), 1); Store.set('tel.sessions', sessions); renderSide(); toast('Session deleted'); };
-        c.append(h('button.btn.sm.ghost', { html: icon('share') + 'Share', onclick: () => { Feed.post?.(`Telemetry session: top speed ${s.max} km/h, peak ${s.maxG} g over ${fmtMs(s.dur).slice(0, 5)} 📈 #telemetry`); toast('Shared to Feed'); } }));
         side.append(c);
       });
     };
@@ -176,58 +174,5 @@ OS.register({
     });
     ctx.own(() => Loop.remove(rm));
     render();
-  },
-});
-
-/* ================================= Notes ================================= */
-OS.register({
-  id: 'notes', name: 'Notes', category: 'Productivity', version: '1.1.0', baseVersion: '1.0.4', size: 4, rating: 4.5, dev: 'Frontier Systems',
-  icon: { bg: ['#ffd84a', '#f5b400'] },
-  desc: 'Quick notes for setups, track tips and strategy. Pin, colour and search your notes.',
-  create(ctx) {
-    const root = ctx.root; root.classList.add('notes');
-    const COLORS = ['#2a2e36', '#5a3a12', '#123a2c', '#122d4a', '#3e1a3e', '#4a1420'];
-    let notes = Store.get('notes.list', null);
-    if (!notes) notes = [
-      { id: uid(), title: 'Canyon Run setup', text: 'Soften rear ARB by 2 clicks.\nBrake bias 56%.\nAero 4 / 7 — the long straight wants less wing.', color: COLORS[2], pinned: true, t: Date.now() - 864e5 },
-      { id: uid(), title: 'Frost Ring', text: 'Wet tyres until lap 3, track dries fast after.\nT7 apex is later than it looks.', color: COLORS[3], pinned: false, t: Date.now() - 3 * 864e5 },
-    ];
-    let q = '', sel = notes[0]?.id || null;
-    const save = () => Store.set('notes.list', notes);
-    const list = h('div.nt-list.scroll'), edit = h('div.nt-edit');
-    const search = h('input', { placeholder: 'Search notes' });
-    const add = h('button.btn.primary', { html: icon('plus') + 'New' });
-    root.append(h('div.nt-side', h('div.row', h('div.h1.grow', 'Notes'), add), h('div.field', { html: icon('search') }, search), list), edit);
-    search.oninput = () => { q = search.value.toLowerCase(); renderList(); };
-    add.onclick = () => { const n = { id: uid(), title: '', text: '', color: COLORS[0], pinned: false, t: Date.now() }; notes.unshift(n); sel = n.id; save(); renderList(); renderEdit(); $(edit, 'input')?.focus(); };
-    const renderList = () => {
-      list.innerHTML = '';
-      const vis = notes.filter((n) => !q || (n.title + n.text).toLowerCase().includes(q)).sort((a, b) => (b.pinned - a.pinned) || b.t - a.t);
-      if (!vis.length) list.append(h('div.dim', q ? 'No matches.' : 'No notes yet.'));
-      vis.forEach((n) => {
-        const c = h('div.nt-item' + (n.id === sel ? '.on' : ''), { style: { '--c': n.color }, html: `<div class="row"><b class="grow ellipsis">${esc(n.title || 'Untitled')}</b>${n.pinned ? icon('pin') : ''}</div><div class="dim nt-prev">${esc(n.text.slice(0, 120) || 'Empty note')}</div><div class="faint">${timeAgo(n.t)}</div>` });
-        c.onclick = () => { sel = n.id; renderList(); renderEdit(); };
-        list.append(c);
-      });
-    };
-    const renderEdit = () => {
-      edit.innerHTML = '';
-      const n = notes.find((x) => x.id === sel);
-      if (!n) { edit.append(h('div.nt-empty.dim', { html: icon('edit') + '<div>Select or create a note</div>' })); return; }
-      edit.style.setProperty('--c', n.color);
-      const title = h('input.nt-title', { placeholder: 'Title', value: n.title });
-      const text = h('textarea.nt-text', { placeholder: 'Write something…' }); text.value = n.text;
-      const touch = () => { n.t = Date.now(); save(); renderList(); };
-      title.oninput = () => { n.title = title.value; touch(); };
-      text.oninput = () => { n.text = text.value; touch(); };
-      const colors = h('div.row.nt-colors');
-      COLORS.forEach((c) => { const b = h('button.swatch' + (c === n.color ? '.on' : ''), { style: { background: c } }); b.onclick = () => { n.color = c; save(); renderList(); renderEdit(); }; colors.append(b); });
-      const pin = h('button.icon-btn' + (n.pinned ? '.on' : ''), { html: icon('pin'), title: 'Pin' }); pin.onclick = () => { n.pinned = !n.pinned; save(); renderList(); renderEdit(); };
-      const share = h('button.icon-btn', { html: icon('share'), title: 'Share to Feed' }); share.onclick = () => { Feed.post?.(`${n.title ? n.title + ' — ' : ''}${n.text.slice(0, 200)}`); toast('Shared to Feed'); };
-      const del = h('button.icon-btn', { html: icon('trash'), title: 'Delete' });
-      del.onclick = async () => { if (await dialog({ title: 'Delete note?', buttons: [{ id: 'n', label: 'Cancel' }, { id: 'y', label: 'Delete', danger: true }] }) === 'y') { notes = notes.filter((x) => x !== n); sel = notes[0]?.id || null; save(); renderList(); renderEdit(); } };
-      edit.append(h('div.row.nt-bar', colors, h('div.spacer'), pin, share, del), title, text);
-    };
-    save(); renderList(); renderEdit();
   },
 });

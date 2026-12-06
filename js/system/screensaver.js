@@ -51,11 +51,11 @@ export const SAVERS = [
     },
   },
   {
-    id: 'cluster', name: 'Instrument cluster', desc: 'Your RPM cluster design (RPM Clusters app), live',
+    id: 'cluster', name: 'Instrument cluster', desc: 'Your cluster design (Cockpit app), live',
     mount(root, S, open, opts = {}) {
       root.classList.add('ss-cluster');
       const cv = h('canvas'); root.append(cv);
-      // GPU path: the design chosen in RPM Clusters, with its bespoke start-up + calibration sweep.
+      // GPU path: the design chosen in Cockpit, with its bespoke start-up + calibration sweep.
       const theme = Number.isInteger(opts.theme) ? opts.theme : Clusters.theme;
       const slot = ClusterGL.slot(theme);
       if (slot) {

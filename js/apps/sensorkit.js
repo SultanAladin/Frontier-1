@@ -1,6 +1,8 @@
-// Sensor-app drawing kit: zone colours, SVG arc/sector helpers, the shared top-view car line art and
-// small DOM helpers. Pure functions — C++ port: SensorDrawKit (path builders).
+// Sensor-app drawing kit: zone colours, SVG arc/sector helpers, the shared top view of OUR vehicle
+// (the engine's Controlled Integrator, baked by gfx/cartop.js in the owner's paint or as x-ray line art)
+// and small DOM helpers. C++ port: SensorDrawKit (path builders) + baked vehicle top textures.
 import { h } from '../core/util.js';
+import { TOP, ensureTop, solid, xray, overlay, side } from '../gfx/cartop.js';
 
 /* ======================= shared drawing helpers ======================= */
 export const ZC = ['#ff2d3a', '#ff6a1a', '#ffb020', '#e9edf2', '#3a3e47']; // zone colours: stop, close, caution, far, idle
@@ -18,8 +20,66 @@ export function arc(cx, cy, r, a0, a1) {
   return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${Math.abs(a1 - a0) > 180 ? 1 : 0} ${a1 > a0 ? 1 : 0} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
 }
 
-/** Top-view car line art in a 200×440 box (nose up). Used by every section for consistency. */
+/**
+ * Top view of our vehicle in a 200×440 box (nose up), shared by every section. Options:
+ *   xray       x-ray line art (in `stroke` colour) instead of the painted car
+ *   wheels     {f, r} steering angles in degrees (front / rear axle)
+ *   tyres      [4] tyre fill colours; tyreStroke [4]; tyreGlow [4] (FL, FR, RL, RR)
+ *   hood/trunk colour overlay (open panel); lamps: head-lamp colour; tail: tail-lamp opacity
+ */
 export function carTop(o = {}) {
+  if (!ensureTop()) return carLine(o);
+  const st = o.stroke || '#e9edf2', xr = !!o.xray;
+  const tf = o.tyres || (xr ? ['#2e8cff22', '#2e8cff22', '#2e8cff22', '#2e8cff22'] : ['#0c0d10', '#0c0d10', '#0c0d10', '#0c0d10']);
+  const wa = o.wheels || { f: 0, r: 0 };
+  const img = (href, extra = '') => `<image href="${href}" x="0" y="0" width="200" height="440" preserveAspectRatio="none" ${extra}/>`;
+  const tyre = (w, i) => {
+    const a = (i < 2 ? wa.f : wa.r) || 0, rx = Math.min(7, w.w * 0.32), glow = o.tyreGlow?.[i] ? ' filter="url(#snGlow)"' : '';
+    const stroke = o.tyreStroke?.[i] || (xr ? st : '#2a2d33');
+    const tread = `<path d="M${(w.x - w.w / 2).toFixed(1)} ${(w.y - w.h * 0.22).toFixed(1)}h${w.w.toFixed(1)}M${(w.x - w.w / 2).toFixed(1)} ${w.y.toFixed(1)}h${w.w.toFixed(1)}M${(w.x - w.w / 2).toFixed(1)} ${(w.y + w.h * 0.22).toFixed(1)}h${w.w.toFixed(1)}" stroke="${xr ? st : '#3a3e46'}" stroke-opacity="${xr ? 0.35 : 0.8}" stroke-width="1"/>`;
+    return `<g transform="rotate(${a.toFixed(1)} ${w.x.toFixed(1)} ${w.y.toFixed(1)})"><rect x="${(w.x - w.w / 2).toFixed(1)}" y="${(w.y - w.h / 2).toFixed(1)}" width="${w.w.toFixed(1)}" height="${w.h.toFixed(1)}" rx="${rx.toFixed(1)}" fill="${tf[i]}" stroke="${stroke}" stroke-width="${xr ? 1.6 : 1.2}"${glow}/>${tread}</g>`;
+  };
+  const tyres = TOP.wheels.map(tyre).join('');
+  // painted car hides its tyres from above; when a view is ABOUT the wheels (steering, crab walk, tyre
+  // state) show them as a ghosted overlay on top of the body so the angle/colour reads clearly
+  const showWheels = !xr && (o.tyres || (wa.f || 0) !== 0 || (wa.r || 0) !== 0 || o.showWheels);
+  const parts = [];
+  if (o.hood) parts.push(img(overlay('hood', o.hood, 0.55)));
+  if (o.trunk) parts.push(img(overlay('trunk', o.trunk, 0.55)));
+  if (o.lamps) parts.push(img(overlay('head', o.lamps), 'opacity=".95"'));
+  if (xr && o.tail !== 0) parts.push(img(overlay('tail', '#ff2d3a'), `opacity="${o.tail ?? 0.55}"`));
+  // painted car: tyres underneath (they peek out of the arches and steer); x-ray: tyres show through
+  return `<g class="sn-car">${xr ? img(xray(st)) + tyres : tyres + img(solid()) + (showWheels ? `<g opacity=".92">${tyres}</g>` : '')}${parts.join('')}</g>`;
+}
+
+/**
+ * Side elevation of our vehicle (nose left) for a 300×230 viewBox, with the hood / tailgate swung open
+ * along the real roof line. Falls back to null if the mesh is not loaded (caller keeps its own art).
+ */
+export function carSide(o = {}) {
+  const S = side(); if (!S) return null;
+  const ox = (300 - S.w) / 2, oy = Math.max(8, (230 - S.h) / 2 - 8), acc = o.accent || '#ff6a1a';
+  const pts = (u0, u1) => { const a = []; for (let u = Math.round(u0); u <= Math.round(u1); u += 3) if (Number.isFinite(S.prof[u])) a.push([u, S.prof[u]]); return a; };
+  const poly = (a, th) => [...a.map(([u, v]) => `${u.toFixed(1)},${v.toFixed(1)}`), ...a.slice().reverse().map(([u, v]) => `${u.toFixed(1)},${(v + th).toFixed(1)}`)].join(' ');
+  const panel = (a, pu, ang) => {
+    if (a.length < 2) return '';
+    const pv = S.prof[Math.round(pu)] ?? a[a.length - 1][1];
+    return `<polygon points="${poly(a, 9)}" fill="#07080a" stroke="${acc}" stroke-opacity=".55" stroke-dasharray="4 4" stroke-width="1.2"/>
+      <g transform="rotate(${ang} ${pu.toFixed(1)} ${pv.toFixed(1)})"><polygon points="${poly(a, 6)}" fill="${acc}" fill-opacity=".35" stroke="${acc}" stroke-width="2.4" stroke-linejoin="round"/></g>
+      <circle cx="${pu.toFixed(1)}" cy="${pv.toFixed(1)}" r="3.5" fill="${acc}"/>`;
+  };
+  let first = 0; while (first < S.w && !Number.isFinite(S.prof[first])) first++;
+  let last = S.w - 1; while (last > 0 && !Number.isFinite(S.prof[last])) last--;
+  return `<g transform="translate(${ox.toFixed(1)} ${oy.toFixed(1)})">
+    <ellipse cx="${S.w / 2}" cy="${(S.h + 2).toFixed(1)}" rx="${(S.w * 0.52).toFixed(1)}" ry="7" fill="#000" opacity=".6"/>
+    <image href="${S.url}" x="0" y="0" width="${S.w}" height="${S.h.toFixed(1)}" preserveAspectRatio="none"/>
+    ${o.hood ? panel(pts(first + 2, S.hoodU), S.hoodU, 38) : ''}
+    ${o.trunk ? panel(pts(S.tailU, last - 1), S.tailU, -58) : ''}
+  </g>`;
+}
+
+/** Fallback line art (generic car) used only until the vehicle mesh has loaded. */
+function carLine(o = {}) {
   const st = o.stroke || '#e9edf2', sw = o.sw || 2.2, xr = o.xray;
   const tf = o.tyres || ['#16181d', '#16181d', '#16181d', '#16181d'];
   const wa = o.wheels || { f: 0, r: 0 };

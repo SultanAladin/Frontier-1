@@ -6,7 +6,7 @@ import { Seg, SliderRow, toast } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
 import { Vehicle } from '../core/vehicle.js';
 import { Sensors, INVENTORY } from '../services/sensors.js';
-import { ZC, pt, sector, arc, carTop, DEFS, card, stat, compassPt } from './sensorkit.js';
+import { ZC, pt, sector, arc, carTop, carSide, DEFS, card, stat, compassPt } from './sensorkit.js';
 
 const setH = (el, s) => { if (el._h !== s) { el._h = s; el.innerHTML = s; } };
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
@@ -222,8 +222,8 @@ export function chassis() {
       tile('Rear-wheel steering', rwsSvg, `<div class="sn-mini">${rwsCtl}</div>`, c.rws !== 'off'),
       tile('Crab walk', crabSvg, `<button class="sn-big${c.crab ? ' on' : ''}" data-act="crab">${c.crab ? 'ON · tap to exit' : 'Activate'}</button>`, c.crab),
       tile('Axle torque & regen', torqueSvg, `<span class="sn-hint">Live split · ${Math.round(spd)} km/h</span>`, false),
-      tile(d.hood ? 'Hood open' : 'Hood', `<svg viewBox="0 0 300 230">${SIDE_CAR(d.hood, false)}</svg>`, `<button class="sn-big${d.hood ? ' on' : ''}" data-act="hood">${d.hood ? 'Close hood' : 'Open hood'}</button>`, d.hood),
-      tile(d.trunk ? 'Tailgate open' : 'Tailgate', `<svg viewBox="0 0 300 230">${SIDE_CAR(false, d.trunk)}</svg>`, `<button class="sn-big${d.trunk ? ' on' : ''}" data-act="trunk">${d.trunk ? 'Close tailgate' : 'Open tailgate'}</button>`, d.trunk),
+      tile(d.hood ? 'Hood open' : 'Hood', `<svg viewBox="0 0 300 230">${carSide({ hood: d.hood }) || SIDE_CAR(d.hood, false)}</svg>`, `<button class="sn-big${d.hood ? ' on' : ''}" data-act="hood">${d.hood ? 'Close hood' : 'Open hood'}</button>`, d.hood),
+      tile(d.trunk ? 'Tailgate open' : 'Tailgate', `<svg viewBox="0 0 300 230">${carSide({ trunk: d.trunk }) || SIDE_CAR(false, d.trunk)}</svg>`, `<button class="sn-big${d.trunk ? ' on' : ''}" data-act="trunk">${d.trunk ? 'Close tailgate' : 'Open tailgate'}</button>`, d.trunk),
     ].join('');
     setH(sum, stat('Front diff', c.diffF ? 'Locked' : 'Open', '', c.diffF ? 'warn' : '') + stat('Centre diff', c.diffC ? 'Locked' : 'Open', '', c.diffC ? 'warn' : '') + stat('Rear diff', c.diffR ? 'Locked' : 'Open', '', c.diffR ? 'warn' : '') + stat('Rear steer', `${c.rws.toUpperCase()} · ${sgn(rwsAng, 1)}°`) + stat('Crab walk', c.crab ? 'On' : 'Off', '', c.crab ? 'warn' : '') + stat('Body', d.hood || d.trunk ? [d.hood && 'Hood', d.trunk && 'Tailgate'].filter(Boolean).join(' + ') + ' open' : 'Closed', '', d.hood || d.trunk ? 'warn' : ''));
   }

@@ -165,7 +165,7 @@ OS.register({
       home() {
         const shapes = h('div.set-cards');
         for (const [id, label] of [['squircle', 'Squircle'], ['circle', 'Circle'], ['rounded', 'Rounded'], ['teardrop', 'Teardrop']]) {
-          const c = h('div.shape-card' + (S.get('display.iconShape') === id ? '.on' : ''), { html: `<div class="sc-prev" data-shape="${id}">${appIcon(OS.app('navigation'), 84)}</div><b>${label}</b>` });
+          const c = h('div.shape-card' + (S.get('display.iconShape') === id ? '.on' : ''), { html: `<div class="sc-prev" data-shape="${id}">${appIcon(OS.app('gamecenter'), 84)}</div><b>${label}</b>` });
           c.onclick = () => { S.set('display.iconShape', id); show('home'); };
           shapes.append(c);
         }
@@ -186,8 +186,7 @@ OS.register({
             SliderRow('Media & games', { min: 0, max: 1, step: 0.01, value: S.get('sound.media'), onInput: set('sound.media') }, pct),
             SliderRow('Team comms', { min: 0, max: 1, step: 0.01, value: S.get('sound.comms'), onInput: set('sound.comms') }, pct),
             SliderRow('Alerts & notifications', { min: 0, max: 1, step: 0.01, value: S.get('sound.alerts'), onInput: set('sound.alerts'), onChange: () => Sound.notify() }, pct))),
-          group('Interface', h('div.list', ListItem({ icon: 'volume', title: 'Touch sounds', right: sw('sound.ui') })), h('div.card', SliderRow('Touch sound volume', { min: 0, max: 1, step: 0.01, value: S.get('sound.uiVolume'), onInput: set('sound.uiVolume'), onChange: () => Sound.tap() }, pct))),
-          h('div.card.row', el(icon('engine')), h('div.grow', h('div.h3', 'Vehicle sound'), h('div.dim', 'Engine, exhaust and active sound design live in the Audio app')), Object.assign(h('button.btn', 'Open Audio'), { onclick: () => OS.launch('audio') })));
+          group('Interface', h('div.list', ListItem({ icon: 'volume', title: 'Touch sounds', right: sw('sound.ui') })), h('div.card', SliderRow('Touch sound volume', { min: 0, max: 1, step: 0.01, value: S.get('sound.uiVolume'), onInput: set('sound.uiVolume'), onChange: () => Sound.tap() }, pct))));
       },
       notifications() {
         const blocked = new Set(Store.get('notif.blocked', []));

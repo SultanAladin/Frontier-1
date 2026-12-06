@@ -27,22 +27,15 @@ import { Clusters } from './services/clusters.js';
 // ---- apps (each module registers itself with the package manager) ----
 import './apps/settings.js';
 import './apps/store.js';
-import './apps/feed.js';
-import './apps/navigation.js';
 import './apps/gamecenter.js';
 import './apps/configurator.js';
 import './apps/paint.js';
-import './apps/audio.js';
-import './apps/radio.js';
 import './apps/vehicle.js';
 import './apps/extras.js';
 import './apps/exchange.js';
-import './apps/missions.js';
 import './apps/pitcrew.js';
 import './apps/messaging.js';
 import './apps/lobbies.js';
-import './apps/lighting.js';
-import './apps/magazines.js';
 import './apps/clusters.js';
 import './apps/sensors.js';
 
@@ -158,12 +151,7 @@ Match.on('change', () => { if (Match.phase !== 'readycheck') { const sc = docume
 Match.on('launched', () => OS.notify({ app: 'gamecenter', title: 'Match in progress', text: `Racing on ${Match.map.name}. Good luck!`, tag: 'match', silent: true }));
 Match.on('finished', (res) => {
   Feed.postResult(res);
-  OS.notify({ app: 'gamecenter', title: `Race finished — P${res.pos} of ${res.of}`, text: `${res.map} · ${res.time} · +${res.xp} XP`, tag: 'match', actions: [{ label: 'Share to Feed', action: () => OS.launch('feed') }, { label: 'Results', primary: true, action: () => OS.launch('gamecenter', { tab: 'history' }) }] });
-});
-Comms.on('message', (m) => {
-  if (m.me || OS.isForeground('radio')) return;
-  const ch = Comms.channel(m.ch);
-  if (m.ch === Comms.current && (m.kind === 'text' || Math.random() < 0.25)) OS.notify({ app: 'radio', title: `${m.from} · ${ch.name}`, text: m.text, tag: 'comms', silent: m.kind === 'voice' });
+  OS.notify({ app: 'gamecenter', title: `Race finished — P${res.pos} of ${res.of}`, text: `${res.map} · ${res.time} · +${res.xp} XP`, tag: 'match', actions: [{ label: 'Results', primary: true, action: () => OS.launch('gamecenter', { tab: 'history' }) }] });
 });
 
 // Messaging+ → system notifications (heads-up + control-centre feed).

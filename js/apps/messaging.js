@@ -223,7 +223,7 @@ OS.register({
           if (s) { const j = h('button.mx-pill.pri', 'Open lobby'); j.onclick = () => OS.launch('lobbies', { url: Sessions.url(s) }); b.append(j); }
           return b;
         }
-        case 'location': { const b = h('div.mx-b.card', { html: `<div class="mx-card-map"><i></i>${I('pin')}</div><div class="mx-card-body"><b>${esc(m.text)}</b><small>Shared location · tap to navigate</small></div>` }); b.onclick = () => OS.launch('navigation'); return b; }
+        case 'location': { const b = h('div.mx-b.card', { html: `<div class="mx-card-map"><i></i>${I('pin')}</div><div class="mx-card-body"><b>${esc(m.text)}</b><small>Shared location</small></div>` }); return b; }
         case 'livery': { const b = h('div.mx-b.card', { html: `<div class="mx-card-livery" style="--a:${m.colors?.[0] || '#ff6a1a'};--b:${m.colors?.[1] || '#111'}">${I('brush')}</div><div class="mx-card-body"><b>${esc(m.text)}</b><small>Livery · tap to open in Paint</small></div>` }); b.onclick = () => OS.launch('paint'); return b; }
         case 'coins': return h('div.mx-b.card.coins', { html: `<div class="mx-card-coin">${I('coin')}</div><div class="mx-card-body"><b>${esc(m.text)}</b><small>${mine ? 'Sent from your wallet' : 'Added to your wallet'}</small></div>` });
         case 'file': return h('div.mx-b.card.file', { html: `<div class="mx-card-coin">${I('file')}</div><div class="mx-card-body"><b>${esc(m.text)}</b><small>${esc(m.sub || 'Setup file')}</small></div>` });

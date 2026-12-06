@@ -78,8 +78,6 @@ function buildStatusBar() {
       const txt = ph === 'searching' ? 'Searching for match…' : ph === 'lobby' ? `Lobby · ${Match.map.name} · <b class="num">${fmt(Match.secondsLeft)}</b> · ${Match.filled}/${Match.slots}` : ph === 'readycheck' ? '<b class="accent">MATCH READY — ACCEPT</b>' : ph === 'launching' ? 'Launching match…' : `In match · ${Match.map.name}`;
       pills += `<div class="sb-pill" data-go="gamecenter"><i class="dot"></i>${txt}</div>`;
     }
-    if (Comms.transmitting) pills += `<div class="sb-pill comms" data-go="radio">${icon('mic')}<b>TX</b> · ${esc(Comms.channel().name)}</div>`;
-    else if (Comms.speaking) pills += `<div class="sb-pill comms" data-go="radio"><i class="dot"></i>${esc(Comms.speaking.member.name)} · ${esc(Comms.channel(Comms.speaking.ch).name)}</div>`;
     center.innerHTML = pills;
     $$(center, '[data-go]').forEach((p) => (p.onclick = (e) => { e.stopPropagation(); OS.launch(p.dataset.go); }));
     const v = Vehicle.s;
@@ -164,7 +162,13 @@ function buildNavBar() {
   renderDock();
   OS.on('change', renderDock); OS.on('packages', renderDock); OS.on('dock', renderDock);
 }
-export function dockApps() { return Store.get('dock', ['navigation', 'radio', 'gamecenter', 'feed', 'configurator']).filter((id) => OS.isInstalled(id)); }
+const DOCK_DEFAULT = ['gamecenter', 'configurator', 'paint', 'sensors', 'exchange'];
+export function dockApps() {
+  // v1.8 migration: apps removed from the system (Navigation, Radio, Feed, …) leave gaps — refill once
+  let d = Store.get('dock', null);
+  if (d && !Store.get('dock.v18')) { const keep = d.filter((id) => OS.app(id)); for (const id of DOCK_DEFAULT) if (keep.length < 5 && !keep.includes(id)) keep.push(id); d = keep; Store.set('dock', d); Store.set('dock.v18', true); }
+  return (d || DOCK_DEFAULT).filter((id) => OS.isInstalled(id));
+}
 export function setDock(ids) { Store.set('dock', ids.slice(0, 6)); OS.emit('dock'); }
 
 function climateSheet() {

@@ -181,9 +181,8 @@ OS.register({
           if (soft) { if (rec) { toast('New personal best!'); } return; }
           over = h('div.gc-over', { html: `<div class="h1">${rec ? 'New best!' : 'Game over'}</div><div class="gc-over-score num">${s.toLocaleString()} <small>${label}</small></div><div class="dim">Best ${fmtBest(id)}</div>` });
           const again = h('button.btn.primary.lg', { html: icon('refresh') + 'Play again' }); again.onclick = () => { over.remove(); over = null; inst.restart(); };
-          const share = h('button.btn.lg', { html: icon('share') + 'Share to Feed' }); share.onclick = () => { import('../services/feed.js').then(({ Feed }) => Feed.post(`Just scored ${s.toLocaleString()} ${label} in ${g.name}! #gamecenter`)); toast('Shared to Feed'); };
           const exit = h('button.btn.lg', 'Exit'); exit.onclick = () => ctx.pop();
-          over.append(h('div.row', again, share, exit));
+          over.append(h('div.row', again, exit));
           page.append(over);
           if (rec) Sound.success();
         },
