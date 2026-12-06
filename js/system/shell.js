@@ -327,5 +327,6 @@ export function buildShell(launcher) {
   window.addEventListener('keydown', (e) => {
     if (e.target.matches('input, textarea')) { if (e.key === 'Escape') e.target.blur(); return; }
     if (e.key === 'Escape') { e.preventDefault(); OS.back(); }
+    else if (e.key === 'Home') { e.preventDefault(); OS.home(); }
   });
 }
