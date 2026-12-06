@@ -5,7 +5,8 @@ import { h, el, esc, $, $$ } from '../core/util.js';
 import { icon, appIcon } from '../core/icons.js';
 import { Switch, SliderRow, Seg, ListItem, dialog, toast, prompt, avatar } from '../core/ui.js';
 import { GPU } from '../gfx/wire.js';
-import { WALLPAPERS, wallpaperCSS } from '../system/wallpaper.js';
+import { WALLPAPERS, wallpaperCSS, WALL_TYPES, LIVE_WALLPAPERS, GRADIENTS, gradCSS, parseGrad, livePreviewCSS } from '../system/wallpaper.js';
+import { Themes, THEME_PACKS } from '../services/themes.js';
 import { Sound } from '../core/sound.js';
 import { Screensaver, SAVERS } from '../system/screensaver.js';
 
@@ -78,26 +79,61 @@ OS.register({
       display() {
         const themes = h('div.set-cards');
         for (const [id, label, col] of THEMES) {
-          const c = h('div.theme-card' + (S.get('display.theme') === id ? '.on' : ''), { html: `<div class="tc-prev" style="background:${col}"><i style="background:${id === 'light' ? '#fff' : 'rgba(255,255,255,.08)'}"></i><i style="background:var(--accent)"></i></div><b>${label}</b>` });
-          c.onclick = () => { S.set('display.theme', id); show('display'); };
+          const c = h('div.theme-card' + (S.get('display.theme') === id && !S.get('display.themePack') ? '.on' : ''), { html: `<div class="tc-prev" style="background:${col}"><i style="background:${id === 'light' ? '#fff' : 'rgba(255,255,255,.08)'}"></i><i style="background:var(--accent)"></i></div><b>${label}</b>` });
+          c.onclick = () => { S.set('display.theme', id); S.set('display.themePack', ''); show('display'); };
           themes.append(c);
         }
         const accents = h('div.row', { style: { flexWrap: 'wrap', gap: '18px' } });
         for (const [n, c] of ACCENTS) { const s = h('div.swatch' + (S.get('display.accent') === c ? '.on' : ''), { title: n, style: { background: c, width: '64px', height: '64px' } }); s.onclick = () => { S.set('display.accent', c); show('display'); }; accents.append(s); }
-        const custom = h('input', { type: 'color', value: S.get('display.accent'), style: { width: '64px', height: '64px', border: 0, background: 'none', padding: 0, cursor: 'pointer' } });
+        const custom = h('input.wc-col.acc-custom', { type: 'color', value: S.get('display.accent'), title: 'Custom accent' });
         custom.oninput = () => S.set('display.accent', custom.value);
         accents.append(custom);
-        const walls = h('div.set-cards');
-        for (const w of WALLPAPERS) {
-          const c = h('div.wall-card' + (S.get('display.wallpaper') === w.id ? '.on' : ''), { html: `<div class="wc-prev"></div><b>${w.name}</b>` });
-          $(c, '.wc-prev').style.background = wallpaperCSS(w.id, S.get('display.accent')); $(c, '.wc-prev').style.backgroundSize = 'cover';
-          c.onclick = () => { S.set('display.wallpaper', w.id); show('display'); };
-          walls.append(c);
+        // owned Play Store theme packs + shortcut to the Themes tab
+        for (const p of THEME_PACKS.filter((x) => Themes.owns(x.id))) {
+          const c = h('div.theme-card' + (S.get('display.themePack') === p.id ? '.on' : ''), { html: `<div class="tc-prev" style="background:${p.pv.bg}"><i style="background:${p.pv.s}"></i><i style="background:${p.accent}"></i></div><b>${esc(p.name)}</b>` });
+          c.onclick = () => { Themes.apply(p.id); show('display'); };
+          themes.append(c);
         }
+        const more = h('div.theme-card.more', { html: `<div class="tc-prev">${icon('download')}</div><b>Get themes</b>` });
+        more.onclick = () => OS.launch('store', { tab: 'themes' });
+        themes.append(more);
+        // wallpaper: type first, then the options of that type
+        const type = S.get('display.wallType');
+        const typeSeg = Seg(WALL_TYPES.map((t) => ({ id: t.id, label: t.name })), type, (v) => { S.set('display.wallType', v); show('display'); });
+        const walls = h('div.set-cards');
+        const card = (name, bg, on, fn, badge = '') => { const c = h('div.wall-card' + (on ? '.on' : ''), { html: `<div class="wc-prev">${badge ? `<span class="wc-badge">${badge}</span>` : ''}</div><b>${esc(name)}</b>` }); $(c, '.wc-prev').style.background = bg; $(c, '.wc-prev').style.backgroundSize = 'cover'; c.onclick = fn; return c; };
+        const acc = S.get('display.accent');
+        let extra = null;
+        if (type === 'static') for (const w of WALLPAPERS) walls.append(card(w.name, wallpaperCSS(w.id, acc), S.get('display.wallpaper') === w.id, () => { S.set('display.wallpaper', w.id); show('display'); }));
+        else if (type === 'live') for (const w of LIVE_WALLPAPERS) walls.append(card(w.name, livePreviewCSS(w.id, acc), S.get('display.liveWall') === w.id, () => { S.set('display.liveWall', w.id); show('display'); }, 'LIVE'));
+        else if (type === 'gradient') {
+          const cur = S.get('display.wallGrad');
+          for (const g of GRADIENTS) { const v = g.join(','); walls.append(card(`${g[0]} → ${g[1]}`, gradCSS(v), cur === v, () => { S.set('display.wallGrad', v); show('display'); })); }
+          const [c1, c2, ang] = parseGrad(cur);
+          const i1 = h('input.wc-col', { type: 'color', value: c1 }), i2 = h('input.wc-col', { type: 'color', value: c2 });
+          const upd = (a = parseGrad(S.get('display.wallGrad'))[2]) => S.set('display.wallGrad', `${i1.value},${i2.value},${Math.round(a)}`);
+          i1.oninput = () => upd(); i2.oninput = () => upd();
+          extra = h('div.card.col', h('div.row', { style: { gap: '18px' } }, h('div.h3.grow', 'Custom gradient'), h('span.dim', 'From'), i1, h('span.dim', 'to'), i2),
+            SliderRow('Angle', { min: 0, max: 360, step: 1, value: ang, onInput: (v) => upd(v) }, (v) => Math.round(v) + '°'));
+        } else {
+          const cur = S.get('display.wallColor');
+          const row = h('div.row', { style: { flexWrap: 'wrap', gap: '18px' } });
+          for (const c of ['#000000', '#0b0c10', '#101828', '#1a0b2e', '#0b1d0f', '#2b0a0a', '#1e130c', '#2c2f36', '#dfe3ea']) { const sw = h('div.swatch' + (cur === c ? '.on' : ''), { style: { background: c, width: '64px', height: '64px', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.15)' } }); sw.onclick = () => { S.set('display.wallColor', c); show('display'); }; row.append(sw); }
+          const cc = h('input.wc-col', { type: 'color', value: cur }); cc.oninput = () => S.set('display.wallColor', cc.value); row.append(cc);
+          walls.append(row);
+        }
+        const editW = h('button.btn', { html: icon('grid') + 'Choose home widgets' });
+        editW.onclick = () => import('../system/launcher.js').then(({ Launcher }) => { OS.home(); setTimeout(() => Launcher.openWidgetPicker(), 350); });
+        const homeGroup = group('Home screen', h('div.card.col',
+          h('div.row', h('div.grow', h('div.h3', 'Cinematic car home'), h('div.dim', 'First home page shows only your car in 3D with the time and date')), sw('display.homeStage')),
+          h('div.row', h('div.grow', h('div.h3', 'Director camera'), h('div.dim', 'Cinematic shots that look around the vehicle (off = slow turntable)')), sw('display.homeCinematic')),
+          h('div.row', h('div.grow', h('div.h3', 'Home widgets'), h('div.dim', `${(Store.get('home.widgets', []) || []).length} on home — add, remove and reorder`)), editW)));
         return h('div.col',
           group('Theme', themes),
           group('Accent colour', accents),
-          group('Wallpaper', walls),
+          group('Wallpaper type', typeSeg),
+          group(WALL_TYPES.find((t) => t.id === type).name + ' wallpapers', walls, extra),
+          homeGroup,
           group('Screen', h('div.card.col', SliderRow('Brightness', { min: 0.2, max: 1, step: 0.01, value: S.get('display.brightness'), onInput: set('display.brightness') }, (v) => Math.round(v * 100) + '%'),
             h('div.row', h('div.grow', h('div.h3', 'Animations'), h('div.dim', 'Window, launch and transition motion')), sw('display.animations')))));
       },

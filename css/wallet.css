@@ -59,7 +59,7 @@
 .wl-tab-thumb { width: calc((100% - 10px) / 3); transform: translateX(calc(var(--x, 0) * 100%)); }
 
 .wl-list { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 0 20px; margin: 0 -10px; }
-.wl-row { display: grid; grid-template-columns: 52px 1fr 110px auto; align-items: center; gap: 16px; padding: 14px 12px; border-radius: 22px; cursor: pointer; transition: background .2s, transform .2s var(--w-ease); animation: wl-rise .45s var(--w-ease) both; animation-delay: calc(var(--i) * 45ms); }
+.wl-row { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 16px; padding: 14px 12px; border-radius: 22px; cursor: pointer; transition: background .2s, transform .2s var(--w-ease); animation: wl-rise .45s var(--w-ease) both; animation-delay: calc(var(--i) * 45ms); }
 .wl-row:hover { background: rgba(255,255,255,.04); }
 .wl-row.on { background: var(--w-card2); }
 .wl-row:active { transform: scale(.98); }
@@ -338,3 +338,20 @@
 .wl-mat-h > .grow { min-width: 0; }
 .wl-mat-buy .wl-chip { padding: 0 14px; font-size: .95em; }
 .wl-mat-buy .wl-chip.icon { flex: none; padding: 0; }
+
+/* ---- Round 5: fixed-rate board (replaces the Markets chart) ---- */
+.wl-fixed { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,255,255,.1); color: #fff; }
+.wl-fixed svg { width: 14px; height: 14px; }
+.wl-price .wl-num { font: inherit; }
+.wl-board { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr 1.1fr; gap: 18px; }
+.wl-bcol { display: flex; flex-direction: column; gap: 6px; padding: 22px 24px; overflow: hidden; }
+.wl-bcol .wl-cap { margin-bottom: 8px; }
+.wl-rate { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--w-line); font-size: 1.12em; opacity: 0; animation: wl-up .5s var(--w-ease) forwards; animation-delay: calc(var(--i) * 45ms); }
+.wl-rate:last-child { border-bottom: 0; }
+.wl-rate span { display: flex; align-items: center; gap: 10px; white-space: nowrap; color: var(--w-dim); }
+.wl-rate i { flex: 1; }
+.wl-rate b { font-weight: 600; white-space: nowrap; }
+.wl-bside { gap: 18px; }
+.wl-cross { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 1.3em; padding: 18px; border-radius: 22px; background: rgba(255,255,255,.04); }
+.wl-cross span { color: var(--w-dim); }
+@keyframes wl-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

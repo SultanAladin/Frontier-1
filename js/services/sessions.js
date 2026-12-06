@@ -24,7 +24,7 @@ const TITLES = [
   ['Frostline Pass Hillclimb', 'Single-run hillclimb on ice. Studded tyres recommended.', ['hillclimb', 'ice']],
   ['Livery Contest + Race', 'Show your design, community vote, then race. Winner gets a featured shop slot.', ['contest', 'paint', 'vote']],
   ['Pro Practice — No Ghosting', 'Serious practice for league drivers. Full damage, real fuel.', ['practice', 'sim']],
-  ['Midnight Lane Rush Party', 'Between races we play Glimmer Run and Lane Rush in the Game Center.', ['party', 'minigames']],
+  ['Midnight Lane Rush Party', 'Between races we play Glimmer Legends, Solitaire Royale and Lane Rush in the Game Center.', ['party', 'minigames']],
 ];
 const RULES = [['Damage', ['Off', 'Visual', 'Full']], ['Assists', ['Any', 'ABS only', 'None']], ['Fuel', ['Off', '1×', '2×']], ['Tyre wear', ['Off', '1×', '3×']], ['Collisions', ['Ghost first lap', 'On', 'Off']], ['Weather', ['Clear', 'Dynamic', 'Rain']]];
 const WALL = ['GG everyone!', 'Is there room for one more?', 'Host please restart, I lagged out', 'Best lobby on the server 🔥', 'What tune are people running?', 'First time here, hello!', 'Clean racing tonight, thanks all', 'Can we do one more round?', 'Who has the Apex Predator skin? Looks sick'];

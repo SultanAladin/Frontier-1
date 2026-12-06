@@ -53,6 +53,7 @@ const P = {
   coin: '<circle cx="12" cy="12" r="8.5"/><path d="M14.6 9.2a3.2 3.2 0 100 5.6M9 10.5h4M9 13.5h4"/>',
   flag: '<path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 01-8 0zM8 6H4.5c0 3 1.5 4.5 3.7 4.8M16 6h3.5c0 3-1.5 4.5-3.7 4.8M12 13v4M8.5 20.5h7M10 17h4v3.5h-4z"/>',
+  cards: '<rect x="3" y="5" width="11" height="15" rx="2" transform="rotate(-10 8.5 12.5)"/><rect x="9" y="4" width="11" height="15" rx="2"/><path d="M14.5 9.2c-.9-1-2.6-.4-2.6 1 0 1.5 2.6 3 2.6 3s2.6-1.5 2.6-3c0-1.4-1.7-2-2.6-1z" fill="currentColor" stroke="none"/>',
   gamepad: '<path d="M6.5 7.5h11a4 4 0 014 4.2l-.6 5a2.6 2.6 0 01-4.6 1.3l-1.8-2.4H9.5l-1.8 2.4a2.6 2.6 0 01-4.6-1.3l-.6-5a4 4 0 014-4.2z"/><path d="M8 10.5v3.5M6.25 12.25h3.5"/><circle cx="16" cy="11" r=".9" fill="currentColor"/><circle cx="17.6" cy="13.4" r=".9" fill="currentColor"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>',
   users: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 5.2a3.5 3.5 0 010 6.6M18 14a6.5 6.5 0 013.5 6"/>',
@@ -151,6 +152,10 @@ const ART = {
   telemetry: `<path d="M18 74h64" stroke="#fff" stroke-opacity=".3" stroke-width="2"/><path d="M18 64l12-8 10 6 12-22 10 10 10-18 10 6" fill="none" stroke="#3dffa8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 64l12-8 10 6 12-22 10 10 10-18 10 6V74H18z" fill="url(#gT)" opacity=".5"/><circle cx="72" cy="32" r="4.5" fill="#fff"/>`,
   messaging: `<path d="M50 18c-18.8 0-33 13.2-33 30.4 0 9.4 4.3 17.6 11.3 23.2V84l11-6.1c3.4.9 7 1.4 10.7 1.4 18.8 0 33-13.2 33-30.4S68.8 18 50 18z" fill="#fff"/><path d="m30 57 13-14 7 7 13-7-13 14-7-7z" fill="#0a6cff"/><circle cx="76" cy="24" r="10" fill="#ff375f" stroke="#fff" stroke-width="3"/><path d="M76 19v10M71 24h10" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`,
   lobbies: `<circle cx="50" cy="50" r="30" fill="none" stroke="#fff" stroke-width="4"/><ellipse cx="50" cy="50" rx="13" ry="30" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M20 50h60M24 35h52M24 65h52" stroke="#fff" stroke-width="3" opacity=".8"/><circle cx="72" cy="72" r="13" fill="#3dffa8" stroke="#0b3d2c" stroke-width="3"/><path d="M66 72l4 4 8-8" stroke="#0b3d2c" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  lighting: `<circle cx="50" cy="52" r="34" fill="url(#gLt)"/><path d="M22 66q28-34 56 0" fill="none" stroke="#22d3ee" stroke-width="5" stroke-linecap="round"/><path d="M28 74q22-20 44 0" fill="none" stroke="#ff2bd6" stroke-width="5" stroke-linecap="round"/>
+    <path d="M38 22h24l4 16H34z" fill="#fff"/><path d="M34 38h32l-4 10H38z" fill="#c9c3ff"/>${[0, 1, 2, 3, 4].map((i) => { const a = (-150 + i * 30) * Math.PI / 180; return `<line x1="${50 + Math.cos(a) * 24}" y1="${30 + Math.sin(a) * 24}" x2="${50 + Math.cos(a) * 32}" y2="${30 + Math.sin(a) * 32}" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/>`; }).join('')}`,
+  magazines: `<rect x="30" y="18" width="46" height="62" rx="5" fill="#ff3b4e" transform="rotate(8 53 49)"/><rect x="22" y="20" width="48" height="64" rx="5" fill="#fff"/><rect x="22" y="20" width="48" height="16" rx="5" fill="#111"/><text x="46" y="32.5" text-anchor="middle" font-family="Inter,sans-serif" font-weight="800" font-size="10" fill="#fff" letter-spacing="1">APEX</text>
+    <path d="M28 66l8-8h20l8 8v6H28z" fill="#ff6a1a"/><circle cx="35" cy="72" r="4" fill="#111"/><circle cx="57" cy="72" r="4" fill="#111"/><rect x="28" y="42" width="26" height="3" rx="1.5" fill="#bbb"/><rect x="28" y="48" width="18" height="3" rx="1.5" fill="#ddd"/>`,
   _default: `<circle cx="50" cy="50" r="22" fill="#fff" opacity=".9"/>`,
 };
 
@@ -161,6 +166,7 @@ export const ICON_DEFS = `<svg width="0" height="0" style="position:absolute" ar
   <radialGradient id="gK" cx="35%" cy="30%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfd3da"/></radialGradient>
   <linearGradient id="gX" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
   <linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3dffa8"/><stop offset="1" stop-color="#3dffa8" stop-opacity="0"/></linearGradient>
+  <radialGradient id="gLt" cx="50%" cy="50%"><stop offset="0" stop-color="#ff2bd6" stop-opacity=".9"/><stop offset="1" stop-color="#ff2bd6" stop-opacity="0"/></radialGradient>
 </defs></svg>`;
 
 /** App icon HTML. Shape & style come from CSS classes on #device (data-icon-shape / data-icon-style). */

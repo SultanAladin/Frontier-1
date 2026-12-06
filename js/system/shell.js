@@ -9,7 +9,7 @@ import { Slider, Switch, sheet, toast, contextMenu, SliderRow } from '../core/ui
 import { Vehicle } from '../core/vehicle.js';
 import { Match } from '../services/match.js';
 import { Comms } from '../services/comms.js';
-import { wallpaperCSS } from './wallpaper.js';
+import { wallpaperCSS, gradCSS, LiveWallpaper } from './wallpaper.js';
 import { Shade } from './controlcentre.js';
 
 const dev = () => document.getElementById('device');
@@ -35,8 +35,14 @@ export function applyTheme() {
   const anim = s.get('display.animations');
   d.classList.toggle('no-anim', !anim);
   d.style.setProperty('--dur', anim ? 1 : 0.001);
-  document.getElementById('wallpaper').style.background = wallpaperCSS(s.get('display.wallpaper'), acc);
-  document.getElementById('wallpaper').style.backgroundSize = 'cover';
+  const wp = document.getElementById('wallpaper'), type = s.get('display.wallType');
+  wp.dataset.type = type;
+  if (type === 'live') { wp.style.background = '#000'; LiveWallpaper.start(s.get('display.liveWall'), acc); }
+  else {
+    LiveWallpaper.stop();
+    wp.style.background = type === 'gradient' ? gradCSS(s.get('display.wallGrad')) : type === 'solid' ? s.get('display.wallColor') : wallpaperCSS(s.get('display.wallpaper'), acc);
+  }
+  wp.style.backgroundSize = 'cover';
 }
 
 /* ============================ status bar =========================== */

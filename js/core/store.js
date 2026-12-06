@@ -38,7 +38,14 @@ export const SETTING_DEFAULTS = {
   'display.fontScale': 1,
   'display.iconShape': 'squircle',  // squircle | circle | rounded | teardrop
   'display.iconStyle': 'gloss',     // gloss | flat | mono
-  'display.wallpaper': 'aurora',    // aurora | topo | wire | rain | carbon
+  'display.wallpaper': 'aurora',    // static: aurora | topo | wire | rain | carbon | black
+  'display.wallType': 'static',     // static | live | gradient | solid
+  'display.liveWall': 'aurora',     // aurora | warp | rain | horizon | embers | plexus
+  'display.wallGrad': '#0f2027,#2c5364,160',
+  'display.wallColor': '#0b0c10',
+  'display.themePack': '',          // id of the applied Play Store theme pack ('' = none)
+  'display.homeStage': true,        // cinematic 3D car as the first home page
+  'display.homeCinematic': true,    // director camera (false = slow turntable)
   'display.brightness': 0.9,
   'display.animations': true,
   'display.gridCols': 8,

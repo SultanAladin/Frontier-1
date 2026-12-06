@@ -1,28 +1,27 @@
 // Wallet service — the in-game economy.
-//   • Crypto (PixelCoin, NitroCoin): volatile, traded against Credits with a small network fee.
+//   • Crypto (PixelCoin, NitroCoin): FIXED rates, traded against Credits with a small network fee.
 //   • Credits (CR): the stable store currency — buys apps & games in the Play Store.
 //   • Materials (base coat, clear coat, effect pigment, chrome film, race fuel): bought with Credits or
 //     crypto, consumed by the Paint shop and the Vehicle (refuelling). Materials are non-refundable.
 // Every asset is priced in Credits; conversions go asset → CR → asset.
 // C++ port: WalletService with the same API, ledger persisted alongside the profile, rates from the
-// game backend instead of the local random walk.
+// game backend (fixed table).
 import { Store, Emitter } from '../core/store.js';
-import { seeded, uid, clamp } from '../core/util.js';
+import { uid } from '../core/util.js';
 
 export const ASSETS = {
-  PXC: { id: 'PXC', name: 'PixelCoin', kind: 'crypto', unit: 'PXC', dp: 4, color: '#a78bfa', base: 128, vol: 0.012 },
-  NTR: { id: 'NTR', name: 'NitroCoin', kind: 'crypto', unit: 'NTR', dp: 3, color: '#22d3ee', base: 17.5, vol: 0.018 },
+  PXC: { id: 'PXC', name: 'PixelCoin', kind: 'crypto', unit: 'PXC', dp: 4, color: '#a78bfa', base: 128, vol: 0 },
+  NTR: { id: 'NTR', name: 'NitroCoin', kind: 'crypto', unit: 'NTR', dp: 3, color: '#22d3ee', base: 17.5, vol: 0 },
   CR: { id: 'CR', name: 'Credits', kind: 'credits', unit: 'CR', dp: 0, color: '#ffb020', base: 1, vol: 0 },
-  BASE: { id: 'BASE', name: 'Base coat', kind: 'material', unit: 'L', dp: 1, color: '#ff5a36', base: 38, vol: 0.002, use: 'Paint · colour layers' },
-  CLEAR: { id: 'CLEAR', name: 'Clear coat', kind: 'material', unit: 'L', dp: 1, color: '#9fd8ff', base: 26, vol: 0.002, use: 'Paint · protective top coat' },
-  FX: { id: 'FX', name: 'Effect pigment', kind: 'material', unit: 'g', dp: 0, color: '#ff4d8d', base: 2.2, vol: 0.003, use: 'Paint · metallic & pearl finishes' },
-  CHROME: { id: 'CHROME', name: 'Chrome film', kind: 'material', unit: 'm²', dp: 1, color: '#d6dbe5', base: 95, vol: 0.002, use: 'Paint · chrome wrap' },
-  FUEL: { id: 'FUEL', name: 'Race fuel', kind: 'material', unit: 'L', dp: 1, color: '#3dffa8', base: 2.4, vol: 0.004, use: 'Vehicle · refuelling' },
+  BASE: { id: 'BASE', name: 'Base coat', kind: 'material', unit: 'L', dp: 1, color: '#ff5a36', base: 38, vol: 0, use: 'Paint · colour layers' },
+  CLEAR: { id: 'CLEAR', name: 'Clear coat', kind: 'material', unit: 'L', dp: 1, color: '#9fd8ff', base: 26, vol: 0, use: 'Paint · protective top coat' },
+  FX: { id: 'FX', name: 'Effect pigment', kind: 'material', unit: 'g', dp: 0, color: '#ff4d8d', base: 2.2, vol: 0, use: 'Paint · metallic & pearl finishes' },
+  CHROME: { id: 'CHROME', name: 'Chrome film', kind: 'material', unit: 'm²', dp: 1, color: '#d6dbe5', base: 95, vol: 0, use: 'Paint · chrome wrap' },
+  FUEL: { id: 'FUEL', name: 'Race fuel', kind: 'material', unit: 'L', dp: 1, color: '#3dffa8', base: 2.4, vol: 0, use: 'Vehicle · refuelling' },
 };
 export const ASSET_IDS = Object.keys(ASSETS);
 export const FEE = 0.008; // crypto network fee
 const START = { PXC: 12.5, NTR: 40, CR: 1200, BASE: 6, CLEAR: 3, FX: 80, CHROME: 0, FUEL: 20 };
-const HIST = 96, STEP = 15 * 60 * 1000; // 24 h of 15-minute candles
 
 export function fmtAmt(id, v, withUnit = true) {
   const a = ASSETS[id]; const dp = a.kind === 'crypto' && Math.abs(v) >= 100 ? 2 : a.dp;
@@ -36,27 +35,13 @@ class WalletImpl extends Emitter {
     this.bal = { ...START, ...Store.get('wallet.balances', {}) };
     this.log = Store.get('wallet.log', []);
     this.owned = new Set(Store.get('wallet.owned', []));
-    // price history: deterministic 24 h back-fill per day, then a live random walk
-    this.hist = {};
-    const day = Math.floor(Date.now() / 864e5);
-    for (const id of ASSET_IDS) {
-      const a = ASSETS[id], r = seeded(day * 31 + id.charCodeAt(0) * 7 + id.length);
-      let v = a.base * (0.94 + r() * 0.12); const arr = [];
-      for (let i = HIST - 1; i >= 0; i--) { v = this._walk(v, a, r); arr.push({ t: Date.now() - i * STEP, v }); }
-      this.hist[id] = arr;
-    }
-    this._r = Math.random;
-    setInterval(() => this.tick(), 4000);
+    // Fixed exchange rates (Round 5): every asset trades at its catalogue base price — no volatility,
+    // no history, no charts. history()/change24() stay for API compatibility (flat / zero).
   }
-  _walk(v, a, r = Math.random) { if (!a.vol) return a.base; const shock = (r() - 0.5) * 2 * a.vol * a.base; const pull = (a.base - v) * 0.04; return clamp(v + shock + pull, a.base * 0.55, a.base * 1.6); }
-  tick() {
-    for (const id of ASSET_IDS) { const a = ASSETS[id]; if (!a.vol) continue; const h = this.hist[id]; const last = h[h.length - 1]; const v = this._walk(last.v, a); h.push({ t: Date.now(), v }); if (h.length > HIST + 60) h.shift(); }
-    this.emit('rates');
-  }
-  /** Value of one unit in Credits. */
-  rate(id) { const h = this.hist[id]; return h[h.length - 1].v; }
-  history(id) { return this.hist[id]; }
-  change24(id) { const h = this.hist[id]; const a = h[Math.max(0, h.length - HIST)].v, b = h[h.length - 1].v; return (b - a) / a; }
+  /** Value of one unit in Credits (fixed). */
+  rate(id) { return ASSETS[id].base; }
+  history(id) { return [{ t: Date.now(), v: this.rate(id) }]; }
+  change24() { return 0; }
   balance(id) { return this.bal[id] || 0; }
   get netWorth() { return ASSET_IDS.reduce((s, id) => s + this.balance(id) * this.rate(id), 0); }
 
@@ -112,9 +97,10 @@ class WalletImpl extends Emitter {
   // ---- store purchases ----
   owns(itemId) { return this.owned.has(itemId); }
   grant(itemId) { this.owned.add(itemId); Store.set('wallet.owned', [...this.owned]); this.emit('change'); }
-  purchase(itemId, price, name) {
+  /** Buy a catalogue item (app, game, theme, lighting set, magazine…). `asset` defaults to Credits. */
+  purchase(itemId, price, name, asset = 'CR', shop = 'Play Store') {
     if (this.owns(itemId)) return true;
-    if (!this.spend({ CR: price }, `Play Store · ${name}`, 'purchase')) return false;
+    if (!this.spend({ [asset]: price }, `${shop} · ${name}`, 'purchase')) return false;
     this.grant(itemId); return true;
   }
   // ---- daily reward ----

@@ -24,7 +24,10 @@ fn hash(p: vec3f) -> f32 { return fract(sin(dot(p, vec3f(127.1, 311.7, 74.7))) *
   if (slot == 15u) { // ground contact shadow
     let d = length(vec2f(i.wp.x / 1.25, i.wp.z / 2.65));
     let a = (1.0 - smoothstep(0.55, 1.15, d)) * 0.78;
-    return vec4f(0.0, 0.0, 0.0, a);
+    let ug = u.colors[15]; // underglow (rgb, intensity)
+    let g = clamp((1.0 - smoothstep(0.35, 1.45, d)) * ug.a, 0.0, 1.0);
+    let al = a + g * (1.0 - a);
+    return vec4f(ug.rgb * g / max(al, 0.001), al);
   }
   var n = normalize(i.n); let v = normalize(u.eye.xyz - i.wp);
   if (dot(n, v) < 0.0) { n = -n; }
@@ -49,9 +52,9 @@ fn hash(p: vec3f) -> f32 { return fract(sin(dot(p, vec3f(127.1, 311.7, 74.7))) *
     if (fin > 1.5 && fin < 2.5) { col += vec3f(0.35, 0.1, 0.4) * fres + vec3f(0.05, 0.25, 0.3) * (1.0 - fres) * ndl * 0.3; }
     if (fin > 2.5 && fin < 3.5) { col = base * 0.15 + env * 1.6 + vec3f(spec); }
   }
-  if (slot == 2u) { col = base * 0.25 + env * (0.12 + 0.88 * fres) * 1.2 + vec3f(spec); }
-  if (slot == 9u) { col += vec3f(1.6, 1.7, 1.9) * (0.5 + 0.5 * u.params.w); }
-  if (slot == 10u) { col += vec3f(1.6, 0.05, 0.08) * (0.55 + 0.45 * u.params.w); }
+  if (slot == 2u) { col = base * 0.25 + env * (0.12 + 0.88 * fres) * 1.2 + vec3f(spec) + u.colors[14].rgb * u.colors[14].a * (0.25 + 0.4 * (1.0 - fres)); }
+  if (slot == 9u) { col += u.colors[12].rgb * u.colors[12].a * (0.5 + 0.5 * u.params.w); }
+  if (slot == 10u) { col += u.colors[13].rgb * u.colors[13].a * (0.55 + 0.45 * u.params.w); }
   col = col / (1.0 + col * 0.85);
   return vec4f(pow(col, vec3f(1.0 / 2.2)), 1.0);
 }`;
@@ -100,6 +103,11 @@ export class SolidView {
     this.autoRotate = o.autoRotate || 0;
     this.colors = new Float32Array(64);
     this.lights = 0;
+    this.setEmissive({ head: [0.84, 0.89, 1, 1.9], tail: [1, 0.03, 0.05, 1.6], cabin: [0, 0, 0, 0], under: [0, 0, 0, 0] });
+    // lamps follow the global source (Lighting service, wired in main.js) unless the view manages its own
+    this.ownEmissive = !!o.ownEmissive;
+    if (SolidView.emissiveSource) this.setEmissive(SolidView.emissiveSource());
+    SolidView.live.add(this);
     this.livery = document.createElement('canvas'); this.livery.width = CW; this.livery.height = CH;
     this._liveryDirty = true;
     if (o.paint) this.setPaint(o.paint);
@@ -122,8 +130,12 @@ export class SolidView {
     const draw = (img) => { const g = this.livery.getContext('2d'); g.clearRect(0, 0, CW, CH); if (TV.ready || buildTopView()) renderLivery(g, p, img); this._liveryDirty = true; this._lpx = null; };
     if (p.strokes && !strokesImg) { const im = new Image(); im.onload = () => draw(im); im.src = p.strokes; draw(null); } else draw(strokesImg);
   }
+  /** Emissive lamps: { head, tail, cabin, under } each [r,g,b,intensity] (see services/lighting.js). */
+  setEmissive(e) { if (!this.colors) return; e.head && this.colors.set(e.head, 48); e.tail && this.colors.set(e.tail, 52); e.cabin && this.colors.set(e.cabin, 56); e.under && this.colors.set(e.under, 60); this.emis = e; }
   view(yaw, pitch, dist) { this.goal.yaw = yaw; this.goal.pitch = pitch; if (dist) this.goal.dist = dist; }
-  destroy() { Loop.remove(this._loop); this.dead = true; }
+  destroy() { Loop.remove(this._loop); this.dead = true; SolidView.live.delete(this); }
+  /** Re-apply the global emissive source to every live view (call when lighting changes). */
+  static refreshEmissive() { if (!SolidView.emissiveSource) return; const e = SolidView.emissiveSource(); for (const v of SolidView.live) if (!v.ownEmissive && !v.dead) v.setEmissive(e); }
   _bindInput() {
     let y0, p0;
     onDrag(this.canvas, {
@@ -209,6 +221,18 @@ export class SolidView {
     // ground shadow
     const [sx, sy] = [P[0] + P[6], P[1] + P[7]];
     g.save(); const gc = this._project(m, W, H, [0, 0, 0]); const gr = g.createRadialGradient(gc[0], gc[1], 0, gc[0], gc[1], W * 0.32); gr.addColorStop(0, 'rgba(0,0,0,.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.scale(1, 1); g.fillRect(0, 0, W, H); g.restore();
+    if (this.colors[63] > 0) { // underglow: projected ellipse under the car, radial falloff
+      const c = this.colors, rgb = `${c[60] * 255 | 0},${c[61] * 255 | 0},${c[62] * 255 | 0}`;
+      // stacked elliptical layers (in ground space, so the falloff follows the ellipse) → soft glow
+      g.save(); g.filter = `blur(${Math.round(W * 0.012)}px)`;
+      for (let L = 0; L < 12; L++) {
+        const k = 1.3 - L * 0.08, a = Math.min(1, c[63]) * 0.075;
+        g.fillStyle = `rgba(${rgb},${a})`; g.beginPath();
+        for (let i = 0; i < 32; i++) { const t = i / 32 * 6.283, p = this._project(m, W, H, [Math.cos(t) * 1.15 * k, 0.01, Math.sin(t) * 2.45 * k]); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }
+        g.closePath(); g.fill();
+      }
+      g.restore();
+    }
     const T = (n - 6) / 3, order = this._ord || (this._ord = new Uint32Array(T)), dep = this._dep || (this._dep = new Float32Array(T));
     let cnt = 0;
     for (let t = 0; t < T; t++) {
@@ -233,7 +257,9 @@ export class SolidView {
       const amb = 0.28 + 0.22 * ny, fres = Math.pow(1 - ndv, 4) * col[s * 4 + 3] * 0.5;
       let k = lam * 0.95 + amb;
       let R = r * k + fres, G = gg * k + fres, B = bb * k + fres * 1.05;
-      if (s === 9) { R += 0.7; G += 0.75; B += 0.8; } if (s === 10) R += 0.6;
+      if (s === 9) { const e = col[51] * 0.42; R += col[48] * e; G += col[49] * e; B += col[50] * e; }
+      if (s === 10) { const e = col[55] * 0.4; R += col[52] * e; G += col[53] * e; B += col[54] * e; }
+      if (s === 2 && col[59] > 0) { const e = col[59] * 0.3; R += col[56] * e; G += col[57] * e; B += col[58] * e; }
       g.fillStyle = `rgb(${Math.min(255, R * 255) | 0},${Math.min(255, G * 255) | 0},${Math.min(255, B * 255) | 0})`;
       g.beginPath(); g.moveTo(P[b * 3], P[b * 3 + 1]); g.lineTo(P[b * 3 + 3], P[b * 3 + 4]); g.lineTo(P[b * 3 + 6], P[b * 3 + 7]); g.closePath(); g.fill();
       g.strokeStyle = g.fillStyle; g.lineWidth = 0.6; g.stroke();
@@ -241,3 +267,5 @@ export class SolidView {
   }
   _project(m, W, H, [x, y, z]) { const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15]; return [(cx / cw * 0.5 + 0.5) * W, (1 - (cy / cw * 0.5 + 0.5)) * H]; }
 }
+SolidView.live = new Set();
+SolidView.emissiveSource = null;

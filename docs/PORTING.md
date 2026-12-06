@@ -72,9 +72,12 @@ All data uses `localStorage` under the `frontier.` prefix:
 | `sessions.bookmarks`, `sessions.history`, `sessions.mine` | Nexus |
 | `cc.group`, `cc.hotspot`, `cc.data`, `cc.ambient`, `cc.sentry`, `cc.dashcam` | Control Centre tab and local toggles |
 | `pm.seenPre`, `games.seenPre` | Migrations that surface newly pre-installed apps/games on old profiles |
+| `lighting` | Lighting app: on/brightness/effect, zone colours, active set, lamp colours and technologies |
+| `home.widgets` | Ordered ids of the widgets on the cinematic home page (empty = car only) |
+| `mag.progress` | Magazines reading position (spread index) per issue |
 | `cfg.presets`, `paint.garage`, `audio.state`, `notes.list`, `lt.state`, `tel.sessions` | App data |
 
-Wallet ownership ids: `app:<id>` (Play Store), `skin:<id>` and `paint:<id>` (Paint item shop). A paint with a skin applied stores `livery.pattern = "skin:<id>"` plus `skin` / `skinName`.
+Wallet ownership ids: `app:<id>` (Play Store), `theme:<id>` (theme packs), `skin:<id>` and `paint:<id>` (Paint item shop), `light:set:<id>` and `light:tech:<id>` (Lighting), `mag:<issue>` and `mag:pass` (Magazines). A paint with a skin applied stores `livery.pattern = "skin:<id>"` plus `skin` / `skinName`.
 
 The C++ store can keep the same keys and JSON shapes, so a profile can be exported from the web build and loaded natively.
 
@@ -112,3 +115,38 @@ Port this to a miniaudio node graph, or to FMOD/Wwise with RPM, throttle and spe
 
 - Timeline: 0–2.6 s brand (emblem stroke-draw, ring pulses, letter reveal, light sweep, "Powered by" footer); then the emblem docks to the top and the wireframe car powers up while the service log/progress runs; fade out. Tap skips.
 - `?holdboot` freezes it; `window.FrontierBoot.stage()` / `.finish()` advance it manually.
+
+## 7. Round 5 systems
+
+### Home stage (`js/system/homestage.js`, `widgets.js`)
+- Page 0 of the launcher is a full-bleed `SolidView` behind the home layer, plus the time/date and the widget column. Settings: `display.homeStage` (show the stage page), `display.homeCinematic` (director camera; off = turntable at 0.12 rad/s).
+- Director camera: `SHOTS[]` is a list of `{name, d, a, b}` where `a`/`b` are camera keyframes (`yaw, pitch, dist, tx, ty, tz, fov`). Each frame eases from `a` to `b` with smoothstep over `d` seconds, then cuts to the next shot through a 0.38 s fade to black. A tap on the empty stage cuts to the next shot. On native this is a `CameraDirector` driving the same orbit camera.
+- The stage only renders while `#device[data-mode="home"]` (see `SolidView.visible()`), and it dims when you swipe to the app-grid pages.
+- Widgets: the registry is `WIDGETS[id] = {name, desc, icon, color, mount(card, own)}`. `own(fn)` registers cleanups, so widgets can be added or removed at runtime. The picker sheet supports add, remove, reorder, "Car only" and "Default set".
+
+### Lighting (`js/services/lighting.js`)
+- `Lighting.emissive(brakeTest)` returns `{head, tail, cabin, under}` as `[r, g, b, intensity]`. `SolidView.emissiveSource` is wired to it in `main.js`, and every live view refreshes on `Lighting` `change`, unless it was created with `ownEmissive: true` (the Lighting app's own preview, which also plays the brake test).
+- Shader: these four values sit in uniform colour slots 12–15. HEAD/TAIL mesh slots add the emissive colour, the cabin glow tints the glass, and underglow is a ground term. The 2D fallback draws stacked, blurred ellipses in ground space.
+
+### Themes and wallpapers
+- `js/services/themes.js` `THEME_PACKS`: each pack sets `display.theme`, `accent`, `font`, `iconShape`, `iconStyle`, `wallType` plus the matching wallpaper key, and `themePack`. Packs are bought with `Wallet.purchase('theme:<id>')`.
+- Wallpaper types (`display.wallType`): `static` (`display.wallpaper`), `live` (`display.liveWall`: aurora, warp, rain, horizon, embers, plexus), `gradient` (`display.wallGrad` = `"c1,c2,angle"`), `solid` (`display.wallColor`).
+- `LiveWallpaper` renders at 960×540 and 30 fps into `#wallpaper`. It pauses while an app or the screen saver is in front.
+
+### Wallet: fixed rates
+- `Wallet.rate()` values are constants. `change24()` returns 0, there is no history and no `rates` event. The swap fee is 0.8 %.
+
+### Solitaire Royale (`js/apps/solitaire.js`)
+- The rule core uses plain arrays of `{s, r, up}`: `canFound`, `canTab`, `doMove`, `snap` / `undo`. The renderer only positions card elements, so the C++ port can reuse the rules unchanged.
+- Scoring:
+  - waste → tableau: +5
+  - → foundation: +10, plus a streak bonus
+  - reveal a card: +5
+  - foundation → tableau: −15
+  - recycle the stock: −20
+  - time bonus: 2 × (900 − seconds)
+
+### Magazines (`js/services/magazines.js`, `js/apps/magazines.js`)
+- Data: `TITLES` (masthead style) and `ISSUES` (cover data, feature, short article, specs). Covers and pages are generated SVG/HTML.
+- Reader: two-page spreads `[-,0] [1,2] [3,4] [5,6] [7,-]`. A page turn is a 3D leaf (`rotateY` 0 → ±180°, `backface-visibility`) whose front shows the current page and whose back shows the next one. Without a purchase, only pages 1–3 are readable, then a paywall page.
+

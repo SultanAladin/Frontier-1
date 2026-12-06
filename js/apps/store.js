@@ -7,6 +7,8 @@ import { Tabs, dialog, toast, avatar } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
 import { GAMES, Games, gameCover } from '../services/games.js';
 import { Wallet, fmtAmt } from '../services/wallet.js';
+import { Themes, THEME_PACKS } from '../services/themes.js';
+import { wallpaperCSS, gradCSS, livePreviewCSS } from '../system/wallpaper.js';
 
 const REVIEWERS = ['Kaida_R', 'Mirage', 'Torque_Twin', 'Saffron', 'Echo-7', 'Halcyon', 'Juno'];
 const REVIEW_TXT = ['Exactly what I needed between races. Smooth and fast.', 'Love the hologram style, fits the cockpit perfectly.', 'Works great with the wheel controls.', 'Solid update, the new layout is much clearer.', 'Would be 5 stars with more customisation.', 'Super responsive even mid-race.'];
@@ -25,7 +27,7 @@ OS.register({
     const head = h('div.st-head');
     const search = h('input', { placeholder: 'Search apps & games' });
     const field = h('div.field.grow', { html: icon('search') }); field.append(search);
-    const tabs = Tabs([{ id: 'foryou', label: 'For you' }, { id: 'apps', label: 'Apps' }, { id: 'games', label: 'Games' }, { id: 'updates', label: 'Updates' }, { id: 'library', label: 'Library' }], state.tab, (t) => { state.tab = t; search.value = ''; state.q = ''; render(); });
+    const tabs = Tabs([{ id: 'foryou', label: 'For you' }, { id: 'apps', label: 'Apps' }, { id: 'games', label: 'Games' }, { id: 'themes', label: 'Themes' }, { id: 'updates', label: 'Updates' }, { id: 'library', label: 'Library' }], state.tab, (t) => { state.tab = t; search.value = ''; state.q = ''; render(); });
     const balChip = h('button.chip.st-bal');
     const renderBal = () => { balChip.innerHTML = `${icon('coin')}<b class="num">${fmtAmt('CR', Wallet.balance('CR'))}</b>`; };
     balChip.onclick = () => OS.launch('exchange', { tab: 'convert' });
@@ -124,6 +126,51 @@ OS.register({
       c.onclick = () => detail(it);
       return c;
     }
+    // ---- theme packs ----
+    const wallOf = (p) => { const [t, v] = p.wall; return t === 'live' ? livePreviewCSS(v, p.accent) : t === 'gradient' ? gradCSS(v) : t === 'solid' ? v : wallpaperCSS(v, p.accent); };
+    const fontOf = (f) => ({ Rajdhani: 'Rajdhani', Inter: 'Inter', Orbitron: 'Orbitron', 'JetBrains Mono': '"JetBrains Mono"' }[f] || 'Inter');
+    function themePreview(p, big = false) {
+      const ic = (k) => `<i class="th-ic ${p.icons}" style="background:${k === 0 ? p.accent : p.pv.s};${k === 0 ? '' : `box-shadow: inset 0 0 0 1px ${p.accent}33`}"></i>`;
+      return `<div class="th-prev${big ? ' big' : ''}" style="--a:${p.accent};--bg:${p.pv.bg};--s:${p.pv.s};--t:${p.pv.t};font-family:${fontOf(p.font)};background:${wallOf(p)};background-size:cover">
+        <div class="th-sb"><span>14:48</span><span class="grow"></span><span>23°</span></div>
+        <div class="th-time">14:48<small>Sunday, 6 December</small></div>
+        <div class="th-car"><svg viewBox="0 0 200 70"><path d="M12 52l14-18q10-14 34-16l40-2q30 0 52 16l26 6q10 3 10 12v6H12z" fill="${p.pv.s}" stroke="${p.accent}" stroke-width="2"/><circle cx="52" cy="56" r="11" fill="#0a0a0a" stroke="${p.accent}" stroke-width="2"/><circle cx="150" cy="56" r="11" fill="#0a0a0a" stroke="${p.accent}" stroke-width="2"/></svg></div>
+        <div class="th-wid"><i style="background:${p.accent}"></i><b></b><b></b></div>
+        <div class="th-dock">${[0, 1, 2, 3, 4].map(ic).join('')}</div>
+        ${p.wall[0] === 'live' ? '<span class="th-live">LIVE</span>' : ''}
+      </div>`;
+    }
+    function themeBtn(p) {
+      const b = h('button.btn.sm.st-act');
+      const paint = () => {
+        const owned = Themes.owns(p.id), active = Themes.active === p.id;
+        b.classList.toggle('primary', !active); b.disabled = false;
+        b.innerHTML = active ? `${icon('check')}Applied` : owned ? 'Apply' : `<span class="st-price">${p.price} CR</span>`;
+      };
+      b.onclick = async (e) => {
+        e.stopPropagation();
+        if (Themes.active === p.id) return;
+        if (!Themes.owns(p.id)) {
+          const bal = Wallet.balance('CR');
+          const body = h('div.col', { style: { gap: '14px' } }, h('div', { html: themePreview(p, true) }), h('div.dim', p.desc),
+            h('div.st-bill', { html: `<div><span>Price</span><b class="num">${p.price} CR</b></div><div><span>Your Credits</span><b class="num">${fmtAmt('CR', bal)}</b></div>` }));
+          const r = await dialog({ title: `Buy ${p.name}?`, icon: 'palette', body, buttons: bal >= p.price ? [{ id: 'c', label: 'Cancel' }, { id: 'b', label: `Buy & apply · ${p.price} CR`, primary: true }] : [{ id: 'c', label: 'Cancel' }, { id: 'x', label: 'Get Credits in Wallet', primary: true }] });
+          if (r === 'x') return OS.launch('exchange', { to: 'CR', want: Math.ceil(p.price - bal), back: 'store' });
+          if (r !== 'b') return;
+          if (!Themes.buy(p.id)) { Sound.error?.(); return toast('Purchase failed'); }
+          Sound.success(); toast(`${p.name} purchased · −${p.price} CR`);
+        }
+        Themes.apply(p.id); toast(`${p.name} applied`); repaintThemes();
+      };
+      b._tpaint = paint; paint();
+      return b;
+    }
+    const repaintThemes = () => $$(root.closest('.app-window') || root, '.th-card').forEach((c) => { c.classList.toggle('active', Themes.active === c.dataset.id); c._btn?._tpaint(); });
+    function themeCard(p, wide = false) {
+      const c = h('div.th-card' + (Themes.active === p.id ? '.active' : ''), { 'data-id': p.id, html: `${themePreview(p)}<div class="th-info"><div class="grow"><b>${esc(p.name)}</b><div class="dim">${esc(p.dev)} · ${esc(p.tag)}</div>${wide ? `<div class="faint th-desc">${esc(p.desc)}</div>` : ''}</div></div>` });
+      c._btn = themeBtn(p); $(c, '.th-info').append(c._btn);
+      return c;
+    }
     const section = (title, content, more) => { const s = h('div.st-section', h('div.row', h('div.h2.grow', title), more || '')); s.append(content); return s; };
 
     function render() {
@@ -150,6 +197,8 @@ OS.register({
         body.append(section('Recommended for your vehicle', rec));
         const gr = h('div.st-row'); all.filter((i) => i.kind === 'game').forEach((i) => gr.append(gameCard(i)));
         body.append(section('Lobby games', gr, Object.assign(h('button.btn.sm.ghost', 'See all'), { onclick: () => tabs.set('games') || (state.tab = 'games', render()) })));
+        const tr = h('div.st-row'); THEME_PACKS.slice(0, 4).forEach((p) => tr.append(themeCard(p)));
+        body.append(section('Themes for your cockpit', tr, Object.assign(h('button.btn.sm.ghost', 'See all'), { onclick: () => { tabs.set('themes'); state.tab = 'themes'; render(); } })));
         const top = h('div.st-top');
         [...all].sort((a, b) => b.rating - a.rating).slice(0, 6).forEach((i, k) => { const r = h('div.st-top-item', { html: `<span class="st-rank num">${k + 1}</span>${iconFor(i, 72)}<div class="grow"><b>${esc(i.name)}</b><div class="dim">${esc(i.cat)} · ${i.rating} ★</div></div>` }); r.append(actionBtn(i)); r.onclick = () => detail(i); top.append(r); });
         body.append(section('Top charts', top));
@@ -159,6 +208,13 @@ OS.register({
       } else if (state.tab === 'games') {
         const g = h('div.st-ggrid'); all.filter((i) => i.kind === 'game').forEach((i) => g.append(gameCard(i)));
         body.append(section('Games for Game Center', g));
+      } else if (state.tab === 'themes') {
+        const cur = Themes.get(Themes.active);
+        const banner = h('div.th-banner', { html: `<div><div class="cap">Theme store</div><div class="h1">Make the cockpit yours</div><div class="dim">Every pack bundles colours, accent, wallpaper, typeface and icon style. Live packs animate behind your car.</div></div>` });
+        const rs = h('button.btn', { html: icon('refresh') + 'Stock theme' }); rs.onclick = () => { Themes.reset(); toast('Stock Frontier theme restored'); render(); };
+        banner.append(h('div.th-cur', { html: `<span class="cap">Applied</span><b>${cur ? esc(cur.name) : 'Frontier stock'}</b>` }), rs);
+        const g = h('div.th-grid'); THEME_PACKS.forEach((p) => g.append(themeCard(p, true)));
+        body.append(banner, section('All themes', g));
       } else if (state.tab === 'updates') {
         const ups = updates();
         const list = h('div.list');

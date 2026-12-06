@@ -1,4 +1,5 @@
-// Launcher: home screen (widgets + paged app grid with drag-to-reorder), app drawer, recents (task switcher).
+// Launcher: home screen (cinematic 3D car stage + user-picked widgets, then paged app grid with
+// drag-to-reorder), app drawer, recents (task switcher).
 import { OS } from '../core/os.js';
 import { Settings, Store } from '../core/store.js';
 import { h, el, esc, $, $$, onDrag, localPoint, clamp, timeAgo } from '../core/util.js';
@@ -6,12 +7,11 @@ import { icon, appIcon } from '../core/icons.js';
 import { Sound } from '../core/sound.js';
 import { contextMenu, dialog, toast, avatar } from '../core/ui.js';
 import { Vehicle } from '../core/vehicle.js';
-import { Match } from '../services/match.js';
-import { Comms } from '../services/comms.js';
-import { Feed } from '../services/feed.js';
-import { Wallet, fmtAmt } from '../services/wallet.js';
 import { Screensaver } from './screensaver.js';
 import { clockStr, tempStr, dockApps, setDock } from './shell.js';
+import { HomeStage } from './homestage.js';
+import { sheet } from '../core/ui.js';
+import { WIDGETS, DEFAULT_WIDGETS, SUGGESTED, CAMERA } from './widgets.js';
 
 const dev = () => document.getElementById('device');
 const toDevice = (r) => { const D = dev().getBoundingClientRect(), s = D.width / 1920; return { x: (r.left - D.left) / s, y: (r.top - D.top) / s, w: r.width / s, h: r.height / s }; };
@@ -22,26 +22,24 @@ export const Launcher = {
 
   build() {
     const L = document.getElementById('home-layer');
-    // The dashboard (big clock, x-ray vehicle, TPMS) now lives in the screen saver (system/screensaver.js);
-    // home is dedicated to apps with a compact, optional widget strip on top.
+    // Page 0 = cinematic stage: the car in 3D (HomeStage, behind everything) + big time/date + the
+    // widgets the user picked. Pages 1… = the app grid. Apps also live in the drawer and the dock.
     const home = h('div.home');
-    this.strip = h('div.home-strip');
     this.right = h('div.home-main');
-    home.append(this.strip, this.right);
+    home.append(this.right);
     L.append(home);
-    this.buildWidgets();
-    const applyStrip = () => home.classList.toggle('no-strip', !Settings.get('display.homeWidgets'));
-    applyStrip(); Settings.on('change', (k) => { if (k === 'display.homeWidgets' || k === '*') applyStrip(); });
+    this.stage = new HomeStage(L);
     this.gridWrap = h('div.home-grid-wrap');
     this.pages = h('div.home-pages');
     this.gridWrap.append(this.pages);
     this.dots = h('div.home-dots');
     this.right.append(this.gridWrap, this.dots);
+    this.buildStagePage();
     this.renderGrid();
     OS.on('packages', () => this.renderGrid());
     OS.on('layout', () => this.renderGrid());
     OS.on('notifications', () => this.renderGrid());
-    Settings.on('change', (k) => { if (k === 'display.gridCols' || k === '*') this.renderGrid(); });
+    Settings.on('change', (k) => { if (k === 'display.gridCols' || k === 'display.homeStage' || k === '*') this.renderGrid(); });
     this.bindPaging();
     this.buildDrawer();
     this.buildRecents();
@@ -49,71 +47,88 @@ export const Launcher = {
     OS.on('back-home', () => this.goPage(0));
   },
 
-  /* ----------------------------- widgets ----------------------------- */
-  buildWidgets() {
-    const S = this.strip;
-    // clock / weather
-    const clock = h('div.hs-clock');
+  /* --------------------------- cinematic stage page --------------------------- */
+  get hasStage() { return Settings.get('display.homeStage'); },
+  buildStagePage() {
+    const pg = this.stagePage = h('div.home-page.hs-page');
+    const clock = h('div.hs-clock2');
     const updClock = () => {
       const d = new Date(), parts = clockStr(d).split(' ');
-      clock.innerHTML = `<div class="t">${parts[0]}${parts[1] ? `<small>${parts[1]}</small>` : ''}</div><div class="m"><b>${tempStr(Vehicle.s.outside)}</b><span>${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>`;
+      const s = Vehicle.s;
+      clock.innerHTML = `<div class="hs-t num">${parts[0]}${parts[1] ? `<small>${parts[1]}</small>` : ''}</div><div class="hs-d">${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+        <div class="hs-meta"><span>${esc(Vehicle.config.name)}</span><i></i><span>${tempStr(s.outside)}</span><i></i><span>${Vehicle.rangeKm ?? '—'} km range</span><i></i><span>${s.gear === 'P' ? 'Parked' : 'Gear ' + s.gear}</span></div>`;
     };
     updClock(); setInterval(updClock, 5000); Settings.on('change', updClock);
-    clock.onclick = () => Screensaver.start();
-    clock.title = 'Start screen saver';
+    this.wcol = h('div.hs-widgets');
+    const tools = h('div.hs-tools');
+    const wBtn = h('button.hs-pill', { html: `${icon('grid')}<span>Widgets</span>` }); wBtn.onclick = (e) => { e.stopPropagation(); this.openWidgetPicker(); };
+    const cBtn = h('button.hs-pill', { title: 'Director camera' });
+    const paintC = () => { const on = Settings.get('display.homeCinematic'); cBtn.classList.toggle('on', on); cBtn.innerHTML = `${CAMERA}<span>${on ? 'Cinematic' : 'Turntable'}</span>`; };
+    cBtn.onclick = (e) => { e.stopPropagation(); Sound.tick(); Settings.set('display.homeCinematic', !Settings.get('display.homeCinematic')); paintC(); };
+    paintC();
+    const shot = h('div.hs-shot');
+    this.stage.onShot = (label) => { shot.textContent = label; shot.classList.remove('in'); void shot.offsetWidth; shot.classList.add('in'); };
+    if (this.stage.view) this.stage.onShot(this.stage.label);
+    tools.append(wBtn, cBtn, shot);
+    pg.append(clock, this.wcol, tools);
+    // tap on the empty stage = next camera shot; long-press = widget picker
+    let lp;
+    pg.addEventListener('pointerdown', (e) => { if (e.target !== pg) return; lp = setTimeout(() => { lp = null; this._suppressClick = Date.now(); this.openWidgetPicker(); }, 650); });
+    const cancel = () => clearTimeout(lp); pg.addEventListener('pointerup', cancel); pg.addEventListener('pointermove', (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 4) cancel(); });
+    pg.addEventListener('click', (e) => { if (e.target !== pg || (this._suppressClick && Date.now() - this._suppressClick < 300)) return; this.stage.next(); });
+    this.renderWidgets();
+  },
 
-    // match
-    const match = h('div.card.hs-card.hs-match');
-    const updMatch = () => {
-      const ph = Match.phase;
-      const slots = Array.from({ length: Match.slots }, (_, i) => `<i class="${i < Match.filled && ph !== 'idle' && ph !== 'searching' ? 'on' : ''}"></i>`).join('');
-      let main, sub;
-      if (ph === 'idle') { main = 'Find a match'; sub = 'Game Center'; }
-      else if (ph === 'searching') { main = 'Searching…'; sub = Match.mode; }
-      else if (ph === 'lobby') { main = `${String(Math.floor(Match.secondsLeft / 60)).padStart(2, '0')}:${String(Match.secondsLeft % 60).padStart(2, '0')}`; sub = `${Match.map.name} · lobby`; }
-      else if (ph === 'readycheck') { main = 'Match ready!'; sub = 'Tap to accept'; }
-      else if (ph === 'launching') { main = 'Launching…'; sub = Match.map.name; }
-      else { main = 'In match'; sub = Match.map.name; }
-      match.innerHTML = `<div class="hs-ic" style="--c:#ff6a1a">${icon('flag')}</div><div class="grow"><div class="row"><b class="ellipsis">${main}</b>${ph !== 'idle' ? '<span class="tag accent">LIVE</span>' : ''}</div><small class="ellipsis">${esc(sub)}</small><div class="w-slots">${slots}</div></div>`;
+  /* ------------------------------ widgets ------------------------------ */
+  get widgetIds() { return (Store.get('home.widgets', DEFAULT_WIDGETS) || []).filter((id) => WIDGETS[id]); },
+  setWidgets(ids) { Store.set('home.widgets', ids); this.renderWidgets(); },
+  renderWidgets() {
+    (this._wOffs || []).forEach((f) => f()); this._wOffs = [];
+    this.wcol.innerHTML = '';
+    for (const id of this.widgetIds) {
+      const W = WIDGETS[id], card = h('div.card.hs-card.hs-w', { 'data-w': id });
+      W.mount(card, (fn) => this._wOffs.push(fn));
+      this.wcol.append(card);
+    }
+    this.wcol.classList.toggle('empty', !this.widgetIds.length);
+  },
+  openWidgetPicker() {
+    Sound.open();
+    let ids = [...this.widgetIds];
+    const box = h('div.wp');
+    const render = () => {
+      box.innerHTML = '';
+      const onList = h('div.wp-on');
+      onList.append(h('div.cap', `On home · ${ids.length}`));
+      if (!ids.length) onList.append(h('div.wp-empty', { html: `${icon('car')}<b>Just the car</b><small>No widgets — home shows only your vehicle, the time and the date.</small>` }));
+      ids.forEach((id, i) => {
+        const W = WIDGETS[id];
+        const r = h('div.wp-row', { html: `<span class="hs-ic" style="--c:${W.color}">${icon(W.icon)}</span><div class="grow"><b>${W.name}</b><small>${W.desc}</small></div>` });
+        const up = h('button.icon-btn.ghost', { html: icon('up'), title: 'Move up' }); up.disabled = i === 0; up.onclick = () => { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; Sound.tick(); commit(); };
+        const dn = h('button.icon-btn.ghost', { html: icon('down'), title: 'Move down' }); dn.disabled = i === ids.length - 1; dn.onclick = () => { [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; Sound.tick(); commit(); };
+        const rm = h('button.icon-btn.ghost.wp-rm', { html: icon('minus'), title: 'Remove' }); rm.onclick = () => { ids.splice(i, 1); Sound.tick(); commit(); };
+        r.append(up, dn, rm); onList.append(r);
+      });
+      const avail = h('div.wp-avail');
+      avail.append(h('div.cap', 'Available widgets'));
+      const grid = h('div.wp-grid');
+      for (const [id, W] of Object.entries(WIDGETS)) {
+        const on = ids.includes(id);
+        const c = h('div.wp-card' + (on ? '.on' : ''), { html: `<span class="hs-ic" style="--c:${W.color}">${icon(W.icon)}</span><b>${W.name}</b><small>${W.desc}</small><span class="wp-add">${on ? icon('check') + 'Added' : icon('plus') + 'Add'}</span>` });
+        c.onclick = () => { if (on) ids = ids.filter((x) => x !== id); else { if (ids.length >= 5) { toast('Up to 5 widgets fit next to the car'); return; } ids.push(id); } Sound.tap(); commit(); };
+        grid.append(c);
+      }
+      avail.append(grid);
+      const foot = h('div.wp-foot');
+      const clear = h('button.btn', { html: icon('car') + 'Car only' }); clear.onclick = () => { ids = []; commit(); };
+      const def = h('button.btn', { html: icon('refresh') + 'Default set' }); def.onclick = () => { ids = [...SUGGESTED]; commit(); };
+      foot.append(clear, def);
+      box.append(h('div.wp-cols', onList, avail), foot);
     };
-    updMatch(); Match.on('change', updMatch);
-    match.onclick = () => { if (Match.phase === 'idle') Match.queue(); OS.launch('gamecenter', null, match); };
-
-    // comms
-    const comms = h('div.card.hs-card.hs-comms');
-    const updComms = () => {
-      const ch = Comms.channel();
-      const sp = Comms.speaking && Comms.speaking.ch === ch.id ? Comms.speaking.member : null;
-      comms.innerHTML = `<div class="hs-ic" style="--c:#22d3ee">${icon('headset')}</div><div class="grow"><div class="row"><b class="ellipsis">${esc(ch.name)}</b>${Comms.transmitting ? '<span class="tag live">TX</span>' : sp ? '<span class="tag ok">RX</span>' : ''}</div><small class="ellipsis">${sp ? `${esc(sp.name)} speaking…` : `${ch.freq} · ${ch.members.filter((m) => m.online).length} online`}</small><div class="talkers"></div></div>`;
-      const tk = $(comms, '.talkers');
-      ch.members.slice(0, 5).forEach((m) => { const a = avatar(m.name, 30); if (m.speaking) a.classList.add('speaking'); if (!m.online) a.style.opacity = 0.35; tk.append(a); });
-    };
-    updComms(); Comms.on('change', updComms);
-    comms.onclick = () => OS.launch('radio', null, comms);
-
-    // wallet
-    const wallet = h('div.card.hs-card.hs-wallet');
-    const updWallet = () => {
-      const ch = Wallet.change24('PXC');
-      wallet.innerHTML = `<div class="hs-ic" style="--c:#e8b04a">${icon('coin')}</div><div class="grow"><div class="row"><b class="num">${fmtAmt('CR', Wallet.balance('CR'))}</b></div><small class="ellipsis">PXC ${Wallet.rate('PXC').toFixed(2)} <span style="color:${ch >= 0 ? 'var(--ok)' : 'var(--danger)'}">${ch >= 0 ? '▲' : '▼'}${(Math.abs(ch) * 100).toFixed(1)}%</span>${Wallet.dailyAvailable ? ' · <span class="accent">bonus ready</span>' : ''}</small></div>`;
-    };
-    updWallet(); Wallet.on('change', updWallet); Wallet.on('rates', updWallet);
-    wallet.onclick = () => OS.launch('exchange', null, wallet);
-
-    // feed
-    const feed = h('div.card.hs-card.w-feed');
-    const updFeed = () => {
-      const p = Feed.latest; if (!p) return;
-      feed.innerHTML = '';
-      feed.append(avatar(p.author, 48));
-      feed.append(h('div.grow', { html: `<div class="row"><b>${esc(p.author)}</b><span class="faint">· ${timeAgo(p.t)}</span>${Feed.pending.length ? `<span class="tag accent">${Feed.pending.length} new</span>` : ''}</div><div class="txt dim">${esc(p.text)}</div>` }));
-    };
-    updFeed(); Feed.on('change', updFeed); Feed.on('pending', updFeed); setInterval(updFeed, 30000);
-    feed.onclick = () => OS.launch('feed', null, feed);
-
-    const saver = h('button.icon-btn.hs-saver', { html: icon('moon'), title: 'Screen saver' });
-    saver.onclick = () => Screensaver.start();
-    S.append(clock, match, comms, wallet, feed, saver);
+    const commit = () => { this.setWidgets(ids); render(); };
+    render();
+    this.goPage(0);
+    sheet(box, { title: 'Home widgets' });
   },
 
   /* ------------------------------ grid ------------------------------- */
@@ -123,8 +138,10 @@ export const Launcher = {
     const ids = OS.homeLayout();
     const notifApps = new Set(OS.notifications.map((n) => n.app));
     this.pages.innerHTML = '';
-    const nPages = Math.max(1, Math.ceil(ids.length / per));
-    for (let p = 0; p < nPages; p++) {
+    if (this.hasStage) this.pages.append(this.stagePage);
+    const off = this.hasStage ? 1 : 0;
+    const nGrid = Math.max(1, Math.ceil(ids.length / per));
+    for (let p = 0; p < nGrid; p++) {
       const page = h('div.home-page', { style: { gridTemplateColumns: `repeat(${cols}, 1fr)` } });
       ids.slice(p * per, (p + 1) * per).forEach((id) => {
         const def = OS.app(id);
@@ -136,9 +153,11 @@ export const Launcher = {
       });
       this.pages.append(page);
     }
+    const nPages = nGrid + off;
     this.nPages = nPages;
     this.dots.innerHTML = '';
-    for (let i = 0; i < nPages; i++) { const d = h('i'); d.onclick = () => this.goPage(i); this.dots.append(d); }
+    for (let i = 0; i < nPages; i++) { const d = h('i' + (i === 0 && off ? '.car' : '')); d.onclick = () => this.goPage(i); this.dots.append(d); }
+    this.stage.el.classList.toggle('off', !this.hasStage);
     this.goPage(Math.min(this.page, nPages - 1), false);
   },
   goPage(i, anim = true) {
@@ -146,6 +165,9 @@ export const Launcher = {
     this.pages.style.transition = anim ? '' : 'none';
     this.pages.style.transform = `translateX(${-this.page * 100}%)`;
     $$(this.dots, 'i').forEach((d, k) => d.classList.toggle('on', k === this.page));
+    const onStage = this.hasStage && this.page === 0;
+    this.stage.setDim(!onStage);
+    document.getElementById('home-layer').classList.toggle('on-stage', onStage);
   },
   bindPaging() {
     let w = 0, sw = false;

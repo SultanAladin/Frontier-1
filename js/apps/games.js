@@ -263,4 +263,5 @@ export function breaker(host, api) {
 }
 
 import { glimmerRun } from './platformer.js';
-export const GAME_IMPL = { glimmer: glimmerRun, lanerush: laneRush, lightsout: lightsOut, fusion, breaker };
+import { solitaire } from './solitaire.js';
+export const GAME_IMPL = { glimmer: glimmerRun, solitaire, lanerush: laneRush, lightsout: lightsOut, fusion, breaker };

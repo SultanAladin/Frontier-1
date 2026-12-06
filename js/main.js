@@ -16,6 +16,11 @@ import { Comms } from './services/comms.js';
 import { Feed } from './services/feed.js';
 import { Contacts } from './services/contacts.js';
 import { Vehicle } from './core/vehicle.js';
+import { Games } from './services/games.js';
+import { Wallet } from './services/wallet.js';
+import { Lighting } from './services/lighting.js';
+import { SolidView } from './gfx/solid.js';
+import { Themes } from './services/themes.js';
 
 // ---- apps (each module registers itself with the package manager) ----
 import './apps/settings.js';
@@ -34,6 +39,8 @@ import './apps/missions.js';
 import './apps/pitcrew.js';
 import './apps/messaging.js';
 import './apps/lobbies.js';
+import './apps/lighting.js';
+import './apps/magazines.js';
 
 /* ---------------- display scaling (fixed 1920x1080 HMI panel) ---------------- */
 const device = document.getElementById('device');
@@ -50,6 +57,9 @@ document.body.insertAdjacentHTML('afterbegin', ICON_DEFS);
 document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input,textarea')) e.preventDefault(); });
 
 /* ---------------- vehicle model (engine FCT1 binaries) ---------------- */
+// exterior lamps / cabin glow on every 3D car follow the Lighting app
+SolidView.emissiveSource = () => Lighting.emissive();
+Lighting.on('change', () => SolidView.refreshEmissive());
 await CV.load();
 adoptControlVehicle();
 
@@ -58,6 +68,7 @@ buildShell(Launcher);
 Launcher.build();
 OS.home();
 Screensaver.init();
+OS.debug = { Shade, Launcher, Screensaver, Games, Wallet, Lighting, Themes, Settings }; // console / test hooks
 window.FrontierSaver = Screensaver; // debug handle
 window.FrontierShade = Shade; // debug handle
 

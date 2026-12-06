@@ -1,7 +1,7 @@
 // Control Centre — Android-style pull-down panel (replaces the classic notification shade).
 // Left: grouped smart tiles (tabs with counts, icon circle, ↗ deep-link, title, status, mint toggle pill,
-// thermostat −/+), brightness & volume pills. Right: a unified Messages feed — unread Messaging+
-// conversations with inline reply, followed by system notifications.
+// thermostat −/+), brightness & volume pills. Right: an Activity timeline — unread Messaging+
+// conversations (inline reply) and system notifications, newest first, grouped runs collapse.
 // C++ port: ControlCentre widget; tiles are data-driven (TILES table) so the native build can mirror them.
 import { OS } from '../core/os.js';
 import { Settings, Store } from '../core/store.js';
@@ -11,11 +11,24 @@ import { Sound } from '../core/sound.js';
 import { toast } from '../core/ui.js';
 import { Vehicle } from '../core/vehicle.js';
 import { Comms } from '../services/comms.js';
-import { Contacts, ago } from '../services/contacts.js';
-import { personaURL } from '../core/persona.js';
-import { notifCard, powerMenu, screenClean, clockStr } from './shell.js';
+import { Contacts } from '../services/contacts.js';
+import { powerMenu, screenClean, clockStr } from './shell.js';
 
 const S = Settings;
+const CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const TL_COLORS = { messaging: '#4a9ff0', store: '#6fd352', settings: '#6fd352', gamecenter: '#ef4a3c', lobbies: '#ef4a3c', radio: '#ef4a3c', navigation: '#4a9ff0', vehicle: '#ef4a3c', exchange: '#f2c434', missions: '#f2c434', pitcrew: '#f2c434', paint: '#b77cf5', lighting: '#b77cf5', magazines: '#f2c434', feed: '#4a9ff0', _: '#8e8e93' };
+const clip = (t, n) => (t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t);
+/** NOW / 11 M / 2 H / 3 D — timeline style relative time. */
+const tlAgo = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? 'NOW' : s < 3600 ? `${Math.floor(s / 60)} M` : s < 86400 ? `${Math.floor(s / 3600)} H` : `${Math.floor(s / 86400)} D`; };
+/** Emphasise the subject of a notification title: an existing “quoted” part, else the app name. */
+function quoteTitle(title, appName) {
+  const t = esc(title || '');
+  const q = t.replace(/[“"]([^”"]+)[”"]/, '“<b><i>$1</i></b>”');
+  if (q !== t) return q;
+  const m = t.match(/^(.*?)( installed| updated| is ready| ready| unlocked| complete| completed| claimed| received)(.*)$/i);
+  if (m && m[1]) return `“<b><i>${m[1]}</i></b>”${m[2]}${m[3]}`;
+  return `${t} <span class="tl-from">in “<b><i>${esc(appName)}</i></b>”</span>`;
+}
 const st = (k, d) => Store.get('cc.' + k, d), sst = (k, v) => Store.set('cc.' + k, v);
 const tempTxt = (c) => (S.get('system.tempUnit') === 'F' ? `${Math.round(c * 9 / 5 + 32)}°F` : `${c.toFixed(1)}°`);
 
@@ -67,7 +80,7 @@ export const Shade = {
     S.on('change', () => this.isOpen && this.renderTiles());
     Comms.on('change', () => this.isOpen && this.renderTiles());
     Vehicle.on('climate', () => this.isOpen && this.renderTiles());
-    onDrag(this.el, { start: (p, e) => !e.target.closest('.slider,.notif,.cc-msg,button,input,.cc-pill'), end: (p, d) => { if (d.dy < -60) this.close(); } });
+    onDrag(this.el, { start: (p, e) => !e.target.closest('.slider,.notif,.tl-item,.tl-group,button,input,.cc-pill'), end: (p, d) => { if (d.dy < -60) this.close(); } });
   },
   render() {
     const e = this.el; e.innerHTML = '';
@@ -129,42 +142,93 @@ export const Shade = {
     }
     return c;
   },
+  // Activity timeline (styled after the reference "timeline" feed): one thin vertical rail, a coloured
+  // bar per event (blue = messages, green = installs/updates, red = race & alerts, yellow = wallet & rewards;
+  // the newest one glows), sentence titles with bold-italic quoted subjects, an uppercase caption and a
+  // clock + relative time on the right. Runs of 3+ notifications from one app collapse into
+  // "○ N NOTIFICATIONS [Expand]".
   renderFeed() {
     if (!this.feed) return;
     const convs = Contacts.inbox.filter((c) => Contacts.unread(c) > 0 && !c.muted);
     const notifs = OS.notifications.filter((n) => n.app !== 'messaging');
     const count = convs.reduce((n, c) => n + Contacts.unread(c), 0) + notifs.length;
-    this.feedHead.innerHTML = `<b>Messages</b><sup>${count}</sup><span class="spacer"></span>`;
+    this.feedHead.innerHTML = `<b>Activity</b><sup>${count}</sup><span class="spacer"></span>`;
     const clr = h('button.cc-clear', 'Clear all'); clr.onclick = () => { convs.forEach((c) => Contacts.markRead(c.id)); OS.clearNotifications(); };
     const open = h('button.cc-clear', { html: icon('right') }); open.title = 'Open Messaging+'; open.onclick = () => { this.close(); OS.launch('messaging'); };
     this.feedHead.append(clr, open);
     this.feed.innerHTML = '';
     if (!convs.length && !notifs.length) { this.feed.append(h('div.cc-empty', { html: `${icon('check')}<b>You're all caught up</b><small>New messages from contacts and system notifications show up here.</small>` })); return; }
-    if (convs.length) this.feed.append(h('div.cc-sec', 'Conversations'));
-    for (const c of convs) this.feed.append(this.msgCard(c));
-    if (notifs.length) this.feed.append(h('div.cc-sec', 'Notifications'));
-    for (const n of notifs) this.feed.append(notifCard(n));
+    // unified, newest first
+    const events = [
+      ...convs.map((c) => { const last = c.msgs.filter((m) => m.from !== 'me' && m.kind !== 'system').slice(-1)[0] || Contacts.last(c); return { kind: 'conv', t: last.time, c, last }; }),
+      ...notifs.map((n) => ({ kind: 'notif', t: n.time, n, app: n.app })),
+    ].sort((x, y) => y.t - x.t);
+    // collapse runs (≥3) of same-app notifications, keeping the first one visible
+    this.expanded ||= new Set();
+    const rows = [];
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i];
+      if (e.kind === 'notif') {
+        let j = i + 1; while (j < events.length && events[j].kind === 'notif' && events[j].app === e.app) j++;
+        const run = events.slice(i, j);
+        if (run.length >= 3 && !this.expanded.has(e.app)) { rows.push(e, { kind: 'group', app: e.app, items: run.slice(1) }); i = j - 1; continue; }
+      }
+      rows.push(e);
+    }
+    const tl = h('div.tl');
+    rows.forEach((r, k) => tl.append(r.kind === 'group' ? this.tlGroup(r) : r.kind === 'conv' ? this.msgCard(r.c, r.last, k === 0) : this.tlNotif(r.n, k === 0)));
+    this.feed.append(tl);
   },
-  msgCard(c) {
-    const unread = c.msgs.filter((m) => m.from !== 'me' && m.kind !== 'system' && m.time > c.readAt).slice(-3);
-    const last = unread[unread.length - 1] || Contacts.last(c), who = Contacts.person(last.from);
-    const card = h('div.cc-msg');
-    card.innerHTML = `<img src="${personaURL(who.name)}" alt=""><div class="cc-mb"><div class="cc-mh"><b>${esc(Contacts.title(c))}</b><small>${ago(last.time)}</small>${unread.length > 1 ? `<i>${Contacts.unread(c)}</i>` : ''}</div>${unread.map((m) => `<p>${c.type === 'group' ? `<em>${esc(Contacts.person(m.from).name.split(' ')[0])}:</em> ` : ''}${esc(m.kind === 'text' ? m.text : m.kind === 'photo' ? '📷 Photo' : m.kind === 'like' ? m.text : 'Attachment')}</p>`).join('')}</div>`;
-    const acts = h('div.cc-ma');
-    const reply = h('button.cc-mbtn', 'Reply'), read = h('button.cc-mbtn', 'Mark read'), openB = h('button.cc-mbtn', 'Open');
-    acts.append(reply, read, openB);
-    $(card, '.cc-mb').append(acts);
+  /** Generic timeline row. `title` is HTML (already escaped), `caps` = [[label, fn?], …]. */
+  tlRow({ color, title, caps, t, glow, onOpen, onDismiss, extra }) {
+    const row = h('div.tl-item' + (glow ? '.glow' : ''), { style: { '--c': color } });
+    row.innerHTML = `<i class="tl-bar"></i><div class="tl-body"><div class="tl-title">${title}</div><div class="tl-caps"></div></div><div class="tl-time">${CLOCK}<span>${tlAgo(t)}</span></div>`;
+    const cp = $(row, '.tl-caps');
+    caps.forEach(([label, fn], i) => {
+      const b = h(fn ? 'button.tl-cap.link' : 'span.tl-cap', label);
+      if (fn) b.onclick = (e) => { e.stopPropagation(); Sound.tick(); fn(); };
+      cp.append(b);
+    });
+    if (onDismiss) { const x = h('button.tl-x', { html: icon('close'), title: 'Dismiss' }); x.onclick = (e) => { e.stopPropagation(); row.classList.add('out'); setTimeout(onDismiss, 220); }; row.append(x); }
+    if (extra) $(row, '.tl-body').append(extra);
+    row.onclick = () => { Sound.tap(); onOpen?.(); };
+    return row;
+  },
+  tlNotif(n, glow) {
+    const def = OS.app(n.app), name = def?.name || 'System';
+    const title = quoteTitle(n.title, name);
+    const caps = [[(n.text ? n.text : `From ${name}`).toUpperCase()]];
+    for (const a of n.actions || []) caps.push([a.label.toUpperCase(), () => { OS.dismiss(n.id); this.close(); a.action(); }]);
+    return this.tlRow({ color: TL_COLORS[n.app] || TL_COLORS._, title, caps, t: n.time, glow, onOpen: () => { this.close(); OS.openNotification(n); }, onDismiss: () => OS.dismiss(n.id) });
+  },
+  tlGroup(g) {
+    const r = h('div.tl-group', { html: `<i class="tl-ring"></i><b>${g.items.length}</b><span>NOTIFICATIONS · ${esc((OS.app(g.app)?.name || 'System').toUpperCase())}</span>` });
+    const b = h('button.tl-expand', 'Expand'); b.onclick = (e) => { e.stopPropagation(); Sound.tick(); this.expanded.add(g.app); this.renderFeed(); };
+    r.append(b); r.onclick = () => b.click();
+    return r;
+  },
+  msgCard(c, last, glow) {
+    const unread = Contacts.unread(c), who = Contacts.person(last.from);
+    const snippet = last.kind === 'text' ? last.text : last.kind === 'photo' ? 'a photo' : last.kind === 'like' ? last.text : 'an attachment';
+    const first = who.name.split(' ')[0];
+    const title = c.type === 'group'
+      ? `${esc(first)} wrote in “<b><i>${esc(Contacts.title(c))}</i></b>”: ${esc(clip(snippet, 46))}`
+      : `${esc(who.name)} sent “<b><i>${esc(clip(snippet, 54))}</i></b>”`;
+    let extra = null;
     if (this.replyOpen === c.id) {
-      const row = h('div.cc-reply'); const inp = h('input', { placeholder: `Reply to ${Contacts.title(c).split(',')[0]}…` }); const send = h('button.cc-send', { html: icon('send') });
+      extra = h('div.cc-reply'); const inp = h('input', { placeholder: `Reply to ${Contacts.title(c).split(',')[0]}…` }); const send = h('button.cc-send', { html: icon('send') });
       const go = () => { const v = inp.value.trim(); if (!v) return; Contacts.send(c.id, v); this.replyOpen = null; toast('Sent'); };
+      inp.onclick = (e) => e.stopPropagation();
       inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); if (e.key === 'Escape') { this.replyOpen = null; this.renderFeed(); } };
-      send.onclick = go; row.append(inp, send); $(card, '.cc-mb').append(row);
+      send.onclick = (e) => { e.stopPropagation(); go(); }; extra.append(inp, send);
       setTimeout(() => inp.focus(), 30);
     }
-    reply.onclick = (e) => { e.stopPropagation(); this.replyOpen = this.replyOpen === c.id ? null : c.id; this.renderFeed(); };
-    read.onclick = (e) => { e.stopPropagation(); Contacts.markRead(c.id); };
-    openB.onclick = (e) => { e.stopPropagation(); this.close(); OS.launch('messaging', { conv: c.id }); };
-    return card;
+    const caps = [
+      [`${unread > 1 ? unread + ' NEW · ' : ''}${c.type === 'group' ? 'GROUP' : 'MESSAGE'}`],
+      ['REPLY', () => { this.replyOpen = this.replyOpen === c.id ? null : c.id; this.renderFeed(); }],
+      ['MARK READ', () => Contacts.markRead(c.id)],
+    ];
+    return this.tlRow({ color: TL_COLORS.messaging, title, caps, t: last.time, glow, extra, onOpen: () => { this.close(); OS.launch('messaging', { conv: c.id }); } });
   },
   open() {
     if (this.isOpen) return; this.isOpen = true;

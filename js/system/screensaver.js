@@ -90,13 +90,10 @@ export const SAVERS = [
       };
       updComms(); S.on(Comms, 'change', updComms);
       comms.onclick = () => open('radio');
-      const spark = h('canvas.ssd-spark');
       const updCoin = () => {
-        const ch = Wallet.change24('PXC');
-        coin.innerHTML = `<div class="row"><span class="cap grow">PixelCoin · 24 h</span><span class="tag ${ch >= 0 ? 'ok' : 'live'}">${ch >= 0 ? '▲' : '▼'} ${(Math.abs(ch) * 100).toFixed(2)}%</span></div><div class="row" style="margin-top:8px;align-items:baseline"><span class="ssd-big num">${Wallet.rate('PXC').toFixed(2)}</span><span class="dim">CR / PXC</span><span class="grow"></span><span class="dim">Wallet <b class="num" style="color:var(--text)">${fmtAmt('PXC', Wallet.balance('PXC'))}</b></span></div>`;
-        coin.append(spark); drawSpark(spark, Wallet.history('PXC').slice(-96).map((p) => p.v), ch >= 0 ? '#3dffa8' : '#ff4d6d');
+        coin.innerHTML = `<div class="row"><span class="cap grow">PixelCoin</span><span class="tag">Fixed rate</span></div><div class="row" style="margin-top:8px;align-items:baseline"><span class="ssd-big num">${Wallet.rate('PXC').toFixed(2)}</span><span class="dim">CR / PXC</span></div><div class="ssd-rates"><span>1 NTR <b class="num">= ${Wallet.rate('NTR').toFixed(2)} CR</b></span><span>Net worth <b class="num">${fmtAmt('CR', Wallet.netWorth)}</b></span></div><div class="ssd-coins">${['PXC', 'NTR', 'CR'].map((id) => `<div><span class="cap">${id}</span><b class="num">${fmtAmt(id, Wallet.balance(id), false)}</b></div>`).join('')}</div>`;
       };
-      updCoin(); S.on(Wallet, 'rates', updCoin);
+      updCoin(); S.on(Wallet, 'change', updCoin);
       coin.onclick = () => open('exchange');
       const updFeed = () => { const p = Feed.latest; if (!p) return; feed.innerHTML = ''; feed.append(avatar(p.author, 56), h('div.grow', { html: `<div class="row"><b>${esc(p.author)}</b><span class="faint">· ${timeAgo(p.t)}</span></div><div class="txt dim">${esc(p.text)}</div>` })); };
       updFeed(); S.on(Feed, 'change', updFeed);

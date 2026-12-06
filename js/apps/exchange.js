@@ -1,13 +1,13 @@
 // Wallet — the coin wallet, exchange and converter in ONE app (the old Calculator + Exchange merged).
-// Left: wallet home (available balance, actions, every currency & material with live sparklines).
-// Right: a stage that hosts Markets / Materials / Activity, plus the crypto-style flows:
+// Left: wallet home (available balance, actions, every currency & material at fixed rates).
+// Right: a stage that hosts Rates (fixed) / Materials / Activity, plus the crypto-style flows:
 //   Send   → amount keypad → "Confirm transaction to X" (fee speed, face-ID confirm) → success
 //   Swap   → asset/amount cards + keypad → white "Review transaction" sheet → success
 //   Buy    → Swap pre-set to a material (paint, fuel); Paint/Store/Pit Crew hand over shopping lists.
 // Micro-interactions: rolling digits, animated balance counters, keypad ripples, shake on invalid
 // input, flip on unit/asset swap, sheet slide-up, face-ID scan, drawn success check, coin bursts.
 // C++ port: WalletActivity over WalletService; the stage is a view stack (push/pop with slide
-// transitions); Roller = per-digit vertical strip; the chart is a polyline into the 2D canvas layer.
+// transitions); Roller = per-digit vertical strip. Rates are fixed, so there are no charts.
 import { OS } from '../core/os.js';
 import { Store } from '../core/store.js';
 import { h, esc, $, $$, fitCanvas, clamp, timeAgo, localPoint } from '../core/util.js';
@@ -37,7 +37,6 @@ const SPEEDS = {
 const MAT_ICON = { BASE: 'bucket', CLEAR: 'shield', FX: 'star', CHROME: 'layers', FUEL: 'fuel' };
 const coin = (id, s = 44) => `<span class="wl-coin" style="--c:${ASSETS[id].color};--s:${s}px">${ASSETS[id].kind === 'material' ? icon(MAT_ICON[id]) : id === 'CR' ? '¢' : id === 'PXC' ? 'P' : 'N'}</span>`;
 const cr = (v, dp = 0) => '¢' + (+v).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
-const pct = (v) => `${v >= 0 ? '▲' : '▼'} ${(Math.abs(v) * 100).toFixed(2)}%`;
 const SVG = {
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg>',
   swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>',
@@ -54,6 +53,7 @@ const SVG = {
   wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2M7 6V5a2 2 0 012-2h8"/></svg>',
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   eyeoff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0112 5c6.5 0 10 7 10 7a17 17 0 01-3.2 4.1M6.6 6.6A17 17 0 002 12s3.5 7 10 7a10 10 0 005.4-1.6M9.9 9.9a3 3 0 004.2 4.2"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>',
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9" fill="currentColor" stroke="none" opacity=".35"/><path d="M12 11v5M12 8h.01" stroke="#000"/></svg>',
 };
 
@@ -116,28 +116,19 @@ function burst(host, x, y, colors = ['#ffb020', '#a78bfa', '#22d3ee', '#fff']) {
     host.append(p); p.addEventListener('animationend', () => p.remove());
   }
 }
-function spark(id, w = 120, hh = 40) {
-  const a = ASSETS[id];
-  if (!a.vol) return `<svg class="wl-spark" viewBox="0 0 ${w} ${hh}" preserveAspectRatio="none"><path d="M0 ${hh / 2}H${w}" stroke="rgba(255,255,255,.25)" stroke-width="2" stroke-dasharray="3 5" fill="none"/></svg>`;
-  const v = Wallet.history(id).slice(-48).map((p) => p.v), lo = Math.min(...v), hi = Math.max(...v), sp = hi - lo || 1;
-  const pts = v.map((x, i) => [(i / (v.length - 1)) * w, hh - 3 - ((x - lo) / sp) * (hh - 6)]);
-  const up = v[v.length - 1] >= v[0], col = up ? '#3ddc84' : '#ff4d5e', line = pts.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L');
-  return `<svg class="wl-spark" viewBox="0 0 ${w} ${hh}" preserveAspectRatio="none"><defs><linearGradient id="wsg${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs><path d="M${line} L${w} ${hh} L0 ${hh}Z" fill="url(#wsg${id})"/><path d="M${line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/></svg>`;
-}
 
 OS.register({
   id: 'exchange', name: 'Wallet', category: 'Finance', version: '3.0.0', size: 9, rating: 4.8, dev: 'Frontier Systems', system: true, preinstalled: true,
   icon: { bg: ['#1b1b1f', '#000000'] },
-  desc: 'Your wallet, exchange and coin calculator in one. See every currency and your available balance, send coins to friends, swap PixelCoin, NitroCoin and Credits, buy paint materials and race fuel, follow live charts and claim your daily bonus.',
+  desc: 'Your wallet, exchange and coin calculator in one. See every currency and your available balance, send coins to friends, swap PixelCoin, NitroCoin and Credits, buy paint materials and race fuel, see the fixed rate board and claim your daily bonus.',
   create(ctx) {
     const root = ctx.root; root.classList.add('wallet');
-    let hide = Store.get('wallet.hide', false), group = 'coins', sel = 'PXC', view = 'markets', range = 96;
+    let hide = Store.get('wallet.hide', false), group = 'coins', sel = 'PXC', view = 'markets';
     const left = h('div.wl-left'), stage = h('div.wl-stage');
     root.append(left, stage);
 
     /* =============================== wallet home =============================== */
     const avail = () => COINS.reduce((s, id) => s + Wallet.balance(id) * Wallet.rate(id), 0);
-    const day = () => { const now = avail(); const then = COINS.reduce((s, id) => s + Wallet.balance(id) * Wallet.history(id)[Math.max(0, Wallet.history(id).length - 96)].v, 0); return then ? (now - then) / then : 0; };
     const balV = h('span.wl-bal-n'), balSub = h('div.wl-bal-sub');
     const eye = h('button.wl-eye', { html: hide ? SVG.eyeoff : SVG.eye, title: 'Hide balances' });
     const acts = h('div.wl-acts');
@@ -171,7 +162,7 @@ OS.register({
       const ids = group === 'coins' ? COINS : MATERIALS;
       ids.forEach((id, i) => {
         const a = ASSETS[id];
-        const r = h('div.wl-row' + (id === sel ? '.on' : ''), { style: { '--i': i }, html: `${coin(id, 52)}<div class="wl-row-n"><b>${a.name}</b><small>${a.kind === 'credits' ? 'Store currency · stable' : `${cr(Wallet.rate(id), 2)} / ${a.unit}`}</small></div><div class="wl-row-sp">${spark(id)}</div><div class="wl-row-r"><b class="wl-num wl-row-bal"></b><small class="wl-row-val"></small></div>` });
+        const r = h('div.wl-row' + (id === sel ? '.on' : ''), { style: { '--i': i }, html: `${coin(id, 52)}<div class="wl-row-n"><b>${a.name}</b><small>${a.kind === 'credits' ? 'Store currency · stable' : `${cr(Wallet.rate(id), 2)} / ${a.unit}`}</small></div><div class="wl-row-r"><b class="wl-num wl-row-bal"></b><small class="wl-row-val"></small></div>` });
         r.onclick = () => { Sound.tick(); sel = id; $$(list, '.wl-row').forEach((x) => x.classList.toggle('on', x === r)); if (a.kind === 'material') setView('materials', id); else setView('markets'); };
         rows.set(id, r); list.append(r);
       });
@@ -179,16 +170,14 @@ OS.register({
     }
     function updList(first) {
       for (const [id, r] of rows) {
-        const a = ASSETS[id], bal = Wallet.balance(id), ch = Wallet.change24(id);
+        const a = ASSETS[id], bal = Wallet.balance(id);
         const bEl = $(r, '.wl-row-bal'); first ? (bEl._v = bal, bEl.textContent = fmtAmt(id, bal, false)) : tween(bEl, bal, (v) => fmtAmt(id, v, false));
-        $(r, '.wl-row-val').innerHTML = `${a.kind === 'credits' ? 'CR' : cr(bal * Wallet.rate(id))}${a.vol ? ` <span class="${ch >= 0 ? 'ok' : 'bad'}">${pct(ch)}</span>` : ''}`;
-        if (!first && a.vol) { $(r, '.wl-row-sp').innerHTML = spark(id); $(r, '.wl-row-n small').textContent = `${cr(Wallet.rate(id), 2)} / ${a.unit}`; }
+        $(r, '.wl-row-val').innerHTML = `${a.kind === 'credits' ? 'CR' : cr(bal * Wallet.rate(id))}`;
       }
     }
     function updBalance(flash) {
       tween(balV, avail(), (v) => Math.round(v).toLocaleString(), 900, !!flash);
-      const d = day();
-      balSub.innerHTML = `<span class="wl-pill ${d >= 0 ? 'ok' : 'bad'}">${pct(d)} today</span><span>Net worth <b class="wl-num">${cr(Wallet.netWorth)}</b> incl. materials</span>`;
+      balSub.innerHTML = `<span class="wl-pill wl-fixed">${SVG.lock} Fixed rates</span><span>Net worth <b class="wl-num">${cr(Wallet.netWorth)}</b> incl. materials</span>`;
       $(acts, '[data-a=bonus]').classList.toggle('ready', Wallet.dailyAvailable);
     }
     function claim(btn) {
@@ -203,7 +192,7 @@ OS.register({
     // A view stack: [base view] + pushed flow screens. Each screen = { el, keys?(k), onBack?() }.
     const stack = [];
     const topbar = h('div.wl-stbar');
-    const tabs = h('div.wl-tabs', { html: '<i class="wl-tab-thumb"></i><button data-v="markets">Markets</button><button data-v="materials">Materials</button><button data-v="activity">Activity</button>' });
+    const tabs = h('div.wl-tabs', { html: '<i class="wl-tab-thumb"></i><button data-v="markets">Rates</button><button data-v="materials">Materials</button><button data-v="activity">Activity</button>' });
     topbar.append(tabs);
     tabs.onclick = (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== view) { Sound.tick(); setView(b.dataset.v); } };
     const base = h('div.wl-scr.wl-base');
@@ -234,57 +223,29 @@ OS.register({
     const topScr = () => stack[stack.length - 1];
 
     /* -------------------------------- views -------------------------------- */
-    let chartDraw = null;
     const VIEWS = {
+      // Rates: crypto trades at FIXED prices (no charts / no 24 h change) — a clean conversion board.
       markets(body) {
         if (ASSETS[sel].kind !== 'crypto') sel = sel === 'CR' ? 'CR' : 'PXC';
-        const id = sel === 'CR' ? 'PXC' : sel, a = ASSETS[id];
-        const price = Roller('.wl-price-n');
-        const ranges = h('div.wl-ranges', { html: [[24, '6H'], [48, '12H'], [96, '24H']].map(([n, l]) => `<button data-n="${n}" class="${n === range ? 'on' : ''}">${l}</button>`).join('') });
+        const id = sel === 'CR' ? 'PXC' : sel, a = ASSETS[id], other = id === 'PXC' ? 'NTR' : 'PXC', v = Wallet.rate(id);
         const pick = h('div.wl-mpick', { html: ['PXC', 'NTR'].map((x) => `<button data-id="${x}" class="${x === id ? 'on' : ''}">${coin(x, 30)}${x}</button>`).join('') });
-        const head = h('div.wl-mhead', { html: `${coin(id, 72)}<div><div class="wl-h1">${a.name} <span class="wl-faint">${a.unit}</span></div><div class="wl-dim">Crypto · ${(FEE * 100).toFixed(1)}% network fee · priced in Credits</div></div><div class="grow"></div>` });
+        const head = h('div.wl-mhead', { html: `${coin(id, 72)}<div><div class="wl-h1">${a.name} <span class="wl-faint">${a.unit}</span></div><div class="wl-dim">Crypto · fixed rate · ${(FEE * 100).toFixed(1)}% network fee</div></div><div class="grow"></div>` });
         head.append(pick);
-        const pr = h('div.wl-price', h('sup', '¢'), price.el, h('span.wl-pill.wl-ch'));
-        const cv = h('canvas.wl-chart'), tip = h('div.wl-tip.hidden'), box = h('div.wl-chartbox', cv, tip);
-        const stats = h('div.wl-stats');
+        const pr = h('div.wl-price', { html: `<sup>¢</sup><span class="wl-num">${v.toFixed(2)}</span><span class="wl-pill wl-fixed">${SVG.lock} Fixed rate</span>` });
+        const row = (l, r, k) => `<div class="wl-rate" style="--i:${k}"><span>${l}</span><i></i><b class="wl-num">${r}</b></div>`;
+        const sell = [1, 5, 10, 25].map((n, k) => row(`${coin(id, 26)} ${n} ${a.unit}`, `${cr(n * v * (1 - FEE))}`, k)).join('');
+        const buy = [100, 500, 1000, 5000].map((n, k) => row(`${coin('CR', 26)} ${n.toLocaleString()} CR`, `${fmtAmt(id, Wallet.quote('CR', id, n).out)}`, k + 4)).join('');
+        const cross = Wallet.rate(id) / Wallet.rate(other);
+        const board = h('div.wl-board', { html: `
+          <div class="wl-card wl-bcol"><div class="wl-cap">Sell ${a.unit} → Credits</div>${sell}</div>
+          <div class="wl-card wl-bcol"><div class="wl-cap">Buy ${a.unit} with Credits</div>${buy}</div>
+          <div class="wl-card wl-bcol wl-bside"><div class="wl-cap">Cross rate</div><div class="wl-cross">${coin(id, 40)}<b class="wl-num">1 ${a.unit}</b><span>=</span><b class="wl-num">${cross.toFixed(cross > 10 ? 2 : 4)} ${ASSETS[other].unit}</b>${coin(other, 40)}</div>
+            <div class="wl-dim" style="line-height:1.5">Frontier coins are pegged to the in-game Credit — prices never move, so what you see is exactly what you get. Only the ${(FEE * 100).toFixed(1)}% network fee applies to crypto swaps and transfers.</div></div>` });
+        const stats = h('div.wl-stats', { html: [['You hold', fmtAmt(id, Wallet.balance(id))], ['Value', cr(Wallet.balance(id) * v)], ['Rate', `${cr(v, 2)} / ${a.unit}`], ['Network fee', `${(FEE * 100).toFixed(1)}%`]].map(([k, x]) => `<div><span class="wl-cap">${k}</span><b class="wl-num">${x}</b></div>`).join('') });
         const actRow = h('div.wl-mact', { html: `<button class="wl-btn white" data-a="buy">${SVG.buy}Buy ${a.unit}</button><button class="wl-btn" data-a="swap">${SVG.swap}Swap</button><button class="wl-btn" data-a="send">${SVG.send}Send</button>` });
-        body.append(head, h('div.wl-prow', pr, ranges), box, h('div.wl-mfoot', stats, actRow));
+        body.append(head, h('div.wl-prow', pr), board, h('div.wl-mfoot', stats, actRow));
         pick.onclick = (e) => { const b = e.target.closest('button'); if (b) { sel = b.dataset.id; Sound.tick(); $$(list, '.wl-row').forEach((x) => x.classList.toggle('on', rows.get(sel) === x)); setView('markets'); } };
-        ranges.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; range = +b.dataset.n; $$(ranges, 'button').forEach((x) => x.classList.toggle('on', x === b)); Sound.tick(); box.classList.remove('wl-redraw'); void box.offsetWidth; box.classList.add('wl-redraw'); draw(); };
         actRow.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; Sound.tap(); ({ buy: () => openSwap({ from: 'CR', to: id }), swap: () => openSwap({ from: id, to: 'CR' }), send: () => openSend(id) })[b.dataset.a](); };
-        let hover = -1;
-        const draw = () => {
-          if (!cv.isConnected) return;
-          const hist = Wallet.history(id).slice(-range), v = Wallet.rate(id), ch = (v - hist[0].v) / hist[0].v;
-          price.set(v.toFixed(2)); const chp = $(pr, '.wl-ch'); chp.className = 'wl-pill wl-ch ' + (ch >= 0 ? 'ok' : 'bad'); chp.textContent = pct(ch);
-          const vals = hist.map((p) => p.v), hi = Math.max(...vals), lo = Math.min(...vals);
-          stats.innerHTML = [['You hold', fmtAmt(id, Wallet.balance(id))], ['Value', cr(Wallet.balance(id) * v)], ['High', cr(hi, 2)], ['Low', cr(lo, 2)]].map(([k, x]) => `<div><span class="wl-cap">${k}</span><b class="wl-num">${x}</b></div>`).join('');
-          const { w, h: H, ratio } = fitCanvas(cv); const g = cv.getContext('2d'); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.clearRect(0, 0, w, H);
-          const pad = { l: 8, r: 84, t: 20, b: 34 }, cw = w - pad.l - pad.r, chh = H - pad.t - pad.b;
-          const span = hi - lo || 1, y = (x) => pad.t + (1 - (x - lo + span * 0.1) / (span * 1.2)) * chh, x = (i) => pad.l + (i / (vals.length - 1)) * cw;
-          const col = ch >= 0 ? '#3ddc84' : '#ff4d5e';
-          g.font = '500 14px Inter'; g.textBaseline = 'middle';
-          for (let k = 0; k <= 3; k++) { const vv = lo - span * 0.1 + (span * 1.2 * k) / 3, yy = y(vv); g.strokeStyle = 'rgba(255,255,255,.06)'; g.beginPath(); g.moveTo(pad.l, yy); g.lineTo(pad.l + cw, yy); g.stroke(); g.fillStyle = 'rgba(255,255,255,.4)'; g.textAlign = 'left'; g.fillText(vv.toFixed(2), pad.l + cw + 12, yy); }
-          g.textAlign = 'center';
-          for (let k = 0; k <= 4; k++) { const i = Math.round((k / 4) * (vals.length - 1)); const t = new Date(hist[i].t); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillText(`${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`, x(i), H - 14); }
-          const lg = g.createLinearGradient(0, pad.t, 0, pad.t + chh); lg.addColorStop(0, col + '44'); lg.addColorStop(1, col + '00');
-          const path = () => { g.beginPath(); vals.forEach((vv, i) => { const px = x(i), py = y(vv); if (!i) g.moveTo(px, py); else { const qx = x(i - 1), qy = y(vals[i - 1]); g.quadraticCurveTo(qx, qy, (qx + px) / 2, (qy + py) / 2); } }); g.lineTo(x(vals.length - 1), y(vals[vals.length - 1])); };
-          path(); g.lineTo(x(vals.length - 1), pad.t + chh); g.lineTo(pad.l, pad.t + chh); g.fillStyle = lg; g.fill();
-          path(); g.strokeStyle = col; g.lineWidth = 2.5; g.stroke();
-          const ly = y(v); g.setLineDash([3, 6]); g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(pad.l, ly); g.lineTo(pad.l + cw, ly); g.stroke(); g.setLineDash([]);
-          g.fillStyle = '#fff'; g.beginPath(); g.roundRect(pad.l + cw + 4, ly - 14, 76, 28, 14); g.fill(); g.fillStyle = '#000'; g.font = '600 14px Inter'; g.textAlign = 'center'; g.fillText(v.toFixed(2), pad.l + cw + 42, ly + 1);
-          g.fillStyle = col; g.beginPath(); g.arc(x(vals.length - 1), ly, 5, 0, 7); g.fill(); g.strokeStyle = col + '55'; g.lineWidth = 6; g.beginPath(); g.arc(x(vals.length - 1), ly, 9 + (Date.now() / 300) % 6, 0, 7); g.stroke();
-          if (hover >= 0 && hover < vals.length) {
-            const hx = x(hover), hy = y(vals[hover]);
-            g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(hx, pad.t); g.lineTo(hx, pad.t + chh); g.stroke();
-            g.fillStyle = '#fff'; g.beginPath(); g.arc(hx, hy, 6, 0, 7); g.fill();
-            const t = new Date(hist[hover].t); tip.classList.remove('hidden'); tip.style.left = clamp(hx - 70, 0, w - 150) + 'px'; tip.style.top = Math.max(0, hy - 70) + 'px';
-            tip.innerHTML = `<b class="wl-num">${cr(vals[hover], 3)}</b><small>${t.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</small>`;
-          } else tip.classList.add('hidden');
-        };
-        cv.addEventListener('pointermove', (e) => { const p = localPoint(e, cv); const n = Math.min(range, Wallet.history(id).length); hover = Math.round(clamp((p.x - 8) / (cv.offsetWidth - 92), 0, 1) * (n - 1)); draw(); });
-        cv.addEventListener('pointerleave', () => { hover = -1; draw(); });
-        chartDraw = draw; requestAnimationFrame(draw);
       },
 
       materials(body, focus) {
@@ -297,7 +258,7 @@ OS.register({
         ref.append(rb); grid.append(ref);
         MATERIALS.forEach((id, i) => {
           const a = ASSETS[id], bal = Wallet.balance(id), r = Wallet.rate(id);
-          const c = h('div.wl-card.wl-mat' + (focus === id ? '.focus' : ''), { 'data-id': id, style: { '--i': i }, html: `<div class="wl-mat-h">${coin(id, 52)}<div class="grow"><div class="wl-h3">${a.name}</div><div class="wl-dim">${esc(a.use)}</div></div>${spark(id, 90, 34)}</div><div class="wl-mat-bal"><span class="wl-num">${fmtAmt(id, bal, false)}</span><small>${a.unit}</small></div><div class="wl-dim">${cr(r, 2)} / ${a.unit} · <span class="${Wallet.change24(id) >= 0 ? 'ok' : 'bad'}">${pct(Wallet.change24(id))}</span></div>` });
+          const c = h('div.wl-card.wl-mat' + (focus === id ? '.focus' : ''), { 'data-id': id, style: { '--i': i }, html: `<div class="wl-mat-h">${coin(id, 52)}<div class="grow"><div class="wl-h3">${a.name}</div><div class="wl-dim">${esc(a.use)}</div></div></div><div class="wl-mat-bal"><span class="wl-num">${fmtAmt(id, bal, false)}</span><small>${a.unit}</small></div><div class="wl-dim">${cr(r, 2)} / ${a.unit} · fixed</div>` });
           const steps = { BASE: [1, 5], CLEAR: [1, 5], FX: [20, 100], CHROME: [1, 5], FUEL: [10, 40] }[id];
           const row = h('div.wl-mat-buy');
           for (const n of steps) { const b = h('button.wl-chip', `+${n} ${a.unit} · ${cr(Math.ceil(n * r))}`); b.onclick = () => buy(id, n, b, c); row.append(b); }
@@ -582,7 +543,7 @@ OS.register({
     }
 
     /* ============================ live updates ============================ */
-    const off1 = Wallet.on('rates', () => { if (!ctx.visible) return; updList(false); updBalance(false); if (!stack.length && view === 'markets') chartDraw?.(); topScr()?.upd?.(); });
+    const off1 = () => {}; // rates are fixed — no live re-pricing
     const off2 = Wallet.on('change', () => { if (!ctx.visible) return; updList(false); updBalance(true); });
     ctx.own(off1); ctx.own(off2);
     const kd = (e) => {

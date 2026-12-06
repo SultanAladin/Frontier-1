@@ -133,6 +133,9 @@
 .ssd-side { display: flex; flex-direction: column; gap: 22px; min-height: 0; }
 .ssd-coin { position: relative; flex: 1; min-height: 200px; }
 .ssd-big { font-family: var(--font-num); font-size: 2.8em; font-weight: 600; line-height: 1; margin-right: 8px; }
+.ssd-coins { position: absolute; left: 20px; right: 20px; bottom: 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.ssd-coins div { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,.04); }
+.ssd-coins b { font-size: 1.5em; font-weight: 600; }
 .ssd-spark { position: absolute; left: 20px; right: 20px; bottom: 16px; top: 120px; height: auto; width: calc(100% - 40px); }
 .ssd-feed { display: flex; gap: 16px; align-items: center; flex: none; }
 .ssd-feed .txt { line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
