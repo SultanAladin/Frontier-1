@@ -4,6 +4,7 @@
 // livery layer is projected (planar, from above) onto the 3D solid model — so what you paint in 2D is
 // exactly what the 3D vehicle wears.
 // C++ port: identical — rasterise once at load into R8 masks, livery is an RGBA8 texture.
+import { drawSkin } from '../services/skins.js';
 import { CV, SLOT, PART } from './controlvehicle.js';
 import { seeded, hexToRgb } from '../core/util.js';
 
@@ -100,6 +101,7 @@ export function drawPattern(g, L) {
     case 'hex': { const r = seeded(5); const s = 34; for (let y = 0; y < CH + s; y += s * 0.86) for (let x = 0; x < CW + s; x += s) { if (r() < 0.45) continue; const ox = (Math.round(y / (s * 0.86)) % 2) * s / 2; g.fillStyle = r() < 0.5 ? c1 : c2; g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k + Math.PI / 6; g.lineTo(x + ox + Math.cos(a) * s * 0.52, y + Math.sin(a) * s * 0.52); } g.fill(); } break; }
     case 'flames': g.fillStyle = c1; for (const s of [1, -1]) { g.save(); if (s < 0) { g.translate(CW, 0); g.scale(-1, 1); } g.beginPath(); g.moveTo(120, 20); for (let k = 0; k < 5; k++) { const y = 140 + k * 70; g.bezierCurveTo(130 + k * 6, y - 40, 180 - k * 4, y - 20, 150 + k * 20, y + 40 + k * 12); g.bezierCurveTo(140 + k * 10, y + 10, 110, y, 100 - k * 4, y + 20); } g.lineTo(40, 120); g.closePath(); g.fill(); g.restore(); } g.fillStyle = c2; g.globalAlpha = 0.6; g.beginPath(); g.ellipse(200, 120, 60, 40, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; break;
     case 'checker': { const s = 28; for (let y = 640; y < CH; y += s) for (let x = 0; x < CW; x += s) { g.fillStyle = (x / s + y / s) % 2 ? c1 : c2; g.fillRect(x, y, s, s); } break; }
+    default: if (L.pattern && L.pattern.startsWith('skin:')) drawSkin(g, L);
   }
   g.restore();
 }

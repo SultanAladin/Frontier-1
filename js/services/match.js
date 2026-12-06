@@ -31,11 +31,18 @@ class MatchImpl extends Emitter {
   queue(mode, mapId) {
     if (mode) this.mode = mode;
     this.map = MAPS.find((m) => m.id === mapId) || pick(MAPS);
-    this.phase = 'searching'; this.searchStart = Date.now(); this.players = []; this.ready = false;
+    this.session = null; this.slots = 8; this.phase = 'searching'; this.searchStart = Date.now(); this.players = []; this.ready = false;
     this.endsAt = Date.now() + rndi(5, 9) * 1000;
     this.emit('change');
   }
-  leave() { this.phase = 'idle'; this.players = []; this.ready = false; this.emit('change'); }
+  /** Join a specific hosted session (from the Lobbies browser / a chat invite). */
+  joinSession(sess) {
+    this.session = sess.id; this.mode = sess.mode; this.map = MAPS.find((m) => m.id === sess.map) || this.map; this.slots = sess.slots;
+    this.players = sess.players.filter((p) => p.name !== this.profile.name).slice(0, sess.slots - 1).map((p) => ({ name: p.name, car: p.car || pick(CARS), rating: p.rating || rndi(1500, 2300), ready: !!p.ready, ping: p.ping || rndi(12, 80) }));
+    this.phase = 'lobby'; this.ready = false; this.endsAt = Date.now() + Math.max(20, sess.startsIn || 60) * 1000;
+    this.emit('found'); this.emit('change');
+  }
+  leave() { this.session = null; this.phase = 'idle'; this.players = []; this.ready = false; this.emit('change'); }
   setReady(v) { this.ready = v; this.emit('change'); }
   accept() { if (this.phase !== 'readycheck') return; this.phase = 'launching'; this.endsAt = Date.now() + 6000; this.emit('change'); }
   decline() { this.phase = 'idle'; this.players = []; this.emit('change'); this.emit('declined'); }

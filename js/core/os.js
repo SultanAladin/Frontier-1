@@ -29,7 +29,14 @@ class OSImpl extends Emitter {
   app(id) { return registry.get(id); }
   installed() {
     let ids = Store.get('pm.installed');
-    if (!ids) { ids = this.apps.filter((a) => a.preinstalled).map((a) => a.id); Store.set('pm.installed', ids); }
+    if (!ids) { ids = this.apps.filter((a) => a.preinstalled).map((a) => a.id); Store.set('pm.installed', ids); Store.set('pm.seenPre', ids); }
+    // OTA migration: apps that became preinstalled in a system update are installed once on existing profiles
+    const seen = Store.get('pm.seenPre', null);
+    const fresh = this.apps.filter((a) => a.preinstalled && !(seen || ids).includes(a.id));
+    if (!seen || fresh.length) {
+      for (const a of fresh) if (!ids.includes(a.id)) { ids.push(a.id); const l = Store.get('home.layout'); if (l && !l.includes(a.id) && !a.hidden) { l.push(a.id); Store.set('home.layout', l); } }
+      Store.set('pm.installed', ids); Store.set('pm.seenPre', this.apps.filter((a) => a.preinstalled).map((a) => a.id));
+    }
     return ids.filter((id) => registry.has(id));
   }
   isInstalled(id) { return this.installed().includes(id); }

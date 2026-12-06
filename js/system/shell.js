@@ -10,6 +10,7 @@ import { Vehicle } from '../core/vehicle.js';
 import { Match } from '../services/match.js';
 import { Comms } from '../services/comms.js';
 import { wallpaperCSS } from './wallpaper.js';
+import { Shade } from './controlcentre.js';
 
 const dev = () => document.getElementById('device');
 
@@ -174,71 +175,9 @@ function climateSheet() {
   sheet(body, { title: 'Climate' });
 }
 
-/* ================================ shade ============================ */
-export const Shade = {
-  el: null, scrim: null, isOpen: false,
-  build() {
-    const L = document.getElementById('shade-layer');
-    this.scrim = h('div.shade-scrim'); this.el = h('div.shade');
-    L.append(this.scrim, this.el);
-    this.scrim.onclick = () => this.close();
-    this.render();
-    OS.on('notifications', () => this.isOpen && this.renderList());
-    OS.on('closepanels', () => this.close());
-    Settings.on('change', () => this.isOpen && this.renderTiles());
-    Comms.on('change', () => this.isOpen && this.renderTiles());
-    // swipe up on the shade closes it
-    onDrag(this.el, { start: (p, e) => !e.target.closest('.slider,.notif,.qs,button'), end: (p, d) => { if (d.dy < -60) this.close(); } });
-  },
-  render() {
-    const e = this.el; e.innerHTML = '';
-    const head = h('div.row', h('div.h1.num', { id: 'sh-time' }), h('div.dim', { id: 'sh-date' }), h('div.spacer'));
-    const gear = h('button.icon-btn', { html: icon('settings') }); gear.onclick = () => { this.close(); OS.launch('settings'); };
-    const pw = h('button.icon-btn', { html: icon('power') }); pw.onclick = () => { this.close(); powerMenu(); };
-    head.append(pw, gear);
-    this.tiles = h('div.qs-grid');
-    const bright = h('div.shade-bright', el(icon('sun')), Slider({ min: 0.2, max: 1, step: 0.01, value: Settings.get('display.brightness'), onInput: (v) => Settings.set('display.brightness', v) }));
-    const nhead = h('div.row', h('div.cap.grow', 'Notifications'));
-    const clr = h('button.btn.sm.ghost', 'Clear all'); clr.onclick = () => OS.clearNotifications();
-    nhead.append(clr);
-    this.list = h('div.notif-list.scroll');
-    const handle = h('div.shade-handle'); handle.onclick = () => this.close();
-    e.append(head, this.tiles, bright, nhead, this.list, handle);
-    this.renderTiles(); this.renderList();
-  },
-  renderTiles() {
-    const S = Settings;
-    const tiles = [
-      { ic: 'wifi', l: 'Wi-Fi', sub: () => (S.get('system.wifi') ? 'Frontier-Paddock' : 'Off'), on: () => S.get('system.wifi'), t: () => S.set('system.wifi', !S.get('system.wifi')) },
-      { ic: 'bluetooth', l: 'Bluetooth', sub: () => (S.get('system.bluetooth') ? '2 devices' : 'Off'), on: () => S.get('system.bluetooth'), t: () => S.set('system.bluetooth', !S.get('system.bluetooth')) },
-      { ic: 'belloff', l: 'Do not disturb', sub: () => (S.get('system.dnd') ? 'On' : 'Off'), on: () => S.get('system.dnd'), t: () => S.set('system.dnd', !S.get('system.dnd')) },
-      { ic: 'micoff', l: 'Mute mic', sub: () => (Comms.micMuted ? 'Muted' : 'Live'), on: () => Comms.micMuted, t: () => Comms.set('micMuted', !Comms.micMuted) },
-      { ic: 'headset', l: 'Deafen comms', sub: () => (Comms.deafened ? 'Deafened' : 'Listening'), on: () => Comms.deafened, t: () => Comms.set('deafened', !Comms.deafened) },
-      { ic: 'sun', l: 'Light mode', sub: () => (S.get('display.theme') === 'light' ? 'On' : 'Off'), on: () => S.get('display.theme') === 'light', t: () => S.set('display.theme', S.get('display.theme') === 'light' ? 'carbon' : 'light') },
-      { ic: 'lock', l: 'Doors', sub: () => (Vehicle.s.locked ? 'Locked' : 'Unlocked'), on: () => Vehicle.s.locked, t: () => { Vehicle.set('locked', !Vehicle.s.locked); toast(Vehicle.s.locked ? 'Doors locked' : 'Doors unlocked'); } },
-      { ic: 'eye', l: 'Screen clean', sub: () => 'Lock touch 10s', on: () => false, t: () => screenClean() },
-    ];
-    this.tiles.innerHTML = '';
-    for (const t of tiles) {
-      const b = h('button.qs' + (t.on() ? '.on' : ''), { html: `<div class="qs-ic">${icon(t.ic)}</div><div><b>${t.l}</b><small>${t.sub()}</small></div>` });
-      b.onclick = () => { Sound.tick(); t.t(); this.renderTiles(); };
-      this.tiles.append(b);
-    }
-  },
-  renderList() {
-    const L = this.list; L.innerHTML = '';
-    if (!OS.notifications.length) { L.append(h('div.shade-empty', 'No notifications')); return; }
-    for (const n of OS.notifications) L.append(notifCard(n));
-  },
-  open() {
-    if (this.isOpen) return; this.isOpen = true;
-    const d = new Date(); $(this.el, '#sh-time').textContent = clockStr(d); $(this.el, '#sh-date').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-    this.renderTiles(); this.renderList();
-    this.el.classList.add('open'); this.scrim.classList.add('open'); Sound.open();
-  },
-  close() { if (!this.isOpen) return; this.isOpen = false; this.el.classList.remove('open'); this.scrim.classList.remove('open'); },
-  toggle() { this.isOpen ? this.close() : this.open(); },
-};
+/* ====================== control centre (shade) ===================== */
+// Implemented in controlcentre.js (tiles + messages feed); re-exported here for existing callers.
+export { Shade };
 
 export function notifCard(n, { headsUp = false } = {}) {
   const def = OS.app(n.app);
@@ -278,7 +217,7 @@ function buildHeadsUp() {
 }
 
 /* =========================== power / misc ========================== */
-function powerMenu() {
+export function powerMenu() {
   const body = h('div.col');
   const mk = (ic, l, sub, fn) => { const b = h('button.qs', { html: `<div class="qs-ic">${icon(ic)}</div><div><b>${l}</b><small>${sub}</small></div>`, style: { width: '100%' } }); b.onclick = () => { s.close(); fn(); }; return b; };
   const s = sheet(body, { title: 'Power' });
@@ -288,7 +227,7 @@ function powerMenu() {
     mk('user', 'Switch driver', Settings.get('system.driverName'), () => OS.launch('settings', { page: 'profile' })),
   );
 }
-function screenClean() {
+export function screenClean() {
   Shade.close();
   const o = h('div', { style: { position: 'absolute', inset: 0, background: 'rgba(0,0,0,.92)', zIndex: 10000, display: 'grid', placeItems: 'center', fontSize: '1.6em' } });
   dev().append(o);
@@ -325,7 +264,7 @@ export function buildShell(launcher) {
   buildStatusBar(); buildNavBar(); Shade.build(); buildHeadsUp(); buildEdgeBack(); buildFps();
   OS._panelBack = () => { if (Shade.isOpen) { Shade.close(); return true; } if (Launcher.drawerOpen) { Launcher.toggleDrawer(false); return true; } return false; };
   window.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, textarea')) { if (e.key === 'Escape') e.target.blur(); return; }
+    if (e.target.matches?.('input, textarea')) { if (e.key === 'Escape') e.target.blur(); return; }
     if (e.key === 'Escape') { e.preventDefault(); OS.back(); }
     else if (e.key === 'Home') { e.preventDefault(); OS.home(); }
   });

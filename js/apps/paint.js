@@ -10,6 +10,7 @@ import { SolidView } from '../gfx/solid.js';
 import { CV } from '../gfx/controlvehicle.js';
 import { TV, buildTopView, renderTop, catAt, clipToPaintable, outlineCat } from '../gfx/topview.js';
 import { Wallet, paintBill, ASSETS, fmtAmt } from '../services/wallet.js';
+import { Skins, SKINS, PAINTS, RARITY, skinPaint, drawSkin, priceStr } from '../services/skins.js';
 
 const CW = 400, CH = 880; // car artwork space (front = top)
 const P = {
@@ -63,6 +64,7 @@ export function renderCar(g, paint, strokes) {
     case 'hex': { const r = seeded(5); const s = 34; for (let y = 0; y < CH + s; y += s * 0.86) for (let x = 0; x < CW + s; x += s) { if (r() < 0.45) continue; const ox = (Math.round(y / (s * 0.86)) % 2) * s / 2; g.fillStyle = r() < 0.5 ? c1 : c2; g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k + Math.PI / 6; g.lineTo(x + ox + Math.cos(a) * s * 0.52, y + Math.sin(a) * s * 0.52); } g.fill(); } break; }
     case 'flames': g.fillStyle = c1; for (const s of [1, -1]) { g.save(); if (s < 0) { g.translate(CW, 0); g.scale(-1, 1); } g.beginPath(); g.moveTo(120, 20); for (let k = 0; k < 5; k++) { const y = 140 + k * 70; g.bezierCurveTo(130 + k * 6, y - 40, 180 - k * 4, y - 20, 150 + k * 20, y + 40 + k * 12); g.bezierCurveTo(140 + k * 10, y + 10, 110, y, 100 - k * 4, y + 20); } g.lineTo(40, 120); g.closePath(); g.fill(); g.restore(); } g.fillStyle = c2; g.globalAlpha = 0.6; g.beginPath(); g.ellipse(200, 120, 60, 40, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1; break;
     case 'checker': { const s = 28; for (let y = 640; y < CH; y += s) for (let x = 0; x < CW; x += s) { g.fillStyle = (x / s + y / s) % 2 ? c1 : c2; g.fillRect(x, y, s, s); } break; }
+    default: if (L.pattern && L.pattern.startsWith('skin:')) drawSkin(g, L);
   }
   g.restore();
   if (L.numberOn && L.number) {
@@ -235,7 +237,7 @@ OS.register({
     const isBlank = () => { const d = sctx.getImageData(0, 0, CW, CH).data; for (let i = 3; i < d.length; i += 64) if (d[i]) return false; return true; };
 
     // ---------- left: modes ----------
-    const modeTabs = Seg([{ id: 'zones', label: 'Zones', icon: 'car' }, { id: 'livery', label: 'Livery', icon: 'layers' }, { id: 'brush', label: 'Brush', icon: 'brush' }, { id: 'garage', label: 'Garage', icon: 'folder' }], mode, (m) => { mode = m; renderLeft(); syncPicker(); draw(); }, 'block');
+    const modeTabs = Seg([{ id: 'zones', label: 'Zones', icon: 'car' }, { id: 'livery', label: 'Livery', icon: 'layers' }, { id: 'brush', label: 'Brush', icon: 'brush' }, { id: 'garage', label: 'Garage', icon: 'folder' }, { id: 'skins', label: 'Skins', icon: 'star' }], mode, (m) => { mode = m; renderLeft(); syncPicker(); draw(); }, 'block');
     const leftBody = h('div.pt-lbody.scroll');
     left.append(h('div.h2', 'Paint shop'), modeTabs, leftBody);
     function renderLeft() {
@@ -260,6 +262,23 @@ OS.register({
           h('div.list-item', h('div.li-text', h('div.li-title', 'Mirror symmetry')), Switch(brush.mirror, (v) => { brush.mirror = v; draw(); })));
         const clr = h('button.btn.danger.block', { html: icon('trash') + 'Clear brush layer' }); clr.onclick = () => { undo.push(sctx.getImageData(0, 0, CW, CH)); sctx.clearRect(0, 0, CW, CH); strokesDirty = true; draw(); };
         leftBody.append(clr);
+      } else if (mode === 'skins') {
+        const shopB = h('button.pt-shopbtn', { html: `<div><b>Skin Shop</b><small>New skins every day · ${fmtReset()}</small></div>${icon('right')}` });
+        shopB.onclick = () => openShop();
+        leftBody.append(shopB);
+        const owned = SKINS.filter((sk) => Skins.owns(sk.id));
+        leftBody.append(h('div.cap', `Your locker · ${owned.length}/${SKINS.length}`));
+        const grid = h('div.pt-locker');
+        if (!owned.length) grid.append(h('div.faint', 'No skins yet. Buy one in the Skin Shop with PixelCoin or NitroCoin.'));
+        for (const sk of owned) {
+          const on = Vehicle.paint.skin === sk.id;
+          const c = h('div.pt-lk' + (on ? '.on' : ''), { style: { '--c1': RARITY[sk.rarity].c1, '--c2': RARITY[sk.rarity].c2 } });
+          c.append(skinThumb(sk, 120, 200), h('b', sk.name), h('small', on ? 'Equipped' : RARITY[sk.rarity].name));
+          c.onclick = () => equipSkin(sk);
+          grid.append(c);
+        }
+        leftBody.append(grid);
+        if (Vehicle.paint.skin) { const rm = h('button.btn.block', { html: icon('close') + 'Remove skin (back to custom paint)' }); rm.onclick = () => { paint.livery.pattern = 'none'; delete paint.skin; delete paint.skinName; renderLeft(); draw(); toast('Skin removed — apply paint to save'); }; leftBody.append(rm); }
       } else if (mode === 'garage') {
         const list = Store.get('paint.garage', []);
         const save = h('button.btn.primary.block', { html: icon('save') + 'Save current livery' });
@@ -322,11 +341,104 @@ OS.register({
     }
     right.append(h('div.cap', 'Colour'), sv, hue, hexF, h('div.cap', 'Paint library'), swatches, h('div.cap', 'Recent'), recentRow, h('div.cap', 'Finish'), finishBox);
 
+    /* ---------- skins & premium paints (item shop, paid in crypto) ---------- */
+    function fmtReset() { const ms = Skins.resetsIn; return `resets in ${Math.floor(ms / 3600000)}h ${String(Math.floor((ms % 3600000) / 60000)).padStart(2, '0')}m`; }
+    function skinThumb(sk, w, hh, horizontal = false) {
+      const c = h('canvas.pt-skthumb'); const R = 2; c.width = w * R; c.height = hh * R; c.style.width = w + 'px'; c.style.height = hh + 'px';
+      const g = c.getContext('2d'); g.scale(R, R);
+      const sp = skinPaint(sk);
+      if (horizontal) { const sc = Math.min(w / CH, hh / CW) * 0.94; g.translate(w / 2, hh / 2); g.rotate(Math.PI / 2); g.scale(sc, sc); g.translate(-CW / 2, -CH / 2); }
+      else { const sc = Math.min(w / CW, hh / CH) * 0.94; g.translate((w - CW * sc) / 2, (hh - CH * sc) / 2); g.scale(sc, sc); }
+      renderCar(g, sp, null);
+      return c;
+    }
+    function equipSkin(sk) {
+      paint = { ...skinPaint(sk, paint.livery.number), zones: { ...sk.zones } }; loadStrokes(null); strokesDirty = false;
+      Vehicle.paint = clone(paint); Vehicle.savePaint(); Sound.success(); toast(`${sk.name} equipped`);
+      renderLeft(); renderRight(); syncPicker(); draw();
+    }
+    const priceHTML = (p) => Object.entries(p).map(([id, v]) => `<span class="pt-price"><i style="background:${ASSETS[id].color}"></i>${fmtAmt(id, v)}</span>`).join('');
+    async function buyItem(kind, item) {
+      const short = Wallet.shortfall(item.price), missing = Object.keys(short).length;
+      const preview = h('div.pt-buyprev');
+      let sv = null;
+      if (kind === 'skin') {
+        preview.style.setProperty('--c1', RARITY[item.rarity].c1); preview.style.setProperty('--c2', RARITY[item.rarity].c2);
+        if (CV.ready) { const c3 = h('canvas.pt-buy3d'); preview.append(c3); setTimeout(() => { sv = new SolidView(c3, { paint: skinPaint(item), yaw: 0.9, pitch: 0.32, dist: 6.6, target: [0, 0.5, 0], autoRotate: 0.35, interactive: true, fov: 0.5 }); }, 60); }
+        else preview.append(skinThumb(item, 520, 300, true));
+      } else preview.append(h('div.pt-paintchip', { style: { '--c': item.hex }, html: `<i class="fin-${item.finish}" style="--c:${item.hex}"></i>` }));
+      const body = h('div.col', { style: { gap: '14px' } }, preview,
+        h('div', { html: `<div class="h2">${esc(item.name)}</div><div class="dim">${kind === 'skin' ? `${RARITY[item.rarity].name} · ${esc(item.series)}` : `Premium paint · ${item.finish}`}</div>` }),
+        kind === 'skin' ? h('div.dim', item.desc) : h('div.dim', 'Unlocks this colour permanently in your paint library. Applying it still uses base coat from your materials.'),
+        h('div.st-bill', { html: Object.entries(item.price).map(([id, v]) => `<div class="${short[id] ? 'short' : ''}"><span>Price</span><b class="num">${fmtAmt(id, v)}</b></div><div><span>Your ${ASSETS[id].name}</span><b class="num">${fmtAmt(id, Wallet.balance(id))}</b></div>`).join('') }));
+      const buttons = [{ id: 'c', label: 'Cancel' }];
+      if (missing) buttons.push({ id: 'x', label: 'Get coins in Exchange', primary: true });
+      else buttons.push({ id: 'b', label: `Buy · ${priceStr(item.price)}`, primary: true });
+      const r = await dialog({ title: kind === 'skin' ? 'Item shop' : 'Premium paint', icon: 'star', body, buttons, wide: kind === 'skin' });
+      sv?.destroy();
+      if (r === 'x') { const [id, v] = Object.entries(short)[0]; OS.launch('exchange', { to: id, want: +(v * 1.02).toFixed(3), back: 'paint' }); return false; }
+      if (r !== 'b') return false;
+      if (!Skins.buy(kind, item)) { Sound.error(); toast('Not enough coins'); return false; }
+      Sound.success(); toast(`Purchased ${item.name}`);
+      return true;
+    }
+    function openShop() {
+      const page = h('div.pt-shop.scroll');
+      const draw_ = () => {
+        page.innerHTML = '';
+        const rot = Skins.rotation();
+        const head = h('div.pt-shop-head', { html: `<div><div class="pt-shop-title">ITEM SHOP</div><div class="dim">${fmtReset()} · skins are bought with crypto and kept forever</div></div><div class="spacer"></div>${['PXC', 'NTR'].map((id) => `<div class="pt-bal"><i style="background:${ASSETS[id].color}"></i><b class="num">${fmtAmt(id, Wallet.balance(id))}</b></div>`).join('')}` });
+        const ex = h('button.btn', { html: icon('coin') + 'Get coins' }); ex.onclick = () => OS.launch('exchange', { tab: 'convert' }); head.append(ex);
+        page.append(head);
+        const card = (sk, big) => {
+          const own = Skins.owns(sk.id), eq = Vehicle.paint.skin === sk.id, R = RARITY[sk.rarity];
+          const c = h('div.pt-card' + (big ? '.big' : '') + (own ? '.owned' : ''), { style: { '--c1': R.c1, '--c2': R.c2 } });
+          c.append(h('div.pt-card-rays'), skinThumb(sk, big ? 600 : 300, big ? 300 : 170, true));
+          c.append(h('div.pt-card-info', { html: `<small>${R.name.toUpperCase()} · ${esc(sk.series)}</small><b>${esc(sk.name)}</b><div class="pt-card-p">${own ? `<span class="pt-owned">${eq ? 'EQUIPPED' : 'OWNED'}</span>` : priceHTML(sk.price)}</div>` }));
+          c.onclick = async () => { if (own) { equipSkin(sk); ctx.pop(); return; } if (await buyItem('skin', sk)) { draw_(); if (await dialog({ title: `${sk.name} unlocked`, body: 'Equip it now?', icon: 'star', buttons: [{ id: 'l', label: 'Later' }, { id: 'e', label: 'Equip', primary: true }] }) === 'e') { equipSkin(sk); ctx.pop(); } } };
+          return c;
+        };
+        page.append(h('div.pt-shop-sec', 'Featured'), h('div.pt-shop-feat', ...rot.featured.map((sk) => card(sk, true))));
+        page.append(h('div.pt-shop-sec', 'Daily'), h('div.pt-shop-grid', ...rot.daily.map((sk) => card(sk))));
+        page.append(h('div.pt-shop-sec', 'Premium paints'));
+        const pg = h('div.pt-shop-paints');
+        for (const pp of PAINTS) {
+          const own = Skins.ownsPaint(pp.id);
+          const c = h('div.pt-pp' + (own ? '.owned' : ''), { html: `<i class="fin-${pp.finish}" style="--c:${pp.hex}"></i><b>${esc(pp.name)}</b><small>${pp.finish}</small><div>${own ? '<span class="pt-owned">OWNED</span>' : priceHTML(pp.price)}</div>` });
+          c.onclick = async () => { if (own) return toast('Find it in Paint library → Premium'); if (await buyItem('paint', pp)) { draw_(); renderPremium(); } };
+          pg.append(c);
+        }
+        page.append(pg);
+        page.append(h('div.pt-shop-sec', 'All skins'), h('div.pt-shop-grid', ...SKINS.map((sk) => card(sk))));
+      };
+      draw_();
+      const off = Wallet.on('change', () => page.isConnected && draw_());
+      ctx.push('Skin Shop', page, { onPop: () => { off(); renderLeft(); } });
+    }
+    const premiumRow = h('div.pt-swatches.pt-premium');
+    function renderPremium() {
+      premiumRow.innerHTML = '';
+      for (const pp of PAINTS) {
+        const own = Skins.ownsPaint(pp.id);
+        const sw = h('div.swatch' + (own ? '' : '.locked'), { style: { background: pp.hex }, title: pp.name, html: own ? '' : icon('lock') });
+        sw.onclick = async () => {
+          if (!own) { if (await buyItem('paint', pp)) renderPremium(); return; }
+          hsv = rgbToHsv(...hexToRgb(pp.hex)); setTarget(pp.hex, true); if (mode !== 'brush') { paint.finish = pp.finish; renderRight(); } drawPicker(); Sound.tick(); toast(pp.name);
+        };
+        premiumRow.append(sw);
+      }
+    }
+    right.insertBefore(premiumRow, right.children[6]);
+    right.insertBefore(h('div.cap', 'Premium paints'), premiumRow);
+    renderPremium();
+    ctx.own(Wallet.on('change', () => renderPremium()));
+
     renderTools(); renderLeft(); renderRight(); renderRecent();
     loadStrokes(paint.strokes);
     setTimeout(() => { syncPicker(); draw(); }, 30);
     return {
       onResume() { setTimeout(() => { drawPicker(); draw(); }, 30); },
+      onIntent(i) { if (i?.shop) setTimeout(() => openShop(), 60); if (i?.skins) { mode = 'skins'; modeTabs.set('skins'); renderLeft(); } },
       onBack() { if (mode !== 'zones') { mode = 'zones'; modeTabs.set('zones'); renderLeft(); syncPicker(); draw(); return true; } return false; },
     };
   },

@@ -28,6 +28,11 @@ Each module maps to one native subsystem.
 | `js/gfx/solid.js` | Shaded WebGPU renderer (WGSL, MSAA 4×, per-slot paint, livery projected from the top view) with Canvas2D painter's fallback | Dawn pipeline; vertex layout `pos3 nrm3 slot part` (32 B), uniform block 384 B |
 | `js/gfx/topview.js` | Orthographic top-view masks from the real mesh + paint/livery compositor | Render-to-texture pass in the engine |
 | `js/services/feed.js`, `games.js` | Social feed and lobby-game library | REST/WebSocket clients |
+| `js/services/contacts.js` | People directory, contacts, presence, DM/group conversations, message kinds (text, photo, like, invite, location, livery, coins, file), reactions, search | `ContactsService` / `MessagingService` over the game's social backend |
+| `js/services/sessions.js` | Public session registry behind Nexus (`frontier://lobby/<slug>`), search & filters, bookmarks, history, hosting | `SessionDirectory` client; URLs map 1:1 to session IDs |
+| `js/services/skins.js` | Skin & premium-paint catalogue, rarity, daily Item Shop rotation, purchase via Wallet, skin artwork drawn in top-view livery space | `CosmeticsService`; artwork baked into livery textures |
+| `js/apps/platformer.js` | Glimmer Run platformer (tile map, physics, enemies, collectibles) implementing the Game Center game contract | Native mini-game module with the same `create/pause/resume/destroy/restart` contract |
+| `js/system/controlcentre.js` | Control Centre: data-driven `TILES`/`GROUPS` tables, pills, Messages feed (Contacts + notifications) | `ControlCentre` SystemUI panel driven by the same tables |
 | `js/system/*` | Shell: status bar, nav bar with climate, notification shade, launcher, drawer, recents, wallpaper | `SystemUI` process/module |
 
 ## 2. Display model
@@ -62,7 +67,13 @@ All data uses `localStorage` under the `frontier.` prefix:
 | `comms.state` | Comms preferences |
 | `wallet.balances`, `wallet.log`, `wallet.owned`, `wallet.daily`, `wallet.streak` | Economy |
 | `missions.state`, `service.state` | Missions progress, Pit Crew service intervals |
+| `msg.state` (v3), `mx.light` | Messaging+ conversations/contacts, light theme |
+| `sessions.bookmarks`, `sessions.history`, `sessions.mine` | Nexus |
+| `cc.group`, `cc.hotspot`, `cc.data`, `cc.ambient`, `cc.sentry`, `cc.dashcam` | Control Centre tab and local toggles |
+| `pm.seenPre`, `games.seenPre` | Migrations that surface newly pre-installed apps/games on old profiles |
 | `cfg.presets`, `paint.garage`, `audio.state`, `notes.list`, `lt.state`, `tel.sessions` | App data |
+
+Wallet ownership ids: `app:<id>` (Play Store), `skin:<id>` and `paint:<id>` (Paint item shop). A paint with a skin applied stores `livery.pattern = "skin:<id>"` plus `skin` / `skinName`.
 
 The C++ store can keep the same keys and JSON shapes, so a profile can be exported from the web build and loaded natively.
 
@@ -95,3 +106,8 @@ The engine sound is synthesised in real time, not sampled. The firing frequency 
 - cabin 1.4 kHz
 
 Port this to a miniaudio node graph, or to FMOD/Wwise with RPM, throttle and speed parameters.
+
+### Boot animation
+
+- Timeline: 0–2.6 s brand (emblem stroke-draw, ring pulses, letter reveal, light sweep, "Powered by" footer); then the emblem docks to the top and the wireframe car powers up while the service log/progress runs; fade out. Tap skips.
+- `?holdboot` freezes it; `window.FrontierBoot.stage()` / `.finish()` advance it manually.

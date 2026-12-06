@@ -6,13 +6,14 @@ General Purpose Editor
 An Android-style in-car operating system for the Frontier vehicle game, written in plain HTML, CSS and ES-module JavaScript, with WebGPU for rendering (it falls back to Canvas2D). There is no build step.
 
 ```bash
-python3 -m http.server 8000   # then open http://localhost:8000
+python3 tools/serve.py 8000   # no-cache static server; then open http://localhost:8000
 ```
 
-- **Shell:** launcher (full-width app grid plus a compact widget strip), selectable screen savers (Dashboard, Showroom, X-ray hologram, Sport cluster, Night clock — idle timeout or manual start), app drawer, app drawer, recents, notification shade, heads-up notifications, status bar and a nav bar with an HVAC/volume dock. Supports back, home, recents and gestures.
-- **Apps:** Game Center (matchmaking, lobby, playable mini-games), Play Store, Feed, Navigation, Car Configurator, Paint, Audio (engine/exhaust synth), Radio (team voice comms), Settings, Vehicle, Exchange (coin wallet & converter), Missions, plus Telemetry, Lap Timer, Pit Crew and Notes from the store.
-- **Economy:** PixelCoin / NitroCoin (live rates) convert into Credits and materials. Credits buy Play Store apps; paint jobs consume base coat, clear coat, effect pigment and chrome film; refuelling consumes race fuel. Races and missions pay out.
+- **Shell:** launcher (full-width app grid plus a compact widget strip), selectable screen savers (Dashboard, Showroom, X-ray hologram, Sport cluster, Night clock — idle timeout or manual start), brand boot animation, app drawer, recents, an Android-style Control Centre (room-style tile groups with counts, ↗ deep links, mint toggles, thermostat −/+, brightness/volume pills and a Messages feed with inline reply), heads-up notifications, status bar and a nav bar with an HVAC/volume dock. Supports back, home, recents and gestures.
+- **Apps:** Game Center (matchmaking, lobby, playable games including Glimmer Run, a side-scrolling platformer), Play Store, Feed, Navigation, Car Configurator, Paint, Audio (engine/exhaust synth), Radio (team voice comms), Settings, Vehicle, Exchange (coin wallet & converter), Missions, Messaging+ (Messenger-style three-column contacts & group chat with searchable contacts and messages), Nexus (a web-style browser whose `frontier://` pages are live lobbies and game sessions), plus Telemetry, Lap Timer, Pit Crew and Notes from the store.
+- **Economy:** PixelCoin / NitroCoin (live rates) convert into Credits and materials. Credits buy Play Store apps; paint jobs consume base coat, clear coat, effect pigment and chrome film; refuelling consumes race fuel. Races and missions pay out. Paint › Skins sells Fortnite-style car skins (RX Mobile Frame, Apex Predator, Golden Emperor …) and premium paints for PixelCoin/NitroCoin in a daily-rotating Item Shop.
 - **Vehicle:** the HMI loads the engine's ControlVehicle meshes (`assets/vehicle/*.face`, FCT1) for the x-ray wireframe, the paint top view and a shaded WebGPU 3D view (Paint › 3D preview, Showroom saver).
-- **Keyboard:** `Esc` back, `Home` home, `Space` push-to-talk (Radio).
+- **Keyboard:** `Esc` back, `Home` home, `Space` push-to-talk (Radio). Glimmer Run: ←/→ or A/D move, Space/↑/W jump & glide, X/J punch.
+- **QA hooks:** `?holdboot` freezes the boot animation; `window.FrontierOS`, `FrontierSaver`, `FrontierShade`, `FrontierBoot` are debug handles.
 
 See [docs/PORTING.md](docs/PORTING.md) for the C++ porting map.

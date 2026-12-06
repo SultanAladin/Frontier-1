@@ -262,4 +262,5 @@ export function breaker(host, api) {
   return { pause: () => (paused = true), resume: () => (paused = false), destroy: () => Loop.remove(rm), restart: () => { reset(); paused = false; } };
 }
 
-export const GAME_IMPL = { lanerush: laneRush, lightsout: lightsOut, fusion, breaker };
+import { glimmerRun } from './platformer.js';
+export const GAME_IMPL = { glimmer: glimmerRun, lanerush: laneRush, lightsout: lightsOut, fusion, breaker };
