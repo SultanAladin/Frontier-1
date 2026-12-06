@@ -52,6 +52,8 @@ export const Sound = {
   bus(name) { ensure(); return buses[name]; },
   noiseBuffer() { const c = ensure(); return c ? noise(c) : null; },
   tick() { blip('ui', 1800, 0.035, 'sine', 0.12); },
+  /** Park-distance-control chime (alerts bus) — repeated faster as obstacles get closer. */
+  park(cont = false) { blip('alerts', 1480, cont ? 0.22 : 0.07, 'sine', 0.16); },
   tap() { blip('ui', 900, 0.05, 'triangle', 0.18, -200); },
   open() { blip('ui', 520, 0.09, 'sine', 0.16, 380); },
   close() { blip('ui', 760, 0.09, 'sine', 0.14, -380); },

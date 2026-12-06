@@ -13,6 +13,8 @@ import { Comms } from '../services/comms.js';
 import { SolidView } from '../gfx/solid.js';
 import { CV } from '../gfx/controlvehicle.js';
 import { clockStr, tempStr } from './shell.js';
+import { Clusters, CLUSTERS } from '../services/clusters.js';
+import { ClusterGL, clusterReading } from '../gfx/clustergl.js';
 
 const dev = () => document.getElementById('device');
 const dateStr = (d = new Date()) => d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -49,10 +51,24 @@ export const SAVERS = [
     },
   },
   {
-    id: 'cluster', name: 'Sport cluster', desc: 'Red & white digital instrument cluster',
-    mount(root, S) {
+    id: 'cluster', name: 'Instrument cluster', desc: 'Your RPM cluster design (RPM Clusters app), live',
+    mount(root, S, open, opts = {}) {
       root.classList.add('ss-cluster');
       const cv = h('canvas'); root.append(cv);
+      // GPU path: the design chosen in RPM Clusters, with its bespoke start-up + calibration sweep.
+      const theme = Number.isInteger(opts.theme) ? opts.theme : Clusters.theme;
+      const slot = ClusterGL.slot(theme);
+      if (slot) {
+        root.classList.add('gpu');
+        cv.width = 1280; cv.height = 480; slot.boot();
+        const c = CLUSTERS[theme];
+        const foot = h('div.ss-cl-foot'); root.append(foot);
+        S.own(() => ClusterGL.release(slot));
+        let t = 0;
+        S.loop((dt) => { t += dt; slot.draw(clusterReading('live', t, dt, Vehicle, theme)); ClusterGL.present(slot); ClusterGL.blit(cv); });
+        S.every(1000, () => { foot.innerHTML = `<span class="num">${clockStr()}</span><i></i><span>${esc(c.title)}</span><i></i><span class="num">ODO ${Math.round(Vehicle.s.odo).toLocaleString()} km · ${tempStr(Vehicle.s.outside)}</span>`; });
+        return;
+      }
       let sweep = 0; const t0 = performance.now();
       S.loop(() => {
         const { w, h: H, ratio } = fitCanvas(cv); const g = cv.getContext('2d'); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.clearRect(0, 0, w, H);
@@ -138,13 +154,13 @@ export const Screensaver = {
     Match.on('readycheck', () => this.stop());
   },
   inhibit(k) { this.inhibitors.add(k); }, release(k) { this.inhibitors.delete(k); },
-  start(id) {
+  start(id, opts = {}) {
     if (this.active) this.stop(true);
     const def = SAVERS.find((s) => s.id === id) || this.current;
     OS.emit('closepanels');
     const root = h('div.saver'), S = scope();
     const open = (app) => { this.stop(); OS.launch(app); };
-    try { def.mount(root, S, open); } catch (e) { console.error(e); }
+    try { def.mount(root, S, open, opts); } catch (e) { console.error(e); }
     const hint = h('div.saver-hint', { html: `${icon('lock')} Tap anywhere to return` });
     root.append(hint);
     root.addEventListener('pointerdown', (e) => { if (!e.target.closest('.card')) { e.preventDefault(); e.stopPropagation(); this.stop(); } });

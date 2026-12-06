@@ -110,7 +110,8 @@ OS.register({
       sensors() {
         const radial = h('canvas.veh-radial'), gm = h('canvas.veh-gmeter');
         sensorsCanvas = { radial, gm };
-        return [card('Parking sensors', radial), card('G-meter', gm, h('div.dim', 'Live lateral / longitudinal acceleration'))];
+        return [card('Parking sensors', radial), card('G-meter', gm, h('div.dim', 'Live lateral / longitudinal acceleration')),
+          h('button.btn.primary', { style: 'grid-column:1/-1;justify-self:start', onclick: () => OS.launch('sensors') }, 'Open the Sensors app — radar, off-road, tyres, chassis & diagnostics')];
       },
     };
     let sensorsCanvas = null;

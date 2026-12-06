@@ -21,6 +21,8 @@ import { Wallet } from './services/wallet.js';
 import { Lighting } from './services/lighting.js';
 import { SolidView } from './gfx/solid.js';
 import { Themes } from './services/themes.js';
+import { Sensors } from './services/sensors.js';
+import { Clusters } from './services/clusters.js';
 
 // ---- apps (each module registers itself with the package manager) ----
 import './apps/settings.js';
@@ -41,6 +43,8 @@ import './apps/messaging.js';
 import './apps/lobbies.js';
 import './apps/lighting.js';
 import './apps/magazines.js';
+import './apps/clusters.js';
+import './apps/sensors.js';
 
 /* ---------------- display scaling (fixed 1920x1080 HMI panel) ---------------- */
 const device = document.getElementById('device');
@@ -68,7 +72,7 @@ buildShell(Launcher);
 Launcher.build();
 OS.home();
 Screensaver.init();
-OS.debug = { Shade, Launcher, Screensaver, Games, Wallet, Lighting, Themes, Settings }; // console / test hooks
+OS.debug = { Shade, Launcher, Screensaver, Games, Wallet, Lighting, Themes, Settings, Sensors, Clusters }; // console / test hooks
 window.FrontierSaver = Screensaver; // debug handle
 window.FrontierShade = Shade; // debug handle
 

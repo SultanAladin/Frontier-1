@@ -172,3 +172,35 @@ Port this to a miniaudio node graph, or to FMOD/Wwise with RPM, throttle and spe
 - Right tabs: **Overview** (the selected coin: large balance, ≈ value, a single "1 PXC = ¢128" line and Buy/Swap/Send), **Materials** (refuel card plus a material card for each item: balance and quick-buy chips) and **Activity** (All / Received / Spent).
 - Removed: the rates board (sell/buy tables, cross rate, stats strip), the Currencies/Materials switch, the fixed-rate pill and net-worth line, and the per-unit rate on every row. The swap footer shows only the new balance (plus the fee when there is one).
 - Intents are unchanged. `{tab:'markets'}` now maps to Overview.
+
+
+## 9. Round 9 changes (v1.7.0): merged from unassignedinbox/Frontier
+
+### RPM cluster engine (vendored)
+- `js/vendor/cluster/` holds six files copied unchanged from the other repo's cluster Workbench: `InstrumentClusterEncoder`, `ModularGaugeComponents`, `ReusableClusterWidgets`, `InstrumentPrimitiveShaders`, `ProceduralTypefaceBuilder` and `ClusterLayerAnalyzer` (which holds the `ClusterPageCatalogue` of 5 designs). They already mirror C++ classes of the same names, so the port is a 1:1 swap.
+- Call chain each frame: `encoder.encodeSurface(buf, typeface, reading, cfg)` → a 1280×480 RGBA surface → uploaded as a texture.
+- Start-up: `beginBootSequence()` (4 s), `skipBootSequence()` and `isBootActive()`.
+
+### ClusterGL (`js/gfx/clustergl.js`)
+- One shared WebGL2 context (`ClusterGL`), rendered offscreen and blitted to 2D canvases with `blit(dst, cover)`.
+- `slot(theme)` returns a render target with `setTheme(t, boot)`, `boot()` and `draw(reading)`. `release(slot)` frees it.
+- `present(a, b, p, seam)` composites slot A, or blends A→B with the **transition material**. That material is a port of `DynamicMaskSeam.slang` preset 3: a hexagonal cell wipe with a glowing seam tinted per design (`META[i].seam`). On native, use the original Slang shader.
+- `clusterReading(mode, t, dt, Vehicle, theme)` builds the reading struct (speed, RPM, gear, fuel, coolant, G-forces). Modes: `live` (follows Vehicle), `sweep` (demo needle sweep) and `idle`.
+
+### Clusters service + app (`js/services/clusters.js`, `js/apps/clusters.js`)
+- `CLUSTERS[i]` = engine catalogue entry + `{price, asset, accent, seam, tags, rpm, vibe}`. Wallet item id is `cluster:<slug>`.
+- Persistent key `cluster.theme` (stored as `frontier.cluster.theme`). Falls back to 0 if the design is no longer owned.
+- API: `owns(t)`, `buy(t)` (uses `Wallet.purchase` with the design's own coin), `select(t)`. Events: `change`, `select`, `owned`.
+- App layout: live hero preview (Live/Sweep/Idle, Start-up replay), info panel (Buy → "Use it now?", Use, "As screensaver") and a gallery of 5 live thumbnails. Switching designs runs the transition material.
+- The "Instrument cluster" screensaver renders the selected design through the same GPU path (`Screensaver.start('cluster', {theme})`).
+
+### Sensors (`js/services/sensors.js`, `js/apps/sensorkit.js`, `js/apps/sensors.js`, `js/apps/sensors2.js`)
+- **SensorHub** (`Sensors`) is a single simulation/state object. On native it becomes the bridge to the CAN/sensor bus.
+  - `INVENTORY` is the sensor list: 12 ultrasonic, 5 radar (77 GHz FLR + 4 corners), 5 cameras, 4 TPMS, plus IMU, GNSS, barometer and weather.
+  - Scenarios: `garage`, `city`, `trail` and `highway`. They only drive the simulation, and the live vehicle overrides speed while you drive.
+  - Live fields: `us[12]` (cm), `targets[]` (x/y metres, Δv, TTC, source radar), `bsdL/R`, `rcta`, `aeb`, pitch/roll/heading/yaw rate/drift, `alt` and `altHist`, `env` and `torque`.
+  - `health(id)` gives `{s: ok|warn|off|info, note}`. `summary` gives counts plus `pass`. `startScan()` runs a 6 s self-test (`scan`, `scandone`).
+  - Prefs (stored as `sensors`): beep, autoPark, sens near/normal/far, bsd, rcta, fcw, units psi/kpa/bar. Chassis: diffF/C/R, rws auto/on/off, crab.
+- `sensorkit.js` holds the shared SVG helpers: `carTop()` (200×440 nose-up car, x-ray mode, per-tyre colours), `sector`/`arc`, `DEFS` (glow filters, hatch) and `card`/`stat`. App modules import from it, never from each other, which avoids circular imports.
+- Sections (left rail with live status and an alert dot): **Park Assist** (12 sensors, 4 distance bands, nearest-obstacle readout, chime that speeds up), **Radar** (perspective lane view with FOV fans, tracked objects, BSD/RCTA/AEB/lead vehicle), **Off-road** (steer arc with cm rings and obstacle hatching, roll/pitch inclinometers, compass tape, G-meter/drift, altitude tape, GNSS), **Tyres** (tap a tyre; targets with Road/Track/Trail presets; written to `Vehicle.config.tires.pressure`), **Chassis** (locking diffs ≤ 40 km/h, rear-wheel steering, crab walk ≤ 20 km/h, axle torque octagon, hood/tailgate when stopped), **Environment** (barometric altitude ribbon, weather/air sensors with sparklines), **Diagnostics** (scan beam over the x-ray car, per-sensor list).
+- Intents: `OS.launch('sensors', {section})`. Vehicle › Sensors links here.
