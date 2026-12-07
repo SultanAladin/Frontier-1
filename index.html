@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Frontier — Living Forest</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #0a0a08;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  #fade {
+    position: fixed;
+    inset: 0;
+    background: #080806;
+    pointer-events: none;
+    transition: opacity 1.6s ease;
+    z-index: 10;
+  }
+  #fade.hidden { opacity: 0; }
+  #err {
+    position: fixed;
+    left: 14px;
+    bottom: 14px;
+    max-width: 70vw;
+    color: #ff9a8a;
+    font: 12px/1.5 ui-monospace, monospace;
+    white-space: pre-wrap;
+    display: none;
+    z-index: 20;
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="fade"></div>
+<div id="err"></div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js",
+    "three/addons/": "./vendor/three/addons/",
+    "cannon-es": "./vendor/cannon/cannon-es.js"
+  }
+}
+</script>
+<script type="module">
+  import('./src/main.js').catch((e) => {
+    console.error(e);
+    const el = document.getElementById('err');
+    if (el) {
+      el.style.display = 'block';
+      el.textContent = 'Failed to start: ' + (e && e.message ? e.message : e);
+    }
+  });
+</script>
+</body>
+</html>
