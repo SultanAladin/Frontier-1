@@ -38,6 +38,7 @@ import './apps/messaging.js';
 import './apps/lobbies.js';
 import './apps/clusters.js';
 import './apps/sensors.js';
+import './apps/lighting.js';
 
 /* ---------------- display scaling (fixed 1920x1080 HMI panel) ---------------- */
 const device = document.getElementById('device');
@@ -63,6 +64,8 @@ adoptControlVehicle();
 /* ---------------- shell ---------------- */
 // v1.8.3: the orange accent is retired — profiles still on the old default move to neutral
 if (String(Settings.get('display.accent')).toLowerCase() === '#ff6a1a') Settings.set('display.accent', '#e8eaed');
+// v1.9: Lighting is back as a real-vehicle-lights app — install it once on profiles that had it removed
+if (!Store.get('lighting.app.v19')) { Store.set('lighting.app.v19', true); if (!OS.isInstalled('lighting')) OS.install('lighting'); }
 buildShell(Launcher);
 Launcher.build();
 OS.home();

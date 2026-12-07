@@ -229,3 +229,20 @@ Port this to a miniaudio node graph, or to FMOD/Wwise with RPM, throttle and spe
 - Migration: on boot, a stored `display.accent` of `#ff6a1a` is rewritten to `#e8eaed`.
 - Sensors › Chassis active highlights (locked diffs, steered rear wheels, crab walk, hood/tailgate) follow the accent.
 - Warning colours (park-assist proximity, `.sn-stat.warn`), game art, paints, app icon art and the Ember GT theme pack keep their own colours.
+
+## Lighting app (v1.9.0)
+Real vehicle lights in a smart-lamp layout: hero fixture · rotary knob · four round buttons (Auto, Interior, Exterior, Headlights).
+- **Headlights**: vector headlamp unit — projector low beam with cut-off shield, high beam as reflector + LED chip or a
+  2×7 Matrix LED array (Auto high beam masks the segments that would dazzle oncoming cars), LED light-guide DRL,
+  sequential amber indicator, front fog lamp in the bumper. The knob is the dashboard light switch with 4 detents
+  `HEAD_MODES = off · auto · park · low`.
+- **Exterior**: rear view — full-width LED light bar, tail units (C-shaped light guide, reverse lamp, sequential
+  indicators), third brake light, plate lamp, underglow on the ground. Brake/reverse are 3 s tests. Knob = `extLevel`.
+- **Interior**: our car's x-ray top view (cartop.js) rotated nose-right with RGB LED strips per zone, starlight roof,
+  dome and reading lamps. Knob = ambient brightness; effects animate per frame via `Lighting.fxLevel`.
+- Service (services/lighting.js) gained `headMode`, `highReq`, `autoHigh`, `auto`, `hazard`, `extLevel`, `dome`,
+  `reading`, `head()` (what the switch actually lights; AUTO uses `isDark()`, 18:00–07:00) and `derive()`, which keeps
+  `ext.low/high/indicator.on` in step so `emissive()` and the 3D car follow.
+- Page glow: `.lx-glow` radial gradient tinted `--g` = colour of what is lit, opacity = its intensity.
+- C++: LightingScreen; hero = vector scene + bloom pass; Knob = RotaryControl(detents).
+- Migration: `lighting.app.v19` installs the app once on profiles where it was removed in v1.8.1.

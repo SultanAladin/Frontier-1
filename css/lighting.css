@@ -1,0 +1,99 @@
+/* Lighting app (v1.9) — smart-lamp look: dark room, one glowing fixture, rotary knob, round buttons.
+   The page glow (.lx-glow) takes the colour/strength of whatever is lit. 1920 × 948 app area. */
+.lx { position: relative; height: 100%; overflow: hidden; color: #f2f2f4; background: #0a0a0b; display: flex; flex-direction: column; }
+.lx-glow { position: absolute; inset: 0; pointer-events: none; transition: opacity .6s ease;
+  background:
+    radial-gradient(900px 520px at 50% 34%, rgba(var(--g, 255,255,255), .34), transparent 70%),
+    linear-gradient(180deg, rgba(var(--g, 255,255,255), .10), transparent 55%, rgba(0,0,0,.35)); }
+.lx-top, .lx-body { position: relative; z-index: 1; }
+
+.lx-top { flex: none; height: 92px; display: grid; grid-template-columns: 92px 1fr 92px; align-items: center; padding: 0 30px; }
+.lx-title { text-align: center; font-size: 1.35em; font-weight: 600; letter-spacing: .02em; }
+.lx-ib { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; color: #d8d8dc; background: transparent; border: 0; }
+.lx-ib svg { width: 30px; height: 30px; }
+.lx-ib:active { background: rgba(255,255,255,.08); }
+
+.lx-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 420px minmax(0, 1fr) 420px; gap: 36px; padding: 0 44px 28px; }
+
+/* centre column: fixture, status, knob, round buttons */
+.lx-center { min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.lx-hero { width: 100%; max-width: 880px; height: 396px; flex: none; display: grid; place-items: center; }
+.lx-svg { width: 100%; height: 100%; overflow: visible; }
+.lx-etch { font: 600 13px var(--font, sans-serif); letter-spacing: .32em; fill: #4a4d55; }
+.lx-plate { font: 700 17px var(--font, sans-serif); letter-spacing: .12em; fill: #1d1f24; }
+.lx-state { margin-top: 4px; height: 26px; font-size: .78em; letter-spacing: .26em; color: rgba(255,255,255,.62); text-transform: uppercase; white-space: nowrap; }
+.lx-kw { display: flex; flex-direction: column; align-items: center; margin-top: 2px; }
+.lx-knob { width: 240px; height: 240px; touch-action: none; cursor: grab; filter: drop-shadow(0 18px 30px rgba(0,0,0,.45)); }
+.lx-knob svg { width: 100%; height: 100%; overflow: visible; }
+.lx-kl { font: 700 17px var(--font, sans-serif); letter-spacing: .08em; fill: #5d5f66; color: #5d5f66; }
+.lx-kl.on { fill: #f2f2f4; color: #f2f2f4; }
+.lx-kval { margin-top: -10px; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.lx-kval b { font-size: 1.25em; font-weight: 600; letter-spacing: .06em; }
+.lx-kval b small { font-size: .6em; margin-left: 2px; color: #a3a6ad; }
+.lx-kval span { font-size: .72em; color: #8b8e96; letter-spacing: .14em; text-transform: uppercase; }
+
+.lx-modes { margin-top: auto; display: flex; gap: 64px; }
+.lx-mw { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lx-mw span { font-size: .72em; color: #7d8088; letter-spacing: .06em; }
+.lx-mb { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: #9a9ca3; border: 1px solid rgba(255,255,255,.06);
+  background: radial-gradient(circle at 50% 30%, #2a2a2f, #151518 72%); box-shadow: 0 10px 22px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06); transition: color .2s, box-shadow .25s; }
+.lx-mb svg { width: 30px; height: 30px; }
+.lx-mb.on { color: #fff; box-shadow: 0 10px 22px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.1), 0 0 0 2px rgba(255,255,255,.75); }
+.lx-mw:has(.lx-mb.on) span, .lx-mw:has(.lx-mb.tog) span { color: #e8e8ea; }
+.lx-mb.tog { color: #fff; box-shadow: 0 10px 22px rgba(0,0,0,.5), inset 0 0 18px rgba(255,255,255,.14), 0 0 22px -4px rgba(255,255,255,.6); }
+
+/* side panels */
+.lx-side { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 28px; overflow: auto; scrollbar-width: none;
+  background: rgba(18,18,20,.72); border: 1px solid rgba(255,255,255,.05); backdrop-filter: blur(14px); }
+.lx-side::-webkit-scrollbar { display: none; }
+.lx-sh { font-size: .72em; letter-spacing: .22em; text-transform: uppercase; color: #7d8088; padding: 4px 6px 6px; }
+.lx-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) 12px; align-items: center; gap: 14px; padding: 7px 10px 7px 6px; border-radius: 20px; border: 1px solid transparent; cursor: pointer; }
+.lx-row.sel { background: rgba(255,255,255,.045); border-color: rgba(255,255,255,.07); }
+.lx-rt { min-width: 0; display: flex; flex-direction: column; }
+.lx-rt b { font-weight: 600; font-size: .98em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lx-rt span { font-size: .78em; color: #8b8e96; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lx-rb { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; color: #8a8c93; border: 1px solid rgba(255,255,255,.06);
+  background: radial-gradient(circle at 50% 30%, #2a2a2f, #141417 72%); box-shadow: 0 6px 14px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05); transition: color .2s, box-shadow .25s; }
+.lx-rb svg { width: 26px; height: 26px; }
+.lx-rb.on { color: var(--c); box-shadow: 0 6px 14px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08), 0 0 18px -2px var(--c); }
+.lx-dot { width: 10px; height: 10px; border-radius: 50%; background: #2a2b30; }
+.lx-dot.on { background: var(--c); box-shadow: 0 0 10px var(--c); }
+
+.lx-right { gap: 14px; }
+.lx-ph { display: flex; flex-direction: column; padding: 4px 6px 2px; }
+.lx-ph b { font-size: 1.3em; font-weight: 600; }
+.lx-ph span { font-size: .8em; color: #8b8e96; }
+.lx-sec { display: flex; flex-direction: column; gap: 10px; }
+.lx-sws { display: flex; flex-wrap: wrap; gap: 14px; padding: 0 6px; }
+.lx-swc { width: 46px; height: 46px; border-radius: 50%; background: var(--c); border: 3px solid #121214; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 0 14px -4px var(--c); }
+.lx-swc.on { box-shadow: 0 0 0 2.5px #f2f2f4, 0 0 22px -2px var(--c); }
+.lx-cn { font-size: .8em; color: #a3a6ad; padding: 0 6px; }
+.lx-chips { display: flex; flex-wrap: wrap; gap: 10px; padding: 0 4px; }
+.lx-chip { height: 46px; padding: 0 18px; border-radius: 23px; display: inline-flex; align-items: center; gap: 8px; color: #c9cbd0; font-size: .86em;
+  background: #1a1a1d; border: 1px solid rgba(255,255,255,.07); }
+.lx-chip svg { width: 18px; height: 18px; opacity: .7; }
+.lx-chip small { color: #8b8e96; font-size: .85em; }
+.lx-chip.on { background: #f2f2f4; color: #111; border-color: transparent; }
+.lx-chip.lock { color: #8b8e96; }
+.lx-note { font-size: .84em; line-height: 1.45; color: #9a9ca3; padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.05); }
+.lx-right .btn { align-self: flex-start; display: inline-flex; gap: 10px; align-items: center; }
+.lx-right .btn svg { width: 22px; height: 22px; }
+.lx-scenes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 4px; }
+.lx-scene { min-width: 0; height: 56px; padding: 0 12px; border-radius: 16px; display: flex; align-items: center; gap: 10px; color: #c9cbd0; font-size: .8em; text-align: left;
+  background: #1a1a1d; border: 1px solid rgba(255,255,255,.06); }
+.lx-scene i { width: 22px; height: 22px; border-radius: 50%; flex: none; }
+.lx-scene span { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.lx-scene b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lx-scene small { display: inline-flex; align-items: center; gap: 3px; color: #8b8e96; }
+.lx-scene small svg { width: 13px; height: 13px; }
+.lx-scene.on { border-color: rgba(255,255,255,.7); color: #fff; }
+
+/* animated light: sequential indicators, starlight, welcome sweep */
+.lx-hero .lx-seq { opacity: .14; }
+.lx-hero.lx-hz .lx-seq { animation: lxSeq .9s linear infinite; }
+@keyframes lxSeq { 0% { opacity: .14; } 6%, 52% { opacity: 1; } 60%, 100% { opacity: .14; } }
+.lx-star { animation: lxStar 3.2s ease-in-out infinite; }
+@keyframes lxStar { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+.lx-hero .lx-swp { opacity: 0; }
+.lx-hero.lx-sweep .lx-swp { animation: lxSweep 2s cubic-bezier(.5,0,.3,1); }
+@keyframes lxSweep { 0% { opacity: 1; transform: translateX(0); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(1120px); } }
