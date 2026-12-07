@@ -443,7 +443,9 @@ export class GL3D {
     const W = Math.max(1, Math.round(f.w * f.ratio)), H = Math.max(1, Math.round(f.h * f.ratio));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
     this.cssW = f.w; this.cssH = f.h;
-    const P = M4.persp(f.fov, f.w / f.h, f.near, f.far), V = M4.lookAt(f.eye, f.target), VP = M4.mul(P, V); this.VP = VP; this.V = V;
+    const P = M4.persp(f.fov, f.w / f.h, f.near, f.far), V = M4.lookAt(f.eye, f.target);
+    if (f.shiftX) P[8] = -f.shiftX; if (f.shiftY) P[9] = -f.shiftY;   // off-centre lens (frame the subject away from the middle)
+    const VP = M4.mul(P, V); this.VP = VP; this.V = V;
     // ---- shadow pass
     const res = f.shadow?.res || 0; this.ensureShadow(res);
     let LVP = M4.I();

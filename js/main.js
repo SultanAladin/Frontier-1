@@ -70,7 +70,7 @@ buildShell(Launcher);
 Launcher.build();
 OS.home();
 Screensaver.init();
-OS.debug = { Shade, Launcher, Screensaver, Games, Wallet, Lighting, Themes, Settings, Sensors, Clusters }; // console / test hooks
+OS.debug = { Shade, Launcher, Screensaver, Games, Wallet, Lighting, Themes, Settings, Sensors, Clusters, CV }; // console / test hooks
 window.FrontierSaver = Screensaver; // debug handle
 window.FrontierShade = Shade; // debug handle
 

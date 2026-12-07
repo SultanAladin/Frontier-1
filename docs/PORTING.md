@@ -244,5 +244,23 @@ Real vehicle lights in a smart-lamp layout: hero fixture · rotary knob · four 
   `reading`, `head()` (what the switch actually lights; AUTO uses `isDark()`, 18:00–07:00) and `derive()`, which keeps
   `ext.low/high/indicator.on` in step so `emissive()` and the 3D car follow.
 - Page glow: `.lx-glow` radial gradient tinted `--g` = colour of what is lit, opacity = its intensity.
-- C++: LightingScreen; hero = vector scene + bloom pass; Knob = RotaryControl(detents).
+- C++: LightingScreen; hero = LightStage scene (engine renderer + bloom); Knob = RotaryControl(detents).
 - Migration: `lighting.app.v19` installs the app once on profiles where it was removed in v1.8.1.
+
+## Lighting 3D stage (v1.10.0)
+
+The SVG lamp illustrations were replaced with real meshes (`js/gfx/lightstage.js`, rendered with GL3D / WebGL2).
+- **Vehicle:** `CV.tris` (the ControlVehicle mesh) in the owner's paint, grouped by slot into body, canopy, glass,
+  headlamp glass and tail glass. Normals are flipped outward, away from the body/wheel centres.
+- **Placement:** ray casts against the body triangles (`face(x, y, front)` gives the front/rear face z; `top(x, z)` gives
+  the roof y) put every fixture on the real surface, oriented along the local face normal.
+- **Fixtures** (Geo primitives, one mesh per lamp function, toggled and tinted per frame from `Lighting.s`):
+  - front: projector lens, chrome torus bezels, a Matrix 2×5 cell module (`hiMask` = the cells masked by auto high beam)
+    or a reflector and chip, a DRL `Geo.tube`, indicator cells `ind0..5` (shared front and rear, sequential), fog lamps;
+  - rear: light bar tube, C-shaped tail guides, brake panels, reverse lamps, third brake light, plate, underglow tubes;
+  - cabin: floor, seats, dash, console, door cards, wheel, and zone LED tubes `z_<zone>`, a dome lamp, reading lamps and
+    star points from roof ray casts. The canopy fades to alpha 0.12 in the Interior pose.
+- **Light:** additive cone meshes (vertex-colour falloff) and ground discs, plus glow billboards (particles) as cheap
+  bloom. In C++, use spot lights with volumetrics and a bloom pass.
+- **Camera:** poses `head` / `ext` / `int` with exponential easing, drag-to-orbit offsets, and an off-centre lens
+  (`shiftY`, new optional `GL3D.render` field) that frames the car in the hero area above the knob while the canvas fills the app.

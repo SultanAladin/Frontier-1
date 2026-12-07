@@ -1,26 +1,24 @@
-// Lighting — the car's real lights, in the calm style of a smart-lamp app: one glowing fixture in the
-// middle, a rotary knob under it and four round buttons along the bottom.
-//   Headlights  a real headlamp unit: projector low beam with cut-off shield, LED / Matrix LED high
-//               beam (glare-free segments when Auto high beam is on), LED light-guide DRL, sequential
-//               indicator and front fog. The knob IS the dashboard light switch: 0 · AUTO · parking ·
-//               low beam.
-//   Exterior    the rear: full-width LED light bar, tail units with brake / reverse / sequential
-//               indicators, third brake light, plate lamp and LED underglow. Knob = exterior LED
-//               intensity.
-//   Interior    our car from above (x-ray) with the RGB LED ambient strips (dash, doors, footwells,
-//               console, starlight roof, seat backs), dome and reading lamps. Knob = brightness.
+// Lighting — the car's real lights, in the calm style of a smart-lamp app: the lit car in the middle,
+// a rotary knob under it and four round buttons along the bottom. The car is a live 3D scene
+// (gfx/lightstage.js): our vehicle mesh with 3D lamp hardware, light cones and ground pools.
+//   Headlights  front three-quarter: projector low beam, LED / Matrix LED high beam (glare-free cells
+//               when Auto high beam is on), LED light-guide DRL, sequential indicators, fog lamps.
+//               The knob IS the dashboard light switch: 0 · AUTO · parking · low beam.
+//   Exterior    rear three-quarter: LED light bar, tail light guides, brake / reverse test, sequential
+//               indicators, third brake light, plate lamp, LED underglow. Knob = exterior LED intensity.
+//   Interior    looking down through the glass: RGB LED strips (dash, doors, footwells, console, seat
+//               backs), starlight roof, dome and reading lamps. Knob = ambient brightness.
 // The page background takes the colour and strength of whatever is lit, like light spilling into a
 // dark room. All state lives in services/lighting.js (the 3D car follows it via SolidView emissive).
-// C++ port: LightingScreen — hero = vector scene + bloom pass, Knob = RotaryControl with detents.
+// C++ port: LightingScreen — hero = LightStage (engine renderer + bloom), Knob = RotaryControl.
 import { OS } from '../core/os.js';
-import { h, clamp, hexToRgb, Loop } from '../core/util.js';
+import { h, clamp, hexToRgb } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { toast, dialog, contextMenu } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
 import { Wallet } from '../services/wallet.js';
 import { Lighting, ZONES, EFFECTS, SETS, TECH, LAMPS, INT_COLORS, HEAD_MODES } from '../services/lighting.js';
-import { carTop } from './sensorkit.js';
-import { TOP, ensureTop } from '../gfx/cartop.js';
+import { LightStage } from '../gfx/lightstage.js';
 
 /* ------------------------------- glyphs (ISO 2575-style telltales) ------------------------------- */
 const sv = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -126,193 +124,21 @@ function Knob({ detents = null, onInput, onChange }) {
   };
 }
 
-/* ------------------------------------------ heroes ------------------------------------------- */
-const BLOOM = `<filter id="lxB1" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="16"/></filter>
-  <filter id="lxB2" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5"/></filter>
-  <filter id="lxB3" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="34"/></filter>`;
-
-/** Front headlamp unit (left-hand lamp seen from ahead; the outer edge is on the right). */
-function heroHead() {
-  const S = Lighting.s, e = S.ext, hd = Lighting.head();
-  const lowC = e.low.color, highC = e.high.color, drlC = e.drl.color, fogC = e.fog.color, indC = e.indicator.color;
-  const lowI = hd.low ? Math.min(1, 0.8 * TECH[e.low.tech].k) : 0, highI = hd.high ? 1 : 0, drlI = hd.drl, fogI = e.fog.on && S.headMode !== 'off' ? 1 : 0;
-  const tech = e.high.tech, matrix = tech === 'matrix' || tech === 'laser';
-  // high beam module: Matrix LED = 2×7 individually switched segments; masked ones = oncoming car
-  let hi = '';
-  if (matrix) {
-    const mask = highI && S.autoHigh ? new Set([3, 4, 10, 11]) : new Set();
-    for (let r = 0; r < 2; r++) for (let c = 0; c < 7; c++) {
-      const i = r * 7 + c, x = 432 + c * 30, y = 196 + r * 30, on = highI && !mask.has(i);
-      hi += `<rect x="${x}" y="${y}" width="22" height="22" rx="4" fill="${on ? highC : '#16181c'}" stroke="${on ? '#ffffff' : '#2a2d33'}" stroke-opacity="${on ? 0.7 : 1}" stroke-width="1.2"/>`;
-      if (on) hi += `<rect x="${x + 6}" y="${y + 6}" width="10" height="10" rx="2" fill="#ffffff"/>`;
-    }
-    if (tech === 'laser') hi += `<circle cx="537" cy="222" r="9" fill="${highI ? '#7fb2ff' : '#141a26'}" stroke="#2f4f86" stroke-width="2"/>`;
-  } else {
-    hi = `<ellipse cx="537" cy="222" rx="104" ry="38" fill="url(#lxRefl)" stroke="#2c2f35" stroke-width="2"/>
-      <ellipse cx="537" cy="222" rx="70" ry="25" fill="none" stroke="#ffffff" stroke-opacity=".07" stroke-width="2"/>
-      <ellipse cx="537" cy="222" rx="38" ry="13" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="2"/>
-      <rect x="523" y="214" width="28" height="16" rx="4" fill="${highI ? '#ffffff' : '#1d2025'}" stroke="${highI ? highC : '#33363c'}" stroke-width="2"/>`;
-  }
-  const seg = Array.from({ length: 10 }, (_, i) => `<rect class="lx-seq" style="animation-delay:${(i * 0.045).toFixed(3)}s" x="${222 + i * 44}" y="300" width="36" height="8" rx="4" fill="${S.hazard ? indC : '#24211c'}"/>`).join('');
-  const segGlow = S.hazard ? `<rect class="lx-seq" x="222" y="296" width="432" height="16" rx="8" fill="${indC}" filter="url(#lxB2)" opacity=".8"/>` : '';
-  const techLbl = { halogen: 'HALOGEN', xenon: 'XENON HID', led: 'LED', matrix: 'MATRIX LED', laser: 'LASER LIGHT' }[tech] || 'LED';
-  const DRL = 'M132 170C250 130 560 112 756 136C770 178 744 252 690 290';
-  return `<svg viewBox="0 0 860 420" class="lx-svg">
-    <defs>${BLOOM}
-      <linearGradient id="lxHous" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d1e22"/><stop offset="1" stop-color="#0a0a0c"/></linearGradient>
-      <linearGradient id="lxChrome" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a8e96"/><stop offset=".45" stop-color="#2b2d31"/><stop offset="1" stop-color="#5e6168"/></linearGradient>
-      <linearGradient id="lxGlass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".13"/><stop offset=".35" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
-      <radialGradient id="lxLens" cx="42%" cy="40%" r="62%">${lowI
-        ? `<stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="${lowC}"/><stop offset="1" stop-color="${lowC}" stop-opacity=".55"/>`
-        : '<stop offset="0" stop-color="#2c3036"/><stop offset=".7" stop-color="#121418"/><stop offset="1" stop-color="#08090b"/>'}</radialGradient>
-      <radialGradient id="lxRefl" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="${highI ? highC : '#2a2d33'}" stop-opacity="${highI ? 0.9 : 1}"/><stop offset="1" stop-color="#0d0e11"/></radialGradient>
-      <radialGradient id="lxHalo" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="${lowC}" stop-opacity=".55"/><stop offset="1" stop-color="${lowC}" stop-opacity="0"/></radialGradient>
-    </defs>
-    <ellipse cx="300" cy="222" rx="300" ry="150" fill="url(#lxHalo)" opacity="${(lowI * 0.9 + highI * 0.3).toFixed(2)}"/>
-    <path d="M90 150C170 100 560 78 770 112C790 116 800 132 796 150C780 240 720 300 640 318L190 326C130 326 92 290 84 230C80 200 80 168 90 150Z" fill="url(#lxHous)" stroke="url(#lxChrome)" stroke-width="3"/>
-    <path d="M110 160C190 120 560 100 760 128C772 132 778 142 776 154C760 232 708 288 636 304L196 310C146 310 112 280 104 230C101 205 102 175 110 160Z" fill="none" stroke="#ffffff" stroke-opacity=".05" stroke-width="1.5"/>
-    <path d="${DRL}" fill="none" stroke="${drlI ? drlC : '#2c2e33'}" stroke-width="10" stroke-linecap="round"/>
-    ${drlI ? `<path d="${DRL}" fill="none" stroke="${drlC}" stroke-width="28" stroke-linecap="round" opacity="${(0.65 * drlI).toFixed(2)}" filter="url(#lxB1)"/><path d="${DRL}" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="${(0.85 * drlI).toFixed(2)}"/>` : ''}
-    <circle cx="285" cy="222" r="64" fill="#0b0c0e" stroke="url(#lxChrome)" stroke-width="7"/>
-    ${lowI ? `<circle cx="285" cy="222" r="70" fill="${lowC}" opacity=".7" filter="url(#lxB1)"/>` : ''}
-    <circle cx="285" cy="222" r="50" fill="url(#lxLens)"/>
-    <path d="M238 229H282L291 221H332" fill="none" stroke="#000" stroke-opacity="${lowI ? 0.22 : 0.5}" stroke-width="2"/>
-    <ellipse cx="268" cy="203" rx="20" ry="11" fill="#ffffff" opacity="${lowI ? 0.55 : 0.12}" transform="rotate(-25 268 203)"/>
-    <rect x="418" y="182" width="238" height="80" rx="24" fill="#0c0d10" stroke="url(#lxChrome)" stroke-width="3"/>
-    ${highI ? `<rect x="418" y="182" width="238" height="80" rx="24" fill="${highC}" opacity=".75" filter="url(#lxB1)"/>` : ''}
-    ${hi}
-    ${highI ? `<ellipse cx="537" cy="222" rx="360" ry="4" fill="#ffffff" opacity=".55" filter="url(#lxB2)"/>` : ''}
-    ${segGlow}${seg}
-    <path d="M160 132L262 118L196 332L122 320Z" fill="#ffffff" opacity=".028"/>
-    <path d="M90 150C170 100 560 78 770 112C790 116 800 132 796 150C780 240 720 300 640 318L190 326C130 326 92 290 84 230C80 200 80 168 90 150Z" fill="url(#lxGlass)"/>
-    <text x="700" y="380" text-anchor="end" class="lx-etch">${techLbl}</text>
-    <rect x="196" y="352" width="190" height="48" rx="24" fill="#0b0c0e" stroke="#25272c" stroke-width="2"/>
-    ${fogI ? `<circle cx="291" cy="376" r="30" fill="${fogC}" opacity=".8" filter="url(#lxB1)"/>` : ''}
-    <circle cx="291" cy="376" r="17" fill="${fogI ? fogC : '#16181c'}" stroke="${fogI ? '#ffffff' : '#2c2f35'}" stroke-width="2"/>
-    ${fogI ? '<circle cx="291" cy="376" r="7" fill="#ffffff"/>' : ''}
-    <path d="M222 376h34M326 376h34" stroke="#25272c" stroke-width="3" stroke-linecap="round"/>
-  </svg>`;
-}
-
-/** Rear of the car: LED light bar, tail units, third brake light, plate lamp, underglow. */
-function heroTail(test) {
-  const S = Lighting.s, e = S.ext, hd = Lighting.head(), lvl = 0.35 + 0.65 * (S.extLevel ?? 0.8);
-  const bC = e.brake.color, uC = e.under.color, iC = e.indicator.color, rC = e.reverse.color;
-  const pos = hd.park ? lvl : 0, brk = !!test.brake, rev = !!test.reverse, und = e.under.on ? lvl : 0;
-  const unitI = brk ? 1 : pos * 0.55;
-  const UNIT = 'M78 150L300 146C306 146 308 152 304 158L290 196C288 200 284 202 278 202L96 206C84 206 76 198 76 188Z';
-  const GUIDE = 'M300 153L104 157C94 157 89 162 89 170L89 188';
-  const unit = (mir) => {
-    const seq = Array.from({ length: 6 }, (_, i) => `<rect class="lx-seq" style="animation-delay:${(i * 0.06).toFixed(2)}s" x="${222 - i * 24}" y="190" width="18" height="6" rx="3" fill="${S.hazard ? iC : '#211d18'}"/>`).join('');
-    return `<g${mir ? ' transform="translate(860 0) scale(-1 1)"' : ''}>
-      ${unitI ? `<path d="${UNIT}" fill="${bC}" opacity="${(0.85 * unitI).toFixed(2)}" filter="url(#lxB1)"/>` : ''}
-      <path d="${UNIT}" fill="${unitI ? bC : '#1a0b0d'}" fill-opacity="${unitI ? (0.25 + 0.75 * unitI).toFixed(2) : 1}" stroke="#2c2e33" stroke-width="2"/>
-      <path d="${GUIDE}" fill="none" stroke="${pos || brk ? bC : '#3a1a1e'}" stroke-width="6" stroke-linecap="round"/>
-      ${pos || brk ? `<path d="${GUIDE}" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="${brk ? 0.9 : (0.5 * lvl).toFixed(2)}"/><path d="${GUIDE}" fill="none" stroke="${bC}" stroke-width="18" stroke-linecap="round" opacity=".6" filter="url(#lxB2)"/>` : ''}
-      ${rev ? `<rect x="236" y="166" width="50" height="18" rx="5" fill="${rC}" opacity=".9" filter="url(#lxB2)"/>` : ''}
-      <rect x="240" y="168" width="42" height="14" rx="4" fill="${rev ? rC : '#1b1c1f'}" stroke="${rev ? '#ffffff' : '#2b2d31'}" stroke-width="1.5"/>
-      ${S.hazard ? `<rect class="lx-seq" x="96" y="186" width="150" height="14" rx="7" fill="${iC}" filter="url(#lxB2)"/>` : ''}
-      ${seq}
-    </g>`;
-  };
-  return `<svg viewBox="0 0 860 420" class="lx-svg">
-    <defs>${BLOOM}
-      <linearGradient id="lxBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#191a1e"/><stop offset="1" stop-color="#0b0c0e"/></linearGradient>
-      <linearGradient id="lxSw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-      <clipPath id="lxBar"><rect x="76" y="140" width="708" height="70"/></clipPath>
-    </defs>
-    ${und ? `<ellipse cx="430" cy="352" rx="380" ry="34" fill="${uC}" opacity="${(0.75 * und).toFixed(2)}" filter="url(#lxB3)"/><ellipse cx="430" cy="346" rx="300" ry="10" fill="${uC}" opacity="${(0.6 * und).toFixed(2)}" filter="url(#lxB2)"/>` : ''}
-    <path d="M230 122C300 54 560 54 630 122Z" fill="#0a0b0d" stroke="#202227" stroke-width="2"/>
-    <path d="M262 108C320 70 540 70 598 108" fill="none" stroke="#ffffff" stroke-opacity=".05" stroke-width="3"/>
-    ${brk ? `<rect x="372" y="60" width="116" height="12" rx="6" fill="${bC}" filter="url(#lxB2)"/>` : ''}
-    <rect x="380" y="63" width="100" height="6" rx="3" fill="${brk ? bC : '#2a1316'}"/>
-    <path d="M70 128C200 112 660 112 790 128C806 130 812 142 810 158L800 262C796 290 770 304 740 306L120 306C90 304 64 290 60 262L50 158C48 142 54 130 70 128Z" fill="url(#lxBody)" stroke="#27292e" stroke-width="2"/>
-    <path d="M72 136C200 121 660 121 788 136" fill="none" stroke="#ffffff" stroke-opacity=".06" stroke-width="2"/>
-    ${pos || brk ? `<rect x="296" y="148" width="268" height="9" rx="4.5" fill="${bC}" opacity=".7" filter="url(#lxB2)"/>` : ''}
-    <rect x="300" y="150" width="260" height="5" rx="2.5" fill="${pos || brk ? bC : '#2a1316'}" opacity="${pos || brk ? Math.max(brk ? 1 : 0, 0.4 + 0.6 * pos).toFixed(2) : 1}"/>
-    ${unit(false)}${unit(true)}
-    <g clip-path="url(#lxBar)"><rect class="lx-swp" x="-260" y="140" width="260" height="70" fill="url(#lxSw)"/></g>
-    <text x="430" y="190" text-anchor="middle" class="lx-etch">FRONTIER</text>
-    <rect x="356" y="216" width="148" height="48" rx="6" fill="#0d0e10" stroke="#2a2c30" stroke-width="2"/>
-    <rect x="364" y="222" width="132" height="36" rx="4" fill="${hd.park ? '#e6e8ec' : '#4a4d54'}"/>
-    <text x="430" y="247" text-anchor="middle" class="lx-plate">FRN · 01</text>
-    ${hd.park ? '<rect x="380" y="214" width="100" height="4" rx="2" fill="#ffffff" opacity=".8" filter="url(#lxB2)"/>' : ''}
-    <path d="M110 306L750 306L728 334L132 334Z" fill="#0b0c0e" stroke="#202226" stroke-width="2"/>
-    <path d="M300 312v18M340 312v18M380 312v18M420 312v18M460 312v18M500 312v18M540 312v18" stroke="#1c1e22" stroke-width="3"/>
-    <path d="M140 336L720 336" stroke="${und ? uC : '#1a1c20'}" stroke-width="3" stroke-linecap="round" opacity="${und ? 0.9 : 1}"/>
-  </svg>`;
-}
-
-/** Cabin from above (our car's x-ray) with the RGB LED ambient strips, dome and reading lamps. */
-function cabinGeo() {
-  ensureTop();
-  const B = TOP.box || { x0: 22, x1: 178, y0: 8, y1: 432 };
-  const W = B.x1 - B.x0, L = B.y1 - B.y0, cx = (B.x0 + B.x1) / 2;
-  const yF = TOP.wheels?.[0]?.y ?? B.y0 + 0.2 * L, yR = TOP.wheels?.[2]?.y ?? B.y0 + 0.79 * L;
-  const c0 = yF + 0.1 * L, c1 = yR - 0.08 * L, cl = c1 - c0;
-  return { B, W, L, cx, c0, c1, cl };
-}
-function heroCabin() {
-  const S = Lighting.s, g = cabinGeo(), { W, cx, c0, cl } = g, f = (n) => n.toFixed(1);
-  const zc = (id) => S.zones[id], live = (id) => S.on && zc(id).on;
-  const doorX = [g.B.x0 + 0.13 * W, g.B.x1 - 0.13 * W];
-  const seatY = c0 + 0.62 * cl;
-  // [zone id, core path(s)]
-  const P = {
-    dash: [`M${f(cx - 0.31 * W)} ${f(c0 + 6)}Q${f(cx)} ${f(c0 - 10)} ${f(cx + 0.31 * W)} ${f(c0 + 6)}`],
-    doors: doorX.map((x) => `M${f(x)} ${f(c0 + 0.12 * cl)}L${f(x)} ${f(c0 + 0.72 * cl)}`),
-    foot: [-1, 1].map((s) => `M${f(cx + s * 0.08 * W)} ${f(c0 + 0.1 * cl)}L${f(cx + s * 0.27 * W)} ${f(c0 + 0.1 * cl)}`),
-    console: [`M${f(cx)} ${f(c0 + 0.1 * cl)}L${f(cx)} ${f(c0 + 0.78 * cl)}`],
-    roof: [], seats: [-1, 1].map((s) => `M${f(cx + s * 0.07 * W)} ${f(seatY)}Q${f(cx + s * 0.17 * W)} ${f(seatY + 9)} ${f(cx + s * 0.28 * W)} ${f(seatY)}`),
-  };
-  let zones = '';
-  ZONES.forEach((z, i) => {
-    const on = live(z.id), c = zc(z.id).color, k = S.brightness;
-    let core = '';
-    if (z.id === 'roof') {
-      // fibre-optic starlight: seeded points over the roof liner
-      let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-      for (let n = 0; n < 26; n++) {
-        const x = cx - 0.24 * W + rnd() * 0.48 * W, y = c0 + 0.2 * cl + rnd() * 0.42 * cl, r = 0.7 + rnd() * 1.1;
-        core += `<circle cx="${f(x)}" cy="${f(y)}" r="${r.toFixed(2)}" fill="${on ? c : '#2c2f36'}" class="lx-star" style="animation-delay:-${(rnd() * 3).toFixed(2)}s"/>`;
-      }
-      zones += `<g data-z="${i}" opacity="${on ? f(0.45 + 0.55 * k) : 1}">${on ? `<rect x="${f(cx - 0.25 * W)}" y="${f(c0 + 0.18 * cl)}" width="${f(0.5 * W)}" height="${f(0.46 * cl)}" rx="10" fill="${c}" opacity=".18" filter="url(#lxB2)"/>` : ''}${core}</g>`;
-      return;
-    }
-    for (const d of P[z.id]) {
-      core += on
-        ? `<path d="${d}" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round" opacity=".7" filter="url(#lxB2)"/><path d="${d}" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity=".7"/>`
-        : `<path d="${d}" fill="none" stroke="#2c2f36" stroke-width="2.4" stroke-linecap="round"/>`;
-    }
-    zones += `<g data-z="${i}" opacity="${on ? f(0.3 + 0.7 * k) : 1}">${core}</g>`;
-  });
-  const cab = Lighting.cabinRGB().map((v) => Math.round(v * 255)), cabHex = '#' + cab.map((v) => v.toString(16).padStart(2, '0')).join('');
-  const domeY = c0 + 0.36 * cl, readY = c0 + 0.2 * cl;
-  const lamp = (x, y, r, on, big) => `${on ? `<circle cx="${f(x)}" cy="${f(y)}" r="${big}" fill="#fff1d6" opacity=".55" filter="url(#lxB1)"/>` : ''}<circle cx="${f(x)}" cy="${f(y)}" r="${r}" fill="${on ? '#fff6e6' : '#30333a'}" fill-opacity="${on ? 1 : 0.6}" stroke="${on ? '#ffffff' : '#565b65'}" stroke-width="1"/>`;
-  const inner = `${S.on ? `<ellipse cx="${f(cx)}" cy="${f(c0 + 0.45 * cl)}" rx="${f(0.42 * W)}" ry="${f(0.6 * cl)}" fill="${cabHex}" opacity="${(0.32 * S.brightness).toFixed(2)}" filter="url(#lxB1)"/>` : ''}
-    <g opacity=".15">${carTop({})}</g>
-    ${carTop({ xray: true, stroke: '#8a93a3', tail: 0, tyres: ['#121418', '#121418', '#121418', '#121418'] })}
-    ${zones}
-    ${lamp(cx, domeY, 5, S.dome, 30)}
-    ${lamp(cx - 0.11 * W, readY, 3.5, S.reading, 16)}${lamp(cx + 0.11 * W, readY, 3.5, S.reading, 16)}`;
-  // car box (nose up) → rotated nose-right and scaled to the hero
-  return `<svg viewBox="0 0 860 420" class="lx-svg"><defs>${BLOOM}</defs>
-    <g transform="translate(46 36) scale(1.75) matrix(0 1 -1 0 440 0)">${inner}</g></svg>`;
-}
-
 /* ------------------------------------------- app --------------------------------------------- */
 OS.register({
-  id: 'lighting', name: 'Lighting', category: 'Vehicle', version: '2.0.0', size: 14, rating: 4.8, dev: 'Frontier Motorsport', preinstalled: true,
+  id: 'lighting', name: 'Lighting', category: 'Vehicle', version: '2.1.0', size: 14, rating: 4.8, dev: 'Frontier Motorsport', preinstalled: true,
   icon: { bg: ['#1c1a17', '#0a0908'] },
   desc: 'Your car\u2019s real lights in one calm place: the headlight switch (0 · AUTO · parking · low beam), high beam and glare-free Matrix LED, DRL signature, fog and hazard lights, the rear LED light bar, brake and reverse test, underglow, and RGB LED ambient lighting for the cabin with scenes and effects.',
   create(ctx) {
     const root = ctx.root; root.classList.add('lx');
     const L = Lighting;
-    let mode = 'head', sel = { head: 'low', ext: 'tail', int: 'ambient' }, rm = null, sweepT = 0;
+    let mode = 'head', sel = { head: 'low', ext: 'tail', int: 'ambient' }, rm = null;
     const test = { brake: false, reverse: false }, testT = {};
 
     const glow = h('div.lx-glow');
     const hero = h('div.lx-hero');
+    const canvas = h('canvas.lx-stage');
+    let stage = null;
     const state = h('div.lx-state');
     const kval = h('div.lx-kval');
     const left = h('div.lx-side.lx-left');
@@ -354,15 +180,14 @@ OS.register({
     function drawGlow() {
       const l = lit(), [r, g, b] = hexToRgb(l.c);
       glow.style.setProperty('--g', `${r},${g},${b}`);
-      glow.style.opacity = (0.15 + 0.85 * l.i).toFixed(2);
+      glow.style.opacity = (0.06 + 0.4 * l.i).toFixed(2);
       glow.classList.toggle('dark', l.i < 0.05);
       state.textContent = l.text;
       return l;
     }
     function drawHero() {
-      hero.innerHTML = mode === 'head' ? heroHead() : mode === 'ext' ? heroTail(test) : heroCabin();
-      hero.classList.toggle('lx-hz', !!L.s.hazard);
-      if (sweepT > performance.now()) hero.classList.add('lx-sweep');
+      if (stage?.ok) { stage.setMode(mode); stage.test = test; }
+      else hero.replaceChildren(h('div.lx-nogl', '3D renderer unavailable on this display'));
     }
     function drawKval() {
       const S = L.s;
@@ -531,21 +356,14 @@ OS.register({
     }
     function sweep() {
       if (mode !== 'ext') setMode('ext');
-      sweepT = performance.now() + 2200;
-      hero.classList.remove('lx-sweep'); void hero.offsetWidth; hero.classList.add('lx-sweep');
-      setTimeout(() => hero.classList.remove('lx-sweep'), 2300);
+      stage?.playSweep();
     }
     function setMode(m) { mode = m; root.dataset.mode = m; refresh(); }
     function refresh() { drawHero(); drawGlow(); drawKnob(); drawKval(); drawLeft(); drawRight(); drawModes(); }
 
-    // live interior effects (breathe, colour flow, engine pulse, starlight)
-    const frame = (dt, t) => {
-      if (mode !== 'int' || !L.s.on || L.s.fx === 'static') return;
-      const ts = t / 1000;
-      hero.querySelectorAll('[data-z]').forEach((g) => { const i = +g.dataset.z; g.setAttribute('opacity', (Math.max(0.12, L.s.brightness) * L.fxLevel(i, ts)).toFixed(3)); });
-    };
-    const start = () => { if (!rm) rm = Loop.add(frame); };
-    const stop = () => { Loop.remove(rm); rm = null; };
+    // the 3D stage renders itself from the Lighting service every frame (effects, hazards, sweep)
+    const start = () => { if (!rm) rm = true; };
+    const stop = () => { rm = null; };
 
     const more = h('button.lx-ib', { html: icon('more'), 'aria-label': 'More' });
     more.onclick = () => contextMenu(1520, 120, [
@@ -559,14 +377,15 @@ OS.register({
     const back = h('button.lx-ib', { html: icon('left'), 'aria-label': 'Back' });
     back.onclick = () => OS.back();
 
-    root.append(glow,
+    root.append(canvas, glow,
       h('div.lx-top', back, h('div.lx-title', 'Lighting'), more),
       h('div.lx-body', left, h('div.lx-center', hero, state, h('div.lx-kw', knob.el, kval), modes), right));
     ctx.own(L.on('change', () => { if (!knob.dragging || mode === 'head') refresh(); }));
+    stage = new LightStage(canvas);
     setMode('head');
     return {
       onResume: start, onPause: stop,
-      onDestroy: () => { stop(); for (const k in testT) clearTimeout(testT[k]); },
+      onDestroy: () => { stop(); stage?.destroy(); for (const k in testT) clearTimeout(testT[k]); },
       onIntent: (it) => { if (it?.mode && ['head', 'ext', 'int'].includes(it.mode)) setMode(it.mode); },
     };
   },
