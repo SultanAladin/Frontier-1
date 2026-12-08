@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Frontier — The Draining</title>
+    <meta name="description" content="A frontier level beneath a lifted sea: walk the drained reef floor while the ocean hangs above you." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene"></canvas>
+
+      <!-- ============================ HUD ============================ -->
+      <div id="hud" class="hud">
+        <div class="hud-top">
+          <div class="brand">
+            <span class="brand-mark">FRONTIER</span>
+            <span class="brand-sub">level 04 &middot; the draining</span>
+          </div>
+          <div class="hud-actions">
+            <button id="btn-cam" class="pill" title="Toggle free / walk camera (C)"><span class="dot"></span><span id="cam-label">Walk</span></button>
+            <button id="btn-quality" class="pill" title="Cycle visual quality (Q)">Quality: <span id="q-label">High</span></button>
+            <button id="btn-help" class="pill" title="Controls (H)">Controls</button>
+          </div>
+        </div>
+
+        <div class="hud-bottom">
+          <div class="telemetry">
+            <div class="tel-row"><span class="tel-k">DEPTH</span><span class="tel-v" id="tel-depth">—</span></div>
+            <div class="tel-row"><span class="tel-k">CEILING</span><span class="tel-v">the underside of the sea</span></div>
+            <div class="tel-row"><span class="tel-k">BOIDS</span><span class="tel-v" id="tel-boids">—</span></div>
+            <div class="tel-row"><span class="tel-k">FPS</span><span class="tel-v" id="tel-fps">—</span></div>
+          </div>
+          <div class="crosshair" id="crosshair"></div>
+          <div class="hint" id="hint">Click to walk &nbsp;·&nbsp; <b>WASD</b> move &nbsp;·&nbsp; <b>Shift</b> run &nbsp;·&nbsp; <b>Space</b> leap &nbsp;·&nbsp; <b>V</b> orbit the sea</div>
+        </div>
+      </div>
+
+      <!-- ======================= POI INTERFACE ======================= -->
+      <div id="poi-card" class="poi-card" aria-hidden="true">
+        <div class="poi-eyebrow" id="poi-eyebrow">Point of interest</div>
+        <h2 class="poi-title" id="poi-title"></h2>
+        <p class="poi-body" id="poi-body"></p>
+        <div class="poi-meta"><span id="poi-meta"></span></div>
+      </div>
+
+      <div id="prompt" class="prompt" aria-hidden="true"><kbd>E</kbd> <span id="prompt-text">examine</span></div>
+
+      <!-- ========================= LOADER ========================= -->
+      <div id="loader" class="loader">
+        <div class="loader-inner">
+          <div class="loader-mark">FRONTIER</div>
+          <div class="loader-title">The Draining</div>
+          <div class="loader-bar"><i id="loader-fill"></i></div>
+          <div class="loader-status" id="loader-status">lowering the sea…</div>
+          <div class="loader-tip" id="loader-tip">Tip: the air below the surface is still heavy. You will move slowly, and the light will fall upward.</div>
+        </div>
+      </div>
+
+      <div id="fatal" class="fatal" hidden>
+        <div>
+          <h1>This level needs WebGL 2</h1>
+          <p id="fatal-msg">Your browser could not create a WebGL 2 context. Try a recent Chrome, Edge, Firefox or Safari, and make sure hardware acceleration is enabled.</p>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
