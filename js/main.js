@@ -8,8 +8,10 @@ import { Sound } from './core/sound.js';
 import { buildShell, Shade } from './system/shell.js';
 import { Launcher } from './system/launcher.js';
 import { Screensaver } from './system/screensaver.js';
-import { WireView, GPU } from './gfx/wire.js';
-import { buildCarMesh, G, adoptControlVehicle } from './gfx/carmesh.js';
+import { GPU } from './gfx/wire.js';
+import { adoptControlVehicle } from './gfx/carmesh.js';
+import { XrayView } from './gfx/xray.js';
+import { Climate } from './services/climate.js';
 import { CV } from './gfx/controlvehicle.js';
 import { Match } from './services/match.js';
 import { Comms } from './services/comms.js';
@@ -39,6 +41,7 @@ import './apps/lobbies.js';
 import './apps/clusters.js';
 import './apps/sensors.js';
 import './apps/lighting.js';
+import './apps/climate.js';
 
 /* ---------------- display scaling (fixed 1920x1080 HMI panel) ---------------- */
 const device = document.getElementById('device');
@@ -66,11 +69,13 @@ adoptControlVehicle();
 if (String(Settings.get('display.accent')).toLowerCase() === '#ff6a1a') Settings.set('display.accent', '#e8eaed');
 // v1.9: Lighting is back as a real-vehicle-lights app — install it once on profiles that had it removed
 if (!Store.get('lighting.app.v19')) { Store.set('lighting.app.v19', true); if (!OS.isInstalled('lighting')) OS.install('lighting'); }
+// v1.11: new Climate app — install it once on existing profiles
+if (!Store.get('climate.app.v111')) { Store.set('climate.app.v111', true); if (!OS.isInstalled('climate')) OS.install('climate'); }
 buildShell(Launcher);
 Launcher.build();
 OS.home();
 Screensaver.init();
-OS.debug = { Shade, Launcher, Screensaver, Games, Wallet, Lighting, Themes, Settings, Sensors, Clusters, CV }; // console / test hooks
+OS.debug = { Shade, Launcher, Screensaver, Games, Wallet, Lighting, Themes, Settings, Sensors, Clusters, CV, Climate }; // console / test hooks
 window.FrontierSaver = Screensaver; // debug handle
 window.FrontierShade = Shade; // debug handle
 
@@ -86,7 +91,7 @@ const EMBLEM = `<svg class="bt-mark" viewBox="0 0 200 200" fill="none">
 </svg>`;
 
 /* Brand boot animation (Samsung/Android-style): emblem draws itself, light sweep and letter reveal,
-   then the wireframe car powers up while system services start. Tap to skip.
+   then our car powers up in the X-ray sensor shell while system services start. Tap to skip.
    C++ port: BootAnimation scene with the same timeline (0–2.6 s brand, 2.6 s+ services). */
 function boot() {
   const L = document.getElementById('boot-layer');
@@ -116,11 +121,12 @@ function boot() {
   const stage = () => {
     if (done) return;
     b.classList.add('s2');
-    view = new WireView(cv, { mesh: buildCarMesh(Vehicle.config), yaw: -2.4, pitch: 0.28, dist: 7.6, interactive: false, target: [0, 0.5, 0], fov: 0.55 });
-    view.setColors({ [G.BODY]: ['#2ee6d6', 0.7], [G.GLASS]: ['#2ee6d6', 0.35], [G.FRAME]: ['#2e7bff', 0.3], [G.ENGINE]: ['#3dffa8', 0.8], [G.GEARBOX]: ['#3dffa8', 0.7], [G.DRIVE_F]: ['#3dffa8', 0.6], [G.DRIVE_R]: ['#3dffa8', 0.6], [G.SUSP]: ['#3dffa8', 0.5], [G.BRAKES]: ['#ff8a1a', 0.6], [G.FL]: ['#ff8a1a', 0.9], [G.FR]: ['#2ee6d6', 0.9], [G.RL]: ['#ff8a1a', 0.9], [G.RR]: ['#2ee6d6', 0.9], [G.AERO]: ['#2ee6d6', 0.7], [G.INTERIOR]: ['#2ee6d6', 0.2], [G.GROUND]: ['#2ee6d6', 0.25] });
-    view.intensity = 0; view.goal.yaw = -0.7;
+    // our vehicle powers up in the engine's X-Ray Sensor shell (gfx/xray.js), sensor bands sweeping on
+    view = new XrayView(cv, { yaw: -2.4, pitch: 0.28, dist: 7.6, target: [0, 0.5, 0], fov: 0.55, zone: 'none' });
+    if (!view.ok) { view.destroy(); view = null; }
+    if (view) { view.intensity = 0; view.goal.yaw = -0.7; }
     const t0 = performance.now();
-    rm = Loop.add(() => { if (view) view.intensity = Math.min(1, (performance.now() - t0) / 1400); });
+    rm = Loop.add(() => { if (!view) return; const e = (performance.now() - t0) / 1000; view.intensity = Math.min(1, e / 1.4); view.setZone(e > 1.2 ? 'default' : 'none'); });
     if (!window.FrontierBoot) step();
   };
   const finish = () => {

@@ -106,6 +106,9 @@ export function xray(color = '#9fb6d6') {
   });
 }
 
+/** World half-extents (HMI metres) covered by the 200×440 top-view image — for the live x-ray layer. */
+export function topExtent() { return { hw: CW / (2 * TV.k), hh: CH / (2 * TV.k) }; }
+
 /** Tinted part overlay: 'hood' | 'trunk' | 'head' | 'tail'. */
 export function overlay(kind, color, alpha = 1) {
   return memo(`ov:${kind}:${color}:${alpha}`, () => {

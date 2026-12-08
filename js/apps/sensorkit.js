@@ -22,7 +22,8 @@ export function arc(cx, cy, r, a0, a1) {
 
 /**
  * Top view of our vehicle in a 200×440 box (nose up), shared by every section. Options:
- *   xray       x-ray line art (in `stroke` colour) instead of the painted car
+ *   xray       x-ray car instead of the painted one: line-art bake (class xr-img) that an XrayLayer
+ *              (gfx/xray.js) replaces with the live X-Ray Sensor shader render when WebGL2 is available
  *   wheels     {f, r} steering angles in degrees (front / rear axle)
  *   tyres      [4] tyre fill colours; tyreStroke [4]; tyreGlow [4] (FL, FR, RL, RR)
  *   hood/trunk colour overlay (open panel); lamps: head-lamp colour; tail: tail-lamp opacity
@@ -49,7 +50,7 @@ export function carTop(o = {}) {
   if (o.lamps) parts.push(img(overlay('head', o.lamps), 'opacity=".95"'));
   if (xr && o.tail !== 0) parts.push(img(overlay('tail', '#ff2d3a'), `opacity="${o.tail ?? 0.55}"`));
   // painted car: tyres underneath (they peek out of the arches and steer); x-ray: tyres show through
-  return `<g class="sn-car">${xr ? img(xray(st)) + tyres : tyres + img(solid()) + (showWheels ? `<g opacity=".92">${tyres}</g>` : '')}${parts.join('')}</g>`;
+  return `<g class="sn-car">${xr ? img(xray(st), 'class="xr-img"') + tyres : tyres + img(solid()) + (showWheels ? `<g opacity=".92">${tyres}</g>` : '')}${parts.join('')}</g>`;
 }
 
 /**

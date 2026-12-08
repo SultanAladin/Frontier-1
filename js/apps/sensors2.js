@@ -11,6 +11,11 @@ import { Settings } from '../core/store.js';
 // active-state highlight follows the user's accent (neutral by default since v1.8.3)
 const ACC = () => Settings.get('display.accent') || '#e8eaed';
 import { ZC, pt, sector, arc, carTop, carSide, DEFS, card, stat, compassPt } from './sensorkit.js';
+import { XrayLayer } from '../gfx/xray.js';
+import { ensureTop, topExtent } from '../gfx/cartop.js';
+
+/** Live X-Ray Sensor shader (engine workbench port) behind a 2D view's x-ray car, or null without WebGL2. */
+const xrayLayer = (host, zone) => (ensureTop() ? new XrayLayer(host, { zone, ...topExtent() }) : null);
 
 const setH = (el, s) => { if (el._h !== s) { el._h = s; el.innerHTML = s; } };
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
@@ -122,6 +127,7 @@ export function tyres() {
   const S = Sensors; let sel = 0;
   const svg = h('div.sn-svg.sn-tyres');
   const stage = h('div.sn-tyrestage', svg);
+  const xr = xrayLayer(svg, 'wheels');
   svg.addEventListener('pointerdown', (e) => { const g = e.target.closest('[data-t]'); if (g) { sel = +g.dataset.t; Sound.tick(); update(); } });
   const detail = h('div.sn-tdet');
   const units = Seg([{ id: 'psi', label: 'PSI' }, { id: 'kpa', label: 'kPa' }, { id: 'bar', label: 'bar' }], S.prefs.units, (v) => { S.setPref('units', v); update(); });
@@ -168,7 +174,7 @@ export function tyres() {
       <div><span class="sn-chip" style="--c:${c}">${t.pos} · ${TN[t.state]}</span><p>${advice}</p></div></div>
       <div class="sn-stats">${stat('Pressure', f1(t.bar), ' bar')}${stat('Target', f1(t.target), ' bar')}${stat('Temperature', Math.round(t.temp), ' °C')}${stat('Tread', t.tread, ' mm', t.tread < 5.5 ? 'warn' : '')}${stat('Sensor battery', t.batt, ' %')}${stat('Updated', 'now')}</div>`;
   }
-  return { stage, side, update };
+  return { stage, side, update, destroy: () => xr?.destroy() };
 }
 
 /* ======================= Chassis ======================= */
@@ -305,6 +311,7 @@ export function environment() {
 export function diagnostics() {
   const S = Sensors; let focus = null;
   const svg = h('div.sn-svg.sn-diagsvg');
+  const xr = xrayLayer(svg, 'all');
   const run = h('button.btn.primary.sn-run', { html: `${icon('refresh')}<span>Run self-test</span>`, onclick: () => { Sound.open(); S.startScan(); } });
   const slots = h('div.sn-slots');
   const stage = h('div.sn-diag', svg, run, slots);
@@ -314,6 +321,9 @@ export function diagnostics() {
   const COL = { ok: '#39e08a', warn: '#ffb020', off: '#5a5f6a', info: '#2e8cff', pend: '#3a3e47' };
   function update() {
     const sc = S.scan, p = sc ? sc.p : null;
+    // shader sensor bands follow the focused sensor (front / rear / wheels), or the scan position
+    const fs = focus && INVENTORY.find((s) => s.id === focus);
+    xr?.setZone(fs ? (fs.group === 'TPMS' ? 'wheels' : fs.y < 0.4 ? 'front' : fs.y > 0.6 ? 'rear' : 'all') : sc ? (p < 0.33 ? 'front' : p > 0.66 ? 'rear' : 'wheels') : 'all');
     // car occupies x 330..670, y 30..770 (scale 1.7)
     const X = (x) => 500 + x * 150, Y = (y) => 30 + 17 + y * (720);
     const dots = INVENTORY.map((s) => {
@@ -335,5 +345,5 @@ export function diagnostics() {
     setH(slots, ['Ultrasonic', 'Radar', 'Camera', 'TPMS'].map((gname) => { const arr = groups[gname]; const ok = arr.filter((s) => S.health(s.id).s === 'ok').length; const w = arr.some((s) => S.health(s.id).s === 'warn'); return `<div class="sn-slot${w ? ' warn' : ''}"><b class="num">${ok}<small>/${arr.length}</small></b><span>${gname}</span></div>`; }).join(''));
     setH(list, (S.lastScan ? `<div class="sn-last">${icon('check')} Last self-test ${new Date(S.lastScan.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${S.lastScan.pass ?? S.lastScan.ok}/${S.lastScan.total} passed</div>` : '') + Object.entries(groups).map(([gname, arr]) => `<div class="sn-ig"><div class="sn-igh">${gname}<span>${arr.length}</span></div>${arr.map((s) => { const hh = S.health(s.id), tested = !sc || sc.done.has(s.id); return `<div class="sn-ir${focus === s.id ? ' on' : ''}" data-id="${s.id}"><i style="background:${tested ? COL[hh.s] : COL.pend}"></i><div><b>${esc(s.name)}</b>${hh.note ? `<small>${esc(hh.note)}</small>` : ''}</div><em>${tested ? { ok: 'OK', warn: 'Check', off: 'Standby', info: 'Note' }[hh.s] : '…'}</em></div>`; }).join('')}</div>`).join(''));
   }
-  return { stage, side, update };
+  return { stage, side, update, destroy: () => xr?.destroy() };
 }

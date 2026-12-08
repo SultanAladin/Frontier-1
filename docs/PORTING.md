@@ -264,3 +264,44 @@ The SVG lamp illustrations were replaced with real meshes (`js/gfx/lightstage.js
   bloom. In C++, use spot lights with volumetrics and a bloom pass.
 - **Camera:** poses `head` / `ext` / `int` with exponential easing, drag-to-orbit offsets, and an off-centre lens
   (`shiftY`, new optional `GL3D.render` field) that frames the car in the hero area above the knob while the canvas fills the app.
+
+## X-Ray Sensor shader (v1.11.0)
+
+`js/gfx/xray.js` is a 1:1 port of the engine workbench's X-ray material
+(`Workbench/Runtime/ControlVehicleWebGLRenderer.js` · `XrayVertexShader` / `XrayFragmentShader`, three.js ShaderMaterial)
+to raw WebGL2.
+- **Maths:** verbatim. The fresnel is `pow(1-|N·V|, 2.1)`. The scan band is `fract(z·0.42 − t·0.22)`, the grid is
+  `sin(local·14)`, the front / rear / wheel masks are unchanged, and the band pulse is `0.65+0.35·sin(4t − 3x)`.
+- **Frame:** the vertex shader converts HMI positions back to the authored engine frame
+  (`local = (z, x, y)/S + (0,0,GROUND_Z)`), so the original thresholds (front 1.9–2.95 m, wheels |y| 0.75–1.15 …) apply as-is.
+- **State:** blending is SRC_ALPHA / ONE_MINUS_SRC_ALPHA on a premultiplied canvas, double-sided, with no depth writes (three.js
+  NormalBlending + DoubleSide + depthWrite:false). The colours `#22d3ee` / `#a5f3fc` are converted sRGB→linear like THREE.Color.
+- **Additions:**
+  - `uIntensity`, a fade used by the boot animation;
+  - an orthographic top view (`ortho:{hw,hh}` from `cartop.topExtent()`), so the render lines up with the 200×440 top-view bakes;
+  - `shiftY`, an off-centre lens;
+  - additive glow particles.
+- **XrayLayer:** puts a live canvas just before an SVG host and tracks the `.xr-img` placeholder that `carTop({xray})` emits.
+  The line-art bake remains the no-WebGL2 fallback.
+- **Users:**
+  - Sensors Tyres (wheel bands) and Diagnostics (bands follow the focused sensor or the self-test);
+  - the Vehicle app (bands go red/amber for tyre faults, and the shell turns amber with a door open);
+  - the boot animation.
+- **C++:** compile the same GLSL through Slang with identical uniforms.
+
+## Climate app (v1.11.0)
+
+- **Service:** `services/climate.js` (`Climate`). The set points stay on `Vehicle.s` (`cabinL/R`, `sync`, `fan`, `ac`, `seatHeatL/R`)
+  for the Control Centre tiles and the home widget. The extra state (`power`, `auto`, `recirc`, `maxAc`, `eco`, `defrostF/R`, `flow`,
+  `ventL/R`, `wheel`) is kept in `Store('climate')`.
+  - Simulation every 0.25 s: each zone's air moves toward its set point at `0.012·fan` per s, with boosts for recirculation and MAX A/C;
+    without A/C it can't cool below ambient; it leaks toward the outside air, and the zones bleed into each other.
+  - AUTO: the blower follows the largest zone error, and the air distribution goes face (cooling), face+feet, or feet+screen (heating).
+  - API: `setTemp`, `nudge`, `setSync`, `setFan`, `set(k,v)`, `toggleFlow`, `cycleSeat(side, heat|vent)`, `cycleWheel`,
+    `fanLevel()`, `flow()`, `ventTemp(z)`, `status()`, `cabin[2]`. Events: `change`, `tick`, plus Vehicle `climate`.
+- **App:** `apps/climate.js` (`.cl-`).
+  - TempDial: 57 ticks over 270°, coloured cold→hot, set by dragging round the ring or with the chevrons.
+  - Centre: XrayView with an airflow particle emitter (Bézier paths from the dash face/foot/screen vent positions, colour =
+    `ventTemp`), plus seat, wheel and defrost glows.
+- **Migration:** `climate.app.v111` installs the app once.
+- **C++:** ClimateScreen; ClimateService on the vehicle bus.

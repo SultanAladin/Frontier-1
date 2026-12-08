@@ -1,4 +1,4 @@
-// Vehicle — live car status: x-ray hologram with TPMS, doors & locks, lights, drive modes, climate,
+// Vehicle — live car status: X-Ray Sensor shell of our car (gfx/xray.js) with TPMS, doors & locks, lights, drive modes, climate,
 // trip computer, parking sensors (radial view) and G-meter. Launched from the home vehicle widget.
 import { OS } from '../core/os.js';
 import { Settings, Store } from '../core/store.js';
@@ -7,8 +7,7 @@ import { icon } from '../core/icons.js';
 import { Seg, Switch, SliderRow, toast, dialog } from '../core/ui.js';
 import { Sound } from '../core/sound.js';
 import { Vehicle } from '../core/vehicle.js';
-import { WireView } from '../gfx/wire.js';
-import { buildCarMesh, G } from '../gfx/carmesh.js';
+import { XrayView } from '../gfx/xray.js';
 
 const DRIVE_MODES = [
   { id: 'eco', label: 'Eco', icon: 'bolt', c: '#3dffa8' },
@@ -32,7 +31,7 @@ OS.register({
     /* ---------------- left: hologram stage ---------------- */
     const stage = h('div.veh-stage.hud-frame');
     const cv = h('canvas.veh-canvas');
-    const view = new WireView(cv, { mesh: buildCarMesh(Vehicle.config), yaw: 0.8, pitch: 0.5, dist: 8.2, target: [0, 0.4, 0] });
+    const view = new XrayView(cv, { yaw: 0.8, pitch: 0.5, dist: 8.2, target: [0, 0.4, 0], interactive: true });
     const head = h('div.veh-head');
     const tireEls = ['FL', 'FR', 'RL', 'RR'].map((n) => h('div.veh-tire', { dataset: { pos: n } }));
     const gauges = h('div.veh-gauges');
@@ -40,7 +39,12 @@ OS.register({
     const colorize = () => {
       const lay = Vehicle.config.drivetrain.layout;
       const doorOpen = Object.values(s.doors).some(Boolean);
-      view.setColors({ [G.BODY]: [doorOpen ? '#ff8a1a' : '#2ee6d6', 0.6], [G.GLASS]: ['#2ee6d6', 0.28], [G.FRAME]: ['#2e7bff', 0.22], [G.ENGINE]: ['#3dffa8', 0.8], [G.GEARBOX]: ['#3dffa8', 0.65], [G.DRIVE_F]: ['#3dffa8', lay === 'RWD' ? 0.08 : 0.65], [G.DRIVE_R]: ['#3dffa8', lay === 'FWD' ? 0.08 : 0.65], [G.SUSP]: ['#3dffa8', 0.45], [G.BRAKES]: [Vehicle.paint.zones.calipers, 0.6], [G.FL]: [tireCol(0), 0.95], [G.FR]: [tireCol(1), 0.95], [G.RL]: [tireCol(2), 0.95], [G.RR]: [tireCol(3), 0.95], [G.AERO]: ['#2ee6d6', 0.6], [G.INTERIOR]: ['#2ee6d6', 0.18], [G.GROUND]: ['#2ee6d6', 0.22] });
+      // X-Ray Sensor shell: tyre bands light up red / amber when a tyre needs attention, the shell goes
+      // amber while a door or panel is open
+      const bad = [0, 1, 2, 3].map(tireCol).find((c) => c !== '#2ee6d6');
+      view.setColors(doorOpen ? '#ff8a1a' : '#22d3ee', bad || (doorOpen ? '#ffd6a0' : '#a5f3fc'));
+      view.setZone(bad ? 'wheels' : 'default');
+      void lay;
     };
     const tireCol = (i) => { const t = s.tires[i], target = Vehicle.config.tires.pressure[i]; return Math.abs(t.p - target) > 0.25 ? '#ff3b4e' : t.t > 70 ? '#ff8a1a' : '#2ee6d6'; };
     const viewSeg = Seg([{ id: '3d', label: '3D' }, { id: 'top', label: 'Top' }, { id: 'side', label: 'Side' }], '3d', (v) => { const p = { '3d': [0.8, 0.5, 8.2], top: [0, 1.5, 8.6], side: [1.57, 0.08, 7.4] }[v]; view.view(...p); });
@@ -146,7 +150,7 @@ OS.register({
       if (sensorsCanvas) drawSensors(sensorsCanvas);
     });
     ctx.own(() => { Loop.remove(rm); view.destroy(); });
-    ctx.own(Vehicle.on('config', () => { view.setMesh(buildCarMesh(Vehicle.config)); colorize(); updStage(); }));
+    ctx.own(Vehicle.on('config', () => { colorize(); updStage(); }));
     ctx.own(Vehicle.on('paint', colorize));
     ctx.own(Vehicle.on('state', colorize));
     ctx.own(Vehicle.on('climate', () => { if (tab === 'climate' && ctx.visible) render(); }));

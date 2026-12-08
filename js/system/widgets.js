@@ -71,7 +71,7 @@ export const WIDGETS = {
         m.onclick = step(-0.5); p.onclick = step(0.5); c.append(m, p);
       };
       upd(); own(Vehicle.on('climate', upd));
-      c.onclick = () => OS.launch('vehicle', null, c);
+      c.onclick = () => OS.launch('climate', null, c);
     },
   },
   apps: {

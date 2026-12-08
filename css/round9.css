@@ -257,3 +257,8 @@
 .sn-ir:hover, .sn-ir.on { background: #15171c; }
 .sn-ir i { width: 9px; height: 9px; border-radius: 50%; } .sn-ir b { font-weight: 500; font-size: .95em; } .sn-ir small { display: block; color: #ffb020; font: 400 .78em Inter, sans-serif; }
 .sn-ir em { font-style: normal; color: #7d818b; font: 600 .76em Inter, sans-serif; }
+
+/* live X-Ray Sensor shader layer (gfx/xray.js): canvas sits just behind the SVG, over the hidden bake */
+.xr-layer { position: absolute; pointer-events: none; z-index: 0; }
+.xr-host { z-index: 1; }
+.xr-live .xr-img { opacity: 0; }
