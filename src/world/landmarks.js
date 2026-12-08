@@ -406,6 +406,50 @@ export function buildBoneWalkway(points) {
   return g;
 }
 
+// --------------------------------------------------------------- WANDERER
+// A single figure sitting on a coral outcrop with a staff. Small, distant,
+// and it never moves — the level is quiet, not empty.
+export function buildWanderer(x, z, yaw = 0) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0x181d24 });
+  const y = floorHeight(x, z);
+
+  // cloak: a lathe profile, so it reads as cloth rather than a box
+  const profile = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    const r = 0.34 * (1 - Math.pow(t, 2.2)) + 0.05;
+    profile.push(new THREE.Vector2(Math.max(r, 0.02), t * 1.32));
+  }
+  const cloak = new THREE.Mesh(new THREE.LatheGeometry(profile, 14), mat);
+  cloak.position.set(0, 0.05, 0);
+  g.add(cloak);
+
+  // shoulders + hood
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), mat);
+  hood.scale.set(1, 1.15, 1.1);
+  hood.position.set(0, 1.40, 0.01);
+  g.add(hood);
+
+  // staff, planted in the sand
+  const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 1.95, 5), mat);
+  staff.position.set(-0.26, 0.95, 0.12);
+  staff.rotation.z = 0.13;
+  g.add(staff);
+  // a single lantern of light on the staff — the only warm thing in the level
+  const lantern = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.075, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffd9a0 })
+  );
+  lantern.position.set(-0.20, 1.86, 0.14);
+  g.add(lantern);
+
+  g.position.set(x, y, z);
+  g.rotation.y = yaw;
+  g.name = 'wanderer';
+  return g;
+}
+
 // -------------------------------------------------------------- COLLECT
 export function buildLandmarks(scene) {
   const group = new THREE.Group();
@@ -430,5 +474,13 @@ export function buildLandmarks(scene) {
   ]);
   group.add(walk);
 
-  return { group, whale, cathedral, hollow, shelf, walk };
+  // the wanderer, sat on the outcrop where the routes cross
+  const wanderer = buildWanderer(-8, 2, 2.5);
+  group.add(wanderer);
+
+  // a second, far off on the shelf, barely visible through the haze
+  const wanderer2 = buildWanderer(-96, -28, -0.7);
+  group.add(wanderer2);
+
+  return { group, whale, cathedral, hollow, shelf, walk, wanderer };
 }

@@ -14,7 +14,7 @@ export const floorUniforms = {
   uFogColor: { value: new THREE.Color(0x0a3949) },
   uFogDensity: { value: 0.0062 },
   uWaterline: { value: 18.6 },
-  uCausticStrength: { value: 0.55 },
+  uCausticStrength: { value: 0.34 },
   uDetail: { value: 1.0 },
   uTrailSoft: { value: 0.9 },
 };
@@ -79,7 +79,7 @@ vec2 gravelGrad(vec2 p){
   float e = 0.03;
   vec3 w2 = worley((p+vec2(e,0.))*0.9);
   vec3 w3 = worley((p+vec2(0.,e))*0.9);
-  return vec2((w2.x-w.x), (w3.x-w.x)) / e * 0.16;
+  return vec2((w2.x-w.x), (w3.x-w.x)) / e * 0.030;
 }
 
 void main(){
@@ -89,7 +89,7 @@ void main(){
 
   float dist = length(cameraPosition - vWorld);
   float near = 1.0 - smoothstep(2.0, 26.0, dist);        // detail fade
-  float slope = 1.0 - clamp(N.y, 0.0, 1.0);
+  float slope = 1.0 - clamp(N.y, 0.0, 1.0);   // (dist also used far below)
 
   // ============================ MACRO ZONES ============================
   float sandN = fbm2(P*0.028, 4);
@@ -98,9 +98,13 @@ void main(){
   // slope is bedrock — no sand sticks to steep faces
   float sand = sandM * smoothstep(0.42, 0.10, slope);
 
-  // coral rubble field
-  vec3 cw = worley(P*0.55);
-  float rubble = (1.0 - smoothstep(0.02, 0.32, cw.y - cw.x)) * smoothstep(0.35, 0.75, fbm2(P*0.05+7.0, 3));
+  // Coral rubble: *speckle*, not a net. Cells of 1–3 cm stones, gathered into
+  // patches by a bigger noise field. (Building this from Worley cell borders
+  // produces a honeycomb that reads as a texture, so we threshold instead.)
+  vec3 cw = worley(P * 7.5 + fbm2(P * 0.5, 2) * 1.6);
+  float stone = smoothstep(0.48, 0.30, cw.x);
+  float rubblePatch = smoothstep(0.42, 0.78, fbm2(P*0.16 + 7.0, 3));
+  float rubble = stone * rubblePatch;
   rubble *= smoothstep(0.40, 0.08, slope);
 
   // algae / cyanobacteria mats — the green-teal stains
@@ -131,21 +135,26 @@ void main(){
   rockCol *= 0.93 + 0.14*strata;
 
   // coral rubble colouring
-  vec3 rubCol = mix(vec3(0.55,0.24,0.30), vec3(0.78,0.52,0.28), cw.z);
-  rubCol = mix(rubCol, vec3(0.30,0.18,0.30), smoothstep(0.4,0.9,cw.z)*0.45);
+  float rubHue = fbm2(P*0.9 + 15.0, 2);
+  vec3 rubCol = mix(vec3(0.30,0.13,0.17), vec3(0.44,0.30,0.16), rubHue);
+  rubCol = mix(rubCol, vec3(0.18,0.10,0.19), smoothstep(0.45,0.85,cw.z)*0.45);
+  // every stone is a different age: break the regularity of the cell field
+  rubCol *= 0.55 + 0.95 * cw.z;
 
   // living mats
   vec3 algCol = mix(vec3(0.10,0.30,0.24), vec3(0.16,0.42,0.30), fbm2(P*0.9,3));
 
   vec3 base = mix(rockCol, sandCol, sand);
-  base = mix(base, rubCol, rubble*(1.0-sand*0.85));
+  base = mix(base, rubCol, rubble*(1.0-sand*0.85)*0.16);
   base = mix(base, algCol, algae*(1.0-sand*0.7));
 
   // shell hash: coarse pale flecks of crushed shell in the sand
-  float hashN = worley(P * 11.0).x;
-  float fleckPatch = smoothstep(0.52, 0.78, fbm2(P * 0.09 + 5.0, 3));
-  float flecks = smoothstep(0.30, 0.10, hashN) * sand * fleckPatch * smoothstep(0.45, 0.12, slope);
-  base = mix(base, vec3(0.62, 0.58, 0.50), flecks * 0.30);
+  float hashN = worley(P * 15.0).x;
+  float fleckPatch = smoothstep(0.55, 0.80, fbm2(P * 0.09 + 5.0, 3));
+  float flecks = smoothstep(0.24, 0.10, hashN) * sand * fleckPatch
+               * smoothstep(0.45, 0.12, slope)
+               * (1.0 - smoothstep(6.0, 26.0, dist));
+  base = mix(base, vec3(0.58, 0.54, 0.46), flecks * 0.22);
 
   // --- mineral/biological mosaic: shell beds, silt fans, coralline crust ---
   float shellBed = smoothstep(0.62, 0.86, fbm2(P*0.13 - 9.0, 3));
@@ -172,7 +181,7 @@ void main(){
   g += rippleGrad(P) * sand * 3.0;
   // gravel only exists where sediment can settle — never on steep faces
   float settle = smoothstep(0.45, 0.10, slope);
-  g += gravelGrad(P) * (rubble * 0.55 + sand * 0.18) * settle * 1.7 * (0.35 + 0.65 * near);
+  g += gravelGrad(P) * (rubble * 0.40 + sand * 0.14) * settle * (0.25 + 0.75 * near);
   // rock detail: fine crags
   // rock: two octaves of directional crag, no cellular pattern (cells read as
   // a man-made honeycomb on vertical faces)
@@ -208,12 +217,15 @@ void main(){
   // colour bleeding from the living reef (warm magenta bounce, teal fill).
   float ao = clamp(1.0 + cav * 0.8, 0.18, 1.25);
   float upness = clamp(nW.y, 0.0, 1.0);
-  vec3 ambUp = uSkyColor * (0.045 + 0.18 * upness);
+  vec3 ambUp = uSkyColor * (0.10 + 0.26 * upness);
+  // light bouncing off the reef itself (warm, low, from the sides)
+  float lateral = 1.0 - abs(nW.y);
+  vec3 ambBounce = vec3(0.075, 0.055, 0.065) * lateral;
   // the ceiling is not neutral: magenta-violet algae bloom overhead throws
   // a lavender veil over every upward-facing surface
-  vec3 ambVeil = vec3(0.105, 0.045, 0.095) * (0.25 + 0.75 * upness);
+  vec3 ambVeil = vec3(0.130, 0.058, 0.115) * (0.25 + 0.75 * upness);
   vec3 ambDown = vec3(0.055, 0.028, 0.055) * clamp(-nW.y, 0.0, 1.0);
-  vec3 amb = (ambUp + ambDown + ambVeil) * ao;
+  vec3 amb = (ambUp + ambDown + ambVeil + ambBounce) * ao;
 
   vec3 col = base * (sun + amb);
 
@@ -226,7 +238,7 @@ void main(){
   col += uSunColor * pow(max(dot(nW, H), 0.0), 6.0) * 0.04 * (0.3 + sand);
 
   // --- caustics: projected *down* through the air gap --------------------
-  float caustic = causticAt(vWorld, L, uTime, 0.62);
+  float caustic = causticAt(vWorld, L, uTime, 1.55);
   float cMix = caustic;
   // Real caustics arrive in pools, not as a carpet: the ceiling's cloud cover
   // and the reef's own geometry break them into patches.

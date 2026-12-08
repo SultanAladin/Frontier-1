@@ -167,13 +167,15 @@ export function buildReef(group, tierIndex = 2) {
 
   // ============================ BEDROCK ==================================
   const rockPts = scatterPoints(rand, {
-    x0: X0, x1: X1, z0: Z0, z1: Z1, cell: 9.5,
+    x0: X0, x1: X1, z0: Z0, z1: Z1, cell: 5.5,
     accept: (x, z, r) => {
       const s = floorSlope(x, z, 2.0);
       const g = reefGarden(x, z);
       if (pathDistance(x, z) < 6) return 0;
-      const dens = 0.06 + s * 0.8 + g * 0.35;
-      return r() < dens * 0.7 ? 0.5 + r() : 0;
+      // rubble gathers in fields (scree at the foot of scarps, storm lag)
+      const field = smoothstep(0.34, 0.72, fbm2(x * 0.06 + 9, z * 0.06 - 4, 3, 913) + s * 0.35);
+      const dens = 0.04 + field * 0.55 + g * 0.25;
+      return r() < dens * 0.9 ? 0.4 + r() * 0.8 : 0;
     },
   });
   add(makeLayer(rockMat, () => geo('rock0', () => buildRock(11, 2, 0.42)), TH(rockPts), PAL.rock, {
