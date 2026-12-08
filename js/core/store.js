@@ -40,8 +40,8 @@ export const SETTING_DEFAULTS = {
   'display.iconStyle': 'gloss',     // gloss | flat | mono
   'display.wallpaper': 'aurora',    // static: aurora | topo | wire | rain | carbon | black
   'display.wallType': 'static',     // static | live | gradient | solid
-  'display.liveWall': 'aurora',     // particle fields: koi | silk | abyss | bloom | nebula | galaxy | sea | shoal; canvas: aurora | warp | rain | horizon | embers | plexus
-  'display.saverImage': 'all',      // Particle gallery saver: all (slideshow) | koi | silk | abyss | bloom
+  'display.liveWall': 'aurora',     // particle fields: koi | silk | abyss | bloom | nebula | galaxy | vortex | shoal (GPU simulations); canvas: aurora | warp | rain | horizon | embers | plexus
+  'display.saverSim': 'all',        // Particle simulation saver: all (cycle) | koi | silk | abyss | bloom | nebula | galaxy | vortex | shoal
   'display.wallGrad': '#0f2027,#2c5364,160',
   'display.wallColor': '#0b0c10',
   'display.themePack': '',          // id of the applied Play Store theme pack ('' = none)
@@ -51,7 +51,7 @@ export const SETTING_DEFAULTS = {
   'display.animations': true,
   'display.gridCols': 8,
   'display.showLabels': true,
-  'display.saver': 'showroom',      // gallery | particles | showroom | cluster | clock
+  'display.saver': 'showroom',      // particles | showroom | cluster | clock
   'display.saverTimeout': 60,       // seconds idle before the screen saver starts (0 = never)
   'display.homeWidgets': true,      // compact widget strip above the app grid
   'system.clock24': true,

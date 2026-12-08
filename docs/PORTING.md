@@ -306,15 +306,22 @@ to raw WebGL2.
 - **Migration:** `climate.app.v111` installs the app once.
 - **C++:** ClimateScreen; ClimateService on the vehicle bus.
 
-## Particle wallpapers & savers (v1.12.0)
-- **Engine:** `js/gfx/particles.js` → `ParticleField`.
-  - The vertex shader takes no attributes: `gl_VertexID` is hashed (`hu`/`rnd`) into seeds, and the preset's `P(i, p, c, s, a)` returns the position, colour, size and alpha. There are no buffers and no CPU simulation.
-  - Pass 1: additive `ONE, ONE` points into an RGBA16F target (`EXT_color_buffer_float`).
-  - Pass 2: a full-screen composite draws `BG(q)` plus `1 − e^(−L·1.15)`, with dither.
-  - Fallback without float targets: draw the background, then additive points straight to the back buffer.
-  - Depth of field: `coc = |z − FOCUS|·DOF`; the size grows by `coc·26` px, the energy is spread by `(s/sz)^~1.5`, and the sprite blends from a gaussian to a flat bokeh disc.
-  - Presets (header + GLSL + background + CSS fallback thumbnail): koi, silk, abyss, bloom, nebula, galaxy, sea, shoal.
-- **Wallpaper:** `LiveWallpaper` picks a `ParticleField` (1280×720, 30 fps, paused in app/saver mode) for particle ids and keeps the canvas renderers for the rest. Without WebGL2 it falls back to the 2D aurora. `particleThumb(id)` renders a real frame in one shared 384×216 context and caches it as a data URL.
-- **Savers:** `gallery` (`SAVER_IMAGES`, Ken Burns via the CSS vars `--s0/1 --x0/1 --y0/1`, 14 s hold and a 2.4 s crossfade; `display.saverImage` = all | id) and `particles` (cycles presets every 40 s with a fade).
+## Particle simulations (v1.13.0; replaces the v1.12.0 procedural fields and image savers)
+- **State:** two VBOs ping-pong; each particle is 32 bytes: `vec4(pos.xyz, age)` + `vec4(vel.xyz, life)`.
+- **Update program** (vertex shader + transform feedback, `RASTERIZER_DISCARD`):
+  - If the particle is dead or this is the first fill, `emit(i, gen, p, v, life)` runs; the first fill staggers ages so emission is steady.
+  - Otherwise `v += force(i, p, v, age, life)·dt; p += v·dt; age += dt; collide(i, p, v)`.
+  - Fixed 1/30 s steps, at most 3 per frame. The seeds for each generation come from `uG` (a frame counter).
+  - `curl()` is the curl of a time-varying sinusoidal vector potential (divergence-free turbulence).
+  - `setPreset()` pre-rolls `warm` seconds at 1/15 s steps so the first frame is full.
+  - **C++:** this can be a compute shader over an SSBO with identical maths.
+- **Render program:** instanced triangle-strip quads (4 vertices, with the state as per-instance attributes).
+  - Head `X(p)` and tail `X(p − v·STREAK)` are projected, and a capsule is built around them (motion blur).
+  - Light is spread along the streak length. Depth of field works as before: `coc = |z − FOCUS|·DOF`, with the size grown and the energy conserved.
+  - Additive blending into RGBA16F, then a composite pass: `BG(q) + 1 − e^(−1.15·L)`, with dither.
+- **Preset API:** `common` (shared helpers), `sim` (emit/force/collide), `look` (colour/size/alpha and the `X` view transform), `bg`, plus count/focus/dof/streak/warm.
+  - Presets: koi (follow-surface springs), silk (stream-function flow), abyss (burst + rim collision), bloom (surface-follow petals, orbiting ring), nebula (curl advection), galaxy (softened-gravity orbits + density-wave births), vortex (Rankine swirl, updraft, ground collision) and shoal (spring chase).
+- **Wallpaper:** `LiveWallpaper` runs a `ParticleField` at 1280×720. Retired ids (e.g. `sea`) fall back to koi.
+- **Saver:** `particles` uses `display.saverSim` (all | id) and swaps presets every 40 s with a fade.
 - **Back behaviour:** at an app's root page, `OS.back()` calls `home()` and then emits `back-apps`; the launcher opens the drawer. Back in the drawer closes it (`_panelBack`).
-- **C++:** ParticleField (one program per preset, an empty VAO, an RGBA16F FBO and a composite pass). The GLSL ES 3.00 sources port to GLSL 330 unchanged apart from the `#version` line.
+- **C++:** ParticleSim (2 VBOs/SSBOs, an update pass, an instanced streak pass, an RGBA16F FBO and a composite pass).

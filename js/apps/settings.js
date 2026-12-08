@@ -6,9 +6,10 @@ import { icon, appIcon } from '../core/icons.js';
 import { Switch, SliderRow, Seg, ListItem, dialog, toast, prompt, avatar } from '../core/ui.js';
 import { GPU } from '../gfx/wire.js';
 import { WALLPAPERS, wallpaperCSS, WALL_TYPES, LIVE_WALLPAPERS, GRADIENTS, gradCSS, parseGrad, livePreviewCSS } from '../system/wallpaper.js';
+import { PARTICLE_PRESETS, PARTICLE_IDS } from '../gfx/particles.js';
 import { Themes, THEME_PACKS } from '../services/themes.js';
 import { Sound } from '../core/sound.js';
-import { Screensaver, SAVERS, SAVER_IMAGES } from '../system/screensaver.js';
+import { Screensaver, SAVERS } from '../system/screensaver.js';
 
 const ACCENTS = [['Neutral', '#e8eaed'], ['Silver', '#a3a9b2'], ['Signal Red', '#ff2d46'], ['Gold', '#e8b04a'], ['Lime', '#3dffa8'], ['Cyan', '#22d3ee'], ['Azure', '#2f7bff'], ['Violet', '#8b5cf6'], ['Rose', '#ff4d8d']];
 const THEMES = [['carbon', 'Carbon', '#121418'], ['oled', 'OLED Black', '#000'], ['midnight', 'Midnight', '#0c1426'], ['light', 'Light', '#eef1f5']];
@@ -20,7 +21,7 @@ const FONTS = [['Rajdhani', 'Rajdhani', 'Technical HUD'], ['Inter', 'Inter', 'Cl
 function saverThumb(id) {
   if (id === 'showroom') return '<i class="floor"></i><i class="car solid"></i><i class="name">CONTROLLED INTEGRATOR</i>';
   if (id === 'cluster') return '<i class="g1"></i><i class="g2"></i><i class="gear">D</i>';
-  if (id === 'gallery' || id === 'particles') return `<i class="ssg-t num">12:48</i>`;
+  if (id === 'particles') return `<i class="ssg-t num">12:48</i>`;
   return '<i class="big">12:48</i>';
 }
 
@@ -154,29 +155,27 @@ OS.register({
           c.onclick = () => { Sound.tick(); S.set('display.saver', sv.id); show('saver'); };
           const pv = h('button.btn.sm', { html: icon('play') + 'Preview' }); pv.onclick = (e) => { e.stopPropagation(); Screensaver.start(sv.id); };
           $(c, '.sv-meta').append(pv);
-          // the image / particle savers preview a real frame of their artwork
-          if (sv.id === 'gallery') $(c, '.sv-prev').style.backgroundImage = `url(${SAVER_IMAGES[0].src})`;
           if (sv.id === 'particles') $(c, '.sv-prev').style.background = livePreviewCSS('bloom', S.get('display.accent'));
           cards.append(c);
         }
-        // gallery: slideshow of all artworks, or pin one
-        const imgs = h('div.saver-imgs');
-        const curImg = S.get('display.saverImage');
-        const imgCard = (id, name, bg) => {
-          const c = h('div.saver-img' + (curImg === id ? '.on' : ''), { html: `<div class="si-prev">${id === 'all' ? icon('play') : ''}</div><b>${esc(name)}</b>` });
+        // particle saver: cycle every simulation, or pin one
+        const sims = h('div.saver-imgs');
+        const curSim = S.get('display.saverSim');
+        const simCard = (id, name, bg) => {
+          const c = h('div.saver-img' + (curSim === id ? '.on' : ''), { html: `<div class="si-prev">${id === 'all' ? icon('play') : ''}</div><b>${esc(name)}</b>` });
           $(c, '.si-prev').style.background = bg;
-          c.onclick = () => { Sound.tick(); S.set('display.saverImage', id); S.set('display.saver', 'gallery'); show('saver'); };
-          c.ondblclick = () => Screensaver.start('gallery', { image: id });
+          c.onclick = () => { Sound.tick(); S.set('display.saverSim', id); S.set('display.saver', 'particles'); show('saver'); };
+          c.ondblclick = () => Screensaver.start('particles', { preset: id });
           return c;
         };
-        imgs.append(imgCard('all', 'Slideshow', `linear-gradient(90deg, rgba(0,0,0,.35), rgba(0,0,0,.35)), url(${SAVER_IMAGES[2].src}) center/cover`));
-        for (const m of SAVER_IMAGES) imgs.append(imgCard(m.id, m.name, `url(${m.src}) center/cover`));
-        const pvImg = h('button.btn.sm', { html: icon('play') + 'Preview gallery' }); pvImg.onclick = () => Screensaver.start('gallery');
+        sims.append(simCard('all', 'Cycle all', '#06080c'));
+        for (const id of PARTICLE_IDS) sims.append(simCard(id, PARTICLE_PRESETS[id].name, livePreviewCSS(id, S.get('display.accent'))));
+        const pvSim = h('button.btn.sm', { html: icon('play') + 'Preview' }); pvSim.onclick = () => Screensaver.start('particles');
         const start = h('button.btn.primary', { html: icon('moon') + 'Start now' }); start.onclick = () => Screensaver.start();
         return h('div.col',
-          h('div.card.row', el(icon('moon')), h('div.grow', h('div.h3', 'Idle screen'), h('div.dim', 'When the HMI sits idle, the selected saver takes over: the particle artwork gallery, a live particle field, your car in the showroom, the sport cluster or a minimal night clock. Tap anywhere to return.')), start),
+          h('div.card.row', el(icon('moon')), h('div.grow', h('div.h3', 'Idle screen'), h('div.dim', 'When the HMI sits idle, the selected saver takes over: a live particle simulation, your car in the showroom, the sport cluster or a minimal night clock. Tap anywhere to return.')), start),
           group('Choose a saver', cards),
-          group('Particle gallery artwork', h('div.card.col', h('div.row', h('div.grow.dim', 'Play every artwork as a slow Ken Burns slideshow, or pin a single image. Double-tap to preview one.'), pvImg), imgs)),
+          group('Particle simulation', h('div.card.col', h('div.row', h('div.grow.dim', 'Live GPU particle systems — emitters, forces, turbulence, collisions. Cycle through all of them or pin one. Double-tap to preview.'), pvSim), sims)),
           group('Start after', h('div.card', Seg(SAVER_TIMES.map((t) => ({ id: t, label: t ? fmtT(t) : 'Never' })), S.get('display.saverTimeout'), (v) => { S.set('display.saverTimeout', +v); renderNav(); }, 'block'))),
           group('Home screen', h('div.list', ListItem({ icon: 'grid', title: 'Widget strip', sub: 'Compact clock, match, comms and wallet cards above the app grid', right: sw('display.homeWidgets') }))));
       },

@@ -1,6 +1,6 @@
 // Wallpapers. Four types (Settings › Display › Wallpaper type):
 //   static   — procedural images generated once per selection and cached (topo, rain, wire…)
-//   live     — GPU particle fields (koi ribbon, silk strands, abyss burst, neon bloom, nebula, galaxy, sea, shoal —
+//   live     — GPU particle simulations (koi ribbon, silk strands, abyss burst, neon bloom, nebula, galaxy, vortex, shoal —
 //              js/gfx/particles.js) + animated canvas wallpapers (aurora flow, warp, rain on glass, horizon, embers, plexus)
 //   gradient — two user colours + angle
 //   solid    — one flat colour
@@ -85,7 +85,7 @@ export const WALL_TYPES = [
   { id: 'solid', name: 'Solid colour', desc: 'One flat colour' },
 ];
 export const LIVE_WALLPAPERS = [
-  // GPU particle fields (js/gfx/particles.js) — X-Particles-style
+  // GPU particle simulations (js/gfx/particles.js) — X-Particles-style
   ...PARTICLE_IDS.map((id) => ({ id, name: PARTICLE_PRESETS[id].name, particles: true })),
   { id: 'aurora', name: 'Aurora Flow' }, { id: 'warp', name: 'Warp Speed' }, { id: 'rain', name: 'Rain on Glass' },
   { id: 'horizon', name: 'Synth Horizon' }, { id: 'embers', name: 'Embers' }, { id: 'plexus', name: 'Plexus' },
@@ -113,13 +113,14 @@ export function livePreviewCSS(id, accent = '#ff6a1a') {
 export const LiveWallpaper = {
   id: null, cv: null, rm: null, acc: 0, t: 0, st: null,
   start(id, accent) {
+    if (!PARTICLE_PRESETS[id] && !LIVE[id]) id = 'koi';   // retired ids (e.g. 'sea') → default simulation
     const host = document.getElementById('wallpaper');
     if (this.id === id && this.accent === accent && this.cv?.isConnected) return;
     this.stop(); this.id = id; this.accent = accent;
     const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.className = 'live-wall'; host.append(c); return c; };
     this.st = {}; this.t = 0; this.pf = null; this.g = null;
     if (PARTICLE_PRESETS[id]) {
-      // GPU particle field at 1280×720 (CSS-scaled); falls back to the 2D aurora without WebGL2.
+      // GPU particle simulation at 1280×720 (CSS-scaled); falls back to the 2D aurora without WebGL2.
       this.cv = mk(1280, 720);
       const pf = new ParticleField(this.cv, { preset: id, accent });
       if (pf.ok) this.pf = pf; else { pf.destroy(); this.cv.remove(); this.cv = mk(960, 540); this.g = this.cv.getContext('2d'); this.fallback = 'aurora'; }
