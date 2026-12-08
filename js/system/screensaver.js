@@ -15,6 +15,7 @@ import { CV } from '../gfx/controlvehicle.js';
 import { clockStr, tempStr } from './shell.js';
 import { Clusters, CLUSTERS } from '../services/clusters.js';
 import { ClusterGL, clusterReading } from '../gfx/clustergl.js';
+import { ParticleField, PARTICLE_PRESETS, PARTICLE_IDS } from '../gfx/particles.js';
 
 const dev = () => document.getElementById('device');
 const dateStr = (d = new Date()) => d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -31,8 +32,75 @@ function scope() {
   };
 }
 
+/* Image screen savers — the particle artworks shipped in assets/savers/. */
+export const SAVER_IMAGES = [
+  { id: 'koi', name: 'Koi', src: 'assets/savers/koi.jpg', tint: '#ff9a4a' },
+  { id: 'silk', name: 'Silk', src: 'assets/savers/silk.jpg', tint: '#9fd8da' },
+  { id: 'abyss', name: 'Abyss', src: 'assets/savers/abyss.jpg', tint: '#4a8bff' },
+  { id: 'bloom', name: 'Bloom', src: 'assets/savers/bloom.jpg', tint: '#3dffa8' },
+];
+// Ken Burns moves: [scale from, scale to, x from, x to, y from, y to] (% translate)
+const KB = [[1.04, 1.16, -1.5, 1.5, 0.5, -1], [1.16, 1.05, 1.5, -1, -1, 1], [1.06, 1.18, 0, -2, 1, -0.5], [1.15, 1.04, -1, 1, -1.2, 0.8]];
+
 /* ================================ savers ================================ */
 export const SAVERS = [
+  {
+    id: 'gallery', name: 'Particle gallery', desc: 'Slow cinematic slideshow of the particle artworks',
+    mount(root, S, open, opts = {}) {
+      root.classList.add('ss-gallery');
+      const pick = opts.image ?? Settings.get('display.saverImage');
+      const list = SAVER_IMAGES.filter((m) => pick === 'all' || !pick || m.id === pick);
+      const imgs = list.length ? list : SAVER_IMAGES;
+      const layers = [h('div.ssg-img'), h('div.ssg-img')];
+      const shade = h('div.ssg-shade'), info = h('div.ssg-info'), dots = h('div.ssg-dots');
+      root.append(...layers, shade, info, ...(imgs.length > 1 ? [dots] : []));
+      dots.innerHTML = imgs.map(() => '<i></i>').join('');
+      const HOLD = opts.hold ?? 14000;
+      let k = Math.floor(Math.random() * imgs.length), front = 0, n = 0;
+      const show = () => {
+        const m = imgs[k % imgs.length], L = layers[front], mv = KB[n++ % KB.length];
+        L.style.backgroundImage = `url(${m.src})`;
+        L.style.setProperty('--s0', mv[0]); L.style.setProperty('--s1', mv[1]);
+        L.style.setProperty('--x0', mv[2] + '%'); L.style.setProperty('--x1', mv[3] + '%');
+        L.style.setProperty('--y0', mv[4] + '%'); L.style.setProperty('--y1', mv[5] + '%');
+        L.style.setProperty('--hold', (HOLD + 2600) + 'ms');
+        L.classList.remove('kb'); void L.offsetWidth; L.classList.add('kb', 'on');
+        layers[1 - front].classList.remove('on');
+        root.style.setProperty('--ssg-tint', m.tint);
+        info.querySelector('.n') && (info.querySelector('.n').textContent = m.name);
+        [...dots.children].forEach((d, i) => d.classList.toggle('on', i === k % imgs.length));
+        front = 1 - front; k++;
+      };
+      const tick = () => { info.innerHTML = `<div class="t num">${clockStr()}</div><div class="d">${dateStr()}</div><div class="n">${esc(imgs[(k - 1 + imgs.length) % imgs.length].name)}</div>`; };
+      show(); S.every(1000, tick);
+      if (imgs.length > 1) { const iv = setInterval(show, HOLD); S.own(() => clearInterval(iv)); }
+    },
+  },
+  {
+    id: 'particles', name: 'Particle field', desc: 'Live GPU particle flows — koi, silk, abyss, bloom and more',
+    mount(root, S, open, opts = {}) {
+      root.classList.add('ss-particles');
+      const cv = h('canvas'); cv.width = 1600; cv.height = 900;
+      const name = h('div.ssp-name'), clock = h('div.ssg-info');
+      root.append(cv, clock, name);
+      const order = opts.preset ? [opts.preset] : PARTICLE_IDS.slice().sort(() => Math.random() - 0.5);
+      const pf = new ParticleField(cv, { preset: order[0], accent: Settings.get('display.accent') });
+      if (!pf.ok) { clock.innerHTML = '<div class="d">GPU particles unavailable</div>'; return; }
+      S.own(() => pf.destroy());
+      let t = 10 + Math.random() * 30, idx = 0, since = 0, fade = 1;
+      const label = () => { name.textContent = PARTICLE_PRESETS[order[idx]].name; name.classList.remove('in'); void name.offsetWidth; name.classList.add('in'); };
+      label();
+      S.loop((dt) => {
+        t += Math.min(dt, 0.1); since += dt;
+        // every 40 s: fade out → switch preset → fade in
+        if (order.length > 1 && since > 40) { fade = Math.max(0, fade - dt / 1.2); if (fade === 0) { idx = (idx + 1) % order.length; pf.setPreset(order[idx]); since = 0; label(); } }
+        else fade = Math.min(1, fade + dt / 1.2);
+        cv.style.opacity = fade;
+        pf.render(t);
+      });
+      S.every(1000, () => { clock.innerHTML = `<div class="t num">${clockStr()}</div><div class="d">${dateStr()}</div>`; });
+    },
+  },
   {
     id: 'showroom', name: 'Showroom', desc: 'Your Controlled Integrator — solid, painted, on a turntable',
     mount(root, S) {

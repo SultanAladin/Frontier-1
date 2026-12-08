@@ -15,7 +15,7 @@ const notifications = [];
 class OSImpl extends Emitter {
   constructor() {
     super();
-    this.version = '1.11.0';
+    this.version = '1.12.0';
     // Build id injected by tools/serve.py (<meta name="frontier-build">); static hosting falls back to the release tag.
     this.build = document.querySelector('meta[name="frontier-build"]')?.content || 'FRT1.261206.003';
   }
@@ -181,7 +181,10 @@ class OSImpl extends Emitter {
       if (!task) return this.home();
       if (task.act.onBack?.()) return;
       if (task.ctx.pop()) { Sound.close(); return; }
-      return this.home();
+      // leaving an app with Back returns to the app drawer (Back again → home), like a launcher task root
+      this.home();
+      this.emit('back-apps');
+      return;
     }
     this.emit('back-home');
   }

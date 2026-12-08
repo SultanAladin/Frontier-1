@@ -1,11 +1,13 @@
 // Wallpapers. Four types (Settings › Display › Wallpaper type):
 //   static   — procedural images generated once per selection and cached (topo, rain, wire…)
-//   live     — animated canvas wallpapers (aurora flow, warp, rain on glass, synth horizon, embers, plexus)
+//   live     — GPU particle fields (koi ribbon, silk strands, abyss burst, neon bloom, nebula, galaxy, sea, shoal —
+//              js/gfx/particles.js) + animated canvas wallpapers (aurora flow, warp, rain on glass, horizon, embers, plexus)
 //   gradient — two user colours + angle
 //   solid    — one flat colour
 // C++ port: static = baked texture, live = small fragment-shader/particle pass rendered at half res
 // only while the launcher is visible.
 import { seeded, Loop, hexToRgb } from '../core/util.js';
+import { ParticleField, PARTICLE_PRESETS, PARTICLE_IDS, particleThumb } from '../gfx/particles.js';
 
 const cache = {};
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -83,6 +85,8 @@ export const WALL_TYPES = [
   { id: 'solid', name: 'Solid colour', desc: 'One flat colour' },
 ];
 export const LIVE_WALLPAPERS = [
+  // GPU particle fields (js/gfx/particles.js) — X-Particles-style
+  ...PARTICLE_IDS.map((id) => ({ id, name: PARTICLE_PRESETS[id].name, particles: true })),
   { id: 'aurora', name: 'Aurora Flow' }, { id: 'warp', name: 'Warp Speed' }, { id: 'rain', name: 'Rain on Glass' },
   { id: 'horizon', name: 'Synth Horizon' }, { id: 'embers', name: 'Embers' }, { id: 'plexus', name: 'Plexus' },
 ];
@@ -94,6 +98,7 @@ export const parseGrad = (s) => { const [a, b, ang] = String(s || '').split(',')
 export const gradCSS = (s) => { const [a, b, ang] = parseGrad(s); return `linear-gradient(${ang}deg, ${a}, ${b})`; };
 /** Static preview for a live wallpaper (settings & store thumbnails). */
 export function livePreviewCSS(id, accent = '#ff6a1a') {
+  if (PARTICLE_PRESETS[id]) return `${particleThumb(id, accent)} center/cover, ${PARTICLE_PRESETS[id].thumb}`;
   return {
     aurora: `radial-gradient(60% 80% at 20% 30%, rgba(0,255,163,.55), transparent 60%), radial-gradient(60% 80% at 80% 60%, rgba(124,92,255,.6), transparent 60%), #05070a`,
     warp: `radial-gradient(circle at 50% 50%, rgba(160,200,255,.5), transparent 30%), repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,.12) 0 1deg, transparent 1deg 9deg), #03040a`,
@@ -111,16 +116,23 @@ export const LiveWallpaper = {
     const host = document.getElementById('wallpaper');
     if (this.id === id && this.accent === accent && this.cv?.isConnected) return;
     this.stop(); this.id = id; this.accent = accent;
-    this.cv = document.createElement('canvas'); this.cv.width = 960; this.cv.height = 540; this.cv.className = 'live-wall';
-    host.append(this.cv); this.g = this.cv.getContext('2d'); this.st = {}; this.t = 0;
+    const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.className = 'live-wall'; host.append(c); return c; };
+    this.st = {}; this.t = 0; this.pf = null; this.g = null;
+    if (PARTICLE_PRESETS[id]) {
+      // GPU particle field at 1280×720 (CSS-scaled); falls back to the 2D aurora without WebGL2.
+      this.cv = mk(1280, 720);
+      const pf = new ParticleField(this.cv, { preset: id, accent });
+      if (pf.ok) this.pf = pf; else { pf.destroy(); this.cv.remove(); this.cv = mk(960, 540); this.g = this.cv.getContext('2d'); this.fallback = 'aurora'; }
+    } else { this.cv = mk(960, 540); this.g = this.cv.getContext('2d'); this.fallback = null; }
+    this.t = 9 + Math.random() * 20;   // start mid-flow, never on an empty first frame
     this.rm = Loop.add((dt) => {
       const dev = document.getElementById('device');
       if (dev.dataset.mode === 'app' || dev.dataset.saver === 'on' || document.hidden) return;
-      this.t += dt; this.acc += dt; if (this.acc < 1 / 30) return; this.acc = 0;
-      try { LIVE[this.id]?.(this.g, this.t, this.st, this.accent); } catch (e) { console.warn(e); this.stop(); }
+      this.t += Math.min(dt, 0.1); this.acc += dt; if (this.acc < 1 / 30 && this.drawn) return; this.acc = 0; this.drawn = true;
+      try { if (this.pf) this.pf.render(this.t); else LIVE[this.fallback || this.id]?.(this.g, this.t, this.st, this.accent); } catch (e) { console.warn(e); this.stop(); }
     });
   },
-  stop() { Loop.remove(this.rm); this.rm = null; this.cv?.remove(); this.cv = null; this.id = null; },
+  stop() { Loop.remove(this.rm); this.rm = null; this.pf?.destroy(); this.pf = null; this.cv?.remove(); this.cv = null; this.id = null; this.drawn = false; },
 };
 
 const W = 960, H = 540;

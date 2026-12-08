@@ -8,7 +8,7 @@ import { GPU } from '../gfx/wire.js';
 import { WALLPAPERS, wallpaperCSS, WALL_TYPES, LIVE_WALLPAPERS, GRADIENTS, gradCSS, parseGrad, livePreviewCSS } from '../system/wallpaper.js';
 import { Themes, THEME_PACKS } from '../services/themes.js';
 import { Sound } from '../core/sound.js';
-import { Screensaver, SAVERS } from '../system/screensaver.js';
+import { Screensaver, SAVERS, SAVER_IMAGES } from '../system/screensaver.js';
 
 const ACCENTS = [['Neutral', '#e8eaed'], ['Silver', '#a3a9b2'], ['Signal Red', '#ff2d46'], ['Gold', '#e8b04a'], ['Lime', '#3dffa8'], ['Cyan', '#22d3ee'], ['Azure', '#2f7bff'], ['Violet', '#8b5cf6'], ['Rose', '#ff4d8d']];
 const THEMES = [['carbon', 'Carbon', '#121418'], ['oled', 'OLED Black', '#000'], ['midnight', 'Midnight', '#0c1426'], ['light', 'Light', '#eef1f5']];
@@ -20,6 +20,7 @@ const FONTS = [['Rajdhani', 'Rajdhani', 'Technical HUD'], ['Inter', 'Inter', 'Cl
 function saverThumb(id) {
   if (id === 'showroom') return '<i class="floor"></i><i class="car solid"></i><i class="name">CONTROLLED INTEGRATOR</i>';
   if (id === 'cluster') return '<i class="g1"></i><i class="g2"></i><i class="gear">D</i>';
+  if (id === 'gallery' || id === 'particles') return `<i class="ssg-t num">12:48</i>`;
   return '<i class="big">12:48</i>';
 }
 
@@ -99,11 +100,11 @@ OS.register({
         const type = S.get('display.wallType');
         const typeSeg = Seg(WALL_TYPES.map((t) => ({ id: t.id, label: t.name })), type, (v) => { S.set('display.wallType', v); show('display'); });
         const walls = h('div.set-cards');
-        const card = (name, bg, on, fn, badge = '') => { const c = h('div.wall-card' + (on ? '.on' : ''), { html: `<div class="wc-prev">${badge ? `<span class="wc-badge">${badge}</span>` : ''}</div><b>${esc(name)}</b>` }); $(c, '.wc-prev').style.background = bg; $(c, '.wc-prev').style.backgroundSize = 'cover'; c.onclick = fn; return c; };
+        const card = (name, bg, on, fn, badge = '') => { const c = h('div.wall-card' + (on ? '.on' : ''), { html: `<div class="wc-prev">${badge ? `<span class="wc-badge${badge === 'PARTICLES' ? ' px' : ''}">${badge}</span>` : ''}</div><b>${esc(name)}</b>` }); $(c, '.wc-prev').style.background = bg; $(c, '.wc-prev').style.backgroundSize = 'cover'; c.onclick = fn; return c; };
         const acc = S.get('display.accent');
         let extra = null;
         if (type === 'static') for (const w of WALLPAPERS) walls.append(card(w.name, wallpaperCSS(w.id, acc), S.get('display.wallpaper') === w.id, () => { S.set('display.wallpaper', w.id); show('display'); }));
-        else if (type === 'live') for (const w of LIVE_WALLPAPERS) walls.append(card(w.name, livePreviewCSS(w.id, acc), S.get('display.liveWall') === w.id, () => { S.set('display.liveWall', w.id); show('display'); }, 'LIVE'));
+        else if (type === 'live') for (const w of LIVE_WALLPAPERS) walls.append(card(w.name, livePreviewCSS(w.id, acc), S.get('display.liveWall') === w.id, () => { S.set('display.liveWall', w.id); show('display'); }, w.particles ? 'PARTICLES' : 'LIVE'));
         else if (type === 'gradient') {
           const cur = S.get('display.wallGrad');
           for (const g of GRADIENTS) { const v = g.join(','); walls.append(card(`${g[0]} → ${g[1]}`, gradCSS(v), cur === v, () => { S.set('display.wallGrad', v); show('display'); })); }
@@ -153,12 +154,29 @@ OS.register({
           c.onclick = () => { Sound.tick(); S.set('display.saver', sv.id); show('saver'); };
           const pv = h('button.btn.sm', { html: icon('play') + 'Preview' }); pv.onclick = (e) => { e.stopPropagation(); Screensaver.start(sv.id); };
           $(c, '.sv-meta').append(pv);
+          // the image / particle savers preview a real frame of their artwork
+          if (sv.id === 'gallery') $(c, '.sv-prev').style.backgroundImage = `url(${SAVER_IMAGES[0].src})`;
+          if (sv.id === 'particles') $(c, '.sv-prev').style.background = livePreviewCSS('bloom', S.get('display.accent'));
           cards.append(c);
         }
+        // gallery: slideshow of all artworks, or pin one
+        const imgs = h('div.saver-imgs');
+        const curImg = S.get('display.saverImage');
+        const imgCard = (id, name, bg) => {
+          const c = h('div.saver-img' + (curImg === id ? '.on' : ''), { html: `<div class="si-prev">${id === 'all' ? icon('play') : ''}</div><b>${esc(name)}</b>` });
+          $(c, '.si-prev').style.background = bg;
+          c.onclick = () => { Sound.tick(); S.set('display.saverImage', id); S.set('display.saver', 'gallery'); show('saver'); };
+          c.ondblclick = () => Screensaver.start('gallery', { image: id });
+          return c;
+        };
+        imgs.append(imgCard('all', 'Slideshow', `linear-gradient(90deg, rgba(0,0,0,.35), rgba(0,0,0,.35)), url(${SAVER_IMAGES[2].src}) center/cover`));
+        for (const m of SAVER_IMAGES) imgs.append(imgCard(m.id, m.name, `url(${m.src}) center/cover`));
+        const pvImg = h('button.btn.sm', { html: icon('play') + 'Preview gallery' }); pvImg.onclick = () => Screensaver.start('gallery');
         const start = h('button.btn.primary', { html: icon('moon') + 'Start now' }); start.onclick = () => Screensaver.start();
         return h('div.col',
-          h('div.card.row', el(icon('moon')), h('div.grow', h('div.h3', 'Idle screen'), h('div.dim', 'When the HMI sits idle, the selected saver takes over: your car in the showroom, the sport cluster or a minimal night clock. Tap anywhere to return.')), start),
+          h('div.card.row', el(icon('moon')), h('div.grow', h('div.h3', 'Idle screen'), h('div.dim', 'When the HMI sits idle, the selected saver takes over: the particle artwork gallery, a live particle field, your car in the showroom, the sport cluster or a minimal night clock. Tap anywhere to return.')), start),
           group('Choose a saver', cards),
+          group('Particle gallery artwork', h('div.card.col', h('div.row', h('div.grow.dim', 'Play every artwork as a slow Ken Burns slideshow, or pin a single image. Double-tap to preview one.'), pvImg), imgs)),
           group('Start after', h('div.card', Seg(SAVER_TIMES.map((t) => ({ id: t, label: t ? fmtT(t) : 'Never' })), S.get('display.saverTimeout'), (v) => { S.set('display.saverTimeout', +v); renderNav(); }, 'block'))),
           group('Home screen', h('div.list', ListItem({ icon: 'grid', title: 'Widget strip', sub: 'Compact clock, match, comms and wallet cards above the app grid', right: sw('display.homeWidgets') }))));
       },

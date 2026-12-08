@@ -305,3 +305,16 @@ to raw WebGL2.
     `ventTemp`), plus seat, wheel and defrost glows.
 - **Migration:** `climate.app.v111` installs the app once.
 - **C++:** ClimateScreen; ClimateService on the vehicle bus.
+
+## Particle wallpapers & savers (v1.12.0)
+- **Engine:** `js/gfx/particles.js` → `ParticleField`.
+  - The vertex shader takes no attributes: `gl_VertexID` is hashed (`hu`/`rnd`) into seeds, and the preset's `P(i, p, c, s, a)` returns the position, colour, size and alpha. There are no buffers and no CPU simulation.
+  - Pass 1: additive `ONE, ONE` points into an RGBA16F target (`EXT_color_buffer_float`).
+  - Pass 2: a full-screen composite draws `BG(q)` plus `1 − e^(−L·1.15)`, with dither.
+  - Fallback without float targets: draw the background, then additive points straight to the back buffer.
+  - Depth of field: `coc = |z − FOCUS|·DOF`; the size grows by `coc·26` px, the energy is spread by `(s/sz)^~1.5`, and the sprite blends from a gaussian to a flat bokeh disc.
+  - Presets (header + GLSL + background + CSS fallback thumbnail): koi, silk, abyss, bloom, nebula, galaxy, sea, shoal.
+- **Wallpaper:** `LiveWallpaper` picks a `ParticleField` (1280×720, 30 fps, paused in app/saver mode) for particle ids and keeps the canvas renderers for the rest. Without WebGL2 it falls back to the 2D aurora. `particleThumb(id)` renders a real frame in one shared 384×216 context and caches it as a data URL.
+- **Savers:** `gallery` (`SAVER_IMAGES`, Ken Burns via the CSS vars `--s0/1 --x0/1 --y0/1`, 14 s hold and a 2.4 s crossfade; `display.saverImage` = all | id) and `particles` (cycles presets every 40 s with a fade).
+- **Back behaviour:** at an app's root page, `OS.back()` calls `home()` and then emits `back-apps`; the launcher opens the drawer. Back in the drawer closes it (`_panelBack`).
+- **C++:** ParticleField (one program per preset, an empty VAO, an RGBA16F FBO and a composite pass). The GLSL ES 3.00 sources port to GLSL 330 unchanged apart from the `#version` line.

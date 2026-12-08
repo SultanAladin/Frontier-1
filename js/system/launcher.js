@@ -47,6 +47,7 @@ export const Launcher = {
     // safety net: whenever anything brings an app (or recents) to the front, the drawer goes away
     OS.on('change', () => { if (OS.mode !== 'home' && this.drawerOpen) this.toggleDrawer(false); });
     OS.on('back-home', () => this.goPage(0));
+    OS.on('back-apps', () => { if (OS.mode === 'home') this.toggleDrawer(true); });
   },
 
   /* --------------------------- cinematic stage page --------------------------- */
