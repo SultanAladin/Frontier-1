@@ -110,7 +110,7 @@ void main(){
   float cosA = clamp(dot(d, toSun), 0.0, 1.0);
   float winEdge = smoothstep(0.965, 0.998, cosA);     // hard lens edge
   float winSoft = smoothstep(0.895, 0.998, cosA);
-  float winCore = pow(cosA, 260.0);
+  float winCore = pow(cosA, 150.0);
 
   // ============================== COMPOSITE =============================
   // --- outside the window: the mirror. Not black — a luminous ceiling of
@@ -130,7 +130,7 @@ void main(){
   vec3 window = mix(vec3(0.14, 0.50, 0.58), vec3(0.46, 0.88, 0.95), swell * 1.1);
   window += uGleam * net * (0.30 + 0.45 * lod) * 0.55;
   window += uWindow * (0.22 + 0.42 * lod2);
-  window += uSunColor * winCore * 14.0;
+  window += uSunColor * winCore * 11.0;
   float ring = sin((1.0 - cosA) * 120.0 - t * 1.1) * 0.5 + 0.5;
   window *= 0.90 + 0.22 * ring * (1.0 - winEdge);
 

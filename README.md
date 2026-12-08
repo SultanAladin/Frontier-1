@@ -1,5 +1,7 @@
 # Frontier — Level 04 · *The Draining*
 
+![The Dry Landing](docs/level-hero.jpg)
+
 A playable frontier level built with three.js, rendered entirely procedurally
 (no external assets, no textures, no models).
 

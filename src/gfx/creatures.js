@@ -208,8 +208,9 @@ function buildManta(seed) {
     const t = clamp(Math.abs(x) / 1.6, 0, 1);
     const chord = Math.pow(Math.max(0, 1 - t), 0.62) * 0.85 + 0.05;
     const z = y * chord * 3.2 - t * 0.32;
-    const thick = Math.cos(t * Math.PI * 0.5) * 0.10;
-    wp.setXYZ(i, x, thick * (1 - Math.abs(y) * 0.6), z);
+    const thick = Math.cos(t * Math.PI * 0.5) * 0.055;
+    const droop = -t * t * 0.22;
+    wp.setXYZ(i, x, thick * (1 - Math.abs(y) * 0.6) + droop, z);
   }
   wing.computeVertexNormals();
   parts.push(wing);
@@ -640,29 +641,29 @@ export function createMarineLife(scene, quality = 2) {
 
   // ---------------- MANTA RAYS ----------------
   const mantaGeo = buildManta(3);
-  const mantaMesh = instancedCreature(mantaGeo, mat, 3);
+  const mantaMesh = instancedCreature(mantaGeo, mat, 2);
   {
     const anim = mantaMesh.geometry.attributes.aAnim;
     const tint = mantaMesh.geometry.attributes.aTint;
-    for (let i = 0; i < 3; i++) {
-      anim.setXYZW(i, rand(), 0.22, 0.5, rand());
-      tint.setXYZ(i, 0.10, 0.14, 0.20);
+    for (let i = 0; i < 2; i++) {
+      anim.setXYZW(i, rand(), 0.30, 0.5, rand());
+      tint.setXYZ(i, 0.055, 0.075, 0.105);
     }
     anim.needsUpdate = true; tint.needsUpdate = true;
   }
   group.add(mantaMesh);
   updaters.push((t) => {
     const arr = mantaMesh.instanceMatrix.array;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const a = t * (0.022 + i * 0.008) + i * 2.1;
       const x = Math.cos(a) * (38 + i * 22) + 6;
       const z = Math.sin(a * 0.8) * (30 + i * 16);
-      const y = 9 + i * 4.5 + Math.sin(t * 0.09 + i) * 1.6;
+      const y = 11 + i * 4.0 + Math.sin(t * 0.09 + i) * 1.4;
       const yaw = Math.atan2(-Math.sin(a), Math.cos(a * 0.8) * 0.8);
       const cY = Math.cos(yaw), sY = Math.sin(yaw);
       const roll = Math.sin(t * 0.13 + i) * 0.14;
       const cR = Math.cos(roll), sR = Math.sin(roll);
-      const k = 1.0 + i * 0.15;
+      const k = 0.42 + i * 0.10;
       const o = i * 16;
       arr[o] = cY * cR; arr[o + 1] = sR; arr[o + 2] = -sY * cR; arr[o + 3] = 0;
       arr[o + 4] = 0; arr[o + 5] = cR; arr[o + 6] = 0; arr[o + 7] = 0;

@@ -115,13 +115,18 @@ void main(){
   // pale swept sand with shell grit
   vec3 sandCol = mix(vec3(0.290,0.235,0.160), vec3(0.455,0.375,0.265), fbm2(P*0.6, 3));
   sandCol = mix(sandCol, vec3(0.560,0.455,0.320), smoothstep(0.55,0.9, vnoise(P*3.1))*0.55);
-  // damp sand is darker and cooler than the dry swept crests
-  float damp = smoothstep(0.35, 0.75, fbm2(P*0.12 + 41.0, 3));
-  sandCol = mix(sandCol, sandCol * vec3(0.78, 0.82, 0.86), damp * 0.45);
+  // damp sand is darker and cooler than the dry swept crests (and it is
+  // broken into tongues by the last current that ran over it)
+  float dampN = fbm2(P * 0.19 + 41.0, 4) + 0.22 * fbm2(P * 0.9 - 3.0, 2);
+  float damp = smoothstep(0.44, 0.66, dampN);
+  sandCol = mix(sandCol, sandCol * vec3(0.52, 0.62, 0.74), damp * 0.85);
+  // dry crests bleach out and pick up a little shell pink
+  float dry = smoothstep(0.55, 0.85, fbm2(P*0.21 - 13.0, 3));
+  sandCol = mix(sandCol, vec3(0.60, 0.50, 0.42), dry * 0.28);
   // broad tonal drift: silt fans are greyer, shell beds paler
   sandCol *= 0.74 + 0.52 * fbm2(P*0.09 + 7.0, 3);
   // pinkish coral grit
-  sandCol = mix(sandCol, vec3(0.52,0.30,0.34), rubble*0.60);
+  sandCol = mix(sandCol, vec3(0.34,0.19,0.22), rubble*0.45);
 
   // reef rock: blue-violet basalt with sediment streaks
   // reef rock: dark basalt with a fine crust of coralline algae. Keep the
@@ -195,7 +200,7 @@ void main(){
   // ripples also change the *colour* (troughs hold silt and shadow)
   float ripPhase = dot(P, normalize(vec2(0.82, 0.57))) * 5.4 + fbm2(P*0.30, 3) * 7.0;
   float ripTone = cos(ripPhase) * 0.5 + 0.5;
-  base *= mix(0.90, 1.07, ripTone * sand);
+  base *= mix(0.84, 1.13, ripTone * sand);
 
   g *= near * uDetail;
   // clamp so grazing views don't sparkle
