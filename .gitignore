@@ -1,0 +1,4 @@
+# Ground network build output (large, regenerable with `npm run build`)
+GroundNetwork/out/*.json
+node_modules/
+.DS_Store

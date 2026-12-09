@@ -1,0 +1,14 @@
+{
+  "name": "frontier-groundnetwork",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Procedural road + paving ground network for Frontier: quad junctions, line cracks, per-block paving, crossings/ramps.",
+  "scripts": {
+    "build": "node tools/cli.js build",
+    "build:json": "node tools/cli.js build --json",
+    "validate": "node tools/cli.js validate",
+    "stress": "node tests/stress.js 1 24",
+    "serve": "node tools/serve.js"
+  }
+}

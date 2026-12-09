@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="980" viewBox="0 0 980 980">
+<rect width="980" height="980" fill="#f4f1e8"/>
+<polyline points="490.00,533.00 490.00,2249.64" fill="none" stroke="#2a2c31" stroke-width="417.18120805369193" opacity="1" stroke-linejoin="round"/>
+<polyline points="490.00,533.00 2206.64,533.00" fill="none" stroke="#2a2c31" stroke-width="417.18120805369193" opacity="1" stroke-linejoin="round"/>
+<polyline points="490.00,533.00 490.00,-1183.64" fill="none" stroke="#2a2c31" stroke-width="417.18120805369193" opacity="1" stroke-linejoin="round"/>
+<polyline points="490.00,533.00 -1226.64,533.00" fill="none" stroke="#2a2c31" stroke-width="417.18120805369193" opacity="1" stroke-linejoin="round"/>
+<path d="M281.41 533.00 L698.59 533.00 L698.59 783.87 L281.41 783.87 Z" fill="#ddd6c4" opacity="1"/>
+<polyline points="281.41,533.00 698.59,533.00 698.59,783.87 281.41,783.87 281.41,533.00" fill="none" stroke="#b8ad94" stroke-width="1.4" opacity="1" stroke-linejoin="round"/>
+<path d="M490.00 741.59 L490.00 324.41 L740.87 324.41 L740.87 741.59 Z" fill="#ddd6c4" opacity="1"/>
+<polyline points="490.00,741.59 490.00,324.41 740.87,324.41 740.87,741.59 490.00,741.59" fill="none" stroke="#b8ad94" stroke-width="1.4" opacity="1" stroke-linejoin="round"/>
+<path d="M698.59 533.00 L281.41 533.00 L281.41 282.13 L698.59 282.13 Z" fill="#ddd6c4" opacity="1"/>
+<polyline points="698.59,533.00 281.41,533.00 281.41,282.13 698.59,282.13 698.59,533.00" fill="none" stroke="#b8ad94" stroke-width="1.4" opacity="1" stroke-linejoin="round"/>
+<path d="M490.00 324.41 L490.00 741.59 L239.13 741.59 L239.13 324.41 Z" fill="#ddd6c4" opacity="1"/>
+<polyline points="490.00,324.41 490.00,741.59 239.13,741.59 239.13,324.41 490.00,324.41" fill="none" stroke="#b8ad94" stroke-width="1.4" opacity="1" stroke-linejoin="round"/>
+<path d="M281.41 783.87 L490.00 783.87 L490.00 741.59 L281.41 741.59 Z" fill="#383b42" opacity="1"/>
+<polyline points="281.41,783.87 490.00,783.87 490.00,741.59 281.41,741.59 281.41,783.87" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<path d="M490.00 783.87 L698.59 783.87 L698.59 741.59 L490.00 741.59 Z" fill="#42464f" opacity="1"/>
+<polyline points="490.00,783.87 698.59,783.87 698.59,741.59 490.00,741.59 490.00,783.87" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<path d="M239.13 741.59 L281.41 741.59 L281.41 533.00 L239.13 533.00 Z" fill="#383b42" opacity="1"/>
+<polyline points="239.13,741.59 281.41,741.59 281.41,533.00 239.13,533.00 239.13,741.59" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<path d="M281.41 741.59 L490.00 741.59 L490.00 533.00 L281.41 533.00 Z" fill="#42464f" opacity="1"/>
+<polyline points="281.41,741.59 490.00,741.59 490.00,533.00 281.41,533.00 281.41,741.59" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<path d="M490.00 741.59 L698.59 741.59 L698.59 533.00 L490.00 533.00 Z" fill="#383b42" opacity="1"/>
+<polyline points="490.00,741.59 698.59,741.59 698.59,533.00 490.00,533.00 490.00,741.59" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<path d="M698.59 741.59 L740.87 741.59 L740.87 533.00 L698.59 533.00 Z" fill="#42464f" opacity="1"/>
+<polyline points="698.59,741.59 740.87,741.59 740.87,533.00 698.59,533.00 698.59,741.59" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<path d="M239.13 533.00 L281.41 533.00 L281.41 324.41 L239.13 324.41 Z" fill="#383b42" opacity="1"/>
+<polyline points="239.13,533.00 281.41,533.00 281.41,324.41 239.13,324.41 239.13,533.00" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<path d="M281.41 533.00 L490.00 533.00 L490.00 324.41 L281.41 324.41 Z" fill="#42464f" opacity="1"/>
+<polyline points="281.41,533.00 490.00,533.00 490.00,324.41 281.41,324.41 281.41,533.00" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<path d="M490.00 533.00 L698.59 533.00 L698.59 324.41 L490.00 324.41 Z" fill="#383b42" opacity="1"/>
+<polyline points="490.00,533.00 698.59,533.00 698.59,324.41 490.00,324.41 490.00,533.00" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<path d="M698.59 533.00 L740.87 533.00 L740.87 324.41 L698.59 324.41 Z" fill="#42464f" opacity="1"/>
+<polyline points="698.59,533.00 740.87,533.00 740.87,324.41 698.59,324.41 698.59,533.00" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<path d="M281.41 324.41 L490.00 324.41 L490.00 282.13 L281.41 282.13 Z" fill="#383b42" opacity="1"/>
+<polyline points="281.41,324.41 490.00,324.41 490.00,282.13 281.41,282.13 281.41,324.41" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<path d="M490.00 324.41 L698.59 324.41 L698.59 282.13 L490.00 282.13 Z" fill="#42464f" opacity="1"/>
+<polyline points="490.00,324.41 698.59,324.41 698.59,282.13 490.00,282.13 490.00,324.41" fill="none" stroke="#cfc8b8" stroke-width="1.1" opacity="1" stroke-linejoin="round"/>
+<polyline points="281.41,783.87 698.59,783.87 698.59,741.59 740.87,741.59 740.87,324.41 698.59,324.41 698.59,282.13 281.41,282.13 281.41,324.41 239.13,324.41 239.13,741.59 281.41,741.59 281.41,783.87" fill="none" stroke="#e8c85a" stroke-width="2.6" opacity="1" stroke-linejoin="round"/>
+<path d="M698.59 603.61 A137.98 137.98 0 0 1 560.61 741.59" fill="none" stroke="#c0392b" stroke-width="2.2" opacity="1"/>
+<circle cx="698.59" cy="741.59" r="2.40" fill="#c0392b" opacity="1"/>
+<circle cx="560.61" cy="603.61" r="1.80" fill="#2c6fa6" opacity="1"/>
+<path d="M560.61 324.41 A137.98 137.98 0 0 1 698.59 462.39" fill="none" stroke="#c0392b" stroke-width="2.2" opacity="1"/>
+<circle cx="698.59" cy="324.41" r="2.40" fill="#c0392b" opacity="1"/>
+<circle cx="560.61" cy="462.39" r="1.80" fill="#2c6fa6" opacity="1"/>
+<path d="M281.41 462.39 A137.98 137.98 0 0 1 419.39 324.41" fill="none" stroke="#c0392b" stroke-width="2.2" opacity="1"/>
+<circle cx="281.41" cy="324.41" r="2.40" fill="#c0392b" opacity="1"/>
+<circle cx="419.39" cy="462.39" r="1.80" fill="#2c6fa6" opacity="1"/>
+<path d="M419.39 741.59 A137.98 137.98 0 0 1 281.41 603.61" fill="none" stroke="#c0392b" stroke-width="2.2" opacity="1"/>
+<circle cx="281.41" cy="741.59" r="2.40" fill="#c0392b" opacity="1"/>
+<circle cx="419.39" cy="603.61" r="1.80" fill="#2c6fa6" opacity="1"/>
+<polyline points="740.87,525.83 695.09,517.93 649.68,508.11 603.87,500.37 557.71,494.45 513.01,480.97 468.73,465.25 422.37,460.39 376.99,450.39 331.23,442.38 284.61,438.86 239.13,429.44" fill="none" stroke="#0d0b09" stroke-width="3.2" opacity="1" stroke-linejoin="round"/>
+<polyline points="248.45,431.23 297.92,424.74 347.49,418.89 395.75,404.87 445.98,403.08 495.93,399.63 544.41,386.98 593.89,380.56 641.88,364.85 691.70,360.55 740.87,352.19" fill="none" stroke="#0d0b09" stroke-width="3.2" opacity="1" stroke-linejoin="round"/>
+<polyline points="239.13,495.44 285.35,508.35 331.35,521.93 376.70,537.50 421.95,553.42 469.55,562.05 512.13,586.21 557.25,602.51 606.03,607.50 649.66,628.41 695.84,641.44 740.87,658.01" fill="none" stroke="#0d0b09" stroke-width="3.2" opacity="1" stroke-linejoin="round"/>
+<polyline points="578.36,783.87 549.59,747.31 514.27,716.36 484.98,680.25 455.50,644.30 430.83,604.23 398.47,570.74 366.68,536.77" fill="none" stroke="#0d0b09" stroke-width="3.2" opacity="1" stroke-linejoin="round"/>
+<circle cx="490.00" cy="533.00" r="4.00" fill="#8e44ad" opacity="1"/>
+<path d="M18.00 884.00 L798.00 884.00 L798.00 962.00 L18.00 962.00 Z" fill="#f4f1e8" opacity="0.93"/>
+<polyline points="18.00,884.00 798.00,884.00 798.00,962.00 18.00,962.00 18.00,884.00" fill="none" stroke="#b6ac97" stroke-width="1" opacity="1" stroke-linejoin="round"/>
+<text x="32" y="906" font-family="ui-monospace,monospace" font-size="13" fill="#26241f">JUNCTION 8  ·  CROSS  ·  4 arms  ·  12 faces</text>
+<text x="32" y="923" font-family="ui-monospace,monospace" font-size="13" fill="#26241f">100% of faces are 4-vertex quads  ·  gold = seam shared with ribbons</text>
+<text x="32" y="940" font-family="ui-monospace,monospace" font-size="13" fill="#26241f">red rings = radiused corner kerbs (4)</text>
+<text x="32" y="957" font-family="ui-monospace,monospace" font-size="13" fill="#26241f">grey quads behind = arm mouths, the exact rectangles ribbons end on</text>
+</svg>

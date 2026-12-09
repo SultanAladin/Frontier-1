@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Frontier — Ground Network</title>
+<style>
+  :root{
+    --bg:#0e1013; --panel:#171a1f; --panel2:#1e2229; --line:#2b3038;
+    --ink:#e6e3da; --dim:#8b9099; --accent:#e8c85a; --cross:#c0392b;
+    --tee:#d68910; --bend:#7f8c8d; --ramp:#d68910; --ped:#7fb3d5;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden}
+  #app{display:grid;grid-template-columns:260px 1fr;height:100%}
+  #side{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto}
+  #side::-webkit-scrollbar{width:8px}
+  #side::-webkit-scrollbar-thumb{background:#2f353d;border-radius:4px}
+  h1{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);
+    margin:0;padding:14px 14px 8px;font-weight:600}
+  .grp{border-top:1px solid var(--line);padding:10px 14px}
+  .grp h2{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);
+    margin:0 0 8px;font-weight:600}
+  label.row{display:flex;align-items:center;gap:8px;padding:3px 0;cursor:pointer;user-select:none}
+  label.row input{accent-color:var(--accent);margin:0}
+  .sw{width:10px;height:10px;border-radius:2px;flex:none}
+  input[type=range]{width:100%;accent-color:var(--accent);background:transparent}
+  .val{color:var(--accent);font-variant-numeric:tabular-nums}
+  button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);
+    border-radius:6px;padding:7px 10px;font:inherit;cursor:pointer;width:100%;margin-top:6px}
+  button:hover{border-color:#3d444e;background:#232830}
+  button.primary{background:#2a2415;border-color:#5a4a1c;color:#f0d67a}
+  button.primary:hover{background:#332b18}
+  .stat{display:flex;justify-content:space-between;padding:1px 0;color:var(--dim)}
+  .stat b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+  #stage{position:relative;overflow:hidden}
+  canvas{display:block;width:100%;height:100%;cursor:grab}
+  canvas.drag{cursor:grabbing}
+  #hud{position:absolute;left:12px;bottom:12px;color:var(--dim);font-size:11px;
+    background:rgba(14,16,19,.82);padding:6px 9px;border-radius:6px;border:1px solid var(--line)}
+  #inspect{position:absolute;right:12px;top:12px;width:300px;background:rgba(23,26,31,.96);
+    border:1px solid var(--line);border-radius:8px;padding:12px;display:none}
+  #inspect h3{margin:0 0 6px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  #inspect .big{font-size:15px;color:var(--accent);margin-bottom:6px}
+  #inspect table{width:100%;border-collapse:collapse;font-size:12px}
+  #inspect td{padding:2px 0;color:var(--dim)}
+  #inspect td:last-child{color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+  .badge{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;
+    letter-spacing:.08em;text-transform:uppercase}
+  .ok{background:#17301c;color:#79d68e;border:1px solid #245c31}
+  .fail{background:#33161a;color:#f08b8b;border:1px solid #6b2a30}
+  #checks{margin-top:6px;max-height:220px;overflow-y:auto}
+  #checks div{display:flex;gap:6px;padding:2px 0;font-size:11px;color:var(--dim)}
+  #checks .ok{background:none;border:none;color:#79d68e;padding:0}
+  #checks .fail{background:none;border:none;color:#f08b8b;padding:0}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:11px;color:var(--dim)}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <h1>Ground Network</h1>
+
+    <div class="grp">
+      <h2>Seed</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input id="seed" type="range" min="1" max="4000" value="1337"/>
+      </div>
+      <div class="stat"><span>city seed</span><b id="seedVal">1337</b></div>
+      <button class="primary" id="regen">Regenerate</button>
+      <button id="rand">Random seed</button>
+    </div>
+
+    <div class="grp">
+      <h2>Layers</h2>
+      <label class="row"><input type="checkbox" id="lBlocks" checked/><span class="sw" style="background:#e6e1d4"></span>blocks + lots</label>
+      <label class="row"><input type="checkbox" id="lPaving" checked/><span class="sw" style="background:#b8ae9c"></span>paving</label>
+      <label class="row"><input type="checkbox" id="lRamps" checked/><span class="sw" style="background:#d68910"></span>ramps / crossings</label>
+      <label class="row"><input type="checkbox" id="lRoads" checked/><span class="sw" style="background:#2a2c31"></span>roads</label>
+      <label class="row"><input type="checkbox" id="lAlleys" checked/><span class="sw" style="background:#4a463e"></span>alleys</label>
+      <label class="row"><input type="checkbox" id="lPatches" checked/><span class="sw" style="background:#383b42"></span>junction patches</label>
+      <label class="row"><input type="checkbox" id="lQuads" checked/><span class="sw" style="background:#cfc8b8"></span>quad lattice</label>
+      <label class="row"><input type="checkbox" id="lCracks" checked/><span class="sw" style="background:#12100e"></span>cracks</label>
+      <label class="row"><input type="checkbox" id="lNodes" checked/><span class="sw" style="background:#c0392b"></span>junction nodes</label>
+      <label class="row"><input type="checkbox" id="lLots"/><span class="sw" style="background:#6b6256"></span>building lots</label>
+    </div>
+
+    <div class="grp">
+      <h2>Paving budget</h2>
+      <input id="budget" type="range" min="200" max="3000" step="100" value="900"/>
+      <div class="stat"><span>units / block</span><b id="budgetVal">900</b></div>
+    </div>
+
+    <div class="grp">
+      <h2>Summary</h2>
+      <div id="summary"></div>
+    </div>
+
+    <div class="grp">
+      <h2>Contract checks</h2>
+      <div id="checks"></div>
+    </div>
+
+    <div class="grp">
+      <h2>Node colours</h2>
+      <div class="legend">
+        <span><i style="background:var(--cross)"></i>cross</span>
+        <span><i style="background:var(--tee)"></i>T</span>
+        <span><i style="background:var(--bend)"></i>bend</span>
+        <span><i style="background:#e8c85a"></i>cul-de-sac</span>
+      </div>
+    </div>
+  </aside>
+
+  <main id="stage">
+    <canvas id="cv"></canvas>
+    <div id="hud">drag to pan · wheel to zoom · click a junction to inspect its quad lattice</div>
+    <div id="inspect"></div>
+  </main>
+</div>
+
+<script type="module">
+import { buildGroundNetwork } from '../src/core/build.js';
+import { validateGround } from '../tests/validate.js';
+import { v2 } from '../src/core/geometry2d.js';
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const state = {
+  model: null,
+  report: null,
+  scale: 1,
+  pan: [0, 0],
+  dragging: false,
+  last: null,
+  selected: null,
+  layers: {
+    blocks: true, paving: true, ramps: true, roads: true, alleys: true,
+    patches: true, quads: true, cracks: true, nodes: true, lots: false,
+  },
+};
+
+/* ------------------------------------------------------------------ model */
+
+function rebuild(seed, budget) {
+  const t0 = performance.now();
+  state.model = buildGroundNetwork({
+    network: { seed },
+    paving: { unitBudget: budget },
+  });
+  state.report = validateGround(state.model);
+  const t1 = performance.now();
+  state.selected = null;
+  document.getElementById('inspect').style.display = 'none';
+  fitView();
+  renderSummary(t1 - t0);
+  renderChecks();
+  draw();
+}
+
+function fitView() {
+  const b = state.model.graph.bounds;
+  const pad = 40;
+  const sx = (cv.clientWidth - pad * 2) / (b.maxX - b.minX);
+  const sy = (cv.clientHeight - pad * 2) / (b.maxY - b.minY);
+  state.scale = Math.min(sx, sy);
+  const cx = (b.minX + b.maxX) / 2;
+  const cy = (b.minY + b.maxY) / 2;
+  state.pan = [cv.clientWidth / 2 - cx * state.scale, cv.clientHeight / 2 + cy * state.scale];
+}
+
+const toScreen = (p) => [p[0] * state.scale + state.pan[0], -p[1] * state.scale + state.pan[1]];
+const toWorld = (p) => [(p[0] - state.pan[0]) / state.scale, -(p[1] - state.pan[1]) / state.scale];
+
+/* ------------------------------------------------------------------ paint */
+
+function draw() {
+  const m = state.model;
+  if (!m) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== w * dpr || cv.height !== h * dpr) {
+    cv.width = w * dpr; cv.height = h * dpr;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0e1013';
+  ctx.fillRect(0, 0, w, h);
+
+  const L = state.layers;
+  const path = (poly, close = true) => {
+    ctx.beginPath();
+    const p0 = toScreen(poly[0]);
+    ctx.moveTo(p0[0], p0[1]);
+    for (let i = 1; i < poly.length; i++) {
+      const p = toScreen(poly[i]);
+      ctx.lineTo(p[0], p[1]);
+    }
+    if (close) ctx.closePath();
+  };
+
+  /* blocks */
+  if (L.blocks) {
+    for (const b of m.graph.blocks) {
+      path(b.poly);
+      ctx.fillStyle = '#1a1d22';
+      ctx.fill();
+      ctx.strokeStyle = '#2b3038';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+  if (L.lots) {
+    ctx.strokeStyle = 'rgba(120,110,95,0.45)';
+    ctx.lineWidth = 0.6;
+    for (const b of m.graph.blocks) {
+      for (const lot of b.lots) {
+        path(lot.rect);
+        ctx.stroke();
+      }
+    }
+  }
+
+  /* paving */
+  if (L.paving) {
+    for (const b of m.graph.blocks) {
+      if (!b.paving) continue;
+      const col = typeof b.paving.colour === 'number'
+        ? '#' + b.paving.colour.toString(16).padStart(6, '0') : '#b8ae9c';
+      ctx.fillStyle = shade(col, 0.55);
+      for (const paver of b.paving.pavers) {
+        path(paver.quad);
+        ctx.fill();
+      }
+      // joints read at zoom: one stroke per unit is too heavy when zoomed out
+      if (state.scale > 1.1) {
+        ctx.strokeStyle = 'rgba(10,10,8,0.55)';
+        ctx.lineWidth = 0.5;
+        for (const paver of b.paving.pavers) {
+          path(paver.quad);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  /* alleys */
+  if (L.alleys) {
+    for (const a of m.graph.alleys) {
+      const p0 = toScreen(a.a), p1 = toScreen(a.b);
+      ctx.strokeStyle = '#4a463e';
+      ctx.lineWidth = Math.max(1, a.width * state.scale);
+      ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+    }
+  }
+
+  /* roads */
+  if (L.roads) {
+    ctx.lineCap = 'butt';
+    for (const r of m.graph.runs) {
+      if (r.clipped) continue;
+      const p0 = toScreen(r.trimmedA), p1 = toScreen(r.trimmedB);
+      ctx.strokeStyle = '#2a2c31';
+      ctx.lineWidth = Math.max(1, r.width * state.scale);
+      ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+    }
+  }
+
+  /* junction patches */
+  if (L.patches) {
+    for (const p of m.patches) {
+      if (!p.seam.length) continue;
+      path(p.seam);
+      ctx.fillStyle = '#383b42';
+      ctx.fill();
+      if (L.quads) {
+        ctx.strokeStyle = 'rgba(207,200,184,0.55)';
+        ctx.lineWidth = state.selected === p.node ? 1.1 : 0.6;
+        for (const c of p.cells) { path(c.quad); ctx.stroke(); }
+      }
+      if (state.selected === p.node) {
+        ctx.strokeStyle = '#e8c85a';
+        ctx.lineWidth = 2;
+        path(p.seam); ctx.stroke();
+        for (const c of p.corners) {
+          const sc = toScreen(c.p);
+          ctx.beginPath();
+          ctx.arc(sc[0], sc[1], c.radius * state.scale, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(192,57,43,0.85)';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  /* ramps */
+  if (L.ramps) {
+    for (const b of m.graph.blocks) {
+      if (!b.paving) continue;
+      for (const r of b.paving.ramps) {
+        path(r.quad);
+        ctx.fillStyle = r.kind === 'vehicle' ? 'rgba(214,137,16,0.92)' : 'rgba(127,179,213,0.92)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(10,10,8,0.8)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+    }
+  }
+
+  /* cracks */
+  if (L.cracks) {
+    ctx.strokeStyle = '#07060a';
+    for (const c of m.cracks.all) {
+      ctx.lineWidth = Math.max(1, c.width * state.scale * 1.3);
+      ctx.beginPath();
+      c.points.forEach((p, i) => {
+        const s = toScreen(p);
+        i ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]);
+      });
+      ctx.stroke();
+    }
+  }
+
+  /* nodes */
+  if (L.nodes) {
+    for (const n of m.graph.nodes) {
+      if (!n.degree) continue;
+      const s = toScreen(n.p);
+      const col = n.kind === 'cross' ? '#c0392b' : n.kind === 'tee' ? '#d68910' : '#7f8c8d';
+      ctx.beginPath();
+      ctx.arc(s[0], s[1], state.selected === n.id ? 7 : 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+      if (state.selected === n.id) {
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.stroke();
+      }
+    }
+  }
+
+  // scale bar
+  const barM = 50;
+  const px = barM * state.scale;
+  ctx.strokeStyle = '#8b9099'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(w - 30 - px, h - 26); ctx.lineTo(w - 30, h - 26); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w - 30 - px, h - 30); ctx.lineTo(w - 30 - px, h - 22); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w - 30, h - 30); ctx.lineTo(w - 30, h - 22); ctx.stroke();
+  ctx.fillStyle = '#8b9099'; ctx.font = '11px ui-monospace,monospace';
+  ctx.fillText('50 m', w - 30 - px, h - 34);
+}
+
+function shade(hex, k) {
+  const v = hex.replace('#', '');
+  const r = Math.min(255, Math.round(parseInt(v.slice(0, 2), 16) * k));
+  const g = Math.min(255, Math.round(parseInt(v.slice(2, 4), 16) * k));
+  const b = Math.min(255, Math.round(parseInt(v.slice(4, 6), 16) * k));
+  const c = (x) => x.toString(16).padStart(2, '0');
+  return '#' + c(r) + c(g) + c(b);
+}
+
+/* ------------------------------------------------------------------ panel */
+
+function renderSummary(ms) {
+  const s = state.model.summary;
+  const rows = [
+    ['runs', s.graph.runs], ['junction nodes', s.graph.nodes],
+    ['blocks', s.blocks], ['alleys', s.graph.alleys], ['lots', s.graph.lots],
+    ['road length', (s.graph.totalRoadMetres / 1000).toFixed(2) + ' km'],
+    ['junction quads', s.junctionQuads.toLocaleString()],
+    ['paving units', s.pavingUnits.toLocaleString()],
+    ['paving styles', s.pavingStyles.join(' ')],
+    ['ramps', s.ramps], ['cracks', s.cracks],
+    ['quads', s.quads.toLocaleString()], ['triangles', s.triangles.toLocaleString()],
+    ['build', ms.toFixed(0) + ' ms'],
+  ];
+  document.getElementById('summary').innerHTML = rows
+    .map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
+}
+
+function renderChecks() {
+  const el = document.getElementById('checks');
+  el.innerHTML = state.report.checks.map((c) =>
+    `<div><span class="${c.ok ? 'ok' : 'fail'}">${c.ok ? 'PASS' : 'FAIL'}</span>
+     <span title="${escapeAttr(c.detail)}">${c.id} ${escapeHtml(c.name)}</span></div>`).join('')
+    + `<div style="margin-top:6px;color:${state.report.ok ? '#79d68e' : '#f08b8b'}">
+        ${state.report.passed}/${state.report.total} contract checks pass</div>`;
+}
+
+const escapeHtml = (t) => String(t).replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+const escapeAttr = (t) => escapeHtml(t).replace(/"/g, '&quot;');
+
+/* --------------------------------------------------------------- inspect */
+
+function pick(world) {
+  let best = null, bestD = Infinity;
+  for (const n of state.model.graph.nodes) {
+    if (!n.degree) continue;
+    const d = v2.dist(n.p, world);
+    if (d < bestD) { bestD = d; best = n; }
+  }
+  return bestD * state.scale < 30 ? best : null;
+}
+
+function inspect(node) {
+  const p = node.patch;
+  const el = document.getElementById('inspect');
+  if (!p) { el.style.display = 'none'; return; }
+  state.selected = node.id;
+  const kinds = { cross: 'CROSS', tee: 'T-JUNCTION', bend: 'BEND', through: 'THROUGH', cul: 'CUL-DE-SAC' };
+  const rows = [
+    ['kind', kinds[p.kind] || p.kind],
+    ['arms', p.arms],
+    ['quad faces', p.quadCount],
+    ['4-vert faces', p.cells.filter((c) => c.quad.length === 4).length],
+    ['corner radii', p.corners.length],
+    ['cracks here', state.model.cracks.junction.filter((c) => c.junction === node.id).length],
+    ['seam verts', p.seam.length],
+    ['position', `${node.p[0].toFixed(1)}, ${node.p[1].toFixed(1)}`],
+  ];
+  el.style.display = 'block';
+  el.innerHTML = `<h3>junction ${node.id}</h3>
+    <div class="big">${kinds[p.kind] || p.kind}</div>
+    <table>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>
+    <table style="margin-top:8px"><tr><td>all faces quads</td><td>
+      <span class="badge ${p.cells.every((c) => c.quad.length === 4) ? 'ok' : 'fail'}">
+      ${p.cells.every((c) => c.quad.length === 4) ? 'YES' : 'NO'}</span></td></tr></table>`;
+}
+
+/* ---------------------------------------------------------------- events */
+
+cv.addEventListener('pointerdown', (e) => {
+  state.dragging = true;
+  state.last = [e.clientX, e.clientY];
+  state.moved = 0;
+  cv.classList.add('drag');
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!state.dragging) return;
+  const dx = e.clientX - state.last[0];
+  const dy = e.clientY - state.last[1];
+  state.moved += Math.abs(dx) + Math.abs(dy);
+  state.pan[0] += dx; state.pan[1] += dy;
+  state.last = [e.clientX, e.clientY];
+  draw();
+});
+cv.addEventListener('pointerup', (e) => {
+  state.dragging = false;
+  cv.classList.remove('drag');
+  if (state.moved < 4) {
+    const rect = cv.getBoundingClientRect();
+    const world = toWorld([e.clientX - rect.left, e.clientY - rect.top]);
+    const n = pick(world);
+    if (n) inspect(n);
+    else {
+      state.selected = null;
+      document.getElementById('inspect').style.display = 'none';
+      draw();
+    }
+  }
+});
+cv.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const rect = cv.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const before = toWorld([mx, my]);
+  const f = Math.exp(-e.deltaY * 0.0016);
+  state.scale = Math.max(0.15, Math.min(14, state.scale * f));
+  const after = toWorld([mx, my]);
+  state.pan[0] += (after[0] - before[0]) * state.scale;
+  state.pan[1] -= (after[1] - before[1]) * state.scale;
+  draw();
+}, { passive: false });
+
+window.addEventListener('resize', () => { draw(); });
+
+document.getElementById('seed').addEventListener('input', (e) => {
+  document.getElementById('seedVal').textContent = e.target.value;
+});
+document.getElementById('budget').addEventListener('input', (e) => {
+  document.getElementById('budgetVal').textContent = e.target.value;
+});
+document.getElementById('regen').addEventListener('click', () => {
+  rebuild(+document.getElementById('seed').value, +document.getElementById('budget').value);
+});
+document.getElementById('rand').addEventListener('click', () => {
+  const s = Math.floor(Math.random() * 4000) + 1;
+  document.getElementById('seed').value = s;
+  document.getElementById('seedVal').textContent = s;
+  rebuild(s, +document.getElementById('budget').value);
+});
+for (const key of ['blocks', 'paving', 'ramps', 'roads', 'alleys', 'patches', 'quads', 'cracks', 'nodes', 'lots']) {
+  const el = document.getElementById('l' + key[0].toUpperCase() + key.slice(1));
+  el.addEventListener('change', () => { state.layers[key] = el.checked; draw(); });
+}
+
+/* ------------------------------------------------------------------ boot */
+
+const params = new URLSearchParams(location.search);
+const seed = +(params.get('seed') || 1337);
+const budget = +(params.get('budget') || 900);
+document.getElementById('seed').value = seed;
+document.getElementById('seedVal').textContent = seed;
+document.getElementById('budget').value = budget;
+document.getElementById('budgetVal').textContent = budget;
+requestAnimationFrame(() => rebuild(seed, budget));
+</script>
+</body>
+</html>
