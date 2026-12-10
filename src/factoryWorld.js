@@ -308,11 +308,13 @@ export class MegaFactoryWorld {
 
     // ------------------------------------------------------------------------
     // 6. STEEL PRODUCTION & MOLTEN FOUNDRY WING (HUGE: X = -120 .. +120, Z = -82 .. -250)
-    //    5 OVERHEAD TILTING MOLTEN-STEEL LADLES pouring into tundish vats on an overhead
+    //    6 OVERHEAD TILTING MOLTEN-STEEL LADLES pouring into tundish vats on an overhead
     //    monorail + 16-STRAND CONTINUOUS BILLET CASTER + 6 WHITE MINSTER STAMPING PRESSES!
+    //    The row leaves a clear 42m gate on X = 0 so the north-south transit lane runs
+    //    dead straight from the assembly hall, through the foundry, into the vault.
     // ------------------------------------------------------------------------
     const LADLE_Z = -152.0;
-    const ladleXs = [-84.0, -42.0, 0.0, 42.0, 84.0];
+    const ladleXs = [-105.0, -63.0, -21.0, 21.0, 63.0, 105.0];
     ladleXs.forEach((lx, i) => {
       this.moltenLadles.push({
         id: `LADLE-MOLTEN-0${i + 1}`,
@@ -358,15 +360,15 @@ export class MegaFactoryWorld {
     }
 
     // ------------------------------------------------------------------------
-    // 7. AUTOMATED STEEL & PARTS STORAGE VAULT (HUGE: X = +76 .. +244, Z = -120 .. +120)
-    //    4 ASRS STACKER CRANES riding floor/ceiling guide rails in the aisles at
-    //    Z = -66 / -22 / +22 / +66 through 8 multi-tier rack banks!
+    // 7. AUTOMATED STEEL & PARTS STORAGE VAULT (HUGE: X = -84 .. +84, Z = -404 .. -264)
+    //    4 ASRS STACKER CRANES riding floor/ceiling guide rails down the aisles at
+    //    X = -36 / -20 / +20 / +36, travelling the length of 8 multi-tier rack banks.
     // ------------------------------------------------------------------------
-    const aisleZs = [-36.0, -20.0, 20.0, 36.0];
-    aisleZs.forEach((az, i) => {
+    const vaultAisleCenters = [-36.0, -20.0, 20.0, 36.0];
+    vaultAisleCenters.forEach((ax, i) => {
       this.stackerCranes.push({
-        id: `ASRS-STACKER-0${i + 1}`, aisleZ: az,
-        x: 100.0 + i * 38.0, xMin: 88.0, xMax: 232.0,
+        id: `ASRS-STACKER-0${i + 1}`, axis: 'z', aisleX: ax,
+        pos: [ax, 0.0, -304.0 - i * 6.0], min: -384.0, max: -286.0,
         carriageY: 4.0 + i * 4.5, phase: i * 1.9, speed: 0.15 - i * 0.01, callTarget: null
       });
     });
@@ -461,8 +463,8 @@ export class MegaFactoryWorld {
       },
       {
         label: '9: ASRS Storage Vault',
-        pos: [86.0, 10.0, 0.0],
-        target: [200.0, 12.0, -22.0]
+        pos: [0.0, 9.0, -272.0],
+        target: [0.0, 8.0, -352.0]
       },
       {
         label: '0: BAY 003 Hangar',
@@ -498,14 +500,16 @@ export class MegaFactoryWorld {
     const matSkylightGlass = { metallic: 0.88, roughness: 0.08, emissive: 0.55, matType: 2.0 };
 
     // Facility Bounds: Main Hall X in [-60 .. +62], Z in [-68 .. +58], Roof Y = 24.0m
-    // Expanded Campus: Foundry Wing X -120..120 / Z -250..-82 (roof 36m), Storage Vault
-    // X +76..+244 / Z -120..+60 (roof 32m), Bay 003 Hangar X -124..124 / Z +76..+258 (roof 46m)
-    // — all on ONE continuous grounded foundation slab!
+    // Cascaded campus (one straight axis, X centred on 0, all on ONE grounded slab):
+    //   Bay 003 Hangar  X -124..124 / Z +76..+258 (roof 46m)   <- south end
+    //   Main Assembly   X  -60.. 62 / Z -68.. +58 (roof 24m)
+    //   Molten Foundry  X -120..120 / Z -250..-82 (roof 36m)
+    //   Storage Vault   X  -84.. 84 / Z -404..-264 (roof 32m)  <- north end
     const X_MIN = -60, X_MAX = 62;
     const Z_MIN = -68, Z_MAX = 58;
     const ROOF_Y = 24.0;
-    const CAMPUS_X_MIN = -128, CAMPUS_X_MAX = 248;
-    const CAMPUS_Z_MIN = -256, CAMPUS_Z_MAX = 264;
+    const CAMPUS_X_MIN = -132, CAMPUS_X_MAX = 132;
+    const CAMPUS_Z_MIN = -412, CAMPUS_Z_MAX = 268;
 
     // 1. CONTINUOUS GROUNDED REINFORCED INDUSTRIAL FLOOR SLAB (y = -0.6 .. 0.0)
     // One unbroken foundation under the whole multi-wing campus (ZERO floating buildings!).
@@ -979,12 +983,13 @@ export class MegaFactoryWorld {
   }
 
   // ==========================================================================
-  // EXPANDED WING ARCHITECTURE — three HUGE specialized sectors
-  //   FOUNDRY  : X -120 .. +120, Z -82 .. -250, roof 36m  (5 ladles, 16-strand caster, 6 Minster presses)
-  //   VAULT    : X  +76 .. +244, Z -120 .. +60, roof 32m  (4 aisles / 8 rack banks / 4 ASRS stackers)
-  //   BAY 003  : X -124 .. +124, Z +76 .. +258, roof 46m  (giant reactor cylinders, suspended engine
-  //              bells, 2-level catwalk grid, 2 bridge cranes + rotary hub crane, 6 landing pads,
-  //              container yards and dense service clutter — matched to the dark capital-ship image)
+  // CASCADED SECTOR ARRAY — four buildings strung end to end on one straight run
+  // (all centred on X = 0, walk north / -Z and you pass hall by hall):
+  //   BAY 003  : Z +258 .. +76,  X -124 .. +124, roof 46m  (reactor cylinders, engine bells, catwalk
+  //              grid, rotary hub crane, 6 landing pads, container yards — dark capital-ship look)
+  //   MAIN     : Z  +58 .. -68,  X  -60 .. +62,  roof 24m  (gunship + mech assembly lines)
+  //   FOUNDRY  : Z  -82 .. -250, X -120 .. +120, roof 36m  (5 ladles, 16-strand caster, 6 Minsters)
+  //   VAULT    : Z -264 .. -404, X  -84 .. +84,  roof 32m  (8 rack banks / 4 ASRS aisles, 140m avenue)
   // ==========================================================================
   _buildExpandedWings(mb, glass, C) {
     const {
@@ -995,7 +1000,8 @@ export class MegaFactoryWorld {
 
     const CORR_W = 9.0, CORR_H = 5.8;
     const FX0 = -120, FX1 = 120, FZ0 = -250, FZ1 = -82, FROOF = 36.0;
-    const VX0 = 76, VX1 = 244, VZ0 = -70, VZ1 = 70, VROOF = 32.0;
+    // VAULT sits directly beyond the foundry, rotated so its 140m aisle runs with the cascade
+    const VX0 = -84, VX1 = 84, VZ0 = -404, VZ1 = -264, VROOF = 32.0;
     const HX0 = -124, HX1 = 124, HZ0 = 76, HZ1 = 258, HROOF = 46.0;
 
     const foundryWall = [0.31, 0.28, 0.25, 1.0];
@@ -1012,24 +1018,36 @@ export class MegaFactoryWorld {
     // ------------------------------------------------------------------------
     // A. TRANSIT CORRIDORS + interstitial service runs
     // ------------------------------------------------------------------------
-    mb.addSciFiCorridorZ(0.0, -82.0, -67.0, CORR_W, CORR_H);
-    mb.addSciFiCorridorX(0.0, 62.0, 77.0, CORR_W, CORR_H);
-    mb.addSciFiCorridorZ(0.0, 57.0, 77.0, CORR_W, CORR_H);
-    for (const [px, pz, rot] of [[5.9, -73.0, 0], [-5.9, -73.0, 0], [69.5, 5.9, 1], [69.5, -5.9, 1], [5.9, 65.0, 0], [-5.9, 65.0, 0]]) {
+    mb.addSciFiCorridorZ(0.0, 57.0, 77.0, CORR_W, CORR_H);     // BAY 003 <-> MAIN
+    mb.addSciFiCorridorZ(0.0, -82.0, -67.0, CORR_W, CORR_H);   // MAIN    <-> FOUNDRY
+    mb.addSciFiCorridorZ(0.0, -264.0, -250.0, CORR_W, CORR_H); // FOUNDRY <-> VAULT
+    mb.addSciFiCorridorX(0.0, 62.0, 77.0, CORR_W, CORR_H);     // sealed spur (expansion bay 004)
+    for (const [px, pz, rot] of [[5.9, -73.0, 0], [-5.9, -73.0, 0], [69.5, 5.9, 1], [69.5, -5.9, 1],
+                                 [5.9, 65.0, 0], [-5.9, 65.0, 0], [5.9, -257.0, 0], [-5.9, -257.0, 0]]) {
       const sx = rot ? 1.2 : 0.35, sz = rot ? 0.35 : 1.2;
       mb.addBoxYSpan(px, 0.12, 3.4, pz, sx, sz, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
       mb.addBox(px, 3.7, pz, rot ? 1.5 : 0.5, 0.5, rot ? 0.5 : 1.5, [0.92, 0.95, 0.98, 1.0], matCeilingLight, 0.8);
     }
-    for (const [ax, az, len, alongZ] of [[0.0, -74.5, 15.0, 1], [69.5, 0.0, 15.0, 0], [0.0, 66.5, 19.0, 1]]) {
+    for (const [ax, az, len, alongZ] of [[0.0, -74.5, 15.0, 1], [69.5, 0.0, 15.0, 0], [0.0, 66.5, 19.0, 1], [0.0, -257.0, 14.0, 1]]) {
       for (const s of [-1, 1]) {
         if (alongZ) {
-          mb.addCylinderBetween([s * 6.4, 4.6, az - len * 0.5], [s * 6.4, 4.6, az + len * 0.5], 0.34, 0.34, 10, [0.44, 0.47, 0.52, 1.0], matSteel);
-          mb.addBoxYSpan(s * 7.3, 3.2, 3.45, az, 0.5, len, [0.30, 0.34, 0.39, 1.0], matSteel, 0.5);
+          mb.addCylinderBetween([s * 3.55, 4.75, az - len * 0.5], [s * 3.55, 4.75, az + len * 0.5], 0.25, 0.25, 10, [0.44, 0.47, 0.52, 1.0], matSteel);
+          mb.addBoxYSpan(s * 4.05, 3.05, 3.28, az, 0.42, len, [0.30, 0.34, 0.39, 1.0], matSteel, 0.5);
         } else {
-          mb.addCylinderBetween([ax - len * 0.5, 4.6, s * 6.4], [ax + len * 0.5, 4.6, s * 6.4], 0.34, 0.34, 10, [0.44, 0.47, 0.52, 1.0], matSteel);
-          mb.addBoxYSpan(ax, 3.2, 3.45, s * 7.3, len, 0.5, [0.30, 0.34, 0.39, 1.0], matSteel, 0.5);
+          mb.addCylinderBetween([ax - len * 0.5, 4.75, s * 3.55], [ax + len * 0.5, 4.75, s * 3.55], 0.25, 0.25, 10, [0.44, 0.47, 0.52, 1.0], matSteel);
+          mb.addBoxYSpan(ax, 3.05, 3.28, s * 4.05, len, 0.42, [0.30, 0.34, 0.39, 1.0], matSteel, 0.5);
         }
       }
+    }
+
+    // Sealed roller shutter + hazard header capping the eastern service spur
+    mb.addBoxYSpan(76.3, 0.0, 6.2, 0.0, 0.5, 9.4, [0.30, 0.32, 0.36, 1.0], matSteel, 0.4);
+    for (let i = 0; i < 10; i++) {
+      mb.addBoxYSpan(76.0, 0.18 + i * 0.6, 0.18 + i * 0.6 + 0.42, 0.0, 0.18, 8.9, i % 2 ? [0.26, 0.28, 0.33, 1.0] : [0.33, 0.35, 0.40, 1.0], matSteel, 0.5);
+    }
+    mb.addBoxYSpan(76.0, 6.2, 6.9, 0.0, 0.55, 9.6, hazardYellow, matEnamel, 0.6);
+    for (let i = 0; i < 6; i++) {
+      mb.addBoxYSpan(80.4, 0.0, 0.03, -3.2 + i * 1.3, 0.5, 0.55, i % 2 ? hazardYellow : [0.10, 0.10, 0.11, 1.0], matEnamel, 0.7);
     }
 
     // ========================================================================
@@ -1037,12 +1055,16 @@ export class MegaFactoryWorld {
     // ========================================================================
     mb.addBoxYSpan(FX0, 0.0, FROOF, (FZ0 + FZ1) * 0.5, 2.6, FZ1 - FZ0, foundryWall, matConcrete, 0.12);
     mb.addBoxYSpan(FX1, 0.0, FROOF, (FZ0 + FZ1) * 0.5, 2.6, FZ1 - FZ0, foundryWall, matConcrete, 0.12);
-    mb.addBoxYSpan(0.0, 0.0, FROOF, FZ0, FX1 - FX0, 2.6, foundryWall, matConcrete, 0.12);
+    mb.addPortalWallX(FZ0, 2.6, FX0, FX1, 0.0, FROOF, -5.35, 5.35, 6.45, foundryWall, matConcrete, 0.12);
     mb.addPortalWallX(FZ1, 2.0, FX0, FX1, 0.0, FROOF, -5.35, 5.35, 6.45, foundryWall, matConcrete, 0.12);
     for (const sx of [-5.0, 5.0]) {
       mb.addBoxYSpan(sx, 6.45, 7.1, FZ1 - 1.02, 0.55, 0.45, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
     }
     mb.addBoxYSpan(0.0, 6.45, 7.1, FZ1 - 1.02, 10.5, 0.45, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+    for (const sx of [-5.0, 5.0]) {
+      mb.addBoxYSpan(sx, 6.45, 7.1, FZ0 + 1.02, 0.55, 0.45, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+    }
+    mb.addBoxYSpan(0.0, 6.45, 7.1, FZ0 + 1.02, 10.5, 0.45, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
     mb.addBoxYSpan(0.0, FROOF, FROOF + 0.9, (FZ0 + FZ1) * 0.5, FX1 - FX0 + 5.2, FZ1 - FZ0 + 5.2, [0.19, 0.18, 0.17, 1.0], matSteel, 0.08);
     glass.addBoxYSpan(FX0 + 1.1, 26.0, 32.0, (FZ0 + FZ1) * 0.5, 0.25, FZ1 - FZ0 - 12.0, [0.98, 0.90, 0.80, 0.45], matSkylightGlass, 0.22);
     glass.addBoxYSpan(FX1 - 1.1, 26.0, 32.0, (FZ0 + FZ1) * 0.5, 0.25, FZ1 - FZ0 - 12.0, [0.98, 0.90, 0.80, 0.45], matSkylightGlass, 0.22);
@@ -1060,6 +1082,18 @@ export class MegaFactoryWorld {
       for (const [wx, s] of [[FX0 + 1.6, 1], [FX1 - 1.6, -1]]) {
         mb.addBoxYSpan(wx, 0.0, 24.0, bx, 1.4, 2.6, [0.26, 0.24, 0.22, 1.0], matConcrete, 0.2);
         mb.addBoxYSpan(wx - s * 1.2, 8.0, 9.2, bx, 0.8, 2.8, hazardYellow, matEnamel, 0.5);
+      }
+    }
+    // Dead-straight north-south transit lane (south portal -> north portal -> vault)
+    for (const sx of [-5.4, 5.4]) {
+      mb.addBoxYSpan(sx, 0.0, 0.02, (FZ0 + FZ1) * 0.5, 0.22, FZ1 - FZ0 - 6.0, hazardYellow, matEnamel, 0.7);
+    }
+    for (let lz = FZ1 - 4.0; lz >= FZ0 + 3.0; lz -= 3.4) {
+      mb.addBoxYSpan(0.0, 0.0, 0.02, lz, 0.18, 1.5, [0.92, 0.94, 0.96, 1.0], matEnamel, 0.7);
+    }
+    for (const lz of [FZ1 - 2.2, FZ0 + 2.2]) {
+      for (let i = -4; i <= 4; i++) {
+        mb.addBoxYSpan(i * 1.3, 0.0, 0.025, lz, 0.62, 1.9, i % 2 ? hazardYellow : [0.10, 0.10, 0.11, 1.0], matEnamel, 0.7);
       }
     }
     // Pour-pit hazard chevrons around every tundish
@@ -1201,104 +1235,123 @@ export class MegaFactoryWorld {
     }
 
     // ========================================================================
-    // C. AUTOMATED STEEL & PARTS STORAGE VAULT (168m x 180m x 32m)
+    // C. AUTOMATED STEEL & PARTS STORAGE VAULT (168m x 140m x 32m)
+    //    Final link of the cascade: the south door opens onto a 140m avenue that
+    //    runs dead straight between 8 rack banks and 4 ASRS stacker aisles.
     // ========================================================================
-    mb.addBoxYSpan((VX0 + VX1) * 0.5, 0.0, VROOF, VZ0, VX1 - VX0, 2.4, vaultWall, matConcrete, 0.12);
-    mb.addBoxYSpan((VX0 + VX1) * 0.5, 0.0, VROOF, VZ1, VX1 - VX0, 2.4, vaultWall, matConcrete, 0.12);
-    mb.addBoxYSpan(VX1, 0.0, VROOF, (VZ0 + VZ1) * 0.5, 2.4, VZ1 - VZ0, vaultWall, matConcrete, 0.12);
-    mb.addPortalWallZ(VX0, 2.0, VZ0, VZ1, 0.0, VROOF, -5.35, 5.35, 6.45, vaultWall, matConcrete, 0.12);
-    for (const sz of [-5.0, 5.0]) {
-      mb.addBoxYSpan(VX0 + 1.0, 6.45, 7.1, sz, 0.45, 0.55, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+    const VW = VX1 - VX0, VD = VZ1 - VZ0, VCX = (VX0 + VX1) * 0.5, VCZ = (VZ0 + VZ1) * 0.5;
+    mb.addBoxYSpan(VX0, 0.0, VROOF, VCZ, 2.4, VD + 2.4, vaultWall, matConcrete, 0.12);
+    mb.addBoxYSpan(VX1, 0.0, VROOF, VCZ, 2.4, VD + 2.4, vaultWall, matConcrete, 0.12);
+    mb.addBoxYSpan(VCX, 0.0, VROOF, VZ0, VW + 5.0, 2.4, vaultWall, matConcrete, 0.12);
+    mb.addPortalWallX(VZ1, 2.4, VX0, VX1, 0.0, VROOF, -5.35, 5.35, 6.45, vaultWall, matConcrete, 0.12);
+    for (const sx of [-5.0, 5.0]) {
+      mb.addBoxYSpan(sx, 6.45, 7.1, VZ1 - 1.2, 0.55, 0.45, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
     }
-    mb.addBoxYSpan(VX0 + 1.0, 6.45, 7.1, 0.0, 0.45, 10.5, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
-    mb.addBoxYSpan((VX0 + VX1) * 0.5, VROOF, VROOF + 0.9, (VZ0 + VZ1) * 0.5, VX1 - VX0 + 5.2, VZ1 - VZ0 + 5.2, [0.18, 0.20, 0.23, 1.0], matSteel, 0.08);
-    for (let tz = VZ0 + 6; tz <= VZ1 - 4; tz += 12.0) {
+    mb.addBoxYSpan(0.0, 6.45, 7.1, VZ1 - 1.2, 10.5, 0.45, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+    mb.addBoxYSpan(VCX, VROOF, VROOF + 0.9, VCZ, VW + 5.2, VD + 5.2, [0.18, 0.20, 0.23, 1.0], matSteel, 0.08);
+    // Roof trusses spanning the full width + hanging LED bays
+    for (let tz = VZ0 + 8.0; tz <= VZ1 - 6.0; tz += 12.0) {
       mb.addTrussSpan([VX0 + 1.6, VROOF - 1.8, tz], [VX1 - 1.6, VROOF - 1.8, tz], 1.8, 0.9, trussGreyCol, matTruss, 4.8);
-      for (const lx of [92, 126, 160, 194, 226]) {
+      for (const lx of [-68, -46, -24, 24, 46, 68]) {
         mb.addCylinderBetween([lx, 28.4, tz], [lx, VROOF - 0.3, tz], 0.05, 0.05, 6, darkSteelCol, matSteel);
-        mb.addBoxYSpan(lx, 28.1, 28.4, tz, 2.8, 2.8, [0.90, 0.95, 1.0, 1.0], matVaultLight, 1.0);
+        mb.addBoxYSpan(lx, 28.1, 28.4, tz, 2.6, 2.6, [0.90, 0.95, 1.0, 1.0], matVaultLight, 1.0);
       }
     }
-    // YELLOW-BANDED structural columns
-    const vaultColXs = [92, 118, 144, 170, 196, 222];
-    const vaultColZs = [-66, 66];
-    for (const cx3 of vaultColXs) {
-      for (const cz3 of vaultColZs) {
-        mb.addBoxYSpan(cx3, 0.0, VROOF, cz3, 1.9, 1.9, [0.87, 0.88, 0.90, 1.0], matConcrete, 0.22);
-        for (let by = 1.4; by <= VROOF - 2.4; by += 4.0) {
-          mb.addBoxYSpan(cx3, by, by + 0.95, cz3, 1.98, 1.98, hazardYellow, matEnamel, 0.5);
-        }
-        mb.addBoxYSpan(cx3, 4.8, 9.0, cz3 + 0.99, 1.0, 0.07, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
-        mb.addBoxYSpan(cx3, 0.0, 0.6, cz3, 2.2, 2.2, [0.20, 0.21, 0.23, 1.0], matSteel, 0.5);
+    // YELLOW-BANDED structural columns: two side rows + a colonnade at the dock end
+    const vaultCols = [];
+    for (let cz = VZ0 + 12.0; cz <= VZ1 - 12.0; cz += 26.0) vaultCols.push([VX0 + 3.2, cz], [VX1 - 3.2, cz]);
+    for (const cx of [-75, -45, -15, 15, 45, 75]) vaultCols.push([cx, VZ0 + 9.0]);
+    for (const [cx3, cz3] of vaultCols) {
+      mb.addBoxYSpan(cx3, 0.0, VROOF, cz3, 1.9, 1.9, [0.87, 0.88, 0.90, 1.0], matConcrete, 0.22);
+      for (let by = 1.4; by <= VROOF - 2.4; by += 4.0) {
+        mb.addBoxYSpan(cx3, by, by + 0.95, cz3, 1.98, 1.98, hazardYellow, matEnamel, 0.5);
       }
+      mb.addBoxYSpan(cx3, 4.8, 9.0, cz3 + 0.99, 1.0, 0.07, [0.82, 0.13, 0.11, 1.0], matEnamel, 0.6);
+      mb.addBoxYSpan(cx3, 0.0, 0.6, cz3, 2.2, 2.2, [0.20, 0.21, 0.23, 1.0], matSteel, 0.5);
     }
-    // FOUR ASRS AISLES: floor rails, overhead guide rails, lane markings
-    for (const st of this.stackerCranes) {
-      for (const s of [-2.1, 2.1]) {
-        mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 0.0, 0.24, st.aisleZ + s, st.xMax - st.xMin, 0.2, [0.72, 0.74, 0.78, 1.0], matSteel, 0.6);
-        mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 22.7, 23.0, st.aisleZ + s, st.xMax - st.xMin, 0.24, [0.62, 0.64, 0.68, 1.0], matSteel, 0.6);
+    // Rack field extents (leave a clear entry vestibule and a dispatch bay)
+    const rackZ0 = VZ0 + 16.0, rackZ1 = VZ1 - 18.0;
+    const rackLen = rackZ1 - rackZ0, rackMidZ = (rackZ0 + rackZ1) * 0.5;
+    // FOUR ASRS AISLES running north-south: floor rails, ceiling guide rails, lane lights
+    const vaultAisleXs = [-36.0, -20.0, 20.0, 36.0];
+    for (const ax of vaultAisleXs) {
+      for (const s of [-3.4, 3.4]) {
+        mb.addBoxYSpan(ax + s, 0.0, 0.24, rackMidZ, 0.2, rackLen, [0.72, 0.74, 0.78, 1.0], matSteel, 0.6);
       }
-      for (const s of [-2.9, 2.9]) {
-        mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 0.0, 0.02, st.aisleZ + s, st.xMax - st.xMin, 0.16, hazardYellow, matEnamel, 0.7);
+      for (const s of [-3.0, 3.0]) {
+        mb.addBoxYSpan(ax + s, 22.7, 23.0, rackMidZ, 0.24, rackLen, [0.62, 0.64, 0.68, 1.0], matSteel, 0.6);
       }
-      mb.addBoxYSpan((st.xMin + st.xMax) * 0.5, 0.02, 0.05, st.aisleZ, st.xMax - st.xMin, 0.11, [0.20, 0.72, 1.0, 1.0], matVaultLight, 1.0);
+      for (const s of [-4.2, 4.2]) {
+        mb.addBoxYSpan(ax + s, 0.0, 0.02, rackMidZ, 0.16, rackLen, hazardYellow, matEnamel, 0.7);
+      }
+      mb.addBoxYSpan(ax, 0.02, 0.05, rackMidZ, 0.11, rackLen, [0.20, 0.72, 1.0, 1.0], matVaultLight, 1.0);
     }
-    // EIGHT rack banks (7 tiers, 66m deep) either side of every aisle
-    const bankZs = [-60.0, -44.0, -28.0, -12.0, 12.0, 28.0, 44.0, 60.0];
+    // EIGHT rack banks (7 tiers) flanking the aisles
+    const bankXs = [-60.0, -44.0, -28.0, -12.0, 12.0, 28.0, 44.0, 60.0];
     const tierYs = [0.6, 4.2, 7.8, 11.4, 15.0, 18.6, 22.2];
-    for (let b = 0; b < bankZs.length; b++) {
-      const bz = bankZs[b];
+    for (let b = 0; b < bankXs.length; b++) {
+      const bx = bankXs[b];
       for (const s of [-1, 1]) {
-        for (let ux = 88; ux <= 232; ux += 8.0) {
-          mb.addBoxYSpan(ux, 0.0, 23.4, bz + s * 3.0, 0.38, 0.38, [0.30, 0.33, 0.38, 1.0], matSteel, 0.4);
+        for (let uz = rackZ0; uz <= rackZ1; uz += 8.0) {
+          mb.addBoxYSpan(bx + s * 3.0, 0.0, 23.4, uz, 0.38, 0.38, [0.30, 0.33, 0.38, 1.0], matSteel, 0.4);
         }
-        mb.addBoxYSpan(160.0, 0.0, 0.18, bz + s * 3.0, 146.0, 0.15, [0.46, 0.48, 0.52, 1.0], matSteel, 0.6);
+        mb.addBoxYSpan(bx + s * 3.0, 0.0, 0.18, rackMidZ, 0.15, rackLen, [0.46, 0.48, 0.52, 1.0], matSteel, 0.6);
       }
       for (let t = 0; t < tierYs.length; t++) {
         const ty = tierYs[t];
         for (const s of [-1, 1]) {
-          mb.addBoxYSpan(160.0, ty, ty + 0.24, bz + s * 2.85, 146.0, 0.24, [0.52, 0.55, 0.60, 1.0], matSteel, 0.5);
+          mb.addBoxYSpan(bx + s * 2.85, ty, ty + 0.24, rackMidZ, 0.24, rackLen, [0.52, 0.55, 0.60, 1.0], matSteel, 0.5);
         }
-        mb.addBoxYSpan(160.0, ty, ty + 0.2, bz, 146.0, 5.3, [0.34, 0.36, 0.40, 1.0], matSteel, 0.32);
-        for (let c = 0; c < 18; c++) {
-          const cxx = 92 + c * 8.0;
+        mb.addBoxYSpan(bx, ty, ty + 0.2, rackMidZ, 5.3, rackLen, [0.34, 0.36, 0.40, 1.0], matSteel, 0.32);
+        for (let c = 0; c < 13; c++) {
+          const cz = rackZ0 + 3.0 + c * 8.0;
           for (const r of [-1, 1]) {
             if ((c + t + (r > 0 ? 1 : 0) + b) % 5 === 4) continue;
             const crateCol = ((c + t + b) % 2 === 0) ? [0.26, 0.30, 0.35, 1.0] : [0.38, 0.31, 0.20, 1.0];
-            mb.addBoxYSpan(cxx, ty + 0.2, ty + 2.5, bz + r * 1.45, 3.5, 2.5, crateCol, matSteel, 0.45);
-            mb.addBoxYSpan(cxx, ty + 2.35, ty + 2.5, bz + r * 1.45, 3.6, 2.6, [0.52, 0.55, 0.60, 1.0], matSteel, 0.5);
-            mb.addBox(1.1 + cxx, ty + 1.45, bz + r * 2.75, 1.2, 0.24, 0.05, [0.95, 0.72, 0.14, 1.0], matEnamel, 0.9);
+            mb.addBoxYSpan(bx + r * 1.45, ty + 0.2, ty + 2.5, cz, 2.5, 3.5, crateCol, matSteel, 0.45);
+            mb.addBoxYSpan(bx + r * 1.45, ty + 2.35, ty + 2.5, cz, 2.6, 3.6, [0.52, 0.55, 0.60, 1.0], matSteel, 0.5);
+            mb.addBox(bx + r * 2.75, ty + 1.45, cz + 1.1, 0.05, 0.24, 1.2, [0.95, 0.72, 0.14, 1.0], matEnamel, 0.9);
           }
         }
       }
     }
-    // Dispatch apron + outbound staging at the east end
-    mb.addBoxYSpan(VX1 - 8.0, 0.0, 0.18, (VZ0 + VZ1) * 0.5, 9.0, 128.0, [0.26, 0.28, 0.32, 1.0], matSteel, 0.5);
-    mb.addSafetyRailSpan(VX1 - 12.0, -56.0, VX1 - 12.0, 56.0, 0.0, 1.1, 3.2);
-    // Entry avenue markings + scanner arches down the inbound lane
+    // Central inbound avenue: lane lines, blue guide strip, scanner arches
     for (const s2 of [-4.6, 4.6]) {
-      mb.addBoxYSpan(160.0, 0.0, 0.02, s2, 150.0, 0.16, hazardYellow, matEnamel, 0.7);
+      mb.addBoxYSpan(s2, 0.0, 0.02, VCZ, 0.16, VD - 8.0, hazardYellow, matEnamel, 0.7);
     }
-    for (const ax of [110.0, 158.0, 206.0]) {
+    mb.addBoxYSpan(0.0, 0.02, 0.05, VCZ, 0.11, VD - 8.0, [0.20, 0.72, 1.0, 1.0], matVaultLight, 1.0);
+    for (const az of [-300.0, -336.0, -372.0]) {
       for (const s2 of [-1, 1]) {
-        mb.addBoxYSpan(ax, 0.0, 7.6, s2 * 7.6, 1.0, 1.0, [0.26, 0.30, 0.36, 1.0], matSteel);
-        mb.addBoxYSpan(ax, 7.6, 8.4, s2 * 7.6, 1.4, 1.4, hazardYellow, matEnamel, 0.6);
+        mb.addBoxYSpan(s2 * 7.9, 0.0, 7.6, az, 1.0, 1.0, [0.26, 0.30, 0.36, 1.0], matSteel);
+        mb.addBoxYSpan(s2 * 7.9, 7.6, 8.4, az, 1.4, 1.4, hazardYellow, matEnamel, 0.6);
       }
-      mb.addBoxYSpan(ax, 7.6, 8.6, 0.0, 1.2, 16.2, [0.22, 0.25, 0.30, 1.0], matSteel, 0.5);
-      mb.addBoxYSpan(ax - 0.35, 7.0, 7.5, 0.0, 0.5, 12.0, [0.18, 0.95, 0.55, 1.0], matHangarLamp, 1.0);
+      mb.addBoxYSpan(0.0, 7.6, 8.6, az, 16.6, 1.2, [0.22, 0.25, 0.30, 1.0], matSteel, 0.5);
+      mb.addBoxYSpan(0.0, 7.0, 7.5, az - 0.35, 12.0, 0.5, [0.18, 0.95, 0.55, 1.0], matHangarLamp, 1.0);
       for (const s2 of [-1, 1]) {
-        mb.addBoxYSpan(ax + s2 * 3.4, 8.4, 9.2, 0.0, 0.5, 13.0, [0.30, 0.33, 0.38, 1.0], matSteel, 0.5);
+        mb.addBoxYSpan(s2 * 3.4, 8.4, 9.2, az, 13.0, 0.5, [0.30, 0.33, 0.38, 1.0], matSteel, 0.5);
       }
     }
-    // Inbound lane control booths (glass, offset clear of the lane)
-    for (const [bx2, bz2] of [[104.0, -7.4], [168.0, 7.4]]) {
+    // Entry vestibule: apron, chevrons, two glass control booths
+    mb.addBoxYSpan(0.0, 0.0, 0.18, VZ1 - 9.0, 60.0, 18.0, [0.26, 0.28, 0.32, 1.0], matSteel, 0.5);
+    for (let i = 0; i < 9; i++) {
+      mb.addBoxYSpan(-8.0 + i * 2.0, 0.0, 0.03, VZ1 - 3.2, 0.9, 1.6, i % 2 ? hazardYellow : [0.10, 0.10, 0.11, 1.0], matEnamel, 0.7);
+    }
+    for (const [bx2, bz2] of [[-26.0, -274.0], [26.0, -274.0]]) {
       mb.addBoxYSpan(bx2, 0.0, 3.0, bz2, 8.0, 6.0, [0.24, 0.27, 0.32, 1.0], matSteel, 0.5);
       glass.addBoxYSpan(bx2, 3.0, 5.4, bz2, 7.4, 5.4, [0.42, 0.62, 0.66, 0.55], matSkylightGlass, 0.18);
       mb.addBoxYSpan(bx2, 5.4, 5.9, bz2, 8.4, 6.4, [0.20, 0.23, 0.28, 1.0], matSteel, 0.5);
-      mb.addBox(bx2, 3.9, bz2 + (bz2 < 0 ? 3.1 : -3.1), 5.0, 0.9, 0.1, [0.35, 0.85, 0.95, 1.0], matHangarLamp, 1.0);
+      mb.addBox(bx2, 3.9, bz2 - 3.1, 5.0, 0.9, 0.1, [0.35, 0.85, 0.95, 1.0], matHangarLamp, 1.0);
     }
+    // Dispatch bay at the far (north) end: loading dock door, staging, rails
+    mb.addBoxYSpan(0.0, 0.0, 0.18, VZ0 + 7.0, VW - 14.0, 12.0, [0.26, 0.28, 0.32, 1.0], matSteel, 0.5);
+    mb.addBoxYSpan(0.0, 0.0, 9.0, VZ0 + 1.35, 28.0, 0.35, [0.34, 0.36, 0.40, 1.0], matSteel, 0.4);
+    for (let i = 0; i < 12; i++) {
+      mb.addBoxYSpan(0.0, 0.34 + i * 0.72, 0.34 + i * 0.72 + 0.56, VZ0 + 1.15, 27.4, 0.2, i % 2 ? [0.26, 0.28, 0.32, 1.0] : [0.32, 0.34, 0.38, 1.0], matSteel, 0.5);
+    }
+    mb.addBoxYSpan(0.0, 9.0, 9.65, VZ0 + 1.3, 28.6, 0.5, hazardYellow, matEnamel, 0.6);
+    mb.addSafetyRailSpan(-72.0, VZ0 + 11.5, 72.0, VZ0 + 11.5, 0.0, 1.1, 3.2);
     for (let i = 0; i < 10; i++) {
-      mb.addBoxYSpan(VX1 - 8.0, 0.0, 2.6, -34.0 + i * 7.0, 5.0, 5.0, i % 2 ? [0.30, 0.34, 0.40, 1.0] : [0.42, 0.34, 0.22, 1.0], matSteel, 0.45);
+      mb.addBoxYSpan(-40.0 + i * 8.9, 0.0, 2.6, VZ0 + 4.6, 5.0, 5.0, i % 2 ? [0.30, 0.34, 0.40, 1.0] : [0.42, 0.34, 0.22, 1.0], matSteel, 0.45);
     }
 
     // ========================================================================
@@ -1724,7 +1777,7 @@ export class MegaFactoryWorld {
       testSphere([p.pos[0], 6.5, p.pos[2]], 5.2, 'MINSTER', p);
     }
     for (const st of this.stackerCranes) {
-      testSphere([st.x, 12.0, st.aisleZ], 6.5, 'STACKER', st);
+      testSphere([st.pos[0], 12.0, st.pos[2]], 6.5, 'STACKER', st);
     }
     if (this.rotaryCrane) {
       testSphere([this.rotaryCrane.pos[0], this.rotaryCrane.pos[1] - 6.0, this.rotaryCrane.pos[2]], 7.5, 'ROTARY', this.rotaryCrane);
@@ -1785,9 +1838,11 @@ export class MegaFactoryWorld {
 
   triggerStackerDispatch() {
     for (const st of this.stackerCranes) {
-      st.callTarget = (st.x > (st.xMin + st.xMax) * 0.5) ? st.xMin + 8.0 : st.xMax - 8.0;
+      const ai = st.axis === 'x' ? 0 : 2;
+      const mid = (st.min + st.max) * 0.5;
+      st.callTarget = st.pos[ai] > mid ? st.min + 8.0 : st.max - 8.0;
     }
-    return 'STORAGE VAULT: BOTH ASRS STACKER CRANES DISPATCHED TO THE DISPATCH BAY';
+    return 'STORAGE VAULT: ALL FOUR ASRS STACKERS DISPATCHED TO THE OUTBOUND BAY';
   }
 
   triggerAllMechDiagnostics() {
@@ -2006,17 +2061,18 @@ export class MegaFactoryWorld {
       b.tempGlow = Math.max(0.15, b.tempGlow - simDt * 0.02);
     }
 
-    // 5e. TWO ASRS STACKER CRANES (travel + carriage lift/deposit inside the storage vault)
+    // 5e. FOUR ASRS STACKER CRANES (travel + carriage lift/deposit inside the storage vault)
     for (const st of this.stackerCranes) {
+      const ai = st.axis === 'x' ? 0 : 2;
+      const mid = (st.min + st.max) * 0.5;
       if (st.callTarget !== null) {
-        const diff = st.callTarget - st.x;
+        const diff = st.callTarget - st.pos[ai];
         if (Math.abs(diff) < 0.4) st.callTarget = null;
-        else st.x += Math.sign(diff) * 6.0 * clampedDt;
+        else st.pos[ai] += Math.sign(diff) * 6.0 * clampedDt;
       } else {
-        const midX = (st.xMin + st.xMax) * 0.5;
-        st.x = midX + Math.sin(this.time * st.speed + st.phase) * (st.xMax - st.xMin) * 0.46;
+        st.pos[ai] = mid + Math.sin(this.time * st.speed + st.phase) * (st.max - st.min) * 0.46;
       }
-      st.x = clamp(st.x, st.xMin, st.xMax);
+      st.pos[ai] = clamp(st.pos[ai], st.min, st.max);
       const liftCycle = (Math.sin(this.time * st.speed * 1.35 + st.phase) * 0.5 + 0.5);
       st.carriageY = 1.1 + liftCycle * 18.4;
     }
@@ -2349,15 +2405,16 @@ export class MegaFactoryWorld {
 
     // 7e. STORAGE VAULT: two ASRS stacker crane masts + travelling carriages
     for (const st of this.stackerCranes) {
+      const stYaw = st.axis === 'x' ? 0 : Math.PI * 0.5;
       opaqueDraws.push({
         meshKey: 'stackerMast',
-        modelMatrix: mat4FromTRS([st.x, 0, st.aisleZ], [0, 0, 0], [1, 1, 1]),
+        modelMatrix: mat4FromTRS([st.pos[0], 0, st.pos[2]], [0, stYaw, 0], [1, 1, 1]),
         tint: [1, 1, 1, 1],
         extraEmissive: 0.0
       });
       opaqueDraws.push({
         meshKey: 'stackerCarriage',
-        modelMatrix: mat4FromTRS([st.x, st.carriageY, st.aisleZ], [0, 0, 0], [1, 1, 1]),
+        modelMatrix: mat4FromTRS([st.pos[0], st.carriageY, st.pos[2]], [0, stYaw, 0], [1, 1, 1]),
         tint: [1, 1, 1, 1],
         extraEmissive: 0.0
       });
