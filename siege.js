@@ -1,4 +1,4 @@
-import { airPatrol, searchlight } from "./airpatrol.js";
+import { plane, airPatrol, searchlight } from "./airpatrol.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { vehicle, rotateFans } from "./vehicle.js";
@@ -720,6 +720,30 @@ export function siege() {
           box(side * x, 0.02, z + 43 + k * 1.2, 4, 0.025, 0.56, 0xb1b0a4);
     }
   }
+  for (const [z, side] of [
+    [-45, 1],
+    [-131, -1],
+    [-215, 1],
+    [-303, -1],
+  ]) {
+    const wreck =
+      side > 0 ? plane(scene, true).root : airPatrol(scene, z, 0, true).root;
+    wreck.position.set(bend(z) + side * 21.7, 1.15, z);
+    wreck.rotation.set(-0.13, 0.17, side > 0 ? 0.22 : -1.16);
+    for (let n = 0; n < 42; n++)
+      box(
+        wreck.position.x + random() * 4 - 2,
+        0.45,
+        z + random() * 16 - 8,
+        random() * 1.5,
+        0.52,
+        random() * 2,
+        black,
+        debris,
+        random(),
+        random(),
+      );
+  }
   const aircraft = [1, -85, -171, -257].map((z, i) => airPatrol(scene, z, i));
   function detour(side) {
     const points = [],
@@ -965,11 +989,12 @@ export function siege() {
     const theta = target
       ? Math.atan2(target.mesh.position.x - x, target.z - z)
       : hipYaw + 0.48 * sin(t * 0.77);
-    m.angle += clamp(
-      Math.atan2(sin(theta - m.angle), cos(theta - m.angle)),
-      -dt * 2,
-      dt * 2,
-    );
+    const arc = (75 * PI) / 180,
+      relative = theta - hipYaw;
+    const desired = clamp(Math.atan2(sin(relative), cos(relative)), -arc, arc);
+    m.turn =
+      (m.turn ?? 0) + clamp(desired - (m.turn ?? 0), -dt * 1.65, dt * 1.65);
+    m.angle = hipYaw + m.turn;
     const at = (a, b, c) => new V(a, b, c).applyAxisAngle(up, m.angle).add(p);
     m.beam(at(0, 0.24, 2.98), at(0, -p.y, 24));
     // The hip carriage follows the stride; the upper deck turns independently.
@@ -1231,7 +1256,7 @@ export function siege() {
       );
     }
     m.cool -= dt;
-    if (target && m.cool <= 0) {
+    if (target && Math.cos(theta - m.angle) > 0.96 && m.cool <= 0) {
       m.cool = 1.65;
       for (let k = 0; k < 9; k++) {
         let kind = k < 7 ? 0 : k - 6;

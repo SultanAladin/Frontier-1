@@ -364,6 +364,9 @@ const additions = [];
       enter(level);
     }),
 );
+import {dday} from './dday.js';
+let landing;
+ui('dday').onclick=()=>{landing??=dday();landing.reset();enter(landing)};
 let city;
 ui("city").onclick = () => {
   city ??= siege();

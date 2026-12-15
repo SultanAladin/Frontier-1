@@ -25,7 +25,7 @@ export function searchlight(scene, color, intensity, range, angle) {
     cone.lookAt(b);
   };
 }
-export function airPatrol(scene, z, i) {
+export function airPatrol(scene, z, i, wreck = false) {
   const root = new T.Group();
   scene.add(root);
   const dark = 0x172128,
@@ -100,6 +100,11 @@ export function airPatrol(scene, z, i) {
     part(tail, cube, dark, 0, 0, 0, 0.56, 19, 1.4).rotation.x =
       (j * Math.PI) / 2;
   }
+  if (wreck) {
+    rotor.rotation.x = 0.66;
+    rotor.scale.x = 0.19;
+    return { root };
+  }
   const lamp = part(
       root,
       ball,
@@ -136,4 +141,35 @@ export function airPatrol(scene, z, i) {
       );
     },
   };
+}
+export function plane(scene, broken = false) {
+  const root = new T.Group();
+  scene.add(root);
+  function part(c, x, y, z, w, h, d, g = new T.BoxGeometry()) {
+    const m = new T.Mesh(
+      g,
+      new T.MeshStandardMaterial({ color: c, roughness: 0.69 }),
+    );
+    m.position.set(x, y, z);
+    m.scale.set(w, h, d);
+    root.add(m);
+    return m;
+  }
+  const green = broken ? 0x424340 : 0x657066,
+    black = 0x22282a;
+  part(green, 0, 0, 0, 0.92, 0.91, 5.8, new T.SphereGeometry(1, 16, 12));
+  part(black, 0, 0.77, -0.34, 0.68, 0.67, 1.67, new T.SphereGeometry(1, 12, 8));
+  part(green, 0, 1, 4.45, 0.2, 2, 1.68).rotation.x = 0.35;
+  part(green, 0, 0.34, 4.36, 4.5, 0.23, 1.23);
+  for (const s of [-1, 1]) {
+    let wing = part(green, s * 3.7, 0, -0.38, 6.3, 0.27, 2.32);
+    wing.rotation.y = -s * 0.12;
+    wing.rotation.z = broken && s === 1 ? 0.65 : s * 0.06;
+    if (!broken || s < 0)
+      part(0xe6bc67, s * 5.8, 0.32, -0.11, 0.7, 0.3, 2.3).rotation.y =
+        -s * 0.12;
+  }
+  part(black, 0, 0, -4.9, 0.65, 0.65, 0.84, new T.SphereGeometry(1, 16, 8));
+  const prop = part(black, 0, 0, -5.42, 0.23, 4, 0.13);
+  return { root, prop };
 }
