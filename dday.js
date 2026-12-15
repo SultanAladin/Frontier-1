@@ -1,3 +1,4 @@
+import { coast } from "./coast.js";
 import * as T from "three";
 import { vehicle, rotateFans } from "./vehicle.js";
 import { plane } from "./airpatrol.js";
@@ -55,24 +56,30 @@ export function dday() {
     g.add(m);
     return m;
   }
-  put(0xc9b28a, 0, -0.54, -130, 560, 1, 460);
-  put(0x537980, 0, 0.01, 78, 560, 0.12, 90);
+  const beach = coast(scene);
   for (let i = 0; i < 4700; i++) {
     const x = random() * 380 - 190,
       z = 32 - random() * 380,
       r = 0.07 + random() ** 4 * (Math.abs(x) > 68 ? 9 : 0.73);
-    put(i % 2 ? sand : 0x8d826a, x, 0, z, r, r * 0.55, r * 1.3, i, 0, 0, rocks);
-  }
-  for (let i = 0; i < 120; i++) {
-    const x = random() * 240 - 120,
-      z = 33 + random() * 22;
-    put(0xb7cfca, x, 0.1, z, random() * 12, 0.08, random() * 0.8, 0.08);
+    put(
+      i % 2 ? sand : 0x8d826a,
+      x,
+      beach.height(x, z),
+      z,
+      r,
+      r * 0.55,
+      r * 1.3,
+      i,
+      0,
+      0,
+      rocks,
+    );
   }
   const lines = [-57, -140, -223],
     lanes = [-39, 0, 39],
     gates = [];
   // Each trench is assembled in local coordinates along an angular polyline.
-  function trench(x, z, X, Z) {
+  function trench(x, z, X, Z, tier = 0) {
     const length = Math.hypot(X - x, Z - z),
       n = Math.ceil(length / 4),
       w = length / n,
@@ -83,10 +90,10 @@ export function dday() {
         put(
           c,
           x + l * cos(a) + v * sin(a),
-          y,
+          y * (1 + tier * 0.72),
           z - l * sin(a) + v * cos(a),
           W,
-          H,
+          H * (1 + tier * 0.72),
           D,
           a,
           r,
@@ -108,22 +115,70 @@ export function dday() {
       if (j % 4 === 1) at(iron, 0, 4, 0, 0.32, 0.31, 5.4);
     }
   }
+  // The junctions are empty squares. Side panels stop at each junction so
+  // both the cross gallery and its branches remain physically traversable.
+  function gallery(x, z, length, lateral, tier) {
+    const n = Math.ceil(length / 4),
+      w = length / n;
+    for (let j = 0; j < n; j++) {
+      const u = (j + 0.5) * w - length / 2;
+      const section = (c, v, y, width, h, depth, angle = 0) =>
+        put(
+          c,
+          x + (lateral ? u : v),
+          y,
+          z + (lateral ? -v : u),
+          width,
+          h,
+          depth,
+          lateral ? PI / 2 : 0,
+          0,
+          angle,
+        );
+      section(0x43494a, 0, 0.02, 10, 0.13, w - 0.07);
+      section(stone, 0, 7.5, 13, 1.1 + tier * 0.43, w + 0.02);
+      section(iron, 0, 6.27, 10, 0.32, 0.33);
+      for (const side of [-1, 1]) {
+        section(0x656761, side * 5.54, 3.35, 1.24, 7, w + 0.01);
+        section(0x41494b, side * 4.88, 3.4, 0.25, 6.8, 0.39);
+        section(0x87867b, side * 6.86, 3.35, 1.5, 7.8, w - 0.06, side * 0.32);
+        section(0x52585a, side * 4.32, 5.83, 0.37, 2.25, 0.44, side * 0.74);
+        section(0xdda249, side * 4.77, 1.5, 0.12, 0.23, w);
+        section(0xaaa392, side * 5.97, 8.4 + tier * 0.2, 1, 0.8, w - 0.18);
+        section(0xffdfa0, side * 3.5, 6, 0.45, 0.17, 1.78);
+      }
+    }
+  }
   for (const [r, z] of lines.entries()) {
+    const extra = r * 3.4;
     for (let j = 0; j <= 3; j++) {
       const x = -58.5 + j * 39;
-      trench(x - 13.5, z, x - 6, z - 6);
-      trench(x - 6, z - 6, x + 6, z - 6);
-      trench(x + 6, z - 6, x + 13.5, z);
-      put(stone, x, 3.5, z - 6, 13, 7, 10);
-      put(iron, x, 5.4, z - 0.93, 11, 0.99, 0.22);
-      put(0xa5a093, x, 7.13, z - 6, 14, 0.55, 11);
-      for (let s of [-1, 1]) {
-        put(0x666761, x + s * 6.45, 3.35, z - 1, 1.25, 7.6, 3, 0, 0.32);
+      trench(x - 13.5, z, x - 6, z - 6, r);
+      trench(x + 6, z - 6, x + 13.5, z, r);
+      // Hollow bunker with an open back, battered front and split roof cap.
+      put(stone, x, 3.5 + extra / 2, z - 2, 13, 7 + extra, 2.2, 0.0, -0.19);
+      put(iron, x, 5.4 + extra, z - 0.23, 10, 0.92, 0.4);
+      put(0xa5a093, x, 7.13 + extra, z - 6, 14, 0.95, 11);
+      for (let side of [-1, 1]) {
+        put(stone, x + side * 5.84, 3.5 + extra / 2, z - 6, 1.48, 7 + extra, 9);
+        put(
+          0x666761,
+          x + side * 5.65,
+          3.35 + extra / 2,
+          z - 0.55,
+          1.25,
+          7.6 + extra,
+          2,
+          0,
+          -0.21,
+        );
+        for (let h = 0; h <= r; h++)
+          put(iron, x, 2 + h * 3, z - 0.38, 12, 0.26, 0.42);
         for (let k = 0; k < 6; k++)
           put(
             sand,
-            x + s * 5,
-            7.66,
+            x + side * 5,
+            7.86 + extra,
             z - 8 + k,
             1.13,
             0.72,
@@ -134,7 +189,21 @@ export function dday() {
             rocks,
           );
       }
-      put(iron, x, 7.57, z - 6, 3, 0.45, 3, 0, 0, 0, rollers);
+      put(iron, x, 7.75 + extra, z - 6, 3, 0.45, 3, 0, 0, 0, rollers);
+      if (r) {
+        const nodes = [-58.5, -39, -19.5, 0, 19.5, 39, 58.5];
+        gallery(x, z - 20, 17, false, r);
+        if (r === 2) gallery(x, z - 46, 15, false, r);
+        if (!j)
+          for (const [k, X] of nodes.entries()) {
+            put(stone, X, 7.5, z - 33.5, 10, 1.1 + r * 0.43, 10);
+            if (k) gallery(X - 9.75, z - 33.5, 9.5, true, r);
+            if (k % 2) {
+              gallery(X, z - 23, 11, false, r);
+              gallery(X, z - 44, 11, false, r);
+            }
+          }
+      }
     }
     for (const [i, x] of lanes.entries()) {
       const wall = group(x, 0, z),
@@ -145,6 +214,9 @@ export function dday() {
           -0.33;
         part(wall, 0xb5ae9b, j * 2.4, 4.82, 0, 2.39, 0.33, 4);
       }
+      wall.scale.y = 1 + r * 0.69;
+      for (let k = -2; k <= 2; k++)
+        part(wall, iron, k * 2.4, 2.35, 2.42, 0.19, 5, 0.28).rotation.x = -0.33;
       put(0x646861, x + 9, 1.3, z - 13, 7, 2.6, 7, 0, 0, 0, rollers);
       part(tower, iron, 0, 3.42, 0, 4, 1.74, 4, round);
       part(tower, olive, 0, 4.65, 0, 3.6, 1.48, 3);
@@ -157,15 +229,30 @@ export function dday() {
         new T.MeshBasicMaterial({ color: 0xffbb37 }),
       );
       ring.rotation.x = PI / 2;
-      ring.position.set(x + 5, 0.32, z - 16);
+      ring.position.set(
+        r ? x - 19.5 : x + 5,
+        0.32,
+        z - (r === 2 ? 51 : r ? 33.5 : 16),
+      );
       scene.add(ring);
-      gates.push({ wall, tower, light, ring, x, z, i, r });
+      const doors = [];
+      for (let k = 0; k < r; k++) {
+        const door = group(k ? x - 19.5 : x - 9.75, 0, z - (k ? 44 : 33.5));
+        door.rotation.y = k ? 0 : PI / 2;
+        for (let n = 0; n < 7; n++)
+          part(door, n % 2 ? 0x525a57 : iron, 0, n + 0.5, 0, 9.55, 0.98, 0.4);
+        for (let n = -4; n <= 4; n++)
+          part(door, 0xff981c, n, 0.5, 0.24, 0.4, 0.88, 0.09).rotation.z = -0.4;
+        doors.push(door);
+      }
+      gates.push({ doors, wall, tower, light, ring, x, z, i, r });
     }
   }
   for (let j = 0; j < 80; j++) {
     const x =
         (j % 2 ? 1 : -1) * (13 + 39 * (j % 3 === 0 ? 1 : 0) + random() * 9),
       z = 20 - random() * 260;
+    if (z < -42) continue;
     for (let a of [-0.8, 0.8]) put(iron, x, 1, z, 0.34, 3.48, 0.37, j, a);
     put(iron, x, 1, z, 3.5, 0.32, 0.32, j);
   }
@@ -302,13 +389,18 @@ export function dday() {
     scene.add(m);
     return m;
   });
-  let t, focus, impacts;
+  let t, focus, impacts, finished;
   function reset() {
-    t = focus = impacts = 0;
+    finished = t = focus = impacts = 0;
     particles.length = 0;
     for (const g of gates) {
       g.wall.visible = true;
       g.open = g.off = false;
+      g.hold = 0;
+      g.ring.material.color.set(0xffbb37);
+      g.wall.position.x = g.x;
+      g.wall.scale.x = 1;
+      g.light.material.color.set(0xff4422);
       g.ring.visible = true;
       g.light.material.emissive.set(0xff3010);
       g.tower.rotation.set(0, 0, 0);
@@ -330,7 +422,18 @@ export function dday() {
   }
   function update(dt) {
     t += dt;
+    beach.time.value = t;
     tracks.count = sparks.count = 0;
+    for (const g of gates)
+      g.doors.forEach((door, k) => {
+        const p = cars[g.i].mesh.position,
+          near = Math.hypot(p.x - door.position.x, p.z - door.position.z) < 3.2;
+        door.position.y =
+          g.off || near
+            ? 6.1
+            : 6.1 *
+              T.MathUtils.smoothstep(sin(t * 1.42 + g.i + k * 2), 0.06, 0.78);
+      });
     for (const g of gates)
       if (!g.off) g.tower.rotation.y = sin(t * 1.6 + g.i) * 0.84;
     for (const b of tanks) {
@@ -350,7 +453,8 @@ export function dday() {
       belt(b);
       if (g && !g.open && root.position.z <= stop + 0.01) {
         b.wait += dt;
-        if (b.wait > 1.15) {
+        g.wall.position.x = x + 0.1 * sin(56 * t) * Math.min(b.wait, 1);
+        if (b.wait > 1.15 + g.r * 1.6) {
           g.open = true;
           g.wall.visible = false;
           burst(new V(x, 2, g.z), 95);
@@ -362,6 +466,7 @@ export function dday() {
             [x, g.z + 5],
             [x, g.z - 5],
           ];
+          if (g.r) c.route.push([x, g.z - 33.5], [x - 19.5, g.z - 33.5]);
         }
       }
       let goal = new V(x, 1.24, root.position.z + 10),
@@ -369,7 +474,7 @@ export function dday() {
       const ray = rays[i];
       ray.visible = false;
       if (g) {
-        const breach = b.wait > 0.84;
+        const breach = b.wait % 1.6 > 0.84;
         if (breach || (t * 3 + i) % 1 < 0.22) {
           const start = breach
             ? new V(x, 4, g.z + 11)
@@ -395,13 +500,25 @@ export function dday() {
       }
       if (g?.open) {
         speed = 21;
-        goal.set(x + 5, 1.24, g.z - 16);
+        goal.copy(g.ring.position).setY(1.24);
         if (c.route.length) {
           const [X, Z] = c.route[0];
           goal.set(X, 1.24, Z);
           if (goal.distanceTo(p) < 0.85) c.route.shift();
         }
-        if (p.distanceTo(g.ring.position) < 2.3) {
+        if (g.r && p.z < g.z - 16) {
+          speed = 12;
+          for (const door of g.doors) {
+            const d = Math.hypot(p.x - door.position.x, p.z - door.position.z);
+            if (d < 4.5 && door.position.y < 3.5) speed = 0;
+          }
+          ray.visible = false;
+        }
+        if (!c.route.length && p.distanceTo(g.ring.position) < 2.3 && !c.stun) {
+          g.hold += dt;
+          g.ring.material.color.setHSL(0.1 + g.hold * 0.12, 1, 0.55);
+        }
+        if (g.hold > 0.32 + g.r * 0.68) {
           g.off = true;
           g.ring.visible = false;
           g.light.material.emissive.set(0x003322);
@@ -409,6 +526,16 @@ export function dday() {
           g.tower.rotation.x = 0.28;
           burst(g.light.getWorldPosition(new V()), 16);
           b.stage++;
+          if (g.r === 1)
+            c.route = [
+              [x, g.z - 33.5],
+              [x, g.z - 52],
+            ];
+          if (g.r === 2)
+            c.route = [
+              [x - 19.5, g.z - 56],
+              [x, g.z - 56],
+            ];
           c.mode = "COVER";
         }
       }
@@ -417,6 +544,11 @@ export function dday() {
         speed = 18;
         if (p.z > -265) goal.set(x + 3, 1.24, -270);
         if (p.z <= -289) c.home = true;
+      }
+      if (c.route.length && !g?.open) {
+        const [X, Z] = c.route[0];
+        goal.set(X, 1.24, Z);
+        if (goal.distanceTo(p) < 0.85) c.route.shift();
       }
       const age = t - (4 + i * 9);
       if (age >= 0 && !jet.spent) {
@@ -484,13 +616,23 @@ export function dday() {
       if (b.instanceColor) b.instanceColor.needsUpdate = true;
     }
     const done = cars.filter((c) => c.home).length;
-    if (done === 3 && t > 56) reset();
+    if (done === 3 && (finished += dt) > 4) reset();
     return `13 / D-DAY · ${gates.filter((g) => g.open).length} BREACHES · ${gates.filter((g) => g.off).length}/9 OFFLINE · ${impacts} IMPACTS · ${done}/3 HOME`;
   }
   function view(camera, mode) {
     const b = tanks[focus],
       c = cars[focus],
       p = mode === "bull" ? b.root.position : c.mesh.position;
+    if (
+      mode !== "bull" &&
+      lines.slice(1).some((z) => p.z < z - 12 && p.z > z - 56)
+    ) {
+      const dir = new V(0, 0, -1).applyQuaternion(c.mesh.quaternion);
+      camera.position.copy(p).addScaledVector(dir, -3.4);
+      camera.position.y = 3.8;
+      camera.lookAt(p.clone().addScaledVector(dir, 5));
+      return;
+    }
     camera.position
       .copy(p)
       .add(mode === "bull" ? new V(14, 9, 12) : new V(6, 7, 12));
