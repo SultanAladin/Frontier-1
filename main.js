@@ -364,9 +364,21 @@ const additions = [];
       enter(level);
     }),
 );
-import {dday} from './dday.js';
+import { dday } from "./dday.js";
+import { expedition } from "./expedition.js";
+const worlds = new Map();
+for (const id of [14, 15, 16, 21, 22])
+  ui("world" + id).onclick = () => {
+    if (!worlds.has(id)) worlds.set(id, expedition(id));
+    else worlds.get(id).reset();
+    enter(worlds.get(id));
+  };
 let landing;
-ui('dday').onclick=()=>{landing??=dday();landing.reset();enter(landing)};
+ui("dday").onclick = () => {
+  landing ??= dday();
+  landing.reset();
+  enter(landing);
+};
 let city;
 ui("city").onclick = () => {
   city ??= siege();
