@@ -1,6 +1,6 @@
 import { assembly, signage } from "./forge.js";
 import * as T from "three";
-import { V, PI, sin, cos, smooth, random } from "./expedition.js";
+import { V, PI, sin, cos, smooth } from "./expedition.js";
 const metal = 0x394453,
   black = 0x151e29,
   orange = 0xe57b23,
@@ -22,51 +22,97 @@ export function industry({ scene, part, pose, limb, cars }) {
   scene.add(key);
   const box = (...args) => part("box", ...args),
     lit = (...args) => part("glow", ...args);
-  const stations = [65, 195, 325, 455];
-  const bend = (s) => 13 * sin((s * PI) / 85),
-    spread = (s) =>
-      smooth(Math.abs(s - 130 * Math.round(s / 130)), 6, 46) *
-      (1 - smooth(s, 465, 510));
-  const road = (lane, s) => bend(s) + lane * 39 * spread(s);
-  function deck(lane, s) {
-    return lane * 12 * sin((s * PI) / 130) * spread(s);
-  }
-  function laneOf(x, s) {
+  const stations = [65, 195, 325, 455],
+    centers = [-6, 12, -11, 4],
+    junction = [0, -25, 24, -23, 0];
+  const halls = ["CASTING", "FRAME FIT", "POWER", "LAUNCH"];
+  const bay = (j, d) => [
+    centers[j] + d * 21,
+    stations[j] + d * [6, -7, 7, -6][j],
+  ];
+  // Routes diverge around fixed work islands. All traffic shares a slab,
+  // with alternating cross-aisles instead of elevated belt-like ribbons.
+  function road(lane, s) {
+    const j = Math.max(0, Math.min(3, Math.floor(s / 130))),
+      u = s - 130 * j;
+    const x = centers[j] + lane * 42;
     return (
-      Math.sign(x - bend(s)) *
-      (Math.abs(x - bend(s)) > 19.5 * spread(s) ? 1 : 0)
+      x +
+      (junction[j] - x) * (1 - smooth(u, 0, 32)) +
+      (junction[j + 1] - x) *
+        smooth(u, j === 3 ? 102 : 105, j === 3 ? 120 : 128)
     );
   }
-  // Swept steel decks: three levels trade places at the transfer halls.
-  box(black, 0, -23, -235, 205, 2, 640);
-  for (let s = -24; s <= 530; s += 3) {
-    for (let lane = -1; lane <= 1; lane++) {
-      const a = new V(road(lane, s), deck(lane, s) - 0.64, -s),
-        b = new V(road(lane, s + 3), deck(lane, s + 3) - 0.64, -s - 3);
-      const yaw = Math.atan2(a.x - b.x, 3),
-        pitch = Math.atan2(b.y - a.y, Math.hypot(a.x - b.x, 3)),
-        length = a.distanceTo(b);
-      pose(a.clone().lerp(b, 0.5), yaw, 1, pitch);
-      box(s % 6 ? 0x455161 : 0x4b5864, 0, 0, 0, 18, 1.28, length + 1);
-      for (const d of [-1, 1]) {
-        box(black, d * 7, 0.65, 0, 1, 0.05, length);
-        box(orange, d * 7, 0.69, 0, 0.25, 0.04, length);
-        if (spread(s) > 0.96 && Math.abs((s % 130) - 65) < 46) {
-          box(steel, d * 8.7, 1.4, 0, 0.14, 1.6, 0.15);
-          box(orange, d * 8.7, 2.2, 0, 0.17, 0.14, length + 0.2);
-          lit(0x8defff, d * 8.5, 0.8, 0, 0.21, 0.14, 1.7);
-        }
-      }
-      for (let k = -2; k <= 2; k++)
-        box(black, k * 2.4, 0.645, 0, 2.28, 0.018, 0.053);
-      if (s % 12 === 0) {
-        box(black, 0, -1, 0, 19, 1.4, 1);
-        for (let d of [-1, 1]) box(metal, d * 7, -13, 0, 1.3, 25, 1.3);
-      }
-      pose();
+  box(black, 0, -1, -260, 184, 1.8, 600);
+  for (let row = -3; row < 47; row++)
+    for (let col = -7; col <= 7; col++) {
+      const x = col * 12,
+        z = -row * 12;
+      box(
+        (row + col) % 2 ? 0x45505a : 0x414d57,
+        x,
+        -0.35,
+        z,
+        11.95,
+        0.7,
+        11.95,
+      );
+      for (const f of [-1, 1])
+        box(black, x + f * 5.35, 0.005, z + 5.36, 0.51, 0.018, 0.19);
     }
-    if (Math.min(Math.abs(s - 130), Math.abs(s - 260), Math.abs(s - 390)) < 21)
-      box(metal, bend(s), -2.2, -s, 112, 1, 3.1);
+  for (let j = 0; j < 4; j++) {
+    const z = -stations[j],
+      X = centers[j];
+    for (const d of [-1, 1]) {
+      const [x, s] = bay(j, d);
+      for (const f of [-1, 1]) {
+        box(light, x + 11 * f, 0.02, -s, 0.18, 0.04, 46);
+        box(light, x, 0.02, -s + 23 * f, 22, 0.04, 0.18);
+      }
+      for (let n = -4; n <= 4; n++) {
+        box(black, x + 12 * d, 0.018, -s + 5 * n, 1.37, 0.036, 4.85);
+        lit(0x9fdcff, x + 12 * d, 0.05, -s + 5 * n, 0.23, 0.04, 3.5);
+      }
+      // Inspection offices and spare actuator cradles on the outer wall.
+      const wall = d * 77;
+      box(black, wall, 8, z + 36, 26, 16, 19);
+      box(steel, wall, 14, z + 36, 26.5, 1, 20);
+      for (let n = -3; n <= 3; n++) {
+        box(0x234756, wall + n * 3.35, 10, z + 45.6, 3, 5, 0.3);
+        lit(0x9cefff, wall + n * 3.35, 12.33, z + 45.8, 2.8, 0.18, 0.1);
+      }
+      for (let n = 0; n < 5; n++) {
+        const q = z - 24 - n * 5;
+        box(orange, wall, 1, q, 21, 2, 3.8);
+        part("rod", steel, wall, 3.6, q, 3.7, 18, 3.7, 0, 0, PI / 2);
+        for (const f of [-1, 1])
+          part("rod", black, wall + f * 6, 3.6, q, 4.2, 1.5, 4.2, 0, 0, PI / 2);
+      }
+    }
+    label(halls[j], X, 0.048, z + 26, 15, 5, true);
+    if (!j) continue;
+    // Full-height fire partitions with one offset opening into the next shop.
+    const opening = junction[j],
+      wallZ = -j * 130;
+    for (const d of [-1, 1]) {
+      const end = opening + d * 17,
+        w = 92 - d * end,
+        mid = end + (d * w) / 2;
+      box(black, mid, 27, wallZ, w, 55, 4);
+      for (let n = 0; n < 6; n++) {
+        box(metal, mid, 4.5 + 9 * n, wallZ, w - 0.6, 8.7, 4.5);
+        box(steel, mid, 8 + 9 * n, wallZ, w - 0.6, 0.26, 4.9);
+      }
+      for (let n = 0; n < w - 3; n += 11) {
+        const x = end + d * (n + 1.5);
+        box(steel, x, 27, wallZ, 2.7, 54, 6.5);
+        box(orange, x, 6, wallZ, 3, 12, 7);
+        lit(0xbdeaff, x, 18, wallZ + 3.36, 0.42, 9, 0.22);
+      }
+    }
+    box(metal, opening, 37, wallZ, 35, 36, 5);
+    label(halls[j], opening, 24, wallZ + 2.55, 22, 7);
+    lit(0xfbdd98, opening, 18.8, wallZ, 31, 0.34, 2);
   }
   for (let j = 0; j < 37; j++) {
     const z = 28 - j * 16;
@@ -115,10 +161,10 @@ export function industry({ scene, part, pose, limb, cars }) {
       box(orange, d * 70, 18, z, 0.15, 0.15, 16);
     }
   }
-  const machines = [];
-  for (const [j, s] of stations.entries()) {
+
+  for (const j of stations.keys()) {
     for (let d of [-1, 1]) {
-      const x = bend(s) + d * 19.5;
+      const [x, s] = bay(j, d);
       box(black, x, -10.8, -s, 20, 22, 43);
       box(metal, x, 0.46, -s, 20, 1, 43);
       part("rod", black, x, 1.16, -s, 19.6, 0.48, 19.6);
@@ -158,7 +204,7 @@ export function industry({ scene, part, pose, limb, cars }) {
         box(metal, x, 3 + k * 5, -s - 13.9, 18, 4.73, 0.5);
         lit(0x89d6ff, x, 5 + k * 5, -s - 13.59, 13, 0.11, 0.17);
       }
-      const furnace = d * 67;
+      const furnace = d * 74;
       part("rod", metal, furnace, -5, -s, 18, 26, 18);
       for (let k = 0; k < 6; k++)
         part(
@@ -177,35 +223,11 @@ export function industry({ scene, part, pose, limb, cars }) {
       glow.position.set(x, 4, -s + 7);
       scene.add(glow);
     }
-    for (let lane = -1; lane <= 1; lane++) {
-      const x = road(lane, s),
-        y = deck(lane, s);
-      machines.push({ x, y, s, lane, j });
-      for (let d of [-1, 1]) {
-        box(metal, x + 9 * d, y + 11, -s, 2, 22, 3);
-        for (let k = 0; k < 9; k++)
-          box(
-            orange,
-            x + 9 * d,
-            y + k * 2,
-            -s + 1.6,
-            1.8,
-            0.52,
-            0.16,
-            0,
-            0,
-            0.42,
-          );
-      }
-      box(black, x, y + 22, -s, 20, 2, 4);
-      lit(light, x, y + 20, -s + 2.1, 14, 0.16, 0.14);
-    }
   }
-  let jams, phase;
   function tick(t) {
-    for (const [j, s] of stations.entries())
+    for (const j of stations.keys())
       for (const d of [-1, 1]) {
-        const x = bend(s) + d * 19.5;
+        const [x, s] = bay(j, d);
         const id = 2 * j + (d > 0 ? 1 : 0),
           u = (t * 0.074 + 0.657 + id * 0.183) % 1,
           drop = 8.5 * (1 - smooth(u, 0.06, 0.34) + smooth(u, 0.84, 0.99)),
@@ -323,8 +345,8 @@ export function industry({ scene, part, pose, limb, cars }) {
     // moving counterweight, two reeved lines and a suspended lifting beam.
     for (let n = 1; n <= 3; n++) {
       const f = n % 2 ? 1 : -1,
-        x = 56 * f,
-        z = -130 * n,
+        x = 71 * f,
+        z = -130 * n + 10,
         a = t * 0.37 + n,
         theta = (f > 0 ? -0.5 : 0.5) * PI + 0.43 * sin(a),
         y = 25 + 4 * cos(a * 0.86),
@@ -355,54 +377,63 @@ export function industry({ scene, part, pose, limb, cars }) {
       for (let j = 0; j < 7; j++) box(black, 0, y + 1.63, j, 5.68, 0.08, 0.35);
       pose();
     }
-    for (const m of machines) {
-      const { x, y, s, j, lane } = m,
-        a = t * 1.55 + lane * 1.7 + j + phase;
-      m.open = 1 - smooth(sin(a), -0.1, 0.64);
-      const lift = m.open * 11;
-      if (j % 2 === 0) {
-        box(orange, x, y + lift + 2, -s, 15, 3.5, 5);
-        for (let d of [-1, 1])
+    // Paired forming presses, with moving platens constrained to the
+    // four polished guide rods. The die closes on a stationary blank.
+    for (let j = 0; j < 4; j++)
+      for (const d of [-1, 1]) {
+        const [X, S] = bay(j, d),
+          x = X,
+          z = -S - 27;
+        const lift = 8 * smooth(cos(t * 1.38 + j * 1.74 + d), -0.7, 0.74);
+        pose(new V(x, 0, z));
+        box(black, 0, 1, 0, 16, 2, 9);
+        box(steel, 0, 2.33, 0, 11, 0.66, 6);
+        for (const f of [-1, 1])
+          for (const r of [-1, 1]) {
+            const u = 6.37 * f,
+              v = 3.2 * r;
+            part("rod", steel, u, 9, v, 0.88, 16, 0.88);
+            part("rod", orange, u, 4.12 + lift, v, 1.62, 2.62, 1.62);
+            part("rod", black, u, 2, v, 1.84, 1.33, 1.84);
+          }
+        box(metal, 0, 17, 0, 16, 3.1, 9);
+        box(orange, 0, 4.26 + lift, 0, 14.6, 2.14, 7.86);
+        box(black, 0, 2.99 + lift, 0, 11, 0.41, 6.5);
+        box(j === 0 ? 0xff6836 : steel, 0, 2.72, 0, 9, 0.15, 5);
+        for (const f of [-1, 1]) {
           part(
             "rod",
             steel,
-            x + d * 4,
-            y + 12 + lift / 2,
-            -s,
-            2.5,
-            18 - lift,
-            2.5,
-          );
-        for (let k = -5; k <= 5; k++)
-          box(
-            black,
-            x + k * 1.3,
-            y + lift + 2,
-            -s + 2.54,
-            0.59,
-            2,
-            0.12,
+            3 * f,
+            10.5 + lift * 0.5,
             0,
-            0,
-            0.43,
+            2.4,
+            10.6 - lift,
+            2.4,
           );
-      } else {
-        for (let d of [-1, 1]) {
-          const X = x + d * (4.4 + 8 * m.open);
-          box(steel, X, y + 6, -s, 8.6, 12, 1.5);
-          for (let k = 0; k < 6; k++)
-            box(black, X, y + 1 + k * 2, -s + 1, 8.4, 0.22, 0.36);
+          part("rod", black, 3 * f, 16, 0, 3.54, 5, 3.54);
+          for (let n = 0; n < 6; n++)
+            box(
+              black,
+              f * (n + 1),
+              4.28 + lift,
+              3.96,
+              0.44,
+              1.84,
+              0.1,
+              0,
+              0,
+              0.45,
+            );
         }
+        lit(lift < 1 ? 0xff4123 : 0x69edd2, 0, 17, 4.58, 9, 0.23, 0.23);
+        pose();
       }
-      lit(m.open > 0.5 ? 0x70ffba : 0xff3722, x, y + 15, -s + 2, 12, 0.4, 0.25);
-    }
-    return `MECHA WORKS · ${jams} DELAYS`;
+    return `ASSEMBLY FLOOR · ${halls[Math.min(3, Math.floor(Math.max(...cars.map((c) => c.s)) / 130))]}`;
   }
   return {
     title: "THE FOUNDRY",
     reset() {
-      phase = random() * 6;
-      jams = 0;
       for (const c of cars) {
         c.branch = Math.sign(c.i - 2);
         c.hall = 0;
@@ -410,7 +441,7 @@ export function industry({ scene, part, pose, limb, cars }) {
       }
     },
     start: (lane) => lane * 2.6,
-    height: (x, z) => deck(laneOf(x, -z), -z),
+    height: () => 0,
     path: (c, s) =>
       road(c.branch, s) + (c.i - 2) * 2 * (1 - smooth(s, 470, 505)),
     tick,
@@ -420,32 +451,17 @@ export function industry({ scene, part, pose, limb, cars }) {
         c.hall++;
         c.branch = ((c.i + c.hall) % 3) - 1;
       }
-      const m = machines[c.hall * 3 + c.branch + 1],
-        gap = m.s - s;
-      let speed = 19;
-      if (gap > 6 && gap < 18 && m.open < 0.64) {
-        speed = 0;
-        if (c.last !== m.j) {
-          jams++;
-          c.last = m.j;
-        }
-      }
-      if (Math.abs(gap) < 5 && m.open < 0.24 && c.last !== m.j) {
-        c.stun = 0.8;
-        c.last = m.j;
-        jams++;
-      }
+      const speed = 16;
       return {
         x: road(c.branch, s + 5) + (c.i - 2) * 2 * (1 - smooth(s, 470, 505)),
         speed,
       };
     },
     focus(i) {
-      const s = stations[i % 4];
-      const x = bend(s) + (i % 8 < 4 ? 19.5 : -19.5);
+      const [x, s] = bay(i % 4, i % 8 < 4 ? 1 : -1);
       return [
         new V(x, 17, -s),
-        i % 8 < 4 ? new V(-6, -7, 45) : new V(8, 14, 46),
+        i % 8 < 4 ? new V(-6, -4, 38) : new V(8, 14, 40),
       ];
     },
   };

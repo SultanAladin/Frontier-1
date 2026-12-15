@@ -1,0 +1,8 @@
+Model Information:
+* title:	Basic dragon mesh (CC0)
+* source:	https://sketchfab.com/3d-models/basic-dragon-mesh-cc0-d217b98aaed84aae99eb0e5d70bd3bd2
+* author:	Sofia Monteiro (https://sketchfab.com/pfhomedmm)
+
+Model License:
+* license type:	SKETCHFAB Standard (https://sketchfab.com/licenses)
+* requirements:	Under basic restrictions, use worldwide, on all types of media, commercially or not, and in all types of derivative works

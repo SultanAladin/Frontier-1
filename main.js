@@ -321,7 +321,9 @@ function pose() {
 function stop(text) {
   playing = false;
   document.body.className = "";
-  ui("start").innerText = paused ? "Resume Leviathan · Survival" : "Retry Leviathan · Survival";
+  ui("start").innerText = paused
+    ? "Resume Leviathan · Survival"
+    : "Retry Leviathan · Survival";
   ui("desc").innerText = text;
   ui("alert").innerText = "";
 }
@@ -368,7 +370,7 @@ import { dday } from "./dday.js";
 import { expedition } from "./expedition.js";
 import { catalog, journey } from "./frontiers/journey.js";
 for (const number of Object.keys(catalog)) {
-  ui('world'+number).onclick=()=>enter(journey(Number(number)));
+  ui("world" + number).onclick = () => enter(journey(Number(number)));
 }
 const worlds = new Map();
 for (const id of [14, 15, 21, 22])
@@ -403,6 +405,8 @@ ui("fall").onclick = () => {
   impact ??= extinction();
   enter(impact);
 };
+import { study } from "./dragon-study.js";
+ui("study").onclick = () => enter(study());
 function enter(level) {
   pass = level;
   plains = inspect = playing = true;
@@ -480,6 +484,7 @@ onkeydown = (e) => {
   if (e.repeat) return;
   keys[e.code] = true;
   if (plains || underwater) {
+    if (plains && e.code === "KeyG") pass.toggle?.();
     if (plains && e.code === "KeyF" && tracking === "bull") pass.cycle?.();
     if (/^Key[WASDQEFBVR]$/.test(e.code)) tracking = "";
     if (e.code === "KeyV") tracking = "car";
