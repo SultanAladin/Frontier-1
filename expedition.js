@@ -1,7 +1,7 @@
 import * as T from "three";
 import { vehicle, rotateFans } from "./vehicle.js";
 import { whiteout } from "./whiteout.js";
-import { industry, swarm } from "./colonies.js";
+import { industry } from "./foundry.js";
 import { pandora } from "./pandora.js";
 export const V = T.Vector3,
   { sin, cos, PI, random } = Math,
@@ -158,16 +158,21 @@ export function expedition(id) {
       scene.add(mesh);
       return { mesh, p: mesh.position, i };
     });
-  const L = 350,
+  const L = id === 15 ? 510 : 350,
     seed = random() * 6,
     route = (lane, s) =>
       lane *
         (1 - smooth(s, 292, L)) *
         (id === 15 ? 18 : 19 + 4 * sin(s * 0.043 + seed)) +
       (id === 15 ? 0 : sin(s * 0.034 + seed) * 11 * (1 - smooth(s, 300, L)));
-  const level = (
-    id === 14 ? whiteout : id === 15 ? industry : id === 16 ? swarm : pandora
-  )({ scene, cars, route, L, id, ...kit3 });
+  const level = (id === 14 ? whiteout : id === 15 ? industry : pandora)({
+    scene,
+    cars,
+    route,
+    L,
+    id,
+    ...kit3,
+  });
   const exit = new T.Mesh(
     new T.TorusGeometry(9, 0.32, 8, 52),
     new T.MeshBasicMaterial({ color: 0xffcc54 }),
@@ -218,15 +223,19 @@ export function expedition(id) {
         6,
         dt,
       );
-      const dz = c.speed / Math.hypot(1, dx / 16);
+      const slope = level.path
+        ? level.path(c, s + 0.5) - level.path(c, s - 0.5)
+        : dx / 16;
+      const dz = c.speed / Math.hypot(1, slope);
       if (!c.stun) p.x += dx * dt;
       c.s = Math.min(L, c.s + dz * dt);
+      if (level.path) p.x = level.path(c, c.s);
       p.z = -c.s;
       const y = level.height(p.x, p.z);
       p.y = 1.23 + y + lift + 0.065 * sin(t * 6 + c.i);
       c.mesh.rotation.set(
         clamp(Math.atan2(level.height(p.x, p.z - 1) - y, 1), -0.36, 0.36),
-        -Math.atan2(dx, Math.max(8, dz)),
+        level.path ? -Math.atan(slope) : -Math.atan2(dx, Math.max(8, dz)),
         dx * 0.014,
         "YXZ",
       );
@@ -249,7 +258,9 @@ export function expedition(id) {
       camera.lookAt(at);
       return;
     }
-    camera.position.copy(c.p).add(new V(1, 3.5, 9));
+    camera.position
+      .copy(c.p)
+      .add(level.path ? new V(5, 9, 17) : new V(1, 3.5, 9));
     camera.lookAt(c.p.clone().add(new V(0, 0.7, -7)));
   }
   reset();

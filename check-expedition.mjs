@@ -1,6 +1,6 @@
 import { expedition } from "./expedition.js";
 import assert from "node:assert/strict";
-for (const i of [14, 15, 16, 21, 22]) {
+for (const i of [14, 15, 21, 22]) {
   const w = expedition(i);
   let done = false;
   for (let j = 0; j < 2200; j++) {
