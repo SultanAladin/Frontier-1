@@ -28,6 +28,52 @@ export function constrictor(e, p, side) {
   };
   const body = new T.Mesh(geo, skin);
   e.scene.add(body);
+  // Broad temporal muscles behind a narrow, flat, heat-pitted muzzle.
+  const skullGeo = new T.PlaneGeometry(1, 1, 40, 32),
+    verts = skullGeo.attributes.position,
+    colors = [];
+  const profile = new T.CatmullRomCurve3(
+    [
+      [-0.44, 0.08, 0.06],
+      [-0.15, 0.45, 0.36],
+      [0.33, 0.74, 0.42],
+      [0.68, 0.63, 0.36],
+      [1.04, 0.49, 0.263],
+      [1.29, 0.405, 0.202],
+      [1.4, 0.03, 0.05],
+    ].map((a) => new V(...a)),
+  );
+  for (let i = 0; i <= 32; i++) {
+    const { x: z, y: w, z: h } = profile.getPoint(i / 32);
+    for (let j = 0; j <= 40; j++) {
+      const a = (2 * PI * j) / 40,
+        u = sin(a),
+        y = h * Math.sign(u) * Math.abs(u) ** 0.71;
+      verts.setXYZ(i * 41 + j, w * cos(a), y, z);
+      colors.push(
+        ...new T.Color(
+          y < -0.13 ? 0xd6b77a : absStripe(y, z) ? 0x302819 : 0x746a33,
+        ),
+      );
+    }
+  }
+  function absStripe(y, z) {
+    return (
+      (Math.abs(y - 0.12 * z) < 0.075 && z < 0.77) ||
+      Math.abs(y + 0.107) < 0.026
+    );
+  }
+  skullGeo.computeVertexNormals();
+  skullGeo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  const skull = new T.Mesh(
+    skullGeo,
+    new T.MeshStandardMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      roughness: 0.39,
+    }),
+  );
+  e.scene.add(skull);
   const head = p.clone().add(new V(-side * 3, 6, 2)),
     focus = head.clone();
   let reach = 0,
@@ -118,13 +164,11 @@ export function constrictor(e, p, side) {
     }
     const { pose, ball, limb } = e;
     pose(head, Math.atan2(dir.x, dir.z), 1, -Math.asin(dir.y));
-    ball(0x7e773a, 0, 0.05, 0.37, 1.43, 0.82, 1.61);
-    ball(0x94854b, 0, 0.03, 0.97, 1.03, 0.53, 0.91);
-    ball(0xe3c685, 0, -0.22, 0.72, 1.15, 0.29, 1.38);
+    skull.position.copy(head);
+    skull.rotation.set(-Math.asin(dir.y), Math.atan2(dir.x, dir.z), 0, "YXZ");
     for (const d of [-1, 1]) {
-      ball(0x32231a, d * 0.54, 0.1, 0.52, 0.28, 0.27, 0.98, 0, -d * 0.28);
-      ball(0xeeb33c, d * 0.56, 0.24, 0.69, 0.25, 0.24, 0.24);
-      ball(0x16130a, d * 0.653, 0.25, 0.74, 0.049, 0.19, 0.072);
+      ball(0xeeb33c, d * 0.53, 0.205, 0.69, 0.25, 0.24, 0.24);
+      ball(0x16130a, d * 0.623, 0.21, 0.74, 0.049, 0.19, 0.072);
       ball(0x20160a, d * 0.31, 0.18, 1.24, 0.09, 0.08, 0.11);
       const l = Math.max(0, sin(t * 3)) ** 5;
       if (l > 0.03) {

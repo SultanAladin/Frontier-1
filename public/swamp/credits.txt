@@ -1,0 +1,1 @@
+wood.jpg: desaturated derivative of three.js examples/textures/hardwood2_diffuse.jpg (three.js repository, MIT). Other maps: generated for Blackwater.

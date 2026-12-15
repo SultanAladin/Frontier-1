@@ -1,3 +1,4 @@
+import { textures, banks } from "./delta.js";
 import { crocodiles } from "./crocodile.js";
 import { channel, grove, lilies } from "./mangrove.js";
 import { constrictor } from "./python.js";
@@ -12,7 +13,6 @@ import {
   random,
   clamp,
   sm,
-  hut,
   water,
   curve,
   dust,
@@ -22,161 +22,229 @@ const dark = 0x17292e,
   gold = 0xe39b34,
   cyan = 0x71faff;
 export function blackwater(e) {
-  const {
-    scene,
-    stations,
-    path,
-    watch,
-    ball,
-    part,
-    box,
-    pose,
-    limb,
-    nearest,
-    hit,
-    event,
-  } = e;
-  const terrain = (x, s) =>
-      -1.55 +
-      0.97 * sin(0.13 * x + 0.053 * s) +
-      0.86 * cos(0.18 * x - 0.097 * s) +
-      0.5 * sin(0.31 * x + 0.19 * s),
-    surface = channel(e),
-    trees = grove(scene),
-    floatPads = lilies(scene, terrain);
-  const spawn = crocodiles(scene),
+  const { scene, stations, path, watch, nearest, hit, event, L, lanes } = e;
+  const tide = 0.32,
+    maps = textures(scene, L),
+    seed = random() * 60;
+  // Carve the same branch network used by the pilots into the river bed.
+  const distance = (x, s) => {
+    let d = Infinity;
+    for (const l of lanes) d = Math.min(d, abs(path(l, s) - x));
+    return d;
+  };
+  // Choose a clear shore outside every pilot line, then excavate the dock
+  // and its inlet before sampling vegetation or the ground mesh.
+  const villages = [];
+  for (let row = 100; row < L; row += 400) {
+    const side = random() < 0.5 ? -1 : 1,
+      s = row + 41;
+    let edge = -Infinity;
+    for (let z = s - 48; z < s + 20; z++)
+      edge = Math.max(edge, side * path(side * 2, z));
+    villages.push({ x: side * (edge + 17), side, s });
+  }
+  const nearPier = (x, s) =>
+    villages.some((h) => abs(h.x - x) < 18 && abs(h.s - 16 - s) < 36);
+  const terrain = (x, s) => {
+    const d = distance(x, s),
+      noise =
+        0.54 * sin(x * 0.36 + s * 0.22) +
+        0.38 * cos(x * 0.19 - s * 0.37) +
+        0.19 * sin(x * 0.88 + s * 0.44);
+    let level =
+      -2.65 +
+      sm(d, 3, 12 + 2 * sin(s * 0.18 + seed)) * 4.15 +
+      noise +
+      sm(d, 16, 44) * (1.65 + 1.2 * sin(x * 0.2 + s * 0.073));
+    for (const h of villages) {
+      const dz = abs(h.s - 16 - s);
+      if (dz > 48) continue;
+      const dx = (x - h.x) * h.side;
+      const shore = Math.max(dz - 27, dx - 11, -dx - 64);
+      level = T.MathUtils.lerp(-1.4 + 0.31 * noise, level, sm(shore, 0, 15));
+    }
+    return level;
+  };
+  const surface = channel(e),
+    trees = grove(scene, maps),
+    land = banks(e, terrain, maps, villages),
+    floatPads = lilies(scene, terrain, L);
+  const spawn = crocodiles(scene, maps.scales),
     snakes = [],
     logs = [],
     beasts = [];
-  for (let i = 0; i < 180; i++) {
-    const s = i * 6 + random() * 4,
-      side = i % 2 ? 1 : -1,
-      x = e.center(s) + side * (i % 4 < 2 ? 30 : 54) + random() * 4;
-    const snake = i % 9 === 0;
-    trees.plant(x, -s, snake ? 1 : 0.76 + random() * 0.56, side, snake);
-    if (snake) snakes.push(constrictor(e, point(x, 0, s), side));
-    for (let d of [-1, 1])
+  for (let i = 0; i < L / 5; i++) {
+    const s = i * 5 + random() * 5,
+      side = random() < 0.5 ? -1 : 1;
+    for (const d of [-1, 1]) {
+      const x = path(2 * d, s) + d * (11 + random() * 55);
+      if (!nearPier(x, s))
+        trees.plant(
+          x,
+          -s,
+          0.73 + random() * 0.88,
+          d,
+          false,
+          terrain(x, s) - 0.75,
+        );
+    }
+    const x = e.center(s) + (random() - 0.5) * 104,
+      clear = distance(x, s);
+    if (
+      !nearPier(x, s) &&
+      clear > 8.9 &&
+      distance(x, s - 4) > 7 &&
+      distance(x, s + 4) > 7
+    ) {
+      const snake = clear < 15 && random() < 0.25;
       trees.plant(
-        e.center(s) + d * (68 + random() * 40),
+        x,
         -s,
-        0.92 + random() * 0.79,
-        d,
+        snake ? 1 : 0.62 + random() * 0.47,
+        side,
+        snake,
+        snake ? 0 : terrain(x, s) - 0.6,
       );
-  }
-  for (let i = 0; i < 1250; i++) {
-    const x = random() * 145 - 72,
-      s = random() * 1090;
-    for (let k = 0; k < 4; k++)
-      part(
-        "leaf",
-        k % 2 ? 0x637932 : 0x3a632e,
-        x + sin(k) * 0.6,
-        terrain(x, s) + 1,
-        -s + 0.56 * cos(k),
-        0.45,
-        2.9,
-        0.19,
-        0.52,
-        k,
-      );
+      if (snake) snakes.push(constrictor(e, point(x, 0, s), side));
+    }
   }
   for (const [i, s] of stations.entries()) {
-    const side = i % 2 ? 1 : -1;
-    for (let j = 0; j < 4; j++) {
-      const x = e.center(s) + side * 58,
-        z = s + j * 14;
-      hut(e, x, 2, z, 0x826548, 0x49352c);
-      box(0x66402a, x, 1.8, -z, 15, 0.36, 14);
-      for (let d of [-1, 1])
-        for (let f of [-1, 1])
-          part("rod", 0x493022, x + d * 6, -0.7, -z + f * 5, 0.54, 6, 0.54);
+    const side = random() < 0.5 ? -1 : 1,
+      x = path(2 * side, s) + side * 11;
+    if (i % 2 === 0 && !nearPier(x, s)) {
+      trees.plant(x, -s, 1, side, true);
+      snakes.push(constrictor(e, point(x, 0, s), side));
     }
-    for (let j = 0; j < 6; j++)
+    for (let k = 0; k < 1 + random() * 4; k++) {
+      const z = s + random() * 54 - 27,
+        home = point(path(Math.floor(random() * 5) - 2, z), tide + 0.13, z);
       logs.push({
-        p: point(path((j % 5) - 2, s), 0, s + j * 2),
+        home,
+        p: home.clone(),
+        model: land.log(),
+        angle: random() * PI,
         spin: random(),
         v: 0,
       });
-    for (let j = 0; j < 5; j++) {
-      const z = s + random() * 47 - 6,
-        home = point(path(j - 2, z) + random() * 11 - 5.5, 0, z);
-      beasts.push({
+    }
+    const pack = [];
+    for (let j = 0, n = 2 + Math.floor(random() * 3); j < n; j++) {
+      const z = s + random() * 57 - 22,
+        lane = Math.floor(random() * 5) - 2,
+        home = point(path(lane, z) + (random() - 0.5) * 8, 0, z);
+      const b = {
         home,
         p: home.clone(),
+        pack,
         draw: spawn(),
         facing: (random() - 0.5) * 2.7,
-        yaw: 0,
-        cd: 0,
-        active: false,
-        rest: j === 2 ? -0.15 : -1.21 + random() * 0.38,
-        jaw: 0,
-      });
+        rest: j === 0 ? -0.22 : -1.32 + random() * 0.43,
+      };
+      beasts.push(b);
+      pack.push(b);
     }
   }
-  watch(snakes[2].focus, 5);
-  watch(beasts[2].p, 13);
-  watch(beasts[12].p);
-  const tide = 0.32;
-  let count;
+  if (snakes.length) watch(snakes[0].focus, 6);
+  watch(beasts[0].p, 14);
+  for (const h of villages) watch(point(h.x, 3, h.s), 20);
+  let count, current;
   return {
     terrain,
+    ground: maps.soil,
     height: (x, s) => Math.max(tide, terrain(x, s)),
     reset() {
       count = 0;
+      current = random() * 12;
       for (const b of beasts) {
         b.p.copy(b.home);
         b.active = false;
         b.yaw = b.facing;
         b.lift = b.rest;
         b.cd = b.jaw = 0;
+        b.reaction = 0.16 + random() * 0.94;
+        b.speed = 14 + random() * 8;
+        b.range = 17 + random() * 12;
+        b.lead = random() * 0.9;
+        b.wait = 0;
+        b.fatigue = 5 + random() * 6;
       }
       for (const a of snakes) a.reset();
-      for (const l of logs) l.v = 0;
+      for (const l of logs) {
+        l.v = 0;
+        l.p.copy(l.home);
+        l.phase = random() * 6;
+      }
     },
     tick(t, dt) {
       surface(t, tide);
       floatPads(tide);
+      land.time.value = trees.clock.value = t;
       for (const log of logs) {
-        const p = log.p;
-        p.y = tide + 0.23;
-        const c = nearest(p, 3.5);
+        const { p, home, model } = log,
+          a = log.phase + t * 0.37;
+        p.x = home.x + 2.35 * sin(a);
+        p.z = home.z + 1.7 * cos(0.67 * a);
+        p.y = tide + 0.11 + 0.062 * sin(3 * a);
+        const yaw = log.angle + 0.42 * sin(a * 0.8),
+          c = nearest(p, 6);
         if (c) {
-          log.v = 3;
-          c.rise = 0.7;
-          c.tilt = 0.22 * sin(log.spin);
+          const v = c.p.clone().sub(p),
+            along = clamp(v.x * sin(yaw) + v.z * cos(yaw), -4, 4);
+          if (
+            Math.hypot(v.x - along * sin(yaw), v.z - along * cos(yaw)) < 1.74
+          ) {
+            if (log.v < 1) event("log");
+            log.v = 3;
+            c.rise = 0.41;
+            c.tilt = 0.21 * sin(log.spin);
+            c.drag = 0.72;
+          }
         }
         log.spin += dt * log.v;
         log.v *= Math.exp(-1.7 * dt);
-        pose(p, 0.52 * sin(p.x), 1, 0, log.spin);
-        part("rod", 0x57412c, 0, 0, 0, 1.13, 7, 1.13, PI / 2);
-        part("rod", 0xbe9964, 0, 0, 3.54, 0.88, 0.12, 0.88, PI / 2);
-        box(0x382b21, 0.45, 0.25, 0, 0.22, 0.21, 6);
-        pose();
+        model.position.copy(p);
+        model.rotation.set(0.06 * sin(a), yaw, log.spin, "YXZ");
       }
-      trees.clock.value = t;
       for (const a of snakes) count += a.update(t, dt);
       for (const [i, b] of beasts.entries()) {
         const { p } = b;
-        if (!b.active && nearest(b.home, 26)) {
-          for (let j = i - (i % 5); j < i - (i % 5) + 5; j++)
-            beasts[j].active = true;
+        b.cd -= dt;
+        b.wait -= dt;
+        if (!b.active && b.cd <= 0 && nearest(b.home, b.range)) {
+          for (const mate of b.pack)
+            if (!mate.active && mate.cd <= 0) {
+              mate.active = true;
+              mate.wait = mate === b ? 0 : mate.reaction;
+              mate.until = t + mate.fatigue;
+            }
           event("rush");
         }
-        const c = b.active ? nearest(p, 45) : null;
-        b.cd -= dt;
-        const dest = c && b.cd <= 0 ? c.p : b.home,
-          delta = dest.clone().sub(p);
-        delta.y = 0;
+        if (t > b.until && b.active) {
+          b.active = false;
+          b.cd = 3 + random() * 4;
+        }
+        const c = b.active && b.wait <= 0 && b.cd <= 0 ? nearest(p, 52) : null;
+        const actual = (c ? c.p : b.home).clone().sub(p);
+        actual.y = 0;
+        const delta = actual.clone();
+        if (c) {
+          const lead = b.lead * sm(actual.length(), 11, 32);
+          delta.z -= lead * c.v;
+          delta.x += lead * (path(c.lane, c.s + c.v) - c.p.x);
+          for (const mate of b.pack)
+            if (mate !== b && mate.p.distanceTo(p) < 6)
+              delta.addScaledVector(p.clone().sub(mate.p), 0.85);
+        }
         const d = delta.length(),
           angle = Math.atan2(delta.x, delta.z);
         if (d > 0.4)
           b.yaw += clamp(
             Math.atan2(sin(angle - b.yaw), cos(angle - b.yaw)),
-            -dt * 2.7,
-            dt * 2.7,
+            -dt * 2.45,
+            dt * 2.45,
           );
-        if (d > (c && b.cd <= 0 ? 7 : 2)) {
-          const v = dt * (c ? 18 : 6) * Math.max(0, cos(angle - b.yaw));
+        if (d > (c ? 7 : 2)) {
+          const v = dt * (c ? b.speed : 6) * Math.max(0, cos(angle - b.yaw));
           p.x += sin(b.yaw) * v;
           p.z += cos(b.yaw) * v;
         }
@@ -187,32 +255,43 @@ export function blackwater(e) {
           dt,
         );
         p.y = Math.max(terrain(p.x, -p.z), tide + b.lift);
-        const forward = delta.x * sin(b.yaw) + delta.z * cos(b.yaw),
-          lateral = abs(delta.x * cos(b.yaw) - delta.z * sin(b.yaw));
+        const forward = actual.x * sin(b.yaw) + actual.z * cos(b.yaw),
+          lateral = abs(actual.x * cos(b.yaw) - actual.z * sin(b.yaw));
         b.jaw = T.MathUtils.damp(
           b.jaw,
-          c && d < 17 && b.cd <= 0 ? 1 : 0,
+          c && d < 17 ? 1 : 0,
           b.cd > 0 ? 19 : 7,
           dt,
         );
-        if (c && forward > 3 && forward < 10.3 && lateral < 2.35 && b.cd <= 0) {
+        if (
+          c &&
+          forward > 3 &&
+          forward < 10.3 &&
+          lateral < 2.35 &&
+          b.jaw > 0.28
+        ) {
           if (hit(c, 1.2, "snap")) count++;
-          b.cd = 3.2;
+          b.cd = 2.3 + random() * 2.7;
         }
         b.draw(b, t);
       }
-      return `FLOODED FOREST · ${count} AMBUSHES`;
+      return `DELTA · ${Math.floor(Math.max(0, ...e.cars.map((c) => c.s)))} / ${L} m · ${count} AMBUSHES`;
     },
-    risk: (l, s) => (terrain(path(l, s), s) > tide ? 0.7 : 0),
-    drive(c) {
-      const dry = terrain(c.p.x, c.s) > tide - 0.17;
-      if (dry) c.drag = 0.61;
-      else if (abs(c.p.x - centerAt(c.s)) > 44) c.drag = 0.8;
+    risk(l, s, t) {
+      const x = path(l, s);
+      return (
+        0.29 * sin(t * 0.24 + current + l * 2 + s * 0.026) +
+        0.67 *
+          Number(beasts.some((b) => abs(b.p.z + s) < 49 && abs(b.p.x - x) < 12))
+      );
+    },
+    drive(c, t) {
+      const flow = sin(c.s * 0.039 + c.lane * 1.8 + t * 0.33 + current);
+      c.drag *= 0.97 + 0.18 * flow;
+      c.push = 1.3 * cos(t * 0.47 + current + c.s * 0.045);
+      if (terrain(c.p.x, c.s) > tide - 0.28) c.drag *= 0.64;
     },
   };
-  function centerAt(s) {
-    return e.center(s);
-  }
 }
 export { kraken } from "./offshore.js";
 export function abyss(e) {

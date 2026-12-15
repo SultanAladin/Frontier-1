@@ -2,6 +2,22 @@ import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 // Cross sections: noseward distance, centre height, half breadth, half depth.
 function loft(rows, color) {
+  const shape = new T.CatmullRomCurve3(
+      rows.map(([z, y, w]) => new T.Vector3(z, y, w)),
+      false,
+      "catmullrom",
+      0.38,
+    ),
+    height = new T.CatmullRomCurve3(
+      rows.map(([z, y, w, h]) => new T.Vector3(z, h, 0)),
+      false,
+      "catmullrom",
+      0.38,
+    );
+  rows = Array.from({ length: 65 }, (_, i) => [
+    ...shape.getPoint(i / 64),
+    height.getPoint(i / 64).y,
+  ]);
   const g = new T.PlaneGeometry(1, 1, 32, rows.length - 1),
     p = g.attributes.position;
   rows.forEach(([z, y, w, h], i) => {
@@ -26,7 +42,7 @@ function paint(g, color) {
   g.setAttribute("color", new T.Float32BufferAttribute(a, 3));
   return g;
 }
-export function crocodiles(scene) {
+export function crocodiles(scene, scales) {
   const hide = 0x49513a,
     armor = 0x303d30,
     ivory = 0xefdeb1;
@@ -158,6 +174,7 @@ export function crocodiles(scene) {
   const clock = { value: 0 };
   mat.onBeforeCompile = (s) => {
     s.uniforms.clock = clock;
+    s.uniforms.scutes = { value: scales };
     s.vertexShader =
       "uniform float clock; varying vec3 skinP;\n" +
       s.vertexShader.replace(
@@ -166,10 +183,11 @@ export function crocodiles(scene) {
  skinP=position;float tail=max(0.,-position.z-2.);transformed.x+=tail*tail*.021*sin(clock*3.6+position.z*.48+modelMatrix[3].z*.025);`,
       );
     s.fragmentShader =
-      "varying vec3 skinP;\n" +
+      "uniform sampler2D scutes;varying vec3 skinP;\n" +
       s.fragmentShader.replace(
         "#include <color_fragment>",
         `#include <color_fragment>
+ if(diffuseColor.g>diffuseColor.r*.94&&diffuseColor.r<.17){vec3 tex=texture2D(scutes,vec2(skinP.x+skinP.y*.64,skinP.z)*.28).rgb;diffuseColor.rgb=mix(diffuseColor.rgb,tex,.74);}
  vec2 cell=vec2(skinP.z,skinP.x+skinP.y*.73)*6.;cell.y+=mod(floor(cell.x),2.)*.5;float seam=smoothstep(.34,.56,length(fract(cell)-.5));diffuseColor.rgb*=1.06-.35*seam+.14*sin(skinP.z*4.+sin(skinP.x*5.));`,
       );
   };

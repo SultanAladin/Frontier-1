@@ -8,7 +8,7 @@ for (const id of process.argv.length > 2
     cam = new PerspectiveCamera(),
     routes = new Set();
   let done = false;
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < (+id === 16 ? 8200 : 4200); i++) {
     const m = w.update(0.05);
     if (i % 42 === 0) {
       w.cycle();
@@ -42,7 +42,7 @@ for (const id of process.argv.length > 2
     assert(w.events[key] > 0, `${id} missing ${key}`);
   if (+id === 25) assert(w.events.bull || w.events.rhino || w.events.lion);
   for (const c of w.cars)
-    assert(Math.abs(c.p.x - w.cars[0].p.x) < 0.01 && c.s === 1080);
+    assert(Math.abs(c.p.x - w.cars[0].p.x) < 0.01 && c.s === w.length);
 
   w.reset();
   assert(w.update(0.05).includes("0/5"));

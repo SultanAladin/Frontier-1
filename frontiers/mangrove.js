@@ -3,14 +3,14 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { V, sin, cos, random, PI } from "./nature.js";
 
-export function channel({ scene, cars }) {
-  const pool = new Reflector(new T.PlaneGeometry(430, 1280), {
+export function channel({ scene, cars, L }) {
+  const pool = new Reflector(new T.PlaneGeometry(430, L + 200), {
     textureWidth: 768,
     textureHeight: 512,
     multisample: 0,
   });
   pool.rotation.x = -PI / 2;
-  pool.position.z = -540;
+  pool.position.z = -L / 2;
   scene.add(pool);
   const m = pool.material,
     u = m.uniforms;
@@ -31,8 +31,8 @@ export function channel({ scene, cars }) {
  c+=vec3(1.,.87,.55)*pow(max(0.,dot(reflect(-eye,n),normalize(vec3(-.61,.51,-.62)))),380.)*2.;c+=vec3(.54,.65,.53)*foam*(.18+noise(q*8.+t));
  vec2 drift=q+vec2(.21*sin(.22*t+q.y*.3),.046*t);float matting=noise(drift*.092+noise(drift*.18)*.7)+.22*noise(drift*.63)+.1*noise(drift*2.);
  float flecks=noise(drift*12.);float film=smoothstep(.665,.746,matting+.19*(flecks-.5)-foam*.7);
- float light=.26+1.45*smoothstep(.38,.73,noise(q*vec2(.074,.19)+noise(q*.32)*.28));
- c=mix(c,mix(vec3(.037,.081,.011),vec3(.29,.42,.061),flecks*flecks)*light,film*.95);
+ float light=.18+1.12*smoothstep(.38,.73,noise(q*vec2(.074,.19)+noise(q*.32)*.28));
+ c*=.45+.62*light; c=mix(c,mix(vec3(.037,.081,.011),vec3(.29,.42,.061),flecks*flecks)*light,film*.95);
  gl_FragColor=vec4(mix(c,mist,1.-exp(-.00013*dist*dist)),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -92,11 +92,11 @@ function sprig() {
   map.colorSpace = T.SRGBColorSpace;
   return map;
 }
-export function grove(scene) {
-  const map = sprig(),
+export function grove(scene, maps) {
+  const map = maps ? maps.leaves : sprig(),
     clock = { value: 0 };
   const owner = new T.Group();
-  owner.dispose = () => map?.dispose();
+  if (!maps) owner.dispose = () => map?.dispose();
   scene.add(owner);
   const foliage = new T.MeshLambertMaterial({
     map,
@@ -117,7 +117,14 @@ export function grove(scene) {
  transformed.x+=uv.y*(.15*sin(clock*1.7+position.z+modelMatrix[3].x)+.05*sin(clock*4.+position.x));`,
       );
   };
-  const bark = new T.MeshLambertMaterial({ color: 0x514637 });
+  const bark = maps
+    ? new T.MeshStandardMaterial({
+        map: maps.bark,
+        bumpMap: maps.bark,
+        bumpScale: 0.34,
+        roughness: 0.9,
+      })
+    : new T.MeshLambertMaterial({ color: 0x514637 });
   bark.onBeforeCompile = (s) => {
     s.vertexShader =
       "varying vec3 trunk;\n" +
@@ -142,8 +149,8 @@ export function grove(scene) {
       leaves = [];
     function branch(nodes, r, end) {
       const line = new T.CatmullRomCurve3(nodes),
-        n = r > 0.35 ? 16 : 8,
-        k = r > 0.35 ? 12 : 6,
+        n = r > 0.35 ? (maps ? 26 : 16) : 8,
+        k = r > 0.35 ? (maps ? 20 : 12) : 6,
         g = new T.TubeGeometry(line, n, 1, k),
         p = g.attributes.position;
       for (let i = 0; i <= n; i++) {
@@ -161,6 +168,15 @@ export function grove(scene) {
           p.setXYZ(idx, ...v);
         }
       }
+      if (maps) {
+        const uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++)
+          uv.setXY(
+            i,
+            uv.getY(i) * Math.max(0.5, r * 1.42),
+            (uv.getX(i) * line.getLength()) / 4,
+          );
+      }
       g.computeVertexNormals();
       wood.push(g);
       if (r > 0.3) farWood.push(new T.TubeGeometry(line, 6, r * 0.77, 6));
@@ -174,7 +190,7 @@ export function grove(scene) {
     );
     for (let i = 0; i < 12; i++) {
       const a = i * 0.524 + random() * 0.33,
-        r = 3 + random() * 5,
+        r = (maps ? 1.9 : 3) + random() * 5,
         h = 3 + random() * 4,
         knee = offset(a, r * 0.76, h * 0.48);
       branch(
@@ -185,7 +201,7 @@ export function grove(scene) {
           offset(a + 0.09, r, 0.3),
           offset(a + 0.2, r + 1, -5),
         ],
-        0.64,
+        maps ? 0.32 + random() * 0.46 : 0.64,
         0.14,
       );
       for (let d of [-1, 1])
@@ -296,10 +312,10 @@ export function grove(scene) {
     );
     group.addLevel(
       new T.Group().add(new T.Mesh(fw, bark), new T.Mesh(fl, foliage)),
-      64,
+      maps ? 48 : 64,
       0.08,
     );
-    group.addLevel(new T.Group(), 226);
+    group.addLevel(new T.Group(), maps ? 156 : 226);
     group.position.set(x, y, z);
     group.rotation.y = (side > 0 ? PI : 0) + (random() - 0.5) * 1.34;
     const width = snake ? 1 : 0.48 + random() * 0.62;
@@ -312,7 +328,7 @@ export function grove(scene) {
   }
   return { plant, clock, map };
 }
-export function lilies(scene, terrain) {
+export function lilies(scene, terrain, L) {
   const group = new T.Group(),
     pads = new T.InstancedMesh(
       new T.CircleGeometry(1, 28, 0.14, 6).rotateX(-PI / 2),
@@ -328,7 +344,7 @@ export function lilies(scene, terrain) {
   pads.count = petals.count = 0;
   for (let i = 0; i < 260; i++) {
     const x = random() * 150 - 75,
-      z = -random() * 1090;
+      z = -random() * L;
     if (terrain(x, -z) > -1) continue;
     for (let j = 0; j < 5; j++) {
       const r = 0.29 + random() * 0.47;

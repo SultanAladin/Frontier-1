@@ -1,3 +1,4 @@
+import { delta } from "./delta.js";
 import { finishGround, scatter, chunks } from "./detail.js";
 import * as T from "three";
 import { kit } from "../expedition.js";
@@ -49,26 +50,35 @@ export function journey(id) {
   );
   sun.position.set(-42, 69, 28);
   scene.add(sun, new T.HemisphereLight(0xdceeff, lo, deep ? 0.42 : 1.52));
-  const L = 1080,
+  const L = id === 16 ? 2200 : 1080,
+    river = id === 16 ? delta(L) : null,
     lanes = [-2, -1, 0, 1, 2],
     seed = random() * PI * 2;
-  const center = (s) =>
-      id === 18
-        ? 2.7 * sin(s * 0.025) * sm(s, 0, 100) * (1 - sm(s, 970, 1080))
-        : id === 25
-          ? 0
-          : (id === 27 ? 31 : 17) * sin(s * 0.018 + seed) + 8 * sin(s * 0.036),
-    spread = (s) => (id === 18 ? 1 : sm(s, -36, 62)) * (1 - sm(s, L - 85, L)),
-    path = (lane, s) =>
-      center(s) +
-      lane *
-        spread(s) *
-        (id === 18
-          ? 7.65
+  const center =
+      river?.center ??
+      ((s) =>
+        id === 18
+          ? 2.7 * sin(s * 0.025) * sm(s, 0, 100) * (1 - sm(s, 970, 1080))
           : id === 25
-            ? 16
-            : 20 + 3 * sin(0.028 * s + seed) + 3 * cos(0.012 * s + lane * 0.4));
-  const stations = Array.from({ length: 12 }, (_, i) => 58 + i * 87);
+            ? 0
+            : (id === 27 ? 31 : 17) * sin(s * 0.018 + seed) +
+              8 * sin(s * 0.036)),
+    spread = (s) => (id === 18 ? 1 : sm(s, -36, 62)) * (1 - sm(s, L - 85, L)),
+    path =
+      river?.path ??
+      ((lane, s) =>
+        center(s) +
+        lane *
+          spread(s) *
+          (id === 18
+            ? 7.65
+            : id === 25
+              ? 16
+              : 20 +
+                3 * sin(0.028 * s + seed) +
+                3 * cos(0.012 * s + lane * 0.4)));
+  const stations =
+    river?.stations ?? Array.from({ length: 12 }, (_, i) => 58 + i * 87);
   const cars = lanes.map((lane, i) => {
     const mesh = vehicle();
     scene.add(mesh);
@@ -154,7 +164,12 @@ export function journey(id) {
   const terrain = world.terrain || (() => 0),
     height = world.height || ((x, s) => terrain(x, s));
   // Terrain and water use positive distance inland, negative world Z.
-  const geo = new T.PlaneGeometry(390, L + 180, 158, 540)
+  const geo = new T.PlaneGeometry(
+      390,
+      L + 180,
+      river ? 300 : 158,
+      river ? 1800 : 540,
+    )
       .rotateX(-PI / 2)
       .translate(0, 0, -L / 2),
     p = geo.attributes.position,
@@ -184,6 +199,11 @@ export function journey(id) {
     vertexColors: true,
     roughness: 0.87,
   });
+  if (world.ground) {
+    groundMaterial.vertexColors = false;
+    groundMaterial.map = groundMaterial.bumpMap = world.ground;
+    groundMaterial.bumpScale = 0.29;
+  }
   finishGround(groundMaterial, id);
   scene.add(new T.Mesh(geo, groundMaterial));
   scatter(env, terrain);
@@ -205,7 +225,14 @@ export function journey(id) {
         lane: c.i - 2,
         old: c.i - 2,
         turn: -100,
-        next: id === 28 ? 163 : id === 25 ? 152 : 105,
+        fork: 0,
+        next: river
+          ? river.junctions[0]
+          : id === 28
+            ? 163
+            : id === 25
+              ? 152
+              : 105,
         v: 0,
         safe: 0,
         stun: 0,
@@ -245,7 +272,8 @@ export function journey(id) {
       if (c.s >= c.next && c.next < L - 100) {
         c.old = c.lane;
         c.turn = c.next;
-        c.next += id === 28 || id === 25 ? 180 : 174;
+        if (river) c.next = river.junctions[++c.fork] ?? Infinity;
+        else c.next += id === 28 || id === 25 ? 180 : 174;
         let best = Infinity;
         for (const l of lanes) {
           if (Math.abs(l - c.old) > 1) continue;
@@ -346,6 +374,7 @@ export function journey(id) {
     scene,
     cars,
     events,
+    length: L,
     reset,
     update,
     view,
