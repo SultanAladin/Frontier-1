@@ -1,3 +1,4 @@
+import { crocodiles } from "./crocodile.js";
 import { channel, grove, lilies } from "./mangrove.js";
 import { constrictor } from "./python.js";
 import * as T from "three";
@@ -43,21 +44,23 @@ export function blackwater(e) {
     surface = channel(e),
     trees = grove(scene),
     floatPads = lilies(scene, terrain);
-  const snakes = [],
+  const spawn = crocodiles(scene),
+    snakes = [],
     logs = [],
     beasts = [];
   for (let i = 0; i < 180; i++) {
-    const s = i * 6,
+    const s = i * 6 + random() * 4,
       side = i % 2 ? 1 : -1,
       x = e.center(s) + side * (i % 4 < 2 ? 30 : 54) + random() * 4;
     const snake = i % 9 === 0;
-    trees.plant(x, -s, snake ? 1 : 0.76 + random() * 0.56);
+    trees.plant(x, -s, snake ? 1 : 0.76 + random() * 0.56, side, snake);
     if (snake) snakes.push(constrictor(e, point(x, 0, s), side));
     for (let d of [-1, 1])
       trees.plant(
         e.center(s) + d * (68 + random() * 40),
         -s,
         0.92 + random() * 0.79,
+        d,
       );
   }
   for (let i = 0; i < 1250; i++) {
@@ -95,24 +98,24 @@ export function blackwater(e) {
         v: 0,
       });
     for (let j = 0; j < 5; j++) {
-      const hippo = i % 3 === 2,
-        home = point(path(j - 2, s + 17), 0, s + 17);
+      const home = point(path(j - 2, s + 17), 0, s + 17);
       beasts.push({
         home,
         p: home.clone(),
-        hippo,
+        draw: spawn(),
         yaw: 0,
         cd: 0,
         active: false,
+        rest: j === 2 ? -0.15 : -1.21 + random() * 0.38,
         jaw: 0,
       });
     }
   }
   watch(snakes[2].focus, 5);
-  watch(beasts[2].p);
+  watch(beasts[2].p, 13);
   watch(beasts[12].p);
-  let tide = 0,
-    count;
+  const tide = 0.32;
+  let count;
   return {
     terrain,
     height: (x, s) => Math.max(tide, terrain(x, s)),
@@ -121,13 +124,14 @@ export function blackwater(e) {
       for (const b of beasts) {
         b.p.copy(b.home);
         b.active = false;
+        b.yaw = 0;
+        b.lift = b.rest;
         b.cd = b.jaw = 0;
       }
       for (const a of snakes) a.reset();
       for (const l of logs) l.v = 0;
     },
     tick(t, dt) {
-      tide = 0.86 * sin(t * 0.37);
       surface(t, tide);
       floatPads(tide);
       for (const log of logs) {
@@ -150,8 +154,8 @@ export function blackwater(e) {
       trees.clock.value = t;
       for (const a of snakes) count += a.update(t, dt);
       for (const [i, b] of beasts.entries()) {
-        const { p, hippo } = b;
-        if (!b.active && nearest(b.home, hippo ? 24 : 17)) {
+        const { p } = b;
+        if (!b.active && nearest(b.home, 26)) {
           for (let j = i - (i % 5); j < i - (i % 5) + 5; j++)
             beasts[j].active = true;
           event("rush");
@@ -169,103 +173,33 @@ export function blackwater(e) {
             -dt * 2.7,
             dt * 2.7,
           );
-        if (d > 2) {
-          const v =
-            dt * (c ? (hippo ? 19 : 16) : 6) * Math.max(0, cos(angle - b.yaw));
+        if (d > (c && b.cd <= 0 ? 7 : 2)) {
+          const v = dt * (c ? 18 : 6) * Math.max(0, cos(angle - b.yaw));
           p.x += sin(b.yaw) * v;
           p.z += cos(b.yaw) * v;
         }
-        p.y = Math.max(
-          terrain(p.x, -p.z),
-          tide - (hippo ? 0.45 : c ? 0.21 : 0.95),
+        b.lift = T.MathUtils.damp(
+          b.lift,
+          c ? 0.25 : b.rest + 0.085 * sin(t + i),
+          4,
+          dt,
         );
-        b.jaw = T.MathUtils.damp(b.jaw, c && d < 10 && b.cd < 0 ? 1 : 0, 7, dt);
-        if (c && d < 5 && b.cd <= 0) {
-          if (hit(c, 1.2, hippo ? "charge" : "snap")) count++;
+        p.y = Math.max(terrain(p.x, -p.z), tide + b.lift);
+        const forward = delta.x * sin(b.yaw) + delta.z * cos(b.yaw),
+          lateral = abs(delta.x * cos(b.yaw) - delta.z * sin(b.yaw));
+        b.jaw = T.MathUtils.damp(
+          b.jaw,
+          c && d < 17 && b.cd <= 0 ? 1 : 0,
+          b.cd > 0 ? 19 : 7,
+          dt,
+        );
+        if (c && forward > 3 && forward < 10.3 && lateral < 2.35 && b.cd <= 0) {
+          if (hit(c, 1.2, "snap")) count++;
           b.cd = 3.2;
         }
-        if (hippo && c)
-          for (const l of logs) if (l.p.distanceTo(p) < 5) l.v = 7;
-        pose(p, b.yaw);
-        const hide = hippo ? 0x665459 : 0x465037;
-        if (hippo) {
-          ball(hide, 0, 2.3, 0, 5, 4.8, 7.7);
-          for (let f of [-1, 1])
-            for (let s of [-1, 1]) {
-              part(
-                "rod",
-                hide,
-                s * 1.43,
-                1,
-                f * 1.94,
-                1.34,
-                2,
-                1.34,
-                c ? 0.32 * sin(t * 10 + f * s * 1.57) : 0,
-              );
-              ball(hide, s * 1.28, 4, 3.3, 0.67, 0.74, 0.7);
-            }
-        } else {
-          ball(hide, 0, 0.23, 0, 3, 1.8, 8.3);
-          curve(
-            e,
-            "rod",
-            hide,
-            [
-              new V(0, 0.22, -2),
-              new V(sin(t * 4 + i), 0, -5),
-              new V(2 * sin(t * 4 + i - 2), 0, -9),
-            ],
-            1.97,
-            0.11,
-            9,
-          );
-          for (let j = -5; j <= 4; j++)
-            for (let s of [-1, 1])
-              part(
-                "tip",
-                0x293628,
-                s * 0.51,
-                1.03 - 0.02 * j * j,
-                j * 0.65,
-                0.56,
-                0.46,
-                0.72,
-                -0.4,
-              );
-        }
-        const y = hippo ? 2.97 : 0.52,
-          w = hippo ? 3.82 : 2.36;
-        ball(hide, 0, y, 3.62, w, w * 0.62, 3.2);
-        ball(hide, 0, y, 5, w * 0.86, w * 0.43, 3.4);
-        ball(
-          0x937663,
-          0,
-          y - 0.64 - b.jaw * 0.84,
-          5,
-          w * 0.82,
-          0.67,
-          3.44,
-          b.jaw * 0.57,
-        );
-        for (let side of [-1, 1]) {
-          ball(0x121511, side * w * 0.36, y + w * 0.21, 3.92, 0.39, 0.37, 0.48);
-          for (let j = 0; j < 6; j++)
-            part(
-              "tip",
-              0xf3e4bf,
-              side * w * 0.33,
-              y - 0.35,
-              4 + j * 0.37,
-              0.19,
-              0.46,
-              0.18,
-              PI,
-            );
-        }
-        pose();
+        b.draw(b, t);
       }
-      return `${tide > 0 ? "HIGH" : "LOW"} WATER · ${count} AMBUSHES`;
+      return `FLOODED FOREST · ${count} AMBUSHES`;
     },
     risk: (l, s) => (terrain(path(l, s), s) > tide ? 0.7 : 0),
     drive(c) {

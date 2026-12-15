@@ -26,10 +26,14 @@ export function channel({ scene, cars }) {
  ripple+=.33*vec2(noise(q*6.+t)-.5,noise(q*9.-t)-.5);float foam=0.;
  for(int i=0;i<5;i++){vec2 d=q-boats[i].xz;float r=length(d);float edge=abs(d.x)-1.4-.42*d.y;float w=exp(-abs(edge)*1.6-max(0.,d.y)*.15)*smoothstep(-1.,1.,d.y);float pulse=exp(-abs(r-2.)*1.5);float a=(w+pulse)*boats[i].y;foam+=a; ripple+=a*vec2(sin(edge*7.-t*4.),cos(5.*r-t*6.));}
  vec3 eye=normalize(cameraPosition-p);float dist=distance(cameraPosition,p);vec3 n=normalize(vec3(ripple.x*.14,1.,ripple.y*.14));float f=pow(1.-max(0.,dot(n,eye)),3.);
- vec2 uv=mirror.xy/mirror.w+ripple*vec2(.023,.045);vec3 reflection=texture2D(tDiffuse,uv).rgb;
- vec3 c=mix(vec3(.012,.043,.034)+.013*noise(q*.5),reflection,.27+.64*f);
+ vec2 uv=mirror.xy/mirror.w+ripple*vec2(.012,.021);vec3 reflection=texture2D(tDiffuse,uv).rgb;
+ vec3 c=mix(vec3(.009,.055,.022)+.008*noise(q*.5),reflection*vec3(.47,.68,.52),.24+.55*f);
  c+=vec3(1.,.87,.55)*pow(max(0.,dot(reflect(-eye,n),normalize(vec3(-.61,.51,-.62)))),380.)*2.;c+=vec3(.54,.65,.53)*foam*(.18+noise(q*8.+t));
- gl_FragColor=vec4(mix(c,mist,1.-exp(-.000069*dist*dist)),1.);
+ vec2 drift=q+vec2(.21*sin(.22*t+q.y*.3),.046*t);float matting=noise(drift*.092+noise(drift*.18)*.7)+.22*noise(drift*.63)+.1*noise(drift*2.);
+ float flecks=noise(drift*12.);float film=smoothstep(.665,.746,matting+.19*(flecks-.5)-foam*.7);
+ float light=.26+1.45*smoothstep(.38,.73,noise(q*vec2(.074,.19)+noise(q*.32)*.28));
+ c=mix(c,mix(vec3(.037,.081,.011),vec3(.29,.42,.061),flecks*flecks)*light,film*.95);
+ gl_FragColor=vec4(mix(c,mist,1.-exp(-.00013*dist*dist)),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`;
@@ -100,6 +104,8 @@ export function grove(scene) {
     alphaTest: 0.42,
     vertexColors: true,
   });
+  // Both wood and leaves follow one world-space bend, keyed by the tree location.
+  const bend = `vec3 origin=modelMatrix[3].xyz;float seed=sin(origin.z*9.17+origin.x*3.71);float rise=max(0.,position.y-6.);float bend=smoothstep(6.,21.,position.y);transformed.y+=rise*(.42+.35*seed);transformed.x+=bend*(8.+6.*seed);transformed.z+=bend*4.*sin(origin.x)+.11*rise*sin(position.x*.31+seed);`;
   foliage.onBeforeCompile = (s) => {
     s.uniforms.clock = clock;
     s.vertexShader =
@@ -107,17 +113,19 @@ export function grove(scene) {
       s.vertexShader.replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
+ ${bend}
  transformed.x+=uv.y*(.15*sin(clock*1.7+position.z+modelMatrix[3].x)+.05*sin(clock*4.+position.x));`,
       );
   };
-  const bark = new T.MeshLambertMaterial({ color: 0x77533b });
+  const bark = new T.MeshLambertMaterial({ color: 0x514637 });
   bark.onBeforeCompile = (s) => {
     s.vertexShader =
       "varying vec3 trunk;\n" +
       s.vertexShader.replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
- trunk=(modelMatrix*vec4(position,1.)).xyz;`,
+ ${bend}
+ trunk=(modelMatrix*vec4(transformed,1.)).xyz;`,
       );
     s.fragmentShader =
       "varying vec3 trunk;\n" +
@@ -274,7 +282,12 @@ export function grove(scene) {
     ];
   }
   const variants = Array.from({ length: 5 }, tree);
-  function plant(x, z, size = 1) {
+  // Include the shader-displaced canopy in frustum tests.
+  for (const g of variants.flat()) {
+    g.computeBoundingSphere();
+    g.boundingSphere.radius += 24;
+  }
+  function plant(x, z, size = 1, side = 1, snake = false) {
     const [w, l, fw, fl] = variants[Math.floor(random() * variants.length)],
       group = new T.LOD();
     group.addLevel(
@@ -288,8 +301,13 @@ export function grove(scene) {
     );
     group.addLevel(new T.Group(), 226);
     group.position.set(x, 0, z);
-    group.rotation.y = random() * 6;
-    group.scale.setScalar(size);
+    group.rotation.y = (side > 0 ? PI : 0) + (random() - 0.5) * 1.34;
+    const width = snake ? 1 : 0.48 + random() * 0.62;
+    group.scale.set(
+      width * size,
+      size * (snake ? 1 : 1 + random() * 0.45),
+      width * size,
+    );
     scene.add(group);
   }
   return { plant, clock, map };

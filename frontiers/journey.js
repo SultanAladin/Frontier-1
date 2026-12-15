@@ -11,7 +11,7 @@ const V = T.Vector3,
   { sin, cos, PI, random } = Math,
   sm = T.MathUtils.smoothstep;
 export const catalog = {
-  16: ["Blackwater", blackwater, 0xb0c3a3, 0x423f23, 0x77844c],
+  16: ["Blackwater", blackwater, 0x90a99c, 0x423f23, 0x77844c],
   17: ["Tornado Alley", alley, 0x78848a, 0x554d33, 0x98914d],
   18: ["The Kraken", kraken, 0x9bbac7, 0x153f51, 0x1d5060],
   19: ["The Abyss", abyss, 0x021020, 0x142539, 0x213346],
@@ -31,7 +31,10 @@ export function journey(id) {
   const deep = id === 19,
     night = deep || id === 24;
   scene.background = new T.Color(sky);
-  scene.fog = new T.FogExp2(sky, deep ? 0.019 : night ? 0.012 : 0.0083);
+  scene.fog = new T.FogExp2(
+    sky,
+    id === 16 ? 0.0114 : deep ? 0.019 : night ? 0.012 : 0.0083,
+  );
   const sun = new T.DirectionalLight(
     night ? 0x8efaff : 0xffe4bc,
     deep ? 0.32 : night ? 1.25 : 2.16,
