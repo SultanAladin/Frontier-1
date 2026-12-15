@@ -1,4 +1,5 @@
 import * as T from "three";
+import { construction, shore } from "./construction.js";
 import * as C from "cannon-es";
 import { rotateFans } from "./vehicle.js";
 const V = T.Vector3,
@@ -14,7 +15,7 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe }) {
     allowSleep: true,
   });
   world.broadphase = new C.SAPBroadphase(world);
-  const roofs = [
+  const floors = [
     [0, 0, 0],
     [-76, 8, -64],
     [12, 12, -94],
@@ -33,7 +34,7 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe }) {
     [0, 1, 5, 7, 9],
     [0, 2, 6, 8, 9],
   ];
-  const ground = -61;
+  const ground = -29;
   function solid(p, w, h, d) {
     let b = new C.Body({
       mass: 0,
@@ -54,30 +55,19 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe }) {
     for (let y = 4; y < h; y += 6)
       box(0x506776, x, ground + y, z, 34.4, 3, 36.4);
   }
-  for (const p of roofs) {
-    let { x, y, z } = p,
-      h = y - ground;
-    solid(new V(x, y - h / 2, z), 40, h, 40);
-    box(iron, x, y - h / 2, z, 39, h, 39);
-    for (let k = 0; k < h; k += 5) {
-      box(0xa7abb0, x, y - k - 0.46, z, 40, 0.9, 40);
-      for (let s of [-1, 1]) {
-        box(0x546d7a, x + 19.57 * s, y - k - 2.8, z, 0.14, 3.4, 38);
-        box(0x607888, x, y - k - 2.8, z + 19.57 * s, 38, 3.4, 0.14);
-      }
-    }
-    for (let s of [-1, 1])
-      for (let n = -18; n <= 18; n += 6) {
-        box(silver, x + n, y - h / 2, z + s * 19.7, 0.51, h, 0.42);
-        box(silver, x + s * 19.7, y - h / 2, z + n, 0.42, h, 0.51);
-      }
-    for (let j = -2; j <= 2; j++)
-      box(yellow, x + j * 2, y + 0.035, z, 1, 0.07, 6);
+  construction(deck, floors, routes, ground, edge, solid);
+  for (let i = 0; i < 85; i++) {
+    let s = i % 2 ? -1 : 1,
+      x = s * (125 + random() * 34),
+      z = 45 - random() * 435;
+    box(0x997b56, x, ground + 1, z, 5, 2, 3);
+    for (let j = 0; j < 3; j++)
+      box(iron, x + j - 1, ground + 1.05, z, 0.12, 2.16, 3.13);
   }
   const bridges = [],
     cranes = [],
     bays = [];
-  // Each span meets the square roof at its perimeter. Local -Z points toward the next roof.
+  // Each span meets the open storey at its perimeter. Local -Z points toward the next roof.
   function edge(a, b) {
     let d = b.clone().sub(a).setY(0);
     return a
@@ -141,18 +131,18 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe }) {
   }
   function crane(b, side) {
     let { mid, len, yaw } = b;
-    const radius = 31,
+    const radius = 36,
       base = group(deck, mid.x, mid.y, mid.z);
     base.rotation.y = yaw;
     const mast = group(base, side * radius, 0, 0),
       jib = group(mast, 0, 49, 0);
     for (let s of [-1, 1])
       for (let f of [-1, 1])
-        part(mast, yellow, s * 2, -11, f * 2, 0.52, 120, 0.52);
+        part(mast, 0x194783, s * 2, -11, f * 2, 0.52, 120, 0.52);
     for (let k = -70; k < 48; k += 5)
       for (let s of [-1, 1]) {
-        beam(mast, yellow, new V(s * 2, k, -2), new V(s * 2, k + 5, 2), 0.25);
-        beam(mast, yellow, new V(-2, k, s * 2), new V(2, k + 5, s * 2), 0.25);
+        beam(mast, 0x225195, new V(s * 2, k, -2), new V(s * 2, k + 5, 2), 0.25);
+        beam(mast, 0x225195, new V(-2, k, s * 2), new V(2, k + 5, s * 2), 0.25);
         part(mast, iron, 0, k, s * 2, 4, 0.22, 0.21);
       }
     part(mast, iron, 0, 48, 0, 6, 1.2, 6);
@@ -207,8 +197,8 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe }) {
     for (let j = 0; j < route.length - 1; j++) {
       const id = route[j] * 10 + route[j + 1];
       if (bridges[id]) continue;
-      let a = roofs[route[j]],
-        b = roofs[route[j + 1]],
+      let a = floors[route[j]],
+        b = floors[route[j + 1]],
         start = edge(a, b),
         end = edge(b, a),
         mid = start.clone().lerp(end, 0.5),
@@ -219,6 +209,17 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe }) {
         span = { start, end, mid, len, yaw, pitch, id };
       bridges[id] = span;
       if ([14, 36, 79].includes(id)) {
+        // Keep the hoisted portion outside the scaffolding envelope. Fixed landing lips
+        // meet the suspended section only at its docked elevation.
+        const inset = 10;
+        for (const sign of [-1, 1]) {
+          const lip = section(deck, inset);
+          lip.position
+            .copy(mid)
+            .addScaledVector(dir, (sign * (len - inset)) / 2);
+          lip.rotation.set(pitch, yaw, 0, "YXZ");
+        }
+        span.len -= 2 * inset;
         crane(span, id === 36 ? 1 : -1);
         continue;
       }
@@ -233,7 +234,29 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe }) {
           shape: new C.Box(new C.Vec3(5.76, 2.67, (len / count) * 0.494)),
         });
         let pivot = new V(0, -1.34, 0);
+        const legs = [];
+        for (const side of [-1, 1]) {
+          const h = p.y - ground - 4;
+          const center = p
+            .clone()
+            .add(new V(side * 5.32, 0, 0).applyAxisAngle(up, yaw));
+          center.y = ground + h / 2;
+          if (
+            floors.some(
+              (f) =>
+                Math.abs(center.x - f.x) < 22 && Math.abs(center.z - f.z) < 22,
+            )
+          )
+            continue;
+          const frame = shore(deck, center, yaw, h, len / count, side);
+          const support = new C.Body({
+            mass: 210,
+            shape: new C.Box(new C.Vec3(0.72, h / 2, (len / count) * 0.34)),
+          });
+          legs.push({ frame, center, support, yaw, side });
+        }
         bays.push({
+          legs,
           g,
           p,
           body,
@@ -245,15 +268,20 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe }) {
         });
       }
     }
-  for (let s of [-1, 1]) box(yellow, 3 + s * 10, 19, -336, 1, 12, 1);
-  box(orange, 3, 25, -336, 21, 1, 1);
+  for (let s of [-1, 1]) box(yellow, 3 + s * 10, 16, -336, 1, 6, 1);
+  box(orange, 3, 18.5, -336, 21, 1, 1);
   for (let i = 0; i < 20; i++)
     for (let j = 0; j < 2; j++)
-      box((i + j) % 2 ? iron : 0xffffff, i - 6.5, 24 - j, -336, 1, 1, 1);
+      box((i + j) % 2 ? iron : 0xffffff, i - 6.5, 17.6 - j, -336, 1, 1, 1);
   let t, wait, focus, collapsed;
   function reset() {
     t = wait = focus = collapsed = 0;
     for (let b of bays) {
+      for (const l of b.legs) {
+        if (b.active) world.removeBody(l.support);
+        l.frame.position.copy(l.center);
+        l.frame.rotation.set(0, l.yaw, 0);
+      }
       if (b.active) world.removeBody(b.body);
       b.active = false;
       b.g.position.copy(b.p);
@@ -311,7 +339,7 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe }) {
         continue;
       }
       if (c.step === 4) {
-        let dest = roofs[9].clone().add(new V((c.i - 2) * 3, 1.27, 0));
+        let dest = floors[9].clone().add(new V((c.i - 2) * 3, 1.27, 0));
         const delta = dest.sub(c.mesh.position);
         if (delta.length() < 0.4) {
           c.home = true;
@@ -375,10 +403,27 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe }) {
       body.angularVelocity.set(random() - 0.5, 0, random() * 1.6 - 0.8);
       body.wakeUp();
       world.addBody(body);
+      for (const l of b.legs) {
+        const a = l.support;
+        a.position.copy(l.center);
+        a.quaternion.copy(l.frame.quaternion);
+        a.velocity.set(l.side * 4 * cos(l.yaw), 0, -l.side * 4 * sin(l.yaw));
+        a.angularVelocity.set(
+          -l.side * sin(l.yaw) * 0.6,
+          0,
+          -l.side * cos(l.yaw) * 0.6,
+        );
+        a.wakeUp();
+        world.addBody(a);
+      }
     }
     world.step(1 / 60, dt, 5);
     for (let b of bays)
       if (b.active) {
+        for (const l of b.legs) {
+          l.frame.position.copy(l.support.position);
+          l.frame.quaternion.copy(l.support.quaternion);
+        }
         b.g.quaternion.copy(b.body.quaternion);
         b.g.position
           .copy(b.body.position)
@@ -396,11 +441,11 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe }) {
       let c = cars.find((c) => !c.home) || cars[0];
       camera.position
         .copy(c.mesh.position)
-        .add(new V(0, 6, 13).applyQuaternion(c.mesh.quaternion));
+        .add(new V(0, 2.4, 8).applyQuaternion(c.mesh.quaternion));
       camera.lookAt(c.mesh.position);
     } else {
-      camera.position.set(24, 34, 40);
-      camera.lookAt(0, 3, -60);
+      camera.position.set(38, -4, 37);
+      camera.lookAt(0, 0, -7);
     }
   }
   reset();
