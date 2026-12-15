@@ -78,7 +78,7 @@ export function construction(deck, floors, routes, ground, edge, solid) {
     }
     for (let x = -18; x <= 18; x += 9)
       for (let z = -18; z <= 18; z += 9) {
-        box(0xa79e92, x, base / 2, z, 1.17, -base, 1.17);
+        if (!near(x, z, 3.8)) box(0xa79e92, x, base / 2, z, 1.17, -base, 1.17);
         let bottom = near(x, z, 3.8) ? 7 : 0,
           end = top + (random() > 0.5 ? 2.5 : 0);
         box(0xaba499, x, (bottom + end) / 2, z, 1.12, end - bottom, 1.12);
@@ -98,7 +98,7 @@ export function construction(deck, floors, routes, ground, edge, solid) {
     for (let y = -21; y < top; y += 7) {
       if (y < base) continue;
       for (let s of [-1, 1]) {
-        if (y !== 0) {
+        if (y !== 0 && y !== -14) {
           box(concrete, s * 5, y + 3.2, 1, 1, 6.4, 11);
           box(0x96705b, s * 12, y + 1.5, -17, 6, 3, 0.65);
         }
@@ -109,7 +109,7 @@ export function construction(deck, floors, routes, ground, edge, solid) {
         for (let j = 0; j < 3; j++) {
           let x = s * (9 + random() * 7),
             z = random() * 30 - 15;
-          if (y === 0 && near(x, z, 5)) continue;
+          if ((y === 0 || y === -14) && near(x, z, 5)) continue;
           for (let h = 0; h < 5; h++)
             box(
               h % 2 ? wood : 0xd2a670,
@@ -145,7 +145,7 @@ export function construction(deck, floors, routes, ground, edge, solid) {
           board(dark, u, base + 0.12, d, 0.65, 0.24, 0.68);
           pipe(grey, pt(u, base, d), pt(u, base + 1, d), 0.125);
           if (obstruct(u, 4.4)) {
-            pipe(metal, pt(u, base + 0.5, d), pt(u, -0.5, d));
+            if (base < -15) pipe(metal, pt(u, base + 0.5, d), pt(u, -14.5, d));
             pipe(metal, pt(u, 6.8, d), pt(u, floorTop + 2, d));
           } else pipe(metal, pt(u, base + 0.5, d), pt(u, floorTop + 2, d));
         }
@@ -154,10 +154,10 @@ export function construction(deck, floors, routes, ground, edge, solid) {
           h <= floorTop;
           h += 3.5
         ) {
-          if ((h === 0 || h === 3.5) && obstruct(u, 4.4)) continue;
+          if (h >= -14 && h <= 3.5 && obstruct(u, 4.4)) continue;
           pipe(grey, pt(u, h - 0.16, 20.1), pt(u, h - 0.16, 22.89), 0.106);
           board(red, u, h + 0.12, 22.63, 0.24, 0.42, 0.24);
-          if (u === 20 || ((h === 0 || h === 3.5) && obstruct(u + 2.5, 6.5)))
+          if (u === 20 || (h >= -14 && h <= 3.5 && obstruct(u + 2.5, 6.5)))
             continue;
           board(grey, u + 2.5, h - 0.12, 21.48, 5, 0.21, 2.35);
           board(red, u + 2.5, h + 0.14, 22.65, 4.94, 0.31, 0.1);

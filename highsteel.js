@@ -15,26 +15,26 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
     allowSleep: true,
   });
   world.broadphase = new C.SAPBroadphase(world);
-  const floors = [
-    [0, 0, 0],
-    [-76, 8, -64],
-    [12, 12, -94],
-    [94, 4, -43],
-    [-95, 14, -164],
-    [-9, 19, -194],
-    [88, 10, -142],
-    [-61, 9, -254],
-    [58, 17, -248],
-    [3, 13, -336],
-  ].map((p) => new V(...p));
-  const routes = [
-    [0, 1, 4, 7, 9],
-    [0, 2, 5, 8, 9],
-    [0, 3, 6, 8, 9],
-    [0, 1, 5, 7, 9],
-    [0, 2, 6, 8, 9],
-  ];
-  const ground = -29;
+  const ground = -29,
+    stages = 12,
+    floors = [new V(0, 42, 0)],
+    routes = [[], [], [], [], []];
+  for (const route of routes) route.push(0);
+  for (let row = 1; row < stages; row++) {
+    const first = floors.length;
+    for (let lane = -1; lane <= 1; lane++)
+      floors.push(
+        new V(
+          lane * 70 + 21 * sin(row * 0.85) + random() * 10,
+          42 - 4.5 * row,
+          -94 * row + random() * 8,
+        ),
+      );
+    routes.forEach((route, i) => route.push(first + [0, 1, 2, 0, 1][i]));
+  }
+  const finish = new V(0, -25, -94 * stages);
+  routes.forEach((r) => r.push(floors.length));
+  floors.push(finish);
   function solid(p, w, h, d) {
     let b = new C.Body({
       mass: 0,
@@ -43,13 +43,11 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
     });
     world.addBody(b);
   }
-  box(0x626469, 0, ground - 1, -160, 1300, 2, 1300);
-  solid(new V(0, ground - 1, -160), 1300, 2, 1300);
+  box(0x626469, 0, ground - 1, -560, 1500, 2, 1600);
+  solid(new V(0, ground - 1, -560), 1500, 2, 1600);
   for (let i = 0; i < 120; i++) {
-    let a = i * 2.4,
-      r = 250 + random() * 180,
-      x = sin(a) * r,
-      z = cos(a) * r - 160,
+    let x = (i % 2 ? 1 : -1) * (170 + random() * 190),
+      z = 100 - random() * 1400,
       h = 40 + random() * 126;
     box(0x8799a2, x, ground + h / 2, z, 34, h, 36);
     for (let y = 4; y < h; y += 6)
@@ -59,7 +57,7 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
   for (let i = 0; i < 85; i++) {
     let s = i % 2 ? -1 : 1,
       x = s * (125 + random() * 34),
-      z = 45 - random() * 435;
+      z = 45 - random() * 1200;
     box(0x997b56, x, ground + 1, z, 5, 2, 3);
     for (let j = 0; j < 3; j++)
       box(iron, x + j - 1, ground + 1.05, z, 0.12, 2.16, 3.13);
@@ -218,7 +216,7 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
   }
   for (const route of routes)
     for (let j = 0; j < route.length - 1; j++) {
-      const id = route[j] * 10 + route[j + 1];
+      const id = route[j] * 100 + route[j + 1];
       if (bridges[id]) continue;
       let a = floors[route[j]],
         b = floors[route[j + 1]],
@@ -231,26 +229,43 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
         pitch = Math.asin(dir.y),
         span = { start, end, mid, len, yaw, pitch, id };
       bridges[id] = span;
-      if ([14, 36, 79].includes(id)) {
+      if (route === routes[2] && j % 3 === 1) {
         for (const sign of [-1, 1]) {
           let lip = section(deck, 8);
           lip.position.copy(mid).addScaledVector(dir, sign * (len / 2 - 4));
           lip.rotation.set(pitch, yaw, 0, "YXZ");
         }
-        crane(span, id === 36 ? 1 : -1);
+        crane(span, 1);
         continue;
       }
-      const count = Math.max(2, Math.round(len / 21)),
-        spacing = len / count,
-        run = Math.min(9, spacing * 0.48),
-        slope = 0.195,
-        arc = (slope * spacing) / 4;
-      Object.assign(span, { count, spacing, run, slope, arc, ramps: [] });
-      for (let k = 0; k < count; k++) {
-        let p = start.clone().addScaledVector(dir, k * spacing + run / 2);
-        p.y += (slope * run) / 2;
-        const rampAngle = Math.atan2(dir.y + slope, Math.cos(pitch)),
-          g = section(deck, run * Math.hypot(Math.cos(pitch), dir.y + slope));
+      const run = 8,
+        slope = 0.24,
+        distance = start.distanceTo(end.clone().setY(start.y));
+      dir.setY(0).normalize();
+      Object.assign(span, {
+        distance,
+        run,
+        ramps: [],
+        dir,
+        final: j === stages - 1,
+      });
+      for (let k = 0; k < 2; k++) {
+        let p = (k ? end : start)
+          .clone()
+          .addScaledVector(dir, k ? -run / 2 : run / 2);
+        const rampAngle = k ? 0 : Math.atan(slope);
+        if (!k) p.y += (run * slope) / 2;
+        const g = section(deck, run / Math.cos(rampAngle));
+        if ((j > 0 && !k) || (k && !span.final)) {
+          const lower = section(deck, run / Math.cos(rampAngle));
+          lower.position.copy(p);
+          lower.position.y -= 14;
+          lower.rotation.set(rampAngle, yaw, 0, "YXZ");
+          if (!k) {
+            part(lower, orange, 2.9, 1, 0, 5.6, 2, 0.5);
+            part(lower, 0xffffff, 2.9, 1, 0, 5.6, 0.35, 0.55);
+          }
+        }
         for (let s of [-1, 1]) {
           let flag = part(
             g,
@@ -301,21 +316,29 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
           pivot,
           q: g.quaternion.clone(),
           id,
-          u: k / count,
+          u: k ? 1 - run / distance : 0,
           active: false,
         };
         bays.push(bay);
         span.ramps.push(bay);
       }
     }
-  for (let s of [-1, 1]) box(yellow, 3 + s * 10, 16, -336, 1, 6, 1);
-  box(orange, 3, 18.5, -336, 21, 1, 1);
+  for (let s of [-1, 1]) box(yellow, s * 10, finish.y + 3, finish.z, 1, 6, 1);
+  box(orange, 0, finish.y + 5.5, finish.z, 21, 1, 1);
   for (let i = 0; i < 20; i++)
     for (let j = 0; j < 2; j++)
-      box((i + j) % 2 ? iron : 0xffffff, i - 6.5, 17.6 - j, -336, 1, 1, 1);
-  let t, wait, focus, collapsed;
+      box(
+        (i + j) % 2 ? iron : 0xffffff,
+        i - 9.5,
+        finish.y + 4.6 - j,
+        finish.z,
+        1,
+        1,
+        1,
+      );
+  let falls, cuts, t, wait, focus, collapsed;
   function reset() {
-    t = wait = focus = collapsed = 0;
+    falls = cuts = t = wait = focus = collapsed = 0;
     for (let b of bays) {
       for (const l of b.legs) {
         if (b.active) world.removeBody(l.support);
@@ -323,6 +346,7 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
         l.frame.rotation.set(0, l.yaw, 0);
       }
       if (b.active) world.removeBody(b.body);
+      b.cut = false;
       b.strain = 0;
       b.failure = 0;
       b.active = false;
@@ -332,6 +356,10 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
     const rotation = Math.floor(random() * routes.length);
     cars.forEach((c, i) => {
       c.route = routes[(i + rotation) % routes.length];
+      c.low = false;
+      c.runner = routes.indexOf(c.route) >= 3;
+      c.crash = c.speed = 0;
+      c.retry = c.landed = false;
       c.step = 0;
       c.d = 0;
       c.board = 0;
@@ -339,7 +367,7 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
       c.aboard = c.unloading = false;
       c.home = false;
       c.mesh.visible = true;
-      c.mesh.position.set((i - 2) * 4, 1.3, 9 + i);
+      c.mesh.position.set((i - 2) * 4, 43.27, 9 + i);
       c.mesh.rotation.set(0, 0, 0);
     });
     for (let b of cranes) {
@@ -352,7 +380,7 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
     moveCranes(0);
   }
   function assigned(c, b) {
-    return c.route[c.step] * 10 + c.route[c.step + 1] === b.id;
+    return c.route[c.step] * 100 + c.route[c.step + 1] === b.id;
   }
   function moveCranes(dt) {
     for (const b of cranes) {
@@ -409,32 +437,83 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
         if (c.board === 0) return true;
       }
     } else {
-      const distance = Math.min(b.len, c.d * b.len + dt * (18 + c.i * 0.55));
-      c.d = distance / b.len;
-      const section = Math.min(b.count - 1, Math.floor(distance / b.spacing)),
-        local = distance - section * b.spacing;
-      p.copy(b.start).addScaledVector(dir, distance);
-      const ramp = b.ramps[section],
-        flight = Math.max(0, (local - b.run) / (b.spacing - b.run));
-      if (local <= b.run) {
-        ramp.strain += dt * 2.9;
-        c.contact = ramp;
-      } else if (c.contact === ramp) {
-        ramp.strain += 0.65;
-        c.contact = null;
+      const { run, distance, ramps } = b,
+        gap = distance - 2 * run;
+      const y0 = b.start.y - (c.low ? 14 : 0),
+        lip = y0 + run * 0.24;
+      if (c.crash) {
+        c.crash += dt;
+        p.y -= dt * 20 * c.crash;
+        c.mesh.rotateX(dt * 3);
+        if (p.y < ground + 1 || c.crash > 1.45) {
+          c.crash = 0;
+          c.retry = true;
+          c.d = 0;
+          c.low = c.step > 0 && c.route !== routes[2];
+          p.copy(b.start).addScaledVector(b.dir, -10);
+          p.y = b.start.y + 1.27 - (c.low ? 14 : 0);
+        }
+        return false;
       }
-      const lift =
-        local < b.run
-          ? local * b.slope
-          : b.run * b.slope * (1 - flight) + 4 * flight * (1 - flight) * b.arc;
-      p.y += 1.27 + lift;
-      dir.y +=
-        local < b.run
-          ? b.slope
-          : (4 * b.arc * (1 - 2 * flight) - b.run * b.slope) /
-            (b.spacing - b.run);
+      if (!c.speed) {
+        // Aim just past the catch lip. A short run-up or a bad throttle call changes the actual floor reached.
+        const target =
+          b.end.y -
+          (!b.final && (c.low || c.runner || ramps[1].active) ? 14 : 0);
+        const range = gap + 2;
+        c.speed =
+          range *
+          Math.sqrt(9 / (lip + 0.24 * range - target)) *
+          (c.retry ? 1 : random() < 0.09 ? 0.77 : 0.985 + random() * 0.03);
+      }
+      const x = Math.min(distance, c.d * distance + dt * c.speed);
+      c.d = x / distance;
+      p.copy(b.start).addScaledVector(b.dir, x);
+      dir.copy(b.dir);
+      const flight = x - run,
+        height = lip + 0.24 * flight - 9 * (flight / c.speed) ** 2;
+      let y = height;
+      dir.y = 0.24 - (18 * flight) / c.speed ** 2;
+      function fall() {
+        falls++;
+        c.crash = 0.001;
+        c.speed = 0;
+        p.y = y + 1.27;
+        return false;
+      }
+      if (x <= run) {
+        y = y0 + x * 0.24;
+        dir.y = 0.24;
+        if (c.low && x >= 4 && !ramps[0].cut) {
+          ramps[0].cut = true;
+          ramps[0].strain = 2;
+          cuts++;
+        }
+        if (!c.low && (ramps[0].active || ramps[0].failure > 0.14) && !c.retry)
+          return fall();
+        if (!c.low) ramps[0].strain += dt * 6;
+      } else if (x >= distance - run) {
+        if (!c.landed) {
+          const delta = height - b.end.y;
+          if (delta < -9 && c.route !== routes[2] && !b.final && delta >= -15.5)
+            c.low = true;
+          else if (delta >= -1.5 && delta < 5 && !ramps[1].active)
+            c.low = false;
+          else return fall();
+          c.landed = true;
+        }
+        const floor = b.end.y - (c.low ? 14 : 0);
+        y = Math.max(height, floor);
+        if (y === floor) dir.y = 0;
+        if (!c.low) ramps[1].strain += dt * 6;
+      }
+      p.y = y + 1.27;
       dir.normalize();
-      if (distance >= b.len) return true;
+      if (x >= distance) {
+        c.speed = 0;
+        c.retry = c.landed = false;
+        return true;
+      }
     }
     c.mesh.quaternion.rotateTowards(
       new T.Quaternion().setFromUnitVectors(new V(0, 0, -1), dir),
@@ -451,8 +530,8 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
         home++;
         continue;
       }
-      if (c.step === 4) {
-        let dest = floors[9].clone().add(new V((c.i - 2) * 3, 1.27, 0));
+      if (c.step === stages) {
+        let dest = finish.clone().add(new V((c.i - 2) * 3, 1.27, 0));
         const delta = dest.sub(c.mesh.position);
         if (delta.length() < 0.4) {
           c.home = true;
@@ -468,7 +547,7 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
         }
         continue;
       }
-      const id = c.route[c.step] * 10 + c.route[c.step + 1],
+      const id = c.route[c.step] * 100 + c.route[c.step + 1],
         b = bridges[id],
         p = c.mesh.position;
       if (c.d) {
@@ -479,14 +558,21 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
         }
       } else {
         const dest = b.start.clone();
-        dest.y += 1.27;
+        dest.y += 1.27 - (c.low ? 14 : 0);
         const heading = dest.sub(p),
           len = heading.length();
         if (len < 0.15) {
           if (!b.jib || b.travel === 0) c.d = 0.001;
         } else {
           heading.normalize();
-          p.addScaledVector(heading, Math.min(len, dt * (15 + c.i * 0.6)));
+          p.addScaledVector(
+            heading,
+            Math.min(
+              len,
+              dt *
+                ((c.low ? 21 : 15) + c.i * 0.35 + Math.max(0, 18 - len) * 0.52),
+            ),
+          );
           c.mesh.quaternion.rotateTowards(
             new T.Quaternion().setFromUnitVectors(new V(0, 0, -1), heading),
             dt * 5,
@@ -498,13 +584,14 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
     for (let b of bays) {
       if (b.active) continue;
       const last = cars.filter((c) =>
-        c.route.some((n, i) => n * 10 + c.route[i + 1] === b.id),
+        c.route.some((n, i) => n * 100 + c.route[i + 1] === b.id),
       );
       if (
+        !b.cut &&
         last.some(
           (c) =>
             !c.home &&
-            (c.step < c.route.indexOf(Math.floor(b.id / 10)) ||
+            (c.step < c.route.indexOf(Math.floor(b.id / 100)) ||
               (assigned(c, b) && c.d < b.u + 0.22)),
         )
       )
@@ -555,7 +642,7 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
           .sub(b.pivot.clone().applyQuaternion(b.g.quaternion));
       }
     if (home === 5 && (wait += dt) > 3) reset();
-    return `10 / HIGH STEEL   ·   ${collapsed} FALLEN BAYS   ·   ${home}/5 HOME`;
+    return `10 / HIGH STEEL   ·   ${cuts} SUPPORT CUTS · ${falls} FALLS · ${collapsed} DOWN   ·   ${home}/5 HOME`;
   }
   function view(camera, mode) {
     if (mode === "bull") {
@@ -569,7 +656,7 @@ export function site({ scene, deck, cars, box, group, part, beam, pipe, tip }) {
         .add(new V(0, 2.4, 8).applyQuaternion(c.mesh.quaternion));
       camera.lookAt(c.mesh.position);
     } else {
-      camera.position.set(38, -4, 37);
+      camera.position.set(38, 40, 37);
       camera.lookAt(0, 0, -7);
     }
   }

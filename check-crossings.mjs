@@ -10,13 +10,13 @@ for (let id = 0; id < 3; id++) {
     previous,
     travel = 0,
     done = false;
-  for (let frame = 0; frame < 1800; frame++) {
+  for (let frame = 0; frame < (id === 0 ? 5400 : 1800); frame++) {
     const hud = w.update(dt);
     for (const c of w.cars) assert(Number.isFinite(c.mesh.position.length()));
     if (id === 0) {
       for (const c of w.cars) {
         const crane = w.cranes.find(
-          (b) => b.id === 10 * c.route[c.step] + c.route[c.step + 1],
+          (b) => b.id === 100 * c.route[c.step] + c.route[c.step + 1],
         );
         if (crane && c.d > 0) {
           if (!crane.docked) {
@@ -51,8 +51,8 @@ for (let id = 0; id < 3; id++) {
   }
   assert(done);
   if (id === 0) {
-    assert.equal(crossed.size, 3);
-    assert(w.bays.every((b) => b.active));
+    assert.equal(crossed.size, 4);
+    assert(w.bays.some((b) => b.active && b.cut));
     assert(w.bays.some((b) => b.g.position.y < b.p.y - 20));
   }
   if (id === 1) {
