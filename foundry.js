@@ -1,3 +1,4 @@
+import { assembly, signage } from "./forge.js";
 import * as T from "three";
 import { V, PI, sin, cos, smooth, random } from "./expedition.js";
 const metal = 0x394453,
@@ -6,7 +7,19 @@ const metal = 0x394453,
   light = 0xffb83e,
   steel = 0x8799a8;
 export function industry({ scene, part, pose, limb, cars }) {
-  scene.fog.density = 0.012;
+  scene.fog.density = 0.009;
+  const walker = assembly(scene),
+    label = signage(scene);
+  scene.fog.color.set(0x344a59);
+  scene.children
+    .filter((a) => a.isLight)
+    .forEach((l) => {
+      l.intensity *= 0.66;
+      l.color.set(0xd8ecff);
+    });
+  const key = new T.DirectionalLight(0xdaf1ff, 1.8);
+  key.position.set(35, 62, 55);
+  scene.add(key);
   const box = (...args) => part("box", ...args),
     lit = (...args) => part("glow", ...args);
   const stations = [65, 195, 325, 455];
@@ -61,6 +74,17 @@ export function industry({ scene, part, pose, limb, cars }) {
     box(metal, 0, 50, z, 190, 3, 1.6);
     for (const d of [-1, 1]) {
       box(metal, d * 92, 17, z, 2, 80, 16);
+      for (let n = 0; n < 5; n++) {
+        box(black, d * 90.6, 9 * n - 5, z, 0.8, 8.82, 15.88);
+        box(steel, d * 90, 9 * n - 5, z, 0.52, 7.55, 13.8);
+        box(metal, d * 89.6, 9 * n - 5, z, 0.37, 7.27, 13.5);
+        if (n % 2 === 0) lit(0xaddef6, d * 89.3, 9 * n - 3, z, 0.22, 0.37, 10);
+      }
+      limb("box", metal, new V(d * 79, 32, z), new V(d * 61, 51, z), 3.7);
+      for (let n = -2; n <= 2; n++) {
+        box(black, d * 43, 51, z + n * 3, 37, 1, 2.73);
+        lit(0xbedbf2, d * 43, 50.2, z + n * 3, 32, 0.35, 1.8);
+      }
       box(steel, d * 80, 16, z, 2, 78, 2);
       box(black, d * 77, 16, z, 14, 1, 16);
       lit(0xffa532, d * 70, 16, z, 0.42, 0.5, 15);
@@ -95,12 +119,45 @@ export function industry({ scene, part, pose, limb, cars }) {
   for (const [j, s] of stations.entries()) {
     for (let d of [-1, 1]) {
       const x = bend(s) + d * 19.5;
-      box(black, x, -6, -s, 16, 12, 39);
-      box(steel, x, 0, -s, 15, 0.5, 38);
-      for (let n = -8; n <= 8; n++)
-        part("rod", metal, x, 0.45, -s + n * 2, 1.2, 14, 1.2, 0, 0, PI / 2);
-      box(orange, x, 41, -s, 23, 2, 5);
-      for (let k of [-1, 1]) box(black, x + k * 8, 19, -s, 1.25, 42, 2);
+      box(black, x, -10.8, -s, 20, 22, 43);
+      box(metal, x, 0.46, -s, 20, 1, 43);
+      part("rod", black, x, 1.16, -s, 19.6, 0.48, 19.6);
+      part("rod", steel, x, 1.48, -s, 18.48, 0.36, 18.48);
+      for (let i = 0; i < 48; i++) {
+        const a = (2 * PI * i) / 48;
+        lit(
+          i % 12 ? 0xffe4a2 : 0x78eaff,
+          x + 9.45 * sin(a),
+          1.45,
+          -s + 9.45 * cos(a),
+          1.18,
+          0.12,
+          0.33,
+          0,
+          a,
+        );
+      }
+      label("KEEP CLEAR", x, 1, -s + 16, 12, 4, true);
+      for (const f of [-1, 1]) {
+        const X = x + f * 10;
+        box(black, X, 11, -s - 8, 1.92, 66, 3);
+        box(steel, X, 24, -s - 6.4, 1.34, 39, 0.23);
+        box(orange, X, 7, -s - 6.1, 2, 14, 0.5);
+        lit(0xcaf4ff, X, 32, -s - 6.23, 0.34, 13, 0.14);
+        box(steel, X, 42, -s, 1.72, 3, 43);
+        box(black, X, 44, -s, 2.53, 1, 43);
+        for (let k = 0; k < 10; k++)
+          box(metal, X, 3 + k * 3.8, -s - 6, 2.3, 0.6, 0.58);
+        for (let k = 0; k < 4; k++)
+          lit(0xd3edff, X - f * 3.6, 46, -s + 10 * k - 15, 4.2, 0.35, 8.85);
+      }
+      box(orange, x, 42, -s + 3.27, 18, 3.8, 0.46);
+      label("BAY 0" + (2 * j + (d > 0 ? 2 : 1)), x, 42, -s + 3.53, 10.88, 3.42);
+      box(black, x, 21, -s - 15, 19, 42, 2);
+      for (let k = 0; k < 8; k++) {
+        box(metal, x, 3 + k * 5, -s - 13.9, 18, 4.73, 0.5);
+        lit(0x89d6ff, x, 5 + k * 5, -s - 13.59, 13, 0.11, 0.17);
+      }
       const furnace = d * 67;
       part("rod", metal, furnace, -5, -s, 18, 26, 18);
       for (let k = 0; k < 6; k++)
@@ -116,8 +173,8 @@ export function industry({ scene, part, pose, limb, cars }) {
         );
       lit(0xff5210, furnace, 9, -s, 13, 0.6, 13);
       lit(0xff6215, d * 56, -18, -s, 36, 1, 85);
-      const glow = new T.PointLight(0xff520d, 1700, 58, 1.6);
-      glow.position.set(furnace, 12, -s);
+      const glow = new T.PointLight(0xffdfb0, 430, 36, 1.75);
+      glow.position.set(x, 4, -s + 7);
       scene.add(glow);
     }
     for (let lane = -1; lane <= 1; lane++) {
@@ -144,123 +201,160 @@ export function industry({ scene, part, pose, limb, cars }) {
       lit(light, x, y + 20, -s + 2.1, 14, 0.16, 0.14);
     }
   }
-  function walker(x, z, stage, drop) {
-    pose(new V(x, 1.65, z), 0, 1.72);
-    for (const s of [-1, 1]) {
-      const hip = new V(s * 1.4, 6, 0),
-        knee = new V(s * 1.4, 4, 1.9),
-        hock = new V(s * 1.4, 1.6, -1);
-      part("box", black, s * 1.4, 0.38, 0, 1.55, 0.75, 3);
-      limb("box", metal, new V(s * 1.4, 0.4, 0), hock, 0.93);
-      limb("box", steel, hock, knee, 1.21);
-      limb("box", 0x4f7087, knee, hip, 1.67);
-      for (const q of [knee, hip, hock])
-        part("rod", black, ...q, 1.43, 1.92, 1.43, 0, 0, PI / 2);
-      for (let k = 0; k < 4; k++)
-        part("box", black, s * 2, 5.6 - k * 0.24, 0.58, 0.21, 0.09, 0.72, 0.6);
-      if (stage >= 2) {
-        const y = 8.8 + drop;
-        for (let k = 0; k < 6; k++)
-          part("box", steel, s * 4.22, y, 0.18 * k, 0.12, 0.81, 0.06);
-
-        part("box", 0x486782, s * 3.2, y, 0, 2.12, 1.7, 3.4);
-        part("box", black, s * 3.2, y, 1.72, 1.75, 1.3, 0.2);
-        for (let k = 0; k < 3; k++)
-          part(
-            "glow",
-            0xacffff,
-            s * 2.17,
-            y - 0.38 + 0.33 * k,
-            1.55,
-            0.22,
-            0.19,
-            0.19,
-          );
-      }
-    }
-    part("box", metal, 0, 6, 0, 4, 1.18, 2.27);
-    if (stage >= 0) {
-      part("rod", black, 0, 7, 0, 2, 2, 2);
-      part(
-        "box",
-        metal,
-        0,
-        8.24 + (stage === 0 ? drop : 0),
-        0,
-        3.72,
-        1.87,
-        3.52,
-      );
-    }
-    if (stage >= 1) {
-      part(
-        "box",
-        0x567891,
-        0,
-        8.5 + (stage === 1 ? drop : 0),
-        1.81,
-        3.15,
-        1.22,
-        3.27,
-        0.34,
-      );
-      part(
-        "glow",
-        0xc1ffff,
-        0,
-        8.11 + (stage === 1 ? drop : 0),
-        3.42,
-        1.63,
-        0.16,
-        0.19,
-      );
-    }
-    pose();
-  }
   let jams, phase;
   function tick(t) {
     for (const [j, s] of stations.entries())
       for (const d of [-1, 1]) {
-        const x = bend(s) + d * 19.5,
-          u = (t * 0.115 + j * 0.2 + (d > 0 ? 0.5 : 0)) % 1,
-          drop = 9 * (1 - smooth(u, 0.08, 0.42)),
-          z = -s + 13 * smooth(u, 0.71, 1) - 13 * (1 - smooth(u, 0, 0.08));
-        box(black, x, 1.4, z, 14, 0.55, 11);
-        walker(x, z, j, drop);
-        const hook = 19 + 1.72 * drop + 12 * smooth(u, 0.49, 0.71);
-        for (let k of [-1, 1]) {
-          box(black, x + k * 3, (hook + 40) / 2, -s, 0.22, 40 - hook, 0.22);
-          box(orange, x + k * 4, hook - 1, -s, 0.7, 3, 0.7);
-        }
-        box(steel, x, hook, -s, 10, 0.7, 1);
-        const base = new V(x, 4, -s + 14),
-          joint = new V(x + 3 * d, 17, -s + 11),
-          tip = new V(
-            x + 4 * sin(u * PI * 2),
-            15 + cos(u * PI * 2) * 2,
-            -s + 4,
-          );
-        limb("box", orange, base, joint, 2);
-        limb("box", orange, joint, tip, 1.4);
-        for (const q of [base, joint, tip])
-          part("rod", black, ...q, 2.8, 3, 2.8, 0, 0, PI / 2);
-        if (u > 0.4 && u < 0.7)
-          for (let n = 0; n < 46; n++) {
-            let f = (n / 46 + t * 1.6) % 1;
-            lit(
-              n % 3 ? light : 0xffffff,
-              tip.x + f * 4 * sin(n),
-              tip.y - 8 * f * f,
-              tip.z + 4 * f * cos(n),
-              0.09,
-              0.45,
-              0.1,
-              0,
-              n,
-              n,
+        const x = bend(s) + d * 19.5;
+        const id = 2 * j + (d > 0 ? 1 : 0),
+          u = (t * 0.074 + 0.657 + id * 0.183) % 1,
+          drop = 8.5 * (1 - smooth(u, 0.06, 0.34) + smooth(u, 0.84, 0.99)),
+          z = -s;
+        const top = walker(id, x, z, drop, t);
+        const release = smooth(u, 0.36, 0.45) * (1 - smooth(u, 0.73, 0.82));
+        const hook = top + 0.32 + release * 9;
+        // Telescopic lifting carriage: the spreader unlocks only after touchdown.
+        box(black, x, 42, z, 16, 2.7, 6);
+        box(orange, x, 40.35, z, 13, 1.1, 5);
+        box(orange, x, hook, z, 13, 1.1, 4);
+        for (const f of [-1, 1]) {
+          const X = x + f * (5.6 + release * 2.2);
+          box(black, x + f * 2.8, (40 + hook) / 2, z, 1.34, 40 - hook, 1.45);
+          box(steel, x + f * 2.8, 38.45, z, 1.94, 3, 2.12);
+          box(metal, X, hook - 1, z, 1.22, 3.11, 4.61);
+          box(orange, X - f * 0.48, hook - 2.57, z, 2.2, 0.72, 4.3);
+          for (const side of [-1, 1]) {
+            limb(
+              "rod",
+              black,
+              new V(x + f * 6.9, 41, z + side * 2),
+              new V(X, hook, z + side * 2),
+              0.17,
             );
+            part(
+              "rod",
+              steel,
+              X,
+              hook,
+              z + side * 2.28,
+              1.22,
+              0.42,
+              1.22,
+              PI / 2,
+            );
+            lit(0xffdd88, x + f * 4.6, hook, z + side * 2.1, 1.14, 0.24, 0.2);
           }
+          // Opposed servo arms on the assembly plinth. Solve the elbow from
+          // two fixed-length links for a welding pass along the chest seam.
+          const q = t * 1.55 + id + f,
+            base = new V(x + f * 7.4, 5, z + 10.35),
+            tip = new V(
+              f * (1.77 + 0.53 * sin(q)),
+              2.53 + 0.62 * cos(q),
+              5.34 - 0.16 * cos(q),
+            )
+              .applyAxisAngle(new V(0, 1, 0), 0.16 * sin(t * 0.93 + id))
+              .add(new V(x, 18.18, z));
+          tip.lerp(new V(x + 8.6 * f, 16, z + 10), 1 - release);
+          const wrist = tip.clone().add(new V(0.55 * f, 0.45, 2.24)),
+            axis = wrist.clone().sub(base),
+            len = axis.length();
+          axis.normalize();
+          const normal = new V(f * 0.86, 0, 0.5);
+          normal.addScaledVector(axis, -axis.dot(normal)).normalize();
+          const joint = base
+            .clone()
+            .lerp(wrist, 0.5)
+            .addScaledVector(
+              normal,
+              Math.sqrt(Math.max(0, 100 - len * len * 0.25)),
+            );
+          const enamel = j % 2 ? 0xb53520 : 0x285898;
+          part("rod", black, base.x, 3, z + 10.35, 4.65, 4.45, 4.65);
+          part("rod", enamel, base.x, 4.2, z + 10.35, 4.3, 1.72, 4.3);
+          for (const [a, b] of [
+            [base, joint],
+            [joint, wrist],
+          ]) {
+            limb("box", enamel, a, b, 1.85, 2.21);
+            const v = new V(f * 1.16, 0, 0),
+              A = a.clone().add(v),
+              B = b.clone().add(v);
+            limb("rod", steel, A, B, 0.42);
+            limb("rod", black, A, A.clone().lerp(B, 0.57), 0.74);
+          }
+          for (const a of [base, joint, wrist]) {
+            part("rod", black, ...a, 3.18, 2.9, 3.18, 0, 0, PI / 2);
+            part("rod", enamel, ...a, 2.62, 3.21, 2.62, 0, 0, PI / 2);
+            part("rod", steel, ...a, 1.41, 3.42, 1.41, 0, 0, PI / 2);
+          }
+          limb("rod", steel, wrist, tip, 0.56);
+          limb("rod", black, wrist, wrist.clone().lerp(tip, 0.69), 1.24);
+          const hose = joint.clone().add(new V(f * 1.5, 2, 1));
+          for (const v of [base, wrist]) {
+            const elbow = hose
+              .clone()
+              .lerp(v, 0.48)
+              .add(new V(f * 0.65, -1.3, 0));
+            limb("rod", black, hose, elbow, 0.28);
+            limb("rod", black, elbow, v, 0.28);
+          }
+          if (release > 0.96 && sin(11 * q) > -0.64) {
+            lit(0xb9faff, ...tip, 0.71, 0.68, 0.72);
+            for (let n = 0; n < 38; n++) {
+              const age = (n / 38 + t * 1.81) % 1;
+              lit(
+                n % 3 ? light : 0xd4faff,
+                tip.x + age * 3.4 * sin(n * 7),
+                tip.y + age * 2 * cos(n) - age * age * 8,
+                tip.z + age * 4.3 * Math.abs(cos(n * 5)),
+                0.063,
+                0.39,
+                0.07,
+                0,
+                n,
+                n,
+              );
+            }
+          }
+        }
       }
+    // A slewing stores crane beside each transfer floor, with nested jib,
+    // moving counterweight, two reeved lines and a suspended lifting beam.
+    for (let n = 1; n <= 3; n++) {
+      const f = n % 2 ? 1 : -1,
+        x = 56 * f,
+        z = -130 * n,
+        a = t * 0.37 + n,
+        theta = (f > 0 ? -0.5 : 0.5) * PI + 0.43 * sin(a),
+        y = 25 + 4 * cos(a * 0.86),
+        len = 21 + 6 * sin(a * 0.73),
+        height = 10 + 3 * sin(a * 1.3);
+      pose(new V(x, -22, z), 0);
+      part("rod", black, 0, 10, 0, 9, 20, 9);
+      part("rod", orange, 0, 21, 0, 8, 3, 8);
+      part("rod", metal, 0, 23, 0, 7, 1, 7);
+      pose();
+      pose(new V(x, 1, z), theta);
+      box(orange, 0, 16, 0, 5, 32, 4);
+      box(black, 0, 16, 2.1, 3, 31, 0.5);
+      for (const d of [-1, 1]) {
+        box(steel, 1.52 * d, 16, 2.4, 0.35, 32, 0.42);
+        limb("rod", black, new V(d, 31, 0), new V(d, y + 1, len - 1), 0.12);
+        box(black, d * 1.34, y, -8, 2.46, 5, 4);
+        box(steel, d * 1.34, y, -8, 2.53, 0.5, 4.2);
+        box(steel, d * 1.22, y, len * 0.5, 0.57, 1.44, len);
+        box(black, d * 1.22, y, len * 0.5, 0.63, 0.48, len);
+        box(orange, d * 1.25, y, len, 2.22, 2.75, 3.66);
+        part("rod", black, d * 1.25, y - height * 0.5, len, 0.14, height, 0.14);
+        box(orange, d * 3.81, y - height - 0.66, len, 0.67, 2, 0.9);
+        lit(light, d * 1.39, y + 0.93, len + 1.92, 0.48, 0.53, 0.2);
+      }
+      box(orange, 0, y, 1, 5.67, 3.2, 16);
+      box(metal, 0, y - height, len, 8, 0.8, 1.36);
+      for (let j = 0; j < 7; j++) box(black, 0, y + 1.63, j, 5.68, 0.08, 0.35);
+      pose();
+    }
     for (const m of machines) {
       const { x, y, s, j, lane } = m,
         a = t * 1.55 + lane * 1.7 + j + phase;
@@ -348,7 +442,11 @@ export function industry({ scene, part, pose, limb, cars }) {
     },
     focus(i) {
       const s = stations[i % 4];
-      return [new V(bend(s) + 19.5, 13, -s), new V(-13, 7, 22)];
+      const x = bend(s) + (i % 8 < 4 ? 19.5 : -19.5);
+      return [
+        new V(x, 17, -s),
+        i % 8 < 4 ? new V(-6, -7, 45) : new V(8, 14, 46),
+      ];
     },
   };
 }
