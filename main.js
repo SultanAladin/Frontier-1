@@ -465,6 +465,20 @@ onkeydown = (e) => {
     if (/^Key[WASDQEFBVR]$/.test(e.code)) tracking = "";
     if (e.code === "KeyV") tracking = "car";
     if (plains) {
+      const settings = pass.level?.wash?.settings;
+      if (settings) {
+        const step = { BracketLeft: -1, BracketRight: 1, Minus: -1, Equal: 1 }[
+          e.code
+        ];
+        if (step) {
+          let key = e.code.startsWith("Bracket") ? "response" : "waves";
+          settings[key] = T.MathUtils.clamp(
+            settings[key] + step * 0.25,
+            key === "waves" ? 0 : 0.25,
+            2,
+          );
+        }
+      }
       if (e.code === "KeyF") tracking = "bull";
       if (e.code === "Space") frozen = !frozen;
       if (e.code !== "Escape") return;

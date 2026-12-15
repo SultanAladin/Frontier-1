@@ -42,6 +42,53 @@ export function deckWash(deck) {
   );
   sheet.frustumCulled = false;
   deck.add(sheet);
+  const settings = { response: 1, waves: 1 },
+    drain = new Float32Array(2 * H);
+  let discharged = 0;
+  // Extrude a curling, aerated curtain from the actual outflow along each rail.
+  const curtains = [-1, 1].map((side) => {
+    const g = new T.PlaneGeometry(1, 1, 9, H - 1),
+      strength = new Float32Array(10 * H);
+    g.setAttribute("flow", new T.BufferAttribute(strength, 1));
+    const mesh = new T.Mesh(
+      g,
+      new T.ShaderMaterial({
+        side: T.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+        uniforms: { time },
+        vertexShader: `attribute float flow;varying vec2 st;varying float amount;void main(){amount=flow;st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader: `uniform float time;varying float amount;varying vec2 st;void main(){float f=st.x;float streak=.68+.18*sin(st.y*2870.+sin(f*12.-time*9.))+.14*sin(st.y*992.+f*20.-time*12.);float alpha=smoothstep(.01,.35,amount)*streak*(1.-smoothstep(.5,1.,f));gl_FragColor=vec4(mix(vec3(.14,.41,.52),vec3(.88,.97,1.),streak*f+.2),alpha);
+ #include <colorspace_fragment>
+ }`,
+      }),
+    );
+    mesh.frustumCulled = false;
+    deck.add(mesh);
+    return { side, g, strength };
+  });
+  function spill(t) {
+    for (const { side, g, strength } of curtains) {
+      const a = g.attributes.position;
+      for (let j = 0; j < H; j++) {
+        const speed = drain[2 * j + (side > 0 ? 1 : 0)],
+          z = -523 + j * dz,
+          h = depth[j * W + (side > 0 ? W - 1 : 0)];
+        for (let k = 0; k < 10; k++) {
+          const i = j * 10 + k,
+            f = k / 9;
+          strength[i] = speed;
+          a.setXYZ(
+            i,
+            side * (25 + f * (1.8 + speed * 3.8)),
+            0.043 + h + f * speed - 12 * f * f,
+            z + f * 0.48 * Math.sin(5 * t + j),
+          );
+        }
+      }
+      a.needsUpdate = g.attributes.flow.needsUpdate = true;
+    }
+  }
   function flux(i, j, vel, d, gravity, dt) {
     let a = depth[i],
       b = depth[j];
@@ -50,9 +97,9 @@ export function deckWash(deck) {
       return;
     }
     const speed = (vel[i] = T.MathUtils.clamp(
-      (vel[i] + dt * (gravity + (14 * (a - b)) / d)) / (1 + 0.51 * dt),
-      -9,
-      9,
+      (vel[i] + dt * (gravity + (14 * (a - b)) / d)) / (1 + 0.33 * dt),
+      -17,
+      17,
     ));
     const amount = ((speed * dt) / d) * (speed > 0 ? a : b);
     change[i] -= amount;
@@ -61,8 +108,8 @@ export function deckWash(deck) {
   const rail = new T.Vector3();
   function step(t, dt) {
     change.fill(0);
-    let gx = -12 * Math.sin(deck.rotation.z),
-      gz = 12 * Math.sin(deck.rotation.x);
+    let gx = -48 * settings.response * Math.sin(deck.rotation.z),
+      gz = 35 * settings.response * Math.sin(deck.rotation.x);
     for (let j = 0; j < H; j++)
       for (let x = 0; x < W; x++) {
         let i = j * W + x;
@@ -80,11 +127,24 @@ export function deckWash(deck) {
             4.4 * Math.sin(0.0682 * (X + 0.16 * Z) - 0.947 * t) +
             2.4 * Math.sin(0.119 * (0.72 * X - 0.63 * Z) - 1.219 * t);
           const over = Math.max(0, crest - rail.y + 0.6);
-          if (over > 0) {
-            change[i] += dt * over * 1.55;
-            u[x ? i - 1 : i] = -side * Math.min(9, over * 2 + 3);
+          const exit = 2 * j + (side > 0 ? 1 : 0),
+            speed = Math.max(0, side * u[x ? i - 1 : i]);
+          const rate = (speed + Math.max(0, side * gx) * 0.45 + 1.1) * depth[i];
+          const loss = Math.min(depth[i] * 0.4, (dt * rate) / dx);
+          change[i] -= loss;
+          discharged += loss * dx * dz;
+          drain[exit] = T.MathUtils.damp(
+            drain[exit],
+            Math.min(1, rate * 0.42),
+            9,
+            dt,
+          );
+          if (over > 0 && settings.waves > 0) {
+            change[i] += dt * over * 1.8 * settings.waves;
+            if (side * gx < 2)
+              u[x ? i - 1 : i] = -side * Math.min(15, over * 3 + 4);
             foam[i] = 1;
-          } else change[i] -= depth[i] * dt * 2.3;
+          }
         }
       }
     for (let i = 0; i < N; i++) {
@@ -94,27 +154,33 @@ export function deckWash(deck) {
       );
       depth[i] = Math.min(
         1.65,
-        Math.max(0, depth[i] + change[i]) * (1 - 0.18 * dt),
+        Math.max(0, depth[i] + change[i]) * (1 - 0.045 * dt),
       );
     }
   }
   const focus = new T.Vector3(0, 0, 0);
   let hold = 0;
   return {
+    settings,
+    get discharged() {
+      return discharged;
+    },
     focus,
     depth,
     reset() {
       hold = 0;
+      discharged = 0;
+      drain.fill(0);
       for (const a of [depth, u, v, foam]) a.fill(0);
     },
     update(t, dt) {
       time.value = t;
+      hold -= dt;
       while (dt > 0) {
-        let h = Math.min(0.025, dt);
+        let h = Math.min(0.018, dt);
         step(t - dt, h);
         dt -= h;
       }
-      hold -= dt;
       if (hold <= 0) {
         let best = 0,
           index = 0;
@@ -134,6 +200,7 @@ export function deckWash(deck) {
           hold = 6;
         }
       }
+      spill(t);
       grid.attributes.water.needsUpdate =
         grid.attributes.froth.needsUpdate = true;
     },

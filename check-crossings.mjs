@@ -19,7 +19,14 @@ for (let id = 0; id < 3; id++) {
           (b) => b.id === 10 * c.route[c.step] + c.route[c.step + 1],
         );
         if (crane && c.d > 0) {
-          assert(crane.docked);
+          if (!crane.docked) {
+            assert(c.aboard);
+            assert(
+              c.mesh.position.distanceTo(
+                crane.rig.localToWorld(new crane.mid.constructor(0, 1.27, 0)),
+              ) < 0.1,
+            );
+          }
           crossed.add(crane);
         }
       }
@@ -50,6 +57,7 @@ for (let id = 0; id < 3; id++) {
   }
   if (id === 1) {
     assert(travel > 5);
+    assert(w.level.wash.discharged > 0);
     assert(wet, "wave reaches deck centre");
   }
   if (id === 2) {

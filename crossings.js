@@ -194,7 +194,7 @@ export function crossing(type) {
     }
     shade.instanceMatrix.needsUpdate = true;
     if (home === 5 && (wait += dt) > 2) reset();
-    return `${level.title}   ·   ${impacts} HITS   ·   ${home}/5 HOME`;
+    return `${level.title}   ·   ${home}/5 HOME   ·   [ ] ROLL FLOW ${level.wash.settings.response.toFixed(2)}×   ·   − + SURGE ${level.wash.settings.waves.toFixed(2)}×`;
   }
   function view(camera, mode) {
     let c = cars.find((c) => c.s < L) || cars[0],
