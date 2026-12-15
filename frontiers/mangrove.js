@@ -287,7 +287,7 @@ export function grove(scene) {
     g.computeBoundingSphere();
     g.boundingSphere.radius += 24;
   }
-  function plant(x, z, size = 1, side = 1, snake = false) {
+  function plant(x, z, size = 1, side = 1, snake = false, y = 0) {
     const [w, l, fw, fl] = variants[Math.floor(random() * variants.length)],
       group = new T.LOD();
     group.addLevel(
@@ -300,7 +300,7 @@ export function grove(scene) {
       0.08,
     );
     group.addLevel(new T.Group(), 226);
-    group.position.set(x, 0, z);
+    group.position.set(x, y, z);
     group.rotation.y = (side > 0 ? PI : 0) + (random() - 0.5) * 1.34;
     const width = snake ? 1 : 0.48 + random() * 0.62;
     group.scale.set(

@@ -98,11 +98,13 @@ export function blackwater(e) {
         v: 0,
       });
     for (let j = 0; j < 5; j++) {
-      const home = point(path(j - 2, s + 17), 0, s + 17);
+      const z = s + random() * 47 - 6,
+        home = point(path(j - 2, z) + random() * 11 - 5.5, 0, z);
       beasts.push({
         home,
         p: home.clone(),
         draw: spawn(),
+        facing: (random() - 0.5) * 2.7,
         yaw: 0,
         cd: 0,
         active: false,
@@ -124,7 +126,7 @@ export function blackwater(e) {
       for (const b of beasts) {
         b.p.copy(b.home);
         b.active = false;
-        b.yaw = 0;
+        b.yaw = b.facing;
         b.lift = b.rest;
         b.cd = b.jaw = 0;
       }

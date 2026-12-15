@@ -21,7 +21,7 @@ export function finishGround(material, id) {
  float patches=soft(q*.33)+.47*soft(q*2.)+.28*soft(q*6.);
  diffuseColor.rgb*=.52+.48*patches+.15*grain2(floor(q*36.));
  ${id === 27 ? "diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.68,.59),smoothstep(1.,1.35,patches)*.55);" : ""}
- ${id === 25 || id === 20 ? "vec2 grout=abs(fract(q*vec2(.34,.61)+.02*patches)-.5);diffuseColor.rgb*=1.-.32*smoothstep(.481,.499,max(grout.x,grout.y));" : ""}`,
+ ${id === 25 ? "vec2 grout=abs(fract(q*vec2(.34,.61)+.02*patches)-.5);diffuseColor.rgb*=1.-.32*smoothstep(.481,.499,max(grout.x,grout.y));" : ""}`,
       );
   };
 }
@@ -86,9 +86,20 @@ export function scatter(e, height) {
       for (let n = 0; n < 20; n++) {
         const x = center(s) + (j % 2 ? 1 : -1) * (23 + random() * 31),
           z = s + random() * 52;
-        box(0x97836a, x, 0.47, -z, 3, 2, 4, 0.3, n, 0.1);
+        box(0x97836a, x, height(x, z) + 0.47, -z, 3, 2, 4, 0.3, n, 0.1);
         for (let k = 0; k < 3; k++)
-          part("leaf", 0x547033, x, 1.65, -z, 1, 2.1, 0.36, 0.77, k * 2);
+          part(
+            "leaf",
+            0x547033,
+            x,
+            height(x, z) + 1.65,
+            -z,
+            1,
+            2.1,
+            0.36,
+            0.77,
+            k * 2,
+          );
       }
   }
   if (id === 27) {

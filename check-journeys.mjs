@@ -31,7 +31,6 @@ for (const id of process.argv.length > 2
     17: ["farmhouse", "merge"],
     18: ["capsize"],
     19: ["lure"],
-    20: ["awaken"],
     23: ["assemble"],
     24: ["signal"],
     26: ["howl"],

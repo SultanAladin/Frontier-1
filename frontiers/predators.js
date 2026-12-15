@@ -342,13 +342,14 @@ export function hunt(e) {
     if (i % 2 === 0) {
       const pack = { s, members: [], target: null };
       for (let j = 0; j < 6; j++) {
-        const x = e.path(j % 2 ? 1 : -1, s) + 4 * sin(j);
+        const z = s + random() * 15 + Math.floor(j / 2) * 17,
+          x = e.path(j % 2 ? 1 : -1, z) + random() * 17 - 8.5;
         pack.members.push(
           animal(
-            point(x, terrain(x, s), s + 9 * j),
+            point(x, terrain(x, z), z),
             "wolf",
             j === 0 ? 1.55 : 1.21,
-            j % 2 ? -1.52 : 1.52,
+            (j % 2 ? -1.52 : 1.52) + random() - 0.5,
           ),
         );
       }
@@ -524,8 +525,14 @@ export function badlands(e) {
       e.glow(0xffb04d, x, y + 7.42, -z, 0.8, 0.5, 0.42);
     }
     for (let j = 0; j < 5; j++) {
-      const x = path(j - 2, s),
-        b = animal(point(x, terrain(x, s), s), "scorpion", j % 2 ? 0.63 : 1.74);
+      const z = s + random() * 48 - 24,
+        x = path(j - 2, z) + random() * 10 - 5,
+        b = animal(
+          point(x, terrain(x, z), z),
+          "scorpion",
+          j % 2 ? 0.63 : 1.74,
+          random() * PI * 2,
+        );
       bugs.push(b);
       if (j === 2) watch(b.p, 13);
     }

@@ -4,7 +4,7 @@ import { kit } from "../expedition.js";
 import { vehicle, rotateFans } from "../vehicle.js";
 import { blackwater, abyss, kraken } from "./water.js";
 import { alley, landfill } from "./wreckage.js";
-import { titans, colosseum } from "./stone.js";
+import { ruins, colosseum } from "./stone.js";
 import { nursery, aviary } from "./botanic.js";
 import { hunt, badlands } from "./predators.js";
 const V = T.Vector3,
@@ -15,7 +15,7 @@ export const catalog = {
   17: ["Tornado Alley", alley, 0x78848a, 0x554d33, 0x98914d],
   18: ["The Kraken", kraken, 0x9bbac7, 0x153f51, 0x1d5060],
   19: ["The Abyss", abyss, 0x021020, 0x142539, 0x213346],
-  20: ["Ruins of the Titans", titans, 0xeadbb3, 0x9e7548, 0xb9a871],
+  20: ["Ruins", ruins, 0xa9bea0, 0x384428, 0x928355],
   23: ["The Landfill", landfill, 0xb09b83, 0x514a40, 0x876345],
   24: ["The Nursery", nursery, 0x786388, 0x391f4c, 0x39434a],
   25: ["The Colosseum", colosseum, 0xf8d5a2, 0xb0794b, 0xe4b477],

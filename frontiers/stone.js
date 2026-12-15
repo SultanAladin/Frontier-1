@@ -1,3 +1,4 @@
+import { grove } from "./mangrove.js";
 import {
   V,
   point,
@@ -60,197 +61,120 @@ function arch(e, x, y, z, w, h) {
     );
   }
 }
-export function titans(e) {
-  const { center, path, box, part, pose, limb, glow, watch, nearest, hit } = e,
-    terrain = (x, s) =>
-      0.63 * sin(0.056 * s) + sm(abs(x - center(s)), 56, 98) * 24;
-  forest(e, terrain, "jungle", 450);
-  let fallen;
-  const statues = [];
-  for (let i = 0; i < 100; i++) {
-    const s = i * 11,
-      x = center(s);
-    for (let d of [-1, 1]) {
-      const X = x + d * 56;
-      column(e, X, 0, -s, 19, 2.8);
-      box(shade, X, 20, -s, 9, 2, 13);
-      box(stone, X, 22, -s, 7, 2, 13);
-      for (let j = 0; j < 5; j++)
+export function ruins(e) {
+  const { center, path, box, part, watch, scene, rock, limb } = e,
+    trees = grove(scene);
+  const terrain = (x, s) =>
+    2.3 * sin(s * 0.031) +
+    1.3 * cos(x * 0.089 + s * 0.038) +
+    0.32 * sin(x * 0.26 - s * 0.12) +
+    sm(abs(x - center(s)), 54, 105) * 27;
+  const moss = 0x526432;
+  function vines(x, y, z, n) {
+    for (let j = 0; j < n; j++) {
+      let a = new V(x + random() * 5 - 2.5, y, z),
+        len = 3 + random() * 9;
+      for (let k = 1; k <= len; k++) {
+        const b = a
+          .clone()
+          .add(new V(0.21 * sin(j + k), -0.76, 0.13 * cos(j - k)));
+        limb("rod", 0x354422, a, b, 0.11);
         part(
-          "rod",
-          0x46632c,
-          X + random() * 5,
-          18,
-          -s + j,
-          0.21,
-          random() * 16 + 2,
-          0.27,
-          0.11,
+          "leaf",
+          k % 2 ? 0x698935 : 0x365724,
+          b.x + 0.24 * cos(k * PI),
+          b.y,
+          b.z,
+          0.39,
+          0.86,
+          0.17,
+          0.23,
+          j,
+          0.91 * cos(k * PI),
         );
+        a = b;
+      }
     }
   }
-  for (const [i, s] of e.stations.entries()) {
-    const d = i % 2 ? 1 : -1,
-      x = center(s);
-    for (let j = -2; j <= 2; j++) arch(e, path(j, s + 14), 0, -s - 14, 15, 10);
-    for (let j = 0; j < 6; j++)
-      box(
-        j % 2 ? stone : shade,
-        x + 41 * d,
-        j * 0.66,
-        -s,
-        36 - j * 2,
-        1,
-        28 - j,
-      );
-    for (let f of [-1, 1]) {
-      for (let k = 0; k < 5; k++)
-        column(e, x + d * 41 + f * 10, 4, -s + 8 - k * 4, 27, 2);
-      box(shade, x + d * 41 + f * 10, 32, -s, 5, 3, 25);
+  for (let i = 0; i < 420; i++) {
+    const s = random() * 1160 - 35,
+      d = random() < 0.5 ? -1 : 1,
+      x = center(s) + d * (53 + random() * 50);
+    trees.plant(x, -s, 0.65 + random() * 0.94, d, false, terrain(x, s));
+  }
+  // Successive courts are separated by stretches of open forest.
+  for (const [i, s] of [43, 156, 294, 427, 613, 728, 898, 1010].entries()) {
+    const x = center(s),
+      y = terrain(x, s),
+      d = i % 2 ? 1 : -1;
+    watch(point(x, y + 5, s), 26);
+    if (i % 3 === 0) {
+      for (let j = -2; j <= 2; j++) {
+        const X = path(j, s);
+        arch(e, X, terrain(X, s) - 2, -s, 15, 13 + 3 * cos(j));
+        vines(X, terrain(X, s) + 16 + 3 * cos(j), -s + 2, 5);
+      }
+    } else if (i % 3 === 1) {
+      for (let j = -4; j <= 4; j++) {
+        const z = s + j * 7;
+        for (const side of [-1, 1]) {
+          const X = center(z) + side * 8,
+            h = random() < 0.29 ? 3 + random() * 5 : 15;
+          column(e, X, terrain(X, z) - 1, -z, h, 2.2);
+          if (h === 15) {
+            box(stone, X, terrain(X, z) + 14, -z, 4, 2, 7);
+            vines(X, terrain(X, z) + 15, -z, 3);
+          }
+        }
+      }
+    } else {
+      for (let j = -4; j <= 4; j++) {
+        const X = x + j * 14;
+        arch(e, X, y - 3, -s, 14, 20);
+        box(moss, X, y + 24, -s, 14, 1.5, 5);
+        vines(X, y + 24, -s + 2.5, 6);
+      }
     }
-    box(stone, x + d * 41, 35, -s, 27, 4, 27);
-    for (let n = 0; n < 6; n++)
-      box(stone, x + d * 41, 37 + n, -s, 25 - n * 4, 1.1, 23);
-    const p = point(x + d * 36, 4, s);
-    statues.push({ p, origin: p.clone(), s, d, f: 0, age: 0 });
-    watch(p.clone().add(new V(-d * 5, 12, 0)), 30);
-    for (let j = 0; j < 11; j++) {
-      const S = s + j * 4 - 20,
-        X = path(-2 * d, S);
-      box(shade, X, 9, -S, 16, 2, 4.6);
-      for (let side of [-1, 1]) box(stone, X + side * 7, 4, -S, 1.6, 9, 4.6);
-      glow(0xffba4c, X, 7.8, -S, 1, 0.25, 0.36);
+    const X = x + d * 70;
+    watch(point(X, y + 10, s), 44);
+    for (let k = 0; k < 10; k++) {
+      const w = 49 - k * 3.6;
+      box(k % 3 ? 0x88795b : shade, X, y + 2.8 * k, -s, w, 3, w);
+      box(moss, X, y + 2.8 * k + 1.5, -s, w + 0.3, 0.38, w + 0.3);
+      for (let j = -2; j <= 2; j++)
+        box(
+          stone,
+          X - d * (w / 2 + 0.5),
+          y + k * 2.8,
+          -s + (j * w) / 5,
+          1.3,
+          2.35,
+          w / 5 - 0.15,
+        );
+    }
+    arch(e, X, y + 27, -s + 6, 10, 8);
+    vines(X, y + 40, -s + 8, 6);
+    for (let j = 0; j < 34; j++) {
+      const z = s + random() * 80 - 40,
+        u = center(z) - d * (49 + random() * 14);
+      rock(
+        0x736d51,
+        u,
+        terrain(u, z),
+        -z,
+        4 + random() * 5,
+        2 + random() * 6,
+        6,
+        0.22,
+        j,
+      );
     }
   }
   return {
     terrain,
-    close: true,
-    reset() {
-      fallen = 0;
-      for (const a of statues) {
-        a.age = 0;
-        a.f = 0;
-        a.p.copy(a.origin);
-      }
-    },
-    tick(t, dt) {
-      for (const a of statues) {
-        const { s, p, d } = a,
-          first = Math.max(...e.cars.map((c) => c.s));
-        if (first > s - 18) {
-          if (!a.age) e.event("awaken");
-          a.age += dt;
-        }
-        const f = (a.f = sm(a.age, 0.36, 3.46)),
-          step = sm(a.age, 2, 5);
-        p.x = a.origin.x - d * step * 14;
-        p.y = 4 - step * 3.6 + sin(PI * step) * 0.55;
-        pose(p);
-        const base = 0x837965;
-        for (let side of [-1, 1]) {
-          const foot = new V(
-              side * 3,
-              side === d ? 2 * sin(step * PI) : 0,
-              side * 3 * step,
-            ),
-            knee = new V(side * 3, 5.5, 1.6 + foot.z * 0.7);
-          limb("box", shade, foot, knee, 3.75);
-          limb("box", stone, knee, new V(side * 2.5, 11, 0), 4.43);
-          box(shade, foot.x, foot.y, foot.z + 0.8, 4.9, 2, 6.8);
-          box(gold, ...knee, 4.6, 1, 4.7);
-        }
-        box(base, 0, 14.5, 0, 10, 9, 6);
-        for (let d of [-1, 1]) {
-          box(shade, d * 2.35, 23.8, 4.06, 4.12, 0.72, 1, 0, 0, d * 0.15);
-          for (let j = 0; j < 5; j++)
-            box(
-              gold,
-              d * (2 + j * 0.68),
-              16 + j * 0.48,
-              3.46,
-              0.56,
-              1.12,
-              0.29,
-              0,
-              0,
-              d * 0.53,
-            );
-          box(stone, d * 3.63, 22, 0.4, 1.2, 7, 6.37);
-          box(gold, d * 3.63, 20, 3.4, 1.2, 0.55, 0.61);
-        }
-        for (let n = -3; n <= 3; n++)
-          box(stone, n * 0.87, 20, 3.8, 0.68, 3.6 - 0.48 * abs(n), 1.2);
-        for (let k = 0; k < 4; k++)
-          box(stone, 0, 12 + 1.8 * k, 2.4, 9 + k, 1.56, 2);
-        box(shade, 0, 22, 0, 7, 7, 6);
-        box(stone, 0, 22, 2.7, 5.7, 6, 2);
-        box(0x6b6351, 0, 22.3, 4, 1.3, 2.7, 1);
-        box(gold, 0, 25.6, 0, 9, 1, 7);
-        for (let side of [-1, 1]) {
-          if (f > 0.04) glow(0x86ffff, side * 1.58, 23, 3.87, 1.6, 0.48, 0.51);
-          const shoulder = new V(side * 6.3, 17, 0),
-            elbow = new V(side * 9, 11, 1.5),
-            hand = new V(side * 10, 4, 3);
-          if (side === -d) {
-            elbow.set(-d * (12 + 2 * f), 6 + 11 * f, 1);
-            hand.set(-d * (24 - 5 * f), -2 + 18 * f, 6 * f);
-          }
-          limb("box", shade, shoulder, elbow, 4.3);
-          limb("box", stone, elbow, hand, 4.5, 5.6);
-          box(base, ...shoulder, 5, 5, 6);
-          box(gold, ...elbow, 4.85, 2, 5.7);
-          box(shade, ...hand, 5, 4.3, 6);
-          for (let k = -2; k <= 2; k++)
-            box(stone, hand.x, hand.y - 1.76, hand.z + k, 5.3, 2.1, 0.82);
-          if (side === -d) {
-            const q = hand.clone().add(p);
-            const c = nearest(q, 6);
-            if (a.age > 0 && c && hit(c, 1.14, "arm")) fallen++;
-            if (!f)
-              for (let j = 0; j < 9; j++)
-                box(
-                  stone,
-                  hand.x - d * (j + 1),
-                  -3.6 + j * 0.19,
-                  0,
-                  1.1,
-                  1,
-                  6.5,
-                );
-          }
-        }
-        pose();
-        const gate = path(0, s + 14),
-          u = sm(sin(1.6 * t + s), -0.2, 0.6);
-        box(shade, gate, 5 + 10 * u, -s - 14, 13, 10, 2);
-        for (let d of [-1, 1])
-          box(gold, gate + d * 4, 5 + 10 * u, -s - 12.8, 0.44, 9, 0.42);
-        for (let n = 0; n < 12; n++) {
-          const fall = sm(a.age, 2 + n * 0.23, 3 + n * 0.23);
-          box(
-            stone,
-            path(-2 * d, s + n * 2),
-            1 + n * 0.46 - fall * 12,
-            -s - 2 * n,
-            12,
-            1,
-            2.1,
-            fall * 0.8,
-          );
-        }
-      }
-      return `${statues.filter((a) => a.f > 0.1).length} AWAKENED · ${fallen} SWEEPS`;
-    },
-    drive(c, t) {
-      for (const a of statues) {
-        let ds = c.s - a.s;
-        if (ds > 1 && ds < 10 && c.lane === 0 && sin(t * 1.6 + a.s) < 0.26)
-          c.drag = 0;
-        if (c.lane === -2 * a.d && ds > 0 && ds < 24)
-          c.rise =
-            (1 + ds * 0.23) * (1 - sm(a.age, 2 + ds * 0.115, 3 + ds * 0.115));
-        if (abs(ds) < 5 && abs(c.p.x - a.p.x + a.d * 24) < 6) c.rise = 6 * a.f;
-      }
+    tick(t) {
+      trees.clock.value = t;
+      return "JUNGLE RUINS";
     },
   };
 }
