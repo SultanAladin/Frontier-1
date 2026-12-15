@@ -1,3 +1,4 @@
+import { stepLeg, valley } from "./paleo.js";
 import * as T from "three";
 import {
   V,
@@ -20,8 +21,8 @@ const species = {
 };
 // A skin section is a tapered, elliptical loft along a moving centreline.
 function skin(scene, tint) {
-  const rings = 24,
-    sides = 12,
+  const rings = 48,
+    sides = 20,
     g = new T.BufferGeometry(),
     verts = new T.BufferAttribute(new Float32Array(rings * sides * 3), 3),
     index = [],
@@ -33,7 +34,7 @@ function skin(scene, tint) {
       if (j) index.push(a - sides, b - sides, b, b, a, a - sides);
       const y = sin((2 * PI * k) / sides),
         color = new T.Color(
-          tint[y < -0.44 ? 2 : y > 0.85 || (j % 4 === 1 && y > 0.1) ? 1 : 0],
+          tint[y < -0.44 ? 2 : y > 0.85 || (j % 7 < 2 && y > 0.1) ? 1 : 0],
         );
       rgb.push(...color.multiplyScalar(0.92 + random() * 0.13).toArray());
     }
@@ -48,6 +49,28 @@ function skin(scene, tint) {
       side: T.DoubleSide,
     }),
   );
+  // UVs follow the spine so the hide grain stays fixed as the neck bends.
+  const uv = [];
+  for (let j = 0; j < rings; j++)
+    for (let k = 0; k < sides; k++) uv.push(j / (rings - 1), k / sides);
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  mesh.material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "varying vec2 hideUV;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nhideUV=uv;",
+      );
+    shader.fragmentShader =
+      "varying vec2 hideUV;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+      vec2 scaleUV=hideUV*vec2(228.,94.);scaleUV.x+=.5*mod(floor(scaleUV.y),2.);
+      float grain=fract(sin(dot(floor(scaleUV),vec2(43.2,91.7)))*7142.);
+      diffuseColor.rgb*=.94+.14*grain-.15*smoothstep(.34,.63,length(fract(scaleUV)-.5));`,
+      );
+  };
   mesh.frustumCulled = false;
   scene.add(mesh);
   return (p, yaw, size, points) => {
@@ -199,6 +222,7 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
     }
     if (i % 9 === 0) part("tip", 0xfa6837, x, y + size, z, 0.53, 1.4, 0.53);
   }
+  valley({ part, limb, route, height, hunt });
   const trees = Array.from({ length: 82 }, (_, i) => {
     const z = i < 6 ? -145 + random() * 5 : 15 - random() * 345,
       x = i < 6 ? (i - 3) * 14 : random() * 96 - 48;
@@ -287,17 +311,21 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
       rap = type === "raptor",
       biped = rex || rap || a.small;
     const stride = sin(phase),
-      bob = Math.abs(stride) * h * 0.046,
+      bob = -cos(phase * 2 - 0.61) * h * (biped ? 0.042 : 0.018),
       Y = (croc ? 0.46 : biped ? 1.05 : 0.88) * h + bob,
-      tail = sin(t * 1.53 + a.age) * l * 0.18;
+      tail =
+        (sin(phase - 0.95) * 0.105 +
+          sin(t * 0.76 + a.age) * 0.05 +
+          a.turn * 0.21) *
+        l;
     pose(p, yaw, size);
     let headY =
         Y +
         (sau ? 7.9 : tri ? -0.38 : croc ? 0 : rex ? 1.46 : 1) +
         0.25 * sin(t * 1.4 + a.age),
       headZ = l * (sau ? 1.18 : tri ? 0.72 : croc ? 0.83 : 0.8),
-      headX = sin(t * 0.97 + a.age) * w * 0.24;
-    const dip = sin(PI * a.snap) ** 2;
+      headX = (sin(phase - 0.43) * 0.062 + a.turn * 0.17) * w;
+    const dip = smooth(a.snap, 0, 0.42) * (1 - smooth(a.snap, 0.54, 0.94));
     if (rex && a.target) {
       const dx = a.target.p.x - p.x,
         dz = a.target.p.z - p.z;
@@ -369,7 +397,7 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
       }
     } else {
       a.skin(p, yaw, size, [
-        [tail, Y * 0.55, -l * (sau ? 1.72 : 1.43), 0.035, 0.03],
+        [tail, Y * 0.55, -l * (sau ? 1.72 : rex ? 1.85 : 1.43), 0.035, 0.03],
         [tail * 0.55, Y * 0.78, -l * 0.88, w * 0.14, h * 0.12],
         [0, Y, -l * 0.43, w * 0.33, h * 0.31],
         [0, Y, -l * 0.15, w * 0.5, h * 0.5],
@@ -394,7 +422,10 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
       const hw = croc ? 1.8 : tri ? 2.67 : rex ? 2.17 : sau ? 1.39 : 1.05,
         hh = hw * (croc ? 0.42 : 0.79),
         length = hw * (croc ? 2.28 : 1.51),
-        bite = 0.08 + Math.max(0, sin((a.snap - 0.23) * PI * 1.3)) * 0.61;
+        bite =
+          0.045 +
+          0.035 * (1 + sin(t * 2.5)) +
+          0.67 * smooth(a.snap, 0.35, 0.59) * (1 - smooth(a.snap, 0.76, 1));
       part("ball", base, ...A, hw, hh, length);
       part(
         "ball",
@@ -406,17 +437,60 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
         hh * 0.58,
         length * 0.71,
       );
+      // All mandible details rotate about the same joint behind the cheek.
+      const jaw = (x, y, z) =>
+        new V(
+          headX + x,
+          headY - 0.24 * hh + y * cos(bite) - z * sin(bite),
+          headZ - length * 0.14 + y * sin(bite) + z * cos(bite),
+        );
       part(
         "ball",
         pale,
-        headX,
-        headY - hh * 0.31 - bite * 0.45,
-        headZ + length * 0.26,
-        hw * 0.74,
-        hh * 0.35,
-        length * 0.98,
+        ...jaw(0, -hh * 0.14, length * 0.41),
+        hw * 0.76,
+        hh * 0.33,
+        length * 0.96,
         bite,
       );
+      if (rex) {
+        part(
+          "ball",
+          0x672e2a,
+          ...jaw(0, -0.02, length * 0.43),
+          hw * 0.64,
+          0.18,
+          length * 0.81,
+          bite,
+        );
+        for (const side of [-1, 1]) {
+          part(
+            "ball",
+            dark,
+            headX + side * hw * 0.38,
+            headY + hh * 0.31,
+            headZ + 0.38,
+            0.56,
+            0.38,
+            1.42,
+            0.17,
+          );
+          for (let k = 0; k < 9; k++)
+            part(
+              "tip",
+              0xf3e6c4,
+              ...jaw(
+                side * hw * (0.31 - k * 0.009),
+                0.06,
+                length * (0.33 + k * 0.053),
+              ),
+              0.108,
+              0.24,
+              0.11,
+              bite,
+            );
+        }
+      }
       if (tri) {
         part(
           "ball",
@@ -529,7 +603,11 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
           0.12 * hw,
         );
         if (biped) {
-          const elbow = new V(s * w * 0.46, Y - h * 0.18, l * 0.374),
+          const elbow = new V(
+              s * w * 0.46,
+              Y - h * 0.18 + stride * s * 0.14,
+              l * 0.374 + stride * s * 0.17,
+            ),
             wrist = elbow.clone().add(new V(s * 0.07, h * 0.056, l * 0.139));
           limb(
             "rod",
@@ -567,19 +645,13 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
     }
     for (const s of [-1, 1])
       for (const front of biped ? [0] : [-1, 1]) {
-        const f = phase + (s < 0 ? PI : 0) + (front > 0 ? PI * 0.67 : 0),
-          x = s * w * 0.33,
-          z = l * (front ? front * 0.265 : -0.15),
-          step = cos(f) * h * 0.34,
-          foot = new V(
-            x * (croc ? 1.81 : 1),
-            0.14 + Math.max(0, sin(f)) * h * 0.23,
-            z + step,
-          ),
-          hip = new V(x, Y, z),
-          knee = hip.clone().lerp(foot, 0.5);
-        knee.z += (front > 0 ? -0.11 : 0.34) * h;
-        knee.x *= croc ? 1.93 : 1.06;
+        const {
+          toe: foot,
+          hip,
+          knee,
+          heel,
+          lift,
+        } = stepLeg(a, s, front, w, h, l, Y, height);
         const r = w * (biped ? 0.31 : 0.245);
         limb("rod", base, hip, knee, r);
         part("ball", base, ...knee, r, r, r);
@@ -595,13 +667,27 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
             -Math.atan2(knee.z - hip.z, hip.y - knee.y),
           );
         }
-        if (biped && !a.small) {
-          const heel = knee.clone().lerp(foot, 0.65);
-          heel.z -= h * 0.19;
-          limb("rod", base, knee, heel, r * 0.76);
-          part("ball", base, ...heel, r * 0.81, r * 0.81, r * 0.85);
-          limb("rod", dark, heel, foot, r * 0.52);
-        } else limb("rod", dark, knee, foot, r * 0.71);
+        if (biped) {
+          limb("rod", base, knee, heel, r * 0.73);
+          part("ball", base, ...heel, r * 0.79, r * 0.8, r * 0.82);
+          limb("rod", dark, heel, foot, r * 0.54);
+        } else limb("rod", dark, knee, foot, r * 0.78);
+        if (rex)
+          for (let n = -1; n <= 1; n++) {
+            const end = foot
+              .clone()
+              .add(
+                new V(n * 0.42, -0.09 + lift * 0.23, 1.19 - Math.abs(n) * 0.23),
+              );
+            limb("rod", dark, foot, end, 0.3);
+            limb(
+              "tip",
+              0x30261f,
+              end,
+              end.clone().add(new V(0.09 * n, -0.08, 0.34)),
+              0.22,
+            );
+          }
         part(
           "ball",
           dark,
@@ -612,7 +698,7 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
           r * 0.67,
           r * 1.62,
         );
-        if (!a.small)
+        if (!a.small && !rex)
           for (let k = -1; k <= 1; k++)
             part(
               "tip",
@@ -640,9 +726,12 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
     for (let a of fauna) {
       a.p.copy(a.origin);
       a.yaw = a.heading;
+      a.feet = {};
+      a.turn = 0;
       a.phase = a.age;
       a.cool = a.snap = a.scared = 0;
       a.target = null;
+      a.watch = a.heading;
       a.velocity = 0;
       a.connected = false;
       a.flee = null;
@@ -730,12 +819,19 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
             }
       }
       if (Math.abs(p.x) > 59) heading = Math.atan2(-p.x, origin.z - p.z);
-      a.yaw += clamp(
+      const turn = clamp(
         Math.atan2(sin(heading - a.yaw), cos(heading - a.yaw)),
         -dt * (rex ? 2.65 : 1.72),
         dt * (rex ? 2.65 : 1.72),
       );
-      a.phase += (dt * speed * (a.small ? 1.94 : 1.16)) / a.size;
+      a.turn = T.MathUtils.damp(a.turn, dt ? turn / dt : 0, 4, dt);
+      a.yaw += turn;
+      a.watch += (a.yaw - a.watch) * (1 - Math.exp(-dt * 2.1));
+      const h = species[type][4];
+      a.stride = h * (rex ? 1.87 : a.small ? 1.57 : 1.06);
+      a.phase +=
+        (2 * PI * ((speed * dt) / a.size + Math.abs(turn) * h * 0.46)) /
+        a.stride;
       p.x += sin(a.yaw) * speed * dt;
       p.z += cos(a.yaw) * speed * dt;
       // Local separation keeps smaller grazers from crossing through larger animals.
@@ -857,17 +953,28 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
           x += c.p.x > a.p.x ? 8 : -8;
           speed = 9;
         }
+      // Keep each racer in the open gorge while passing the rock fins.
+      for (const s of hunt ? [55, 119, 214, 284] : [74, 134, 235, 278])
+        if (Math.abs(c.s - s) < 23) {
+          const middle = route(0, s);
+          x =
+            c.lane === 0
+              ? middle
+              : middle + Math.sign(c.lane) * Math.max(18, Math.abs(x - middle));
+        }
       return { x, speed };
     },
     focus(i) {
       const a = (hunt ? predators : prey)[i % (hunt ? predators.length : 19)],
         s = a.type === "sauropod" ? 34 : a.type === "raptor" ? 10 : 20;
       const target = a.p.clone().add(new V(0, s * 0.22, 0)),
-        offset = new V(s * 0.92, s * 0.23, s * 0.51).applyAxisAngle(
-          new V(0, 1, 0),
-          a.yaw,
-        );
-      if (Math.abs(target.x + offset.x) > 49) offset.x = -offset.x;
+        offset = new V(
+          s * (hunt ? 0.92 : -0.92),
+          s * 0.23,
+          s * 0.51,
+        ).applyAxisAngle(new V(0, 1, 0), a.watch);
+      offset.x = clamp(target.x + offset.x, -51, 51) - target.x;
+      offset.y += Math.max(0, s - offset.length()) * 0.8;
       return [target, offset];
     },
   };
