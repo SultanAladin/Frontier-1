@@ -287,6 +287,89 @@ export function nursery(e) {
     },
   };
 }
+// A curved, cupped blade shared by the petals and the foliage.
+function conservatory(e, terrain) {
+  const g = new T.PlaneGeometry(1, 1, 10, 16),
+    p = g.attributes.position,
+    colors = [];
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) * 2,
+      v = p.getY(i) + 0.5;
+    p.setXYZ(
+      i,
+      u * (0.05 + 0.31 * sin(PI * v ** 1.45) ** 0.61),
+      0.22 * u * u * sin(PI * v) + 0.38 * v * v + 0.04 * sin(u * 6) * v,
+      v,
+    );
+    colors.push(0.52 + 0.48 * v, 0.32 + 0.68 * v, 0.28 + 0.72 * v);
+  }
+  g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  const blades = new T.InstancedMesh(
+      g,
+      new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide }),
+      9000,
+    ),
+    obj = new T.Object3D();
+  blades.count = 0;
+  function blade(q, a, h, r, c) {
+    obj.position.copy(q);
+    obj.rotation.set(h, a, 0, "YXZ");
+    obj.scale.setScalar(r);
+    obj.updateMatrix();
+    blades.setMatrixAt(blades.count, obj.matrix);
+    blades.setColorAt(blades.count++, new T.Color(c));
+  }
+  const flowers = [];
+  for (let i = 0; i < 330; i++) {
+    const s = random() * 1100,
+      side = random() < 0.5 ? 1 : -1,
+      x = e.center(s) + side * (i % 3 ? 49 + random() * 29 : 9 + random() * 23),
+      y = terrain(x, s),
+      r = 4 + random() * 6,
+      h = i % 3 ? 6 + r * 1.5 + random() * 10 : 4 + r * 0.56 + random() * 4;
+    const base = point(x, y - 0.6, s),
+      mid = point(x + 3 * side, y + h * 0.56, s + 2),
+      top = point(x - side * 3, y + h, s);
+    curve(e, "rod", 0x468535, [base, mid, top], 0.97, 0.51, 8);
+    flowers.push(top);
+    const palette = [
+      [0xff5783, 0xffbba3],
+      [0x9858ee, 0xf1adff],
+      [0xff9221, 0xffea67],
+      [0xe8edff, 0xffb8ca],
+    ][i % 4];
+    for (let k = 0; k < 5; k++)
+      blade(
+        mid.clone().lerp(base, k * 0.18),
+        k * 2.4 + i,
+        0.33 * sin(k + i),
+        r * 0.94,
+        0x56ab41,
+      );
+    for (let k = 0; k < 16; k++)
+      blade(
+        top,
+        i + (k * PI) / 4 + (k > 7 ? 0.38 : 0),
+        k > 7 ? -0.46 : 0.16 + 0.13 * cos(k),
+        r * (k > 7 ? 0.73 : 1),
+        palette[+(k > 7)],
+      );
+    e.ball(0xffad1e, ...top, r * 0.61, r * 0.41, r * 0.61);
+    for (let k = 0; k < 13; k++)
+      e.ball(
+        0xffdb51,
+        top.x + r * 0.23 * sin(k * 2.4),
+        top.y + r * 0.17,
+        top.z + r * 0.23 * cos(k * 2.4),
+        0.54,
+        0.65,
+        0.54,
+      );
+  }
+  e.scene.add(blades);
+  return flowers;
+}
 export function aviary(e) {
   const {
       scene,
@@ -302,7 +385,8 @@ export function aviary(e) {
       nearest,
     } = e,
     terrain = (x, s) => 0.74 * sin(0.12 * x + 0.05 * s);
-  forest(e, terrain, "jungle", 390);
+  const flowers = conservatory(e, terrain);
+  watch(flowers.find((q) => q.y > 19) || flowers[0], 17);
   const glass = new T.MeshPhysicalMaterial({
       color: 0x87cece,
       transparent: true,
@@ -357,10 +441,15 @@ export function aviary(e) {
       for (let side of [-1, 1])
         box(green, X + side * 5.64, 7, -s + 5, 0.22, 14, 0.35);
       const b = animal(
-        point(X, 3, s + 10),
+        point(X + random() * 8 - 4, 3, s + random() * 35 - 5),
         ["dragonfly", "mantis", "butterfly", "beetle", "moth"][(i + j + 2) % 5],
         1.24,
       );
+      if (b.type === "butterfly")
+        b.blooms = flowers
+          .slice()
+          .sort((a, c) => a.distanceTo(b.origin) - c.distanceTo(b.origin))
+          .slice(0, 4);
       bugs.push(b);
       if (!i) watch(b.p, 11);
     }
@@ -422,7 +511,14 @@ export function aviary(e) {
           moth = type === "moth";
         b.cool -= dt;
         let dest = origin.clone();
-        if (moth)
+        if (b.blooms) {
+          const q = t / 7 + b.phase,
+            n = Math.floor(q);
+          dest
+            .copy(b.blooms[n % 4])
+            .lerp(b.blooms[(n + 1) % 4], sm(q - n, 0.2, 0.9));
+          dest.y += 3 + 2 * sin(t * 2 + i);
+        } else if (moth)
           dest
             .copy(lights[Math.floor(i / 5) * 2])
             .add(new V(6 * sin(t), cos(t * 3), 6 * cos(t)));
@@ -563,7 +659,12 @@ export function aviary(e) {
             }
         }
         pose();
-        if (c && c.p.distanceTo(p) < (mantis ? 8 : 4) && b.cool <= 0) {
+        if (
+          type !== "butterfly" &&
+          c &&
+          c.p.distanceTo(p) < (mantis ? 8 : 4) &&
+          b.cool <= 0
+        ) {
           b.cool = 3;
           hit(c, 0.82, "intercept");
         }

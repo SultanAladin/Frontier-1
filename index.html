@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" /><title>
-  Frontier — Leviathan
+  Frontier — Level Select
 </title>
 <style>
   * {
@@ -203,37 +203,55 @@
       letter-spacing: 1px;
     }
   }
+
+body:not(.play){background:radial-gradient(ellipse at top right,#213a40,transparent 67%),#0a1217;overflow:auto}
+body:not(.play)>canvas,body:not(.play) #hud,body:not(.play) header,body:not(.play) footer{display:none}
+main{position:relative;inset:auto;margin:0 auto;width:min(94%,1240px);padding:4vh 1vw;max-height:none;overflow:visible}
+nav,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;letter-spacing:4px;font-size:12px;color:#bacacc}
+nav strong{color:#fff6df}h1{font-size:clamp(32px,5vw,62px);margin:3vh 0;transform:none}
+#levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:7px}
+#levels button{display:flex;align-items:center;gap:12px;text-align:left;clip-path:none;margin:0;padding:12px;background:#17262ddd;border:1px solid #31444b;color:#edf3ed;letter-spacing:.2px;font-size:14px;min-height:46px}
+#levels button:before{content:attr(data-id);font:12px monospace;color:#eca948}
+#levels button:after{content:'↗';margin-left:auto;color:#92aaa9}
+#levels button:is(:hover,:focus-visible){border-color:#ffb13d;background:#344039}
+#levels[aria-busy]{opacity:.55;pointer-events:none}
+.actions{grid-column:1/-1;margin-top:10px;flex-wrap:wrap;font-size:10px;letter-spacing:1px}
+#levels #start{background:#ffba54;color:#101c21;border:none}#levels #start:before,#levels #start:after{display:none}
+#desc:empty{display:none}
+@media(max-width:560px){nav{letter-spacing:1px}}
 </style>
-<div class="shade"></div>
-<header>
-  <span><b>◢◢◢</b> FRONTIER</span
-  ><small id="region">03 &nbsp; / &nbsp; DUST SEA</small>
-</header>
-<main>
-  <small>━━ &nbsp; SURVIVAL &nbsp; / &nbsp; 01:30</small>
-  <h1>LEVIATHAN</h1>
-  <p id="desc">
-    Three hunters beneath the sand.<br />Break the encirclement. Survive 90
-    seconds.
-  </p>
-  <div id="newWorlds" style="display:flex;flex-wrap:wrap;gap:0 5px"></div>
-  <button id="world14" style="background:#bfe9ff">WHITEOUT →</button>
-  <button id="world15" style="background:#ffb775">THE FOUNDRY →</button>
-  <button id="world21" style="background:#bce697">PANDORA · MIGRATION →</button>
-  <button id="world22" style="background:#edb49a">PANDORA · HUNTING GROUNDS →</button>
-  <button id="dday" style="background:#ded19d">D-DAY →</button>
-  <button id="steel">HIGH STEEL →</button
-  ><button id="storm" style="background: #a6c8de">TEMPEST →</button
-  ><button id="sugar" style="background: #ffabcf">SUGARFALL →</button>
-  <button id="eagles" style="background: #ffdd89">EAGLE PASS　 →</button>
-  <button id="city" style="background: #a8e1ed">SIEGE CITY　 →</button>
-  <button id="fall" style="background: #ff7955">EXTINCTION　 →</button>
-  <button id="herd" style="background: #ffb957">BISON STAMPEDE　 →</button>
-  <button id="dive">UNDERGROUND REEF　 →</button>
-  <button id="inspect">INSPECT LEVEL　 →</button>
-  <button id="nest">TARANTULA LAIR</button>
-  <button id="start" style="background: #fff3da">PLAY</button>
-</main>
+<header><span>FRONTIER</span><small id="region"></small></header>
+<main><nav><strong><b>◢◢◢</b> FRONTIER</strong><span>26 ENVIRONMENTS</span></nav>
+<h1>Select a level</h1><p id="desc" role="status"></p>
+<div id="levels">
+<button id="inspect" data-id="01">Leviathan</button>
+<button id="nest" data-id="03">Tarantula Lair</button>
+<button id="dive" data-id="05">Underground Reef</button>
+<button id="herd" data-id="06">Bison Stampede</button>
+<button id="fall" data-id="07">Extinction</button>
+<button id="city" data-id="08">Siege City</button>
+<button id="eagles" data-id="09">Eagle Pass</button>
+<button id="steel" data-id="10">High Steel</button>
+<button id="storm" data-id="11">Tempest</button>
+<button id="sugar" data-id="12">Sugarfall</button>
+<button id="dday" data-id="13">D-Day</button>
+<button id="world14" data-id="14">Whiteout</button>
+<button id="world15" data-id="15">The Foundry</button>
+<button id="world16" data-id="16">Blackwater</button>
+<button id="world17" data-id="17">Tornado Alley</button>
+<button id="world18" data-id="18">The Kraken</button>
+<button id="world19" data-id="19">The Abyss</button>
+<button id="world20" data-id="20">Ruins</button>
+<button id="world21" data-id="21">Pandora: Migration</button>
+<button id="world22" data-id="22">Pandora: Hunting Grounds</button>
+<button id="world23" data-id="23">The Landfill</button>
+<button id="world24" data-id="24">The Nursery</button>
+<button id="world25" data-id="25">The Colosseum</button>
+<button id="world26" data-id="26">The Hunt</button>
+<button id="world27" data-id="27">The Badlands</button>
+<button id="world28" data-id="28">The Aviary</button>
+<div class="actions"><span>SELECT TO INSPECT &nbsp; / &nbsp; ESC TO RETURN</span><button id="start">Play Leviathan · Survival</button></div></div></main>
+
 <div
   id="flash"
   style="
@@ -279,4 +297,4 @@
 </footer>
 <div id="hud"></div>
 <div id="alert"></div>
-<script type="module" src="/main.js"></script>
+<script type="module" src="/lobby.js"></script>
