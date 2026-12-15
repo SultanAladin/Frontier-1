@@ -366,6 +366,17 @@ const additions = [];
 );
 import { dday } from "./dday.js";
 import { expedition } from "./expedition.js";
+import { catalog, journey } from "./frontiers/journey.js";
+for (const [number, [title]] of Object.entries(catalog)) {
+  const button = document.createElement("button");
+  button.id = "world" + number;
+  button.textContent = title.toUpperCase() + " →";
+  button.style.background = ["#b1dbc8", "#ffd08c", "#9ecbda"][
+    Number(number) % 3
+  ];
+  ui("newWorlds").append(button);
+  button.onclick = () => enter(journey(Number(number)));
+}
 const worlds = new Map();
 for (const id of [14, 15, 21, 22])
   ui("world" + id).onclick = () => {
@@ -498,6 +509,7 @@ onkeydown = (e) => {
       if (e.code === "Space") frozen = !frozen;
       if (e.code !== "Escape") return;
       pass.audio?.(false);
+      pass.dispose?.();
       plains = false;
     }
   }

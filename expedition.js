@@ -9,7 +9,7 @@ export const V = T.Vector3,
 export const smooth = (x, a, b) => T.MathUtils.smoothstep(x, a, b);
 const up = new V(0, 1, 0);
 // Batched scenery and articulated parts, with a local frame for each animal.
-function kit(scene) {
+export function kit(scene) {
   const geo = {
     box: new T.BoxGeometry(),
     ball: new T.SphereGeometry(0.5, 10, 7),
