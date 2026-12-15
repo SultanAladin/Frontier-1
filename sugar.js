@@ -5,11 +5,11 @@ const V = T.Vector3,
   { sin, cos, PI, random } = Math,
   cream = 0xfff0db,
   rose = 0xee335e,
-  choc = 0x673348,
+  choc = 0x442334,
   toast = 0xbe6336,
   gold = 0xffc441,
-  green = 0x48be91;
-const palette = [0xf13e65, 0x33c9b7, 0xb176d2, 0xff8b48, 0x68bced],
+  green = 0x487456;
+const palette = [0x923149, 0x27635d, 0x603450, 0xab5435, 0x334565],
   pick = () => palette[Math.floor(random() * 5)];
 export function village({
   scene,
@@ -23,7 +23,7 @@ export function village({
   part,
   sphere,
 }) {
-  scene.fog = new T.FogExp2(0xffdfed, 0.0049);
+  scene.fog = new T.FogExp2(0xc28b8c, 0.0063);
   // Softbox reflections on the sugar glaze, without a second scene render.
   let pixels = new Uint8Array(256 * 128 * 4);
   for (let y = 0; y < 128; y++)
@@ -50,7 +50,149 @@ export function village({
   scene.environment = env;
   scene.environmentIntensity = 0.32;
   scene.children.filter((b) => b.isLight).forEach((b) => (b.intensity *= 0.74));
-  box(0xffbdad, 0, -1, 0, 800, 2, 800);
+  // A praline merchant district: hand-lettered fascias, patinated metal and amber lanterns.
+  scene.background = new T.Color(0x846485);
+  const dome = new T.Mesh(
+    new T.SphereGeometry(490, 48, 24),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader: `varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader: `varying vec3 ray;void main(){vec3 p=normalize(ray);float h=max(p.y,0.);float sun=length(p-normalize(vec3(-.43,.19,-1.)));vec3 c=mix(vec3(.96,.42,.23),vec3(.092,.065,.19),smoothstep(0.,.54,h));c+=vec3(1.,.57,.28)*exp(-sun*5.)+vec3(2.)*(1.-smoothstep(.054,.059,sun));gl_FragColor=vec4(c,1.);
+ #include <colorspace_fragment>
+ }`,
+    }),
+  );
+  scene.add(dome);
+  const bulbs = new T.InstancedMesh(
+    new T.SphereGeometry(1, 8, 6),
+    new T.MeshBasicMaterial({ color: 0xffdc89 }),
+    1800,
+  );
+  bulbs.count = 0;
+  scene.add(bulbs);
+  function bulb(x, y, z, r) {
+    bulbs.setMatrixAt(
+      bulbs.count++,
+      new T.Matrix4().makeScale(r, r * 1.4, r).setPosition(x, y, z),
+    );
+  }
+  function lamp(x, z) {
+    pipe(choc, x, 2.65, z, 0.11, 5.3, 0.11);
+    pipe(gold, x, 0.4, z, 0.36, 0.8, 0.36);
+    pipe(choc, x, 5.18, z, 0.42, 0.14, 0.42);
+    bulb(x, 5.74, z, 0.45);
+    tip(choc, x, 6.56, z, 0.68, 0.77, 0.68);
+    ball(gold, x, 7, z, 0.13, 0.19, 0.13);
+  }
+  const signs = [
+    "Maison Cacao",
+    "Praliné",
+    "Nougat & Co.",
+    "La Confiserie",
+    "Bonbon",
+    "Caramel",
+    "Le Macaron",
+    "Chocolaterie",
+  ];
+  const labels = [];
+  function shop(x, z, yaw, id) {
+    if (typeof document === "undefined") return;
+    let index = id % signs.length;
+    if (!labels[index]) {
+      let c = document.createElement("canvas");
+      c.width = 768;
+      c.height = 144;
+      let ctx = c.getContext("2d");
+      ctx.fillStyle = "#301b2a";
+      ctx.fillRect(0, 0, 768, 144);
+      ctx.strokeStyle = "#efb970";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(8, 8, 752, 128);
+      ctx.fillStyle = "#ffde9e";
+      ctx.font = "italic bold 77px Georgia";
+      ctx.textAlign = "center";
+      ctx.fillText(signs[index], 384, 96);
+      let map = new T.CanvasTexture(c);
+      map.colorSpace = T.SRGBColorSpace;
+      labels[index] = new T.MeshBasicMaterial({ map });
+    }
+    let m = new T.Mesh(new T.PlaneGeometry(9, 1.68), labels[index]);
+    m.position.set(x + sin(yaw) * 7.38, 7.32, z + cos(yaw) * 7.38);
+    m.rotation.y = yaw;
+    scene.add(m);
+  }
+  function belfry(x, z) {
+    for (let k = 0; k < 3; k++) {
+      let w = 10 - k * 1.12;
+      box(k === 1 ? 0xc6875b : 0x8d4b38, x, 5 + k * 10, z, w, 10, w);
+      box(choc, x, 10 + k * 10, z, w + 1, 0.88, w + 1);
+      box(gold, x, 10.51 + k * 10, z, w + 1, 0.18, w + 1);
+      for (let s of [-1, 1])
+        for (let f of [-1, 1])
+          pipe(
+            cream,
+            x + s * w * 0.49,
+            5 + k * 10,
+            z + f * w * 0.49,
+            0.36,
+            10,
+            0.36,
+          );
+    }
+    for (let i = 0; i < 4; i++) {
+      let yaw = (i * PI) / 2;
+      function face(a, y, d, w, h, l, c, r = 0) {
+        box(
+          c,
+          x + cos(yaw) * a + sin(yaw) * d,
+          y,
+          z + cos(yaw) * d - sin(yaw) * a,
+          w,
+          h,
+          l,
+          0,
+          yaw,
+          r,
+        );
+      }
+      for (let n = -1; n <= 1; n++) {
+        face(n * 2.25, 15, 4.53, 1.57, 5, 0.3, choc);
+        face(n * 2.25, 15, 4.7, 1.16, 4.51, 0.14, 0xffc374);
+      }
+      for (let j = 0; j < 2; j++)
+        pipe(
+          j ? cream : gold,
+          x + sin(yaw) * (4 + j * 0.21),
+          25,
+          z + cos(yaw) * (4 + j * 0.21),
+          3 - j * 0.23,
+          0.3,
+          3 - j * 0.23,
+          i % 2 ? 0 : PI / 2,
+          0,
+          i % 2 ? PI / 2 : 0,
+        );
+      for (let j = 0; j < 12; j++)
+        face(
+          2.31 * sin((j * PI) / 6),
+          25 + 2.31 * cos((j * PI) / 6),
+          4.42,
+          0.13,
+          0.39,
+          0.09,
+          choc,
+          (-j * PI) / 6,
+        );
+      face(0.46, 25.7, 4.55, 0.18, 1.88, 0.13, choc, -0.58);
+      face(-0.92, 25.45, 4.58, 0.14, 2.3, 0.14, choc, 1.12);
+    }
+    tip(0x285044, x, 36, z, 6.9, 12, 6.9);
+    pipe(gold, x, 42, z, 0.13, 6, 0.13);
+    ball(gold, x, 45, z, 0.63, 0.75, 0.63);
+    shade(x, z, 9, 10);
+  }
+  box(0x806455, 0, -1, 0, 800, 2, 800);
   const nodes = [],
     links = [],
     edges = [];
@@ -103,12 +245,16 @@ export function village({
     bends.set(i * 25 + j, p);
     bends.set(j * 25 + i, p);
     const lane = new T.CatmullRomCurve3([a, p, b]);
+    for (let sign of [-1, 1]) {
+      let v = p.clone().addScaledVector(side, sign * 7.4);
+      lamp(v.x, v.z);
+    }
     for (let k = 0; k < 11; k++) {
       let v = lane.getPoint(k / 11),
         w = lane.getPoint((k + 1) / 11),
         q = v.clone().lerp(w, 0.5);
       box(
-        0xf7cb88,
+        0xa0806f,
         q.x,
         0.035,
         q.z,
@@ -122,7 +268,7 @@ export function village({
     for (let k = 0; k < 38; k++) {
       let q = lane.getPoint(random()).addScaledVector(side, random() * 12 - 6);
       ball(
-        k % 2 ? 0xf9d798 : 0xebb878,
+        k % 2 ? 0xb09881 : 0x977764,
         q.x,
         0.07,
         q.z,
@@ -132,14 +278,14 @@ export function village({
       );
     }
   }
-  for (let p of nodes) pipe(0xffdc9e, p.x, 0.045, p.z, 10, 0.1, 10);
+  for (let p of nodes) pipe(0xb49279, p.x, 0.045, p.z, 10, 0.1, 10);
   function tree(x, z) {
     let h = 4 + random() * 4;
     pipe(cream, x, h / 2, z, 0.33, h, 0.33);
     let c = pick();
     for (let j = 0; j < 5; j++)
       ball(
-        j % 2 ? c : 0xff94bb,
+        j % 2 ? c : 0xb45a69,
         x + sin(j * 5) * 1.43,
         h + j * 0.59,
         z + cos(j * 5) * 1.36,
@@ -167,9 +313,9 @@ export function village({
     }
   }
   function cottage(x, z, yaw, id) {
-    let h = 6.2 + random() * 4.8,
+    let h = 9.6 + (id % 3) * 2.4,
       roof = palette[id % 5],
-      wall = id % 3 === 0 ? 0xf2a060 : 0xd98143,
+      wall = id % 3 === 0 ? 0xdeaa79 : 0xac6444,
       C = cos(yaw),
       S = sin(yaw);
     const rect = (c, a, b, d, w, l, r, tilt = 0) =>
@@ -177,6 +323,21 @@ export function village({
     const dot = (c, a, b, d, w, l = w, r = w) =>
       ball(c, x + C * a + S * d, b, z + C * d - S * a, w, l, r, 0, yaw);
     shade(x + 1, z - 1, 12, 11);
+    shop(x, z, yaw, id);
+    for (let j = 0; j < 3; j++)
+      rect(j === 1 ? gold : choc, 0, 6.03 + j * 0.18, 0, 14.48, 0.17, 13.6);
+    if (h > 10)
+      for (let side of [-1, 1])
+        for (let n = -1; n <= 1; n++) {
+          rect(choc, n * 4.4, 9.7, 6.62 * side, 2.53, 3.18, 0.33);
+          rect(0xffc676, n * 4.4, 9.7, 6.84 * side, 2.1, 2.8, 0.18);
+          rect(choc, n * 4.4, 9.7, 7 * side, 0.16, 2.81, 0.12);
+          rect(choc, n * 4.4, 10, 7 * side, 2.14, 0.17, 0.12);
+          rect(choc, n * 4.4, 8.23, 7.45 * side, 3.43, 0.22, 1.92);
+          rect(gold, n * 4.4, 9.21, 8.33 * side, 3.4, 0.12, 0.13);
+          for (let k = -3; k <= 3; k++)
+            rect(choc, n * 4.4 + k * 0.51, 8.72, 8.33 * side, 0.08, 1, 0.08);
+        }
     rect(wall, 0, h / 2, 0, 14, h, 13);
     rect(choc, 0, 0.53, 0, 14.5, 0.91, 13.5);
     rect(cream, 0, 1, 0, 14.6, 0.24, 13.6);
@@ -240,7 +401,7 @@ export function village({
             y = h + 0.16 + k * 1.14;
           for (let j = -5; j <= 5; j++) {
             rect(
-              k % 2 ? roof : palette[(id + 1) % 5],
+              k % 2 ? roof : choc,
               j * 1.49,
               y,
               d,
@@ -300,7 +461,8 @@ export function village({
       for (let k of [n, n + 1, n + 5, n + 6]) p.addScaledVector(nodes[k], 0.25);
       let x = p.x,
         z = p.z;
-      if (id === 5 || id === 10) {
+      if (id === 6) belfry(x, z);
+      else if (id === 5 || id === 10) {
         pipe(cream, x, 0.6, z, 8, 1.2, 8);
         pipe(0x4accdc, x, 1.25, z, 7, 0.25, 7);
         for (let k = 0; k < 5; k++)
@@ -316,7 +478,8 @@ export function village({
       } else cottage(x, z, ((id % 4) * PI) / 2, id);
       // Marzipan gardens, fruit stalls and strings of pennants around the squares.
       pipe(id % 2 ? 0x96d996 : 0x95deb4, x, 0.03, z, 14, 0.15, 14);
-      if (id === 5 || id === 10) {
+      if (id === 6) belfry(x, z);
+      else if (id === 5 || id === 10) {
         for (let s of [-1, 1]) {
           let a = x + s * 10;
           box(choc, a, 1, z, 3.2, 2, 8);
@@ -364,23 +527,14 @@ export function village({
               Math.atan2(d.x, d.z),
             );
           }
-          box(
-            palette[k % 5],
-            q.x,
-            q.y - 0.74,
-            q.z,
-            0.12,
-            1.56,
-            1.3,
-            0,
-            0,
-            0.12,
-          );
+          bulb(q.x, q.y - 0.39, q.z, 0.24);
+          pipe(choc, q.x, q.y - 0.13, q.z, 0.045, 0.38, 0.045);
           previous = q;
         }
       }
       tree(x + 11, z - 10);
-      pop(x - 11, z + 9);
+      if (id % 4 === 0) pop(x - 11, z + 9);
+      else lamp(x - 11, z + 9);
       id++;
     }
   for (let i = 0; i < 32; i++) {
@@ -391,7 +545,7 @@ export function village({
     tree(x + 11, z);
     for (let j = 0; j < 6; j++)
       ball(
-        j % 2 ? 0xffc6e4 : 0xffedf9,
+        j % 2 ? 0xe9a6ad : 0xffc79e,
         195 * sin(a) + random() * 21,
         12 + random() * 40,
         195 * cos(a),

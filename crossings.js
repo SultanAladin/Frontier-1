@@ -1,3 +1,4 @@
+import { deckWash } from "./wash.js";
 import { site } from "./highsteel.js";
 import { ocean } from "./ocean.js";
 import * as T from "three";
@@ -222,7 +223,8 @@ export function crossing(type) {
   };
 }
 function freighter({ scene, deck, box, group, part, pipe, L, cars, sun }) {
-  const swell = ocean(scene),
+  const wash = deckWash(deck),
+    swell = ocean(scene),
     containers = [];
   box(0x273841, 0, -10, -230, 50, 20, 586);
   box(0x9f402d, 0, -14, -230, 51, 6, 587);
@@ -336,6 +338,7 @@ function freighter({ scene, deck, box, group, part, pipe, L, cars, sun }) {
   return {
     title: "11 / TEMPEST",
     crates,
+    wash,
     containers,
     audio(on) {
       if (!globalThis.AudioContext) return;
@@ -345,6 +348,7 @@ function freighter({ scene, deck, box, group, part, pipe, L, cars, sun }) {
       } else sound?.suspend();
     },
     reset() {
+      wash.reset();
       next = 1;
       for (let c of containers) {
         c.g.position.set(c.side * 20.7, 2.15, -c.s);
@@ -365,6 +369,7 @@ function freighter({ scene, deck, box, group, part, pipe, L, cars, sun }) {
       deck.rotation.x = -0.057 * cos(0.441 * t) + 0.016 * sin(0.91 * t);
       deck.position.y = -3.4 * sin(t * 0.441) - 240 * sin(deck.rotation.x);
       swell(t, deck);
+      wash.update(t, dt);
       for (let c of containers) {
         if (age < c.free) continue;
         let p = c.g.position;
@@ -460,7 +465,11 @@ function freighter({ scene, deck, box, group, part, pipe, L, cars, sun }) {
       return { x: clamp(x, -16, 16), hit };
     },
     view(f, c) {
-      if (f % 2 === 0) {
+      if (f % 3 === 2) {
+        const p = wash.focus;
+        return [p.clone(), p.clone().add(new V(-Math.sign(p.x) * 10, 14, 12))];
+      }
+      if (f % 3 === 0) {
         let nearest = containers.reduce((a, b) =>
           Math.abs(a.s - c.s) < Math.abs(b.s - c.s) ? a : b,
         );

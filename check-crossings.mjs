@@ -5,6 +5,7 @@ for (let id = 0; id < 3; id++) {
     dt = 1 / 30,
     targets = new Set(),
     crossed = new Set();
+  let wet = false;
   let angle = 0,
     previous,
     travel = 0,
@@ -24,6 +25,8 @@ for (let id = 0; id < 3; id++) {
       }
     }
     if (id === 1) {
+      if (frame % 30 === 0)
+        wet ||= w.level.wash.depth.some((h, i) => i % 41 === 20 && h > 0.03);
       for (const b of w.level.containers)
         travel = Math.max(travel, Math.abs(b.g.position.x - b.side * 20.7));
     }
@@ -45,7 +48,10 @@ for (let id = 0; id < 3; id++) {
     assert(w.bays.every((b) => b.active));
     assert(w.bays.some((b) => b.g.position.y < b.p.y - 20));
   }
-  if (id === 1) assert(travel > 5);
+  if (id === 1) {
+    assert(travel > 5);
+    assert(wet, "wave reaches deck centre");
+  }
   if (id === 2) {
     assert(targets.size >= 2);
     assert(angle < 0.09);

@@ -414,7 +414,13 @@ export function wyrm(scene) {
     nod,
     escape,
     steer;
-  const trail = [];
+  const trail = [],
+    filteredGoal = new V(),
+    cameraRotation = new T.Quaternion();
+  let dive = 0,
+    power = 0.4,
+    lookYaw = 0,
+    lookPitch = 0;
   function animate(t, dt, cars) {
     const { damp, clamp } = T.MathUtils;
     if (!t) {
@@ -425,6 +431,9 @@ export function wyrm(scene) {
       speed = 21;
       target = null;
       trail.length = 0;
+      dive = 0;
+      power = 0.4;
+      lookYaw = lookPitch = 0;
     }
     const p = root.position,
       dir = new V(sin(heading), 0, -cos(heading)),
@@ -456,7 +465,8 @@ export function wyrm(scene) {
         target.curve.getPointAt(Math.min(1, target.u + 12 / target.length)),
         0.72,
       );
-    const delta = goal.sub(p);
+    filteredGoal.lerp(goal, t === 0 ? 1 : 1 - Math.exp(-dt * 3.2));
+    const delta = filteredGoal.clone().sub(p);
     delta.y = 0;
     const dist = delta.length(),
       ahead = delta.dot(dir);
@@ -470,10 +480,11 @@ export function wyrm(scene) {
     steer = damp(steer, escape > 0 ? 0 : clamp(error * 1.25, -1, 1), 4, dt);
     bank = damp(bank, steer * 0.94, 3.1, dt);
     heading += (dt * Math.tan(bank) * 18) / speed;
-    const dive =
+    const requestedDive =
       escape > 0
         ? 0
         : clamp(1 - Math.abs(error), 0, 1) * clamp((110 - dist) / 60, 0, 1);
+    dive = damp(dive, requestedDive, 3, dt);
     speed = damp(speed, 23 - 6 * Math.abs(bank) + 3 * dive, 1.6, dt);
     pitch = damp(
       pitch,
@@ -496,6 +507,10 @@ export function wyrm(scene) {
       ),
     );
     root.rotateZ(-bank);
+    cameraRotation.slerp(
+      root.quaternion,
+      t === 0 ? 1 : 1 - Math.exp(-dt * 3.4),
+    );
     root.updateMatrixWorld(true);
     if (!trail.length)
       for (let j = 0; j < 86; j++)
@@ -508,11 +523,12 @@ export function wyrm(scene) {
       );
       trail.pop();
     }
-    let power = clamp(
+    let requestedPower = clamp(
       0.36 + 0.28 * cos(t * 1.21) + pitch * 1.7 + 0.47 * Math.abs(bank),
       0.1,
       1,
     );
+    power = damp(power, requestedPower, 3, dt);
     phase += dt * (2.04 + power * 1.27);
     for (const f of wings) f(phase, power, steer);
     for (let { s, rear, thigh, shin, paw } of legs) {
@@ -525,6 +541,7 @@ export function wyrm(scene) {
         (rear ? -0.65 : -0.43) + power * 0.16 * sin(phase - 2.2) + 0.41 * dive;
       paw.rotation.z = -bank * 0.43;
     }
+    const inverse = root.matrixWorld.clone().invert();
     let centers = [],
       radius = [];
     for (let j = 0; j <= rings; j++) {
@@ -534,7 +551,7 @@ export function wyrm(scene) {
       const u = Math.max(0, (z - trail[0].distanceTo(p)) / 0.45),
         index = Math.floor(u);
       const spine = trail[index].clone().lerp(trail[index + 1], u - index);
-      root.worldToLocal(spine);
+      spine.applyMatrix4(inverse);
       let v = new V(
         -0.044 * n * n * gaze,
         0.23 * n + 0.65 * sin(0.34 * n) + 0.036 * n * n * (nod + 0.18),
@@ -622,8 +639,12 @@ export function wyrm(scene) {
       .sub(head.position);
     const yaw = Math.atan2(-local.x, -local.z),
       down = Math.atan2(local.y, Math.hypot(local.x, local.z));
-    gaze = damp(gaze, clamp(yaw, -0.92, 0.92), 5, dt);
-    nod = damp(nod, clamp(down + 0.19, -1.04, 0.14), 5, dt);
+    // Release the gaze behind the shoulder instead of flipping across the +/-PI seam.
+    const forwardWeight = 1 - T.MathUtils.smoothstep(Math.abs(yaw), 1.1, 2.25);
+    lookYaw = damp(lookYaw, clamp(yaw, -0.92, 0.92) * forwardWeight, 5, dt);
+    lookPitch = damp(lookPitch, clamp(down + 0.19, -1.04, 0.14), 5, dt);
+    gaze = damp(gaze, lookYaw, 6, dt);
+    nod = damp(nod, lookPitch, 6, dt);
     breath = damp(
       breath,
       target && Math.abs(yaw) < 0.83 && local.length() < 57 && local.z < -3
@@ -683,7 +704,7 @@ export function wyrm(scene) {
       let q = [new V(26, 6, -34), new V(43, 9, 12), new V(9, 4, -25)][i % 3];
       return [
         root.localToWorld(new V(0, 0, i % 3 === 2 ? -11 : 0)),
-        root.localToWorld(q),
+        q.applyQuaternion(cameraRotation).add(root.position),
       ];
     },
   };
