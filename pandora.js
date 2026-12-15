@@ -233,39 +233,35 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
     ).push(a);
     return a;
   }
-  for (let i = 0; i < 7; i++)
-    spawn(
-      "sauropod",
-      -36 + (i % 3) * 32,
-      -28 - 46 * i,
-      1.14 + random() * 0.39,
-      i % 2 ? -1.34 : 1.42,
-    );
-  for (let i = 0; i < 12; i++)
-    spawn(
-      "triceratops",
-      -38 + random() * 76,
-      -20 - i * 26,
-      0.85 + random() * 0.39,
-      i % 2 ? 1.62 : -1.62,
-    );
-  for (let i = 0; i < 210; i++)
-    spawn(
-      "hadrosaur",
-      random() * 110 - 55,
-      -39 - Math.floor(i / 70) * 112 - random() * 36,
-      0.46 + random() * 0.38,
-      i < 70 || i >= 140 ? 1.47 : -1.48,
-      true,
-    );
   if (hunt) {
-    for (let k = 0; k < 3; k++) {
-      spawn("rex", k % 2 ? 37 : -32, -52 - k * 112, 1.37, k % 2 ? -1.5 : 1.5);
-      for (let j = 0; j < 4; j++)
-        spawn("raptor", -21 + j * 12, -33 - k * 110, 1.42, PI);
-      const x = k * 35 - 35;
-      spawn("crocodile", x, river(x), 1.34, 0);
-    }
+    for (let k = 0; k < 4; k++)
+      spawn("rex", k % 2 ? 32 : -32, -36 - k * 85, 1.37, k % 2 ? -1.5 : 1.5);
+  } else {
+    for (let i = 0; i < 7; i++)
+      spawn(
+        "sauropod",
+        -36 + (i % 3) * 32,
+        -28 - 46 * i,
+        1.14 + random() * 0.39,
+        i % 2 ? -1.34 : 1.42,
+      );
+    for (let i = 0; i < 12; i++)
+      spawn(
+        "triceratops",
+        -38 + random() * 76,
+        -20 - i * 26,
+        0.85 + random() * 0.39,
+        i % 2 ? 1.62 : -1.62,
+      );
+    for (let i = 0; i < 210; i++)
+      spawn(
+        "hadrosaur",
+        random() * 110 - 55,
+        -39 - Math.floor(i / 70) * 112 - random() * 36,
+        0.46 + random() * 0.38,
+        i < 70 || i >= 140 ? 1.47 : -1.48,
+        true,
+      );
   }
   // Leave clearings around the initial herd encounters.
   for (let j = trees.length - 1; j >= 0; j--) {
@@ -301,7 +297,39 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
         0.25 * sin(t * 1.4 + a.age),
       headZ = l * (sau ? 1.18 : tri ? 0.72 : croc ? 0.83 : 0.8),
       headX = sin(t * 0.97 + a.age) * w * 0.24;
-    if (a.snap > 0) headY -= Math.min(2, headY * 0.32) * sin(PI * a.snap);
+    const dip = sin(PI * a.snap) ** 2;
+    if (rex && a.target) {
+      const dx = a.target.p.x - p.x,
+        dz = a.target.p.z - p.z;
+      headX = T.MathUtils.lerp(
+        headX,
+        clamp((dx * cos(yaw) - dz * sin(yaw)) / size, -1.78, 1.78),
+        dip,
+      );
+      headY = T.MathUtils.lerp(
+        headY,
+        Math.max(0.86, (a.target.p.y - p.y + 0.5) / size),
+        dip,
+      );
+      headZ += dip * 0.77;
+      // Only a closing jaw overlapping the moving chassis counts, never the root distance alone.
+      const mouth = new V(headX, headY - 0.34, headZ + 1.04)
+        .multiplyScalar(size)
+        .applyAxisAngle(new V(0, 1, 0), yaw)
+        .add(p);
+      if (
+        !a.connected &&
+        a.snap <= 0.55 &&
+        a.snap > 0.29 &&
+        !a.target.home &&
+        mouth.distanceTo(a.target.p) < 3.65
+      ) {
+        a.connected = true;
+        a.target.stun = 1.15;
+        a.target.safe = 3.5;
+        hits++;
+      }
+    }
     const A = new V(headX, headY, headZ);
     if (a.small) {
       part("ball", base, 0, Y, 0, w, h, l);
@@ -366,7 +394,7 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
       const hw = croc ? 1.8 : tri ? 2.67 : rex ? 2.17 : sau ? 1.39 : 1.05,
         hh = hw * (croc ? 0.42 : 0.79),
         length = hw * (croc ? 2.28 : 1.51),
-        bite = 0.08 + Math.max(0, sin(a.snap * PI)) * 0.61;
+        bite = 0.08 + Math.max(0, sin((a.snap - 0.23) * PI * 1.3)) * 0.61;
       part("ball", base, ...A, hw, hh, length);
       part(
         "ball",
@@ -601,9 +629,10 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
     pose();
   }
   const blackEye = 0x131a17;
-  let fallen, panic, hits, waterline;
+  let fallen, hits, waterline;
   function reset() {
-    fallen = hits = panic = 0;
+    fallen = hits = 0;
+    for (const c of cars) c.safe = 0;
     for (let b of trees) {
       b.fall = false;
       b.a = 0;
@@ -614,40 +643,19 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
       a.phase = a.age;
       a.cool = a.snap = a.scared = 0;
       a.target = null;
+      a.velocity = 0;
+      a.connected = false;
       a.flee = null;
     }
   }
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-  function nearest(p, list) {
-    let best = Infinity,
-      who;
-    for (const a of list) {
-      const d = dist(p, a.p);
-      if (d < best) {
-        best = d;
-        who = a;
-      }
-    }
-    return who;
-  }
   function tick(t, dt) {
     const wet = smooth(sin(t * 0.33 - 1), -0.5, 0.85);
     rain(dt, wet * 0.65, 0);
     scene.fog.density = 0.008 + 0.006 * wet;
     water.position.y = waterline = -0.91 + wet * 1.01;
-    const active = cars.filter((c) => !c.home),
-      packs = [0, 1, 2].map(
-        (i) =>
-          active
-            .filter((c) => Math.abs(c.s - 50 - i * 112) < 48)
-            .sort((a, b) => isolation(b) - isolation(a))[0],
-      );
-    function isolation(c) {
-      return Math.min(
-        99,
-        ...active.filter((o) => o !== c).map((o) => dist(c.p, o.p)),
-      );
-    }
+    for (const c of cars) c.safe = Math.max(0, c.safe - dt);
+    const claimed = new Set();
     for (const a of fauna) {
       let { p, type, origin } = a,
         rap = type === "raptor",
@@ -658,48 +666,52 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
       a.cool -= dt;
       a.snap = Math.max(0, a.snap - dt * 1.3);
       a.scared = Math.max(0, a.scared - dt);
-      if (rap || rex || croc) {
-        const c = nearest(p, active),
-          within = c && dist(c.p, origin) < (croc ? 24 : 54),
-          victim = nearest(p, prey);
-        let target = rap
-          ? packs[Math.round((-origin.z - 33) / 110)]
-          : within && (!rex || dist(p, c.p) < 21)
-            ? c
-            : victim;
-        if (croc && !within) target = null;
-        if (a.cool > 0 || !target || dist(origin, target.p) > 65)
-          target = { p: origin };
-        a.target = target;
-        const v = target.p.clone().sub(p),
-          d = dist(p, target.p);
-        if (rap && target.mesh && d > 9) {
-          v.x += Math.sign(origin.x) * Math.min(9, d * 0.36);
-          v.z -= 9;
+      if (rex) {
+        if (!a.snap) {
+          if (
+            a.target &&
+            (a.target.home ||
+              a.target.safe ||
+              dist(origin, a.target.p) > 103 ||
+              a.cool > 0)
+          )
+            a.target = null;
+          if (!a.target && a.cool <= 0) {
+            const candidates = cars.filter(
+              (c) =>
+                !c.home && !c.safe && !claimed.has(c) && dist(origin, c.p) < 62,
+            );
+            a.target =
+              candidates.sort((b, c) => dist(p, b.p) - dist(p, c.p))[0] ?? null;
+          }
         }
-        heading = Math.atan2(v.x, v.z);
-        speed = d < 2 ? 0 : target.p === origin ? 3 : rap ? 15 : croc ? 11 : 8;
-        if (rex && target === victim && d < 14) {
-          for (const other of prey)
-            if (dist(p, other.p) < 42) {
-              other.scared = 4;
-              other.flee = Math.atan2(other.p.x - p.x, other.p.z - p.z);
-            }
-          panic = 4;
+        if (a.target) {
+          const c = a.target;
+          claimed.add(c);
+          const d = dist(p, c.p),
+            lead = clamp((d - 9) / 24, 0.12, 0.85);
+          heading = Math.atan2(c.p.x - p.x, c.p.z - p.z - c.speed * lead);
+          const alignment = cos(heading - a.yaw);
+          if (d < 13 && alignment > 0.89 && a.cool <= 0) {
+            a.snap = 1;
+            a.connected = false;
+            a.cool = 3.45;
+          }
+          speed =
+            clamp(c.speed + (d - 10) * 1.8, 0, 22) * clamp(alignment, 0, 1);
+        } else {
+          const dx = origin.x + 10 * sin(t * 0.36 + a.age) - p.x,
+            dz = origin.z + 7 * cos(t * 0.36 + a.age) - p.z;
+          heading = Math.atan2(dx, dz);
+          speed = Math.min(6, Math.hypot(dx, dz));
         }
-        if (
-          a.cool <= 0 &&
-          target.p !== origin &&
-          d < (rap ? 4 : 8) &&
-          cos(a.yaw - heading) > 0.48
-        ) {
-          a.snap = 1;
-          a.cool = 3.6;
-          if (target.mesh) {
-            target.stun = 1.06;
-            hits++;
-          } else target.scared = 5;
-        }
+        a.velocity = T.MathUtils.damp(a.velocity, speed, 6, dt);
+        speed = a.velocity;
+        for (const tree of trees)
+          if (!tree.fall && dist(p, tree) < 3.2) {
+            tree.fall = true;
+            fallen++;
+          }
       } else {
         if (Math.abs(p.x) > 57 && Math.sign(sin(heading)) === Math.sign(p.x))
           a.heading = -a.heading;
@@ -720,8 +732,8 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
       if (Math.abs(p.x) > 59) heading = Math.atan2(-p.x, origin.z - p.z);
       a.yaw += clamp(
         Math.atan2(sin(heading - a.yaw), cos(heading - a.yaw)),
-        -dt * (rap ? 4 : 1.72),
-        dt * (rap ? 4 : 1.72),
+        -dt * (rex ? 2.65 : 1.72),
+        dt * (rex ? 2.65 : 1.72),
       );
       a.phase += (dt * speed * (a.small ? 1.94 : 1.16)) / a.size;
       p.x += sin(a.yaw) * speed * dt;
@@ -787,8 +799,9 @@ export function pandora({ scene, id, part, limb, pose, route, cars }) {
         );
       }
     }
-    panic = Math.max(0, panic - dt);
-    return `${wet > 0.58 ? "MONSOON" : "LOW WATER"} · ${fallen} TREES DOWN · ${panic ? "STAMPEDE" : hunt ? hits + " STRIKES" : "229 MIGRATING"}`;
+    if (hunt)
+      return `${predators.filter((a) => a.target).length} CHASING · ${hits} BITES`;
+    return `${wet > 0.58 ? "MONSOON" : "LOW WATER"} · ${fallen} TREES DOWN · ${"229 MIGRATING"}`;
   }
   function deck(x, z) {
     let h = Math.max(height(x, z), waterline);
