@@ -17,6 +17,7 @@ for (const id of process.argv.length > 2
     }
     for (const c of w.cars) {
       assert(Number.isFinite(c.p.length()));
+      if (+id === 18) assert(c.p.y > 10, "Racer fell off Northstar");
       if (c.old !== c.lane) routes.add(c.i);
     }
     if (m.includes("5/5")) {
@@ -29,7 +30,7 @@ for (const id of process.argv.length > 2
   const expected = {
     16: ["rush"],
     17: ["farmhouse", "merge"],
-    18: ["capsize"],
+    18: ["capsize", "snatch"],
     19: ["lure"],
     23: ["assemble"],
     24: ["signal"],

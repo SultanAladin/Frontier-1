@@ -54,18 +54,20 @@ export function journey(id) {
     seed = random() * PI * 2;
   const center = (s) =>
       id === 18
-        ? 14 * sin(s * 0.022) * sm(Math.abs(s - 540), 175, 330)
+        ? 2.7 * sin(s * 0.025) * sm(s, 0, 100) * (1 - sm(s, 970, 1080))
         : id === 25
           ? 0
           : (id === 27 ? 31 : 17) * sin(s * 0.018 + seed) + 8 * sin(s * 0.036),
-    spread = (s) => sm(s, -36, 62) * (1 - sm(s, L - 85, L)),
+    spread = (s) => (id === 18 ? 1 : sm(s, -36, 62)) * (1 - sm(s, L - 85, L)),
     path = (lane, s) =>
       center(s) +
       lane *
         spread(s) *
-        (id === 25
-          ? 16
-          : 20 + 3 * sin(0.028 * s + seed) + 3 * cos(0.012 * s + lane * 0.4));
+        (id === 18
+          ? 7.65
+          : id === 25
+            ? 16
+            : 20 + 3 * sin(0.028 * s + seed) + 3 * cos(0.012 * s + lane * 0.4));
   const stations = Array.from({ length: 12 }, (_, i) => 58 + i * 87);
   const cars = lanes.map((lane, i) => {
     const mesh = vehicle();
@@ -185,7 +187,7 @@ export function journey(id) {
   finishGround(groundMaterial, id);
   scene.add(new T.Mesh(geo, groundMaterial));
   scatter(env, terrain);
-  chunks(scene);
+  if (id !== 18) chunks(scene);
   const exit = new T.Mesh(
     new T.TorusGeometry(10, 0.32, 8, 64),
     new T.MeshBasicMaterial({ color: 0xffd76b }),
@@ -231,10 +233,12 @@ export function journey(id) {
       c.push = c.rise = c.tilt = 0;
     }
     const state = world.tick(t, dt);
+    world.placeExit?.(exit);
     pose();
     let home = 0;
     for (const c of cars) {
       if (c.home) {
+        if (world.placeExit) c.p.copy(exit.position);
         home++;
         continue;
       }
@@ -297,7 +301,8 @@ export function journey(id) {
         "YXZ",
       );
       rotateFans(c.mesh, dt, 1400);
-      ball(0x21292b, x, h + 0.09, -c.s, 3.1, 0.08, 4);
+      if (world.onDeck) world.onDeck(c, slope);
+      else ball(0x21292b, x, h + 0.09, -c.s, 3.1, 0.08, 4);
       if (c.s === L) {
         c.home = true;
         c.mesh.visible = false;

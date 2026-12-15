@@ -6,7 +6,7 @@ const steel = 0x475963,
   white = 0xdcd7c4,
   black = 0x1a2930;
 const at = (x, y, z) => new V(x, y, z - 540);
-function platform({ box, part, glow, limb, ribbon }) {
+function platform({ box, part, glow, limb }) {
   const beam = (a, b, r = 1, c = gold) => limb("rod", c, a, b, r);
   // One jacket, with a continuous production deck and an open central moon pool.
   for (const d of [-1, 1]) {
@@ -26,10 +26,23 @@ function platform({ box, part, glow, limb, ribbon }) {
         beam(at(d * 30, -22, z), at(d * 77, 21, z), 2);
         beam(at(d * 77, -22, z), at(d * 30, 21, z), 2);
       }
-    box(steel, 53 * d, 22, -540, 64, 4, 316);
-    box(orange, 53 * d, 24, -540, 64, 0.42, 316);
+
     for (let j = -19; j <= 19; j++) {
       const z = j * 8;
+      box(steel, 53 * d, 22, z - 540, 64, 4, 8.55);
+      box(orange, 53 * d, 24, z - 540, 64, 0.42, 8.55);
+      for (let n = 0; n < 5; n++)
+        part(
+          "rod",
+          n % 2 ? white : orange,
+          d * (25 + n * 2),
+          26,
+          z - 540,
+          1.6,
+          8.6,
+          1.6,
+          PI / 2,
+        );
       box(black, 53 * d, 19, z - 540, 65, 2, 1.2);
       for (const x of [22, 84]) {
         box(gold, x * d, 25.6, z - 540, 0.26, 3, 0.26);
@@ -37,18 +50,6 @@ function platform({ box, part, glow, limb, ribbon }) {
       }
       if (j % 3 === 0) glow(0xffd682, 83 * d, 20, z - 540, 3, 1.2, 1.2);
     }
-    for (let k = 0; k < 5; k++)
-      part(
-        "rod",
-        k % 2 ? white : orange,
-        d * (25 + k * 2),
-        26,
-        -540,
-        1.6,
-        309,
-        1.6,
-        PI / 2,
-      );
     for (const z of [-121, 120]) {
       box(white, 58 * d, 35, z - 540, 43, 22, 46);
       box(orange, 58 * d, 45, z - 540, 45, 3, 48);
@@ -68,7 +69,28 @@ function platform({ box, part, glow, limb, ribbon }) {
         box(steel, 58 * d + 9 * j - 14, 49, z - 540, 7, 5, 17);
     }
   }
-  for (const z of [-142, -84, 84, 142]) box(steel, 0, 22, -540 + z, 44, 4, 14);
+  // Continuous service deck, inset lane paint, recessed drains and route islands.
+  for (let j = -39; j <= 39; j++) {
+    const z = j * 4 - 540;
+    box(j % 4 ? steel : 0x556672, 0, 22, z, 43, 4, 4.18);
+    for (const d of [-1, 1]) {
+      box(gold, 20 * d, 24, z, 0.38, 0.06, 4.2);
+      box(black, 19 * d, 24, z, 0.57, 0.04, 4.1);
+      if (j % 2 === 0)
+        for (const x of [3.82, 11.48])
+          box(white, x * d, 24, z, 0.18, 0.06, 2.8);
+      if (j % 5 === 0) glow(0x8deaff, 21 * d, 25, z, 0.3, 0.48, 1.3);
+    }
+  }
+  for (const s of [75, 210, 390, 560, 740, 907])
+    for (const lane of [-1.5, 0.5]) {
+      const x = lane * 7.65 + 2.7 * sin(s * 0.025),
+        z = -540 + (540 - s) * 0.269;
+      box(orange, x, 24.68, z, 1.75, 1.36, 6);
+      box(gold, x, 25.42, z, 1.84, 0.18, 6.2);
+      for (const d of [-1, 1])
+        glow(0xff8a25, x, 25.7, z + d * 2.6, 0.45, 0.45, 0.45);
+    }
   for (let j = -2; j <= 2; j++) {
     part("rod", white, 65, 37, -540 + j * 32, 22, 26, 22);
     for (const h of [29, 43, 50])
@@ -81,7 +103,7 @@ function platform({ box, part, glow, limb, ribbon }) {
     for (let k = 0; k < 4; k++) {
       const corner = (i, y, w) =>
         at(
-          5 + Math.sign(cos((i * PI) / 2 + 0.7)) * w,
+          -53 + Math.sign(cos((i * PI) / 2 + 0.7)) * w,
           y,
           -24 + Math.sign(sin((i * PI) / 2 + 0.7)) * w,
         );
@@ -96,10 +118,10 @@ function platform({ box, part, glow, limb, ribbon }) {
       if (!j) beam(a, corner(k, 19, r), 2, steel);
     }
   }
-  box(orange, 5, 133, -564, 16, 4, 16);
-  glow(0xff3921, 5, 136, -564, 2, 2, 2);
-  for (const x of [3, 7]) part("rod", black, x, 87, -564, 0.58, 89, 0.58);
-  box(gold, 5, 42, -564, 9, 13, 7);
+  box(orange, -53, 133, -564, 16, 4, 16);
+  glow(0xff3921, -53, 136, -564, 2, 2, 2);
+  for (const x of [-55, -51]) part("rod", black, x, 87, -564, 0.58, 89, 0.58);
+  box(gold, -53, 42, -564, 9, 13, 7);
   for (const d of [-1, 1]) {
     const base = at(71 * d, 53, 139 * d);
     part("rod", gold, base.x, 50, base.z, 9, 12, 9);
@@ -125,9 +147,67 @@ function platform({ box, part, glow, limb, ribbon }) {
     beam(end, end.clone().add(new V(0, -45, 0)), 0.29, black);
     box(orange, end.x, end.y - 46, end.z, 4, 4, 4);
   }
-  ribbon(0, 210, 870, deck, 12, steel, true);
 }
-const deck = (s) => 0.45 + 12 * (1 - sm(Math.abs(s - 540), 165, 330));
+// Material coordinates on the rig: z runs from the stern to the bow.
+// Each frame is evaluated from rest, so repeated pulls never accumulate drift.
+function flex(scene) {
+  const batches = scene.children
+    .filter((o) => o.isInstancedMesh)
+    .map((mesh) => {
+      mesh.frustumCulled = false;
+      return {
+        mesh,
+        rest: Array.from({ length: mesh.count }, (_, i) => {
+          const m = new T.Matrix4();
+          mesh.getMatrixAt(i, m);
+          return m;
+        }),
+      };
+    });
+  let yaw = 0,
+    roll = 0,
+    bow = 0,
+    twist = 0;
+  const origin = at(0, 24, 0),
+    rotation = new T.Euler(0, 0, 0, "YXZ"),
+    matrix = new T.Matrix4(),
+    offset = new V();
+  function frame(z) {
+    const u = z / 158;
+    rotation.set((-2 * bow * u) / 158, yaw, roll + u * twist, "YXZ");
+    offset
+      .set(0, bow * (u * u - 1), z)
+      .applyAxisAngle(up, yaw)
+      .add(origin);
+    return matrix.makeRotationFromEuler(rotation).setPosition(offset);
+  }
+  const up = new V(0, 1, 0);
+  function map(q) {
+    const z = q.z + 540;
+    return q.set(q.x, q.y - 24, 0).applyMatrix4(frame(z));
+  }
+  const local = new T.Matrix4();
+  function update(t) {
+    const strength = sm(t, 0, 4),
+      port = (0.5 + 0.5 * sin(t * 0.66)) ** 2,
+      stern = (0.5 + 0.5 * sin(t * 0.66 + 2.5)) ** 2;
+    yaw = strength * (0.14 * sin(t * 0.36) + 0.05 * (port - stern));
+    roll = strength * (0.04 + 0.088 * (port + stern));
+    twist = strength * 0.094 * (port - stern);
+    bow = strength * (2 + 5 * port + 3 * stern);
+    for (const { mesh, rest } of batches) {
+      rest.forEach((m, i) => {
+        const z = m.elements[14] + 540;
+        local.copy(m);
+        local.elements[13] -= 24;
+        local.elements[14] = 0;
+        mesh.setMatrixAt(i, local.premultiply(frame(z)));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  return { map, update, frame, rotation };
+}
 function animal(scene) {
   const skin = new T.MeshStandardMaterial({
     color: 0xa74435,
@@ -270,10 +350,12 @@ export function kraken(e) {
   const { scene, watch, box, pose, nearest, hit } = e,
     waves = water(scene, 0x104455, 0.97, 0, 3000);
   platform(e);
+  const rig = flex(scene);
   const { head, arm, cups } = animal(scene),
     p = head.position,
     tips = Array.from({ length: 8 }, () => at(-85, 0, 0)),
     damage = [0, 0],
+    cooldown = new Float32Array(8),
     holds = new Map();
   let grabs = 0;
   watch(p);
@@ -282,12 +364,37 @@ export function kraken(e) {
   watch(tips[7]);
   return {
     terrain: () => -40,
-    height: (x, s, l) =>
-      l === 0
-        ? deck(s)
-        : l < 0
-          ? -7 * (1 - sm(Math.abs(s - 540), 155, 307))
-          : 0.32,
+    height: () => 24,
+    placeExit(exit) {
+      rig.map(exit.position.set(0, 28, -540 - 540 * 0.269));
+      exit.rotation.copy(rig.rotation);
+    },
+    onDeck(c, slope) {
+      const z = (540 - c.s) * 0.269;
+      rig.map(c.p.set(c.p.x, c.p.y, -540 + z));
+      c.mesh.rotation.copy(rig.rotation);
+      c.mesh.rotateY(-Math.atan(slope / 0.269));
+      c.mesh.rotateZ(c.bank);
+      const shadow = rig.map(
+        at(
+          e.path(c.old, c.s) +
+            (e.path(c.lane, c.s) - e.path(c.old, c.s)) *
+              sm(c.s, c.turn, c.turn + 48),
+          24.08,
+          z,
+        ),
+      );
+      e.ball(
+        black,
+        ...shadow,
+        3,
+        0.08,
+        3.8,
+        rig.rotation.x,
+        rig.rotation.y,
+        rig.rotation.z,
+      );
+    },
     focus(camera, index) {
       const n = index % 4;
       if (n === 0) {
@@ -306,10 +413,12 @@ export function kraken(e) {
       grabs = 0;
       damage.fill(0);
       holds.clear();
+      cooldown.fill(0);
       tips.forEach((v, i) => v.copy(at(-38, 5, (i % 2 ? 1 : -1) * 58)));
     },
     tick(t, dt) {
       waves(t);
+      rig.update(t);
       p.copy(
         at(-115 + 3 * sin(0.47 * t), 4 + 4 * sin(t * 0.64), 5 * sin(0.37 * t)),
       );
@@ -338,21 +447,28 @@ export function kraken(e) {
               ),
             );
           }
+          for (let j = 3; j < nodes.length; j++) rig.map(nodes[j]);
           tip.copy(nodes.at(-1));
         } else if (k === 1) {
           const h = damage[i % 2],
             pull = sm(t, d > 0 ? 23 : 34, d > 0 ? 29 : 40);
           if (!h && pull) e.event("capsize");
           damage[i % 2] = pull;
-          const hinge = at(-85, 23, d * 52);
-          pose(hinge, 0, 1, 0, pull * 1.38);
+          const hinge = rig.map(at(-85, 23, d * 52));
+          pose(
+            hinge,
+            rig.rotation.y,
+            1,
+            rig.rotation.x,
+            rig.rotation.z + pull * 1.38,
+          );
           box(steel, -14, 0, 0, 28, 2, 24);
           box(gold, -14, 1.2, 0, 28, 0.5, 24);
           for (let j = -2; j <= 2; j++) box(orange, -17, 4, j * 4, 15, 5, 3.8);
           pose();
-          const edge = hinge
-            .clone()
-            .add(new V(-27 * cos(pull * 1.38), -27 * sin(pull * 1.38), 0));
+          const edge = rig.map(
+            at(-85 - 27 * cos(pull * 1.38), 23 - 27 * sin(pull * 1.38), d * 52),
+          );
           nodes.push(
             at(-143, 8 + 5 * sin(phase), d * 44),
             edge.clone().add(new V(-11, 5, 0)),
@@ -366,8 +482,8 @@ export function kraken(e) {
           tip.copy(nodes.at(-1));
         } else {
           const z = d * (k === 2 ? 33 : 110),
-            goal = at(-12, 5, z),
-            c = nearest(goal, 42),
+            goal = rig.map(at(0, 25, z)),
+            c = t >= cooldown[i] ? nearest(goal, 35) : null,
             held = holds.get(i);
           if (held && !held.stun) holds.delete(i);
           const target = holds.get(i) || c;
@@ -375,19 +491,39 @@ export function kraken(e) {
             ? target.p
             : at(
                 -9 + 18 * cos(phase),
-                15 + 12 * sin(phase),
+                34 + 6 * sin(phase),
                 z + 16 * sin(phase * 0.72),
               );
           tip.lerp(dest, 1 - Math.exp(-dt * (target ? 10 : 2)));
           nodes.push(
             at(-97, 36 + 7 * sin(phase), z * 0.67 + 9 * cos(phase)),
-            at(-61, 56 + 6 * cos(phase), z + 13 * sin(phase - 0.7)),
-            at(-23, 39 + 7 * sin(phase), z + 9 * sin(phase - 1.4)),
+            at(-76, 63 + 6 * cos(phase), z + 13 * sin(phase - 0.7)),
+            at(-16, 52 + 7 * sin(phase), z + 9 * sin(phase - 1.4)),
             tip.clone().add(new V(5 * cos(phase), 9, 5 * sin(phase))),
             tip,
           );
-          if (c && tip.distanceTo(c.p) < 3 && hit(c, 1.55, "snatch")) {
+          if (held?.stun) {
+            const wrap = sm(held.stun, 0, 0.38) * sm(1.55 - held.stun, 0, 0.32);
+            nodes.pop();
+            for (let j = 0; j <= 12; j++) {
+              const f = j / 12,
+                a = f * PI * 1.86;
+              nodes.push(
+                tip
+                  .clone()
+                  .add(
+                    new V(
+                      2.25 * wrap * cos(a),
+                      3 * (1 - f) - 0.7,
+                      2.35 * wrap * sin(a),
+                    ),
+                  ),
+              );
+            }
+          }
+          if (!held && c && tip.distanceTo(c.p) < 3 && hit(c, 1.55, "snatch")) {
             holds.set(i, c);
+            cooldown[i] = t + 5.8;
             grabs++;
           }
         }
