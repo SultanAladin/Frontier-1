@@ -12,9 +12,12 @@ const steel = 0x263641,
 export function siege() {
   const scene = new T.Scene();
   scene.background = new T.Color(0xb9caca);
-  scene.fog = new T.FogExp2(0x91a6ab, 0.015);
+  scene.fog = new T.FogExp2(0x91a6ab, 0.011);
   const sun = new T.DirectionalLight(0xffeacc, 2.6);
   sun.position.set(18, 55, -40);
+  const fill = new T.DirectionalLight(0xbce4ff, 1.75);
+  fill.position.set(-20, 28, 23);
+  scene.add(fill);
   scene.add(sun, new T.HemisphereLight(0xdcefff, 0x65717c, 1.65));
   const obj = new T.Object3D(),
     mat = new T.MeshStandardMaterial({ roughness: 0.69, flatShading: true }),
@@ -50,7 +53,7 @@ export function siege() {
   }
   // Wet aggregate and broken seams across the carriageway.
   const road = new T.Mesh(
-    new T.PlaneGeometry(260, 650).rotateX(-PI / 2),
+    new T.PlaneGeometry(420, 650).rotateX(-PI / 2),
     new T.MeshStandardMaterial({ color: 0x414c52, roughness: 0.32 }),
   );
   road.position.z = -180;
@@ -99,10 +102,11 @@ export function siege() {
   }
   for (let side of [-1, 1])
     for (let i = 0; i < 22; i++) {
-      let z = 44 - i * 21,
+      let z = 44 - i * 21.5,
         x = side * (35 + random() * 4),
         h = 26 + random() * 68,
         c = [0x5a6467, 0x798182, 0x53606a, 0x73716b][i % 4];
+      if (i % 4 === 2) continue;
       const ruined = i % 3 === 0 || i % 5 === 2;
       box(x + side * (ruined ? 4 : 0), h / 2, z, ruined ? 11 : 19, h, 20, c);
       box(side * 55, h * 0.74, z, 18, h * 1.48, 18, 0x465760);
@@ -471,8 +475,8 @@ export function siege() {
   function bend(z) {
     let u = clamp((-z + 44) / 86, 0, 4),
       i = Math.floor(u),
-      v = T.MathUtils.smoothstep(u - i, 0.17, 0.83),
-      centers = [-30, 0, 52, -4, 45];
+      v = T.MathUtils.smoothstep(u - i, 0.37, 0.63),
+      centers = [-14, 0, 18, -5, 15];
     return T.MathUtils.lerp(centers[i], centers[Math.min(i + 1, 4)], v);
   }
   const barricades = [
@@ -504,13 +508,42 @@ export function siege() {
         );
       box(x, 1.79, z, 0.4, 0.32, 0.45, 0xff4420, lights);
     }
+    const olive = 0x51594a;
+    // Reinforced sentry box and stacked earth-filled wire baskets.
+    const x = s * 17;
+    box(x, 2.6, z - 3, 5, 5.2, 4, olive);
+    box(x, 5.3, z - 3, 5.8, 0.36, 5, steel);
+    for (let n = -1; n <= 1; n++) {
+      box(x + n * 1.5, 3.84, z - 0.96, 1.32, 1.25, 0.12, black);
+      box(x + n * 1.5, 3.9, z - 0.87, 1.19, 0.92, 0.1, 0x324858);
+    }
+    for (let j = 0; j < 6; j++)
+      for (let k = 0; k < (j < 3 ? 2 : 1); k++) {
+        const u = s * (19 - j * 2.2);
+        box(u, 1 + k * 2, z + 2.4, 2.14, 1.97, 2, 0x85765b);
+        for (let n = -4; n <= 4; n++) {
+          box(u + n * 0.23, 1 + k * 2, z + 3.42, 0.025, 2, 0.035, steel);
+          box(u, 1 + k * 2 + n * 0.22, z + 3.43, 2.16, 0.025, 0.035, steel);
+        }
+      }
+    for (let n = 0; n < 3; n++) {
+      const u = s * (2.9 + 3 * n);
+      for (let angle of [-0.78, 0.78])
+        box(u, 1, z + 4, 0.27, 3.2, 0.32, steel, blocks, 0, 0, angle);
+      box(u, 1, z + 4, 0.28, 0.3, 2.6, steel, blocks, 0.3);
+    }
+    for (const u of [4, 14]) {
+      box(s * u, 2.45, z, 0.16, 4.9, 0.16, steel);
+      box(s * u, 5, z, 0.66, 0.34, 0.44, 0xff3422, lights);
+    }
+    sign("STOP  /  MILITARY", s * 9, 3.75, z + 0.24, "#ffebe0", 10);
     sign(
-      s > 0 ? "<<<  DIVERT" : "DIVERT  >>>",
-      s * 9,
-      2.84,
-      z + 1,
-      "#ffb33a",
-      10,
+      "CHECKPOINT  0" + (barricades.findIndex((b) => b[0] === z) + 1),
+      x,
+      5.98,
+      z - 0.66,
+      "#ffe5ad",
+      6,
     );
   }
   // Apply the street displacement once to static architecture, including individual facade sections.
@@ -530,6 +563,33 @@ export function siege() {
   for (const o of scene.children)
     if (o.isMesh && !o.isInstancedMesh && o !== road)
       o.position.x += bend(o.position.z);
+  // Orthogonal outer districts: leave full-width east-west avenues between parcels.
+  for (let row = -1; row <= 4; row++) {
+    const z = -42 - 86 * row;
+    for (const side of [-1, 1]) {
+      for (const x of [98, 158]) {
+        const cx = x * side;
+        box(cx, 0.15, z, 46, 0.3, 64, 0x73787a);
+        for (let f of [-1, 1]) {
+          let h = 18 + random() * 59,
+            cz = z + 15 * f;
+          box(cx, h / 2, cz, 40, h, 27, 0x586268);
+          box(cx, h + 0.8, cz, 22, 2, 14, steel);
+          for (let y = 3; y < h; y += 3.6) {
+            box(cx, y, cz, 40.24, 1.96, 27.25, 0x23333c);
+            box(cx, y + 1, cz, 40.58, 0.16, 27.5, 0x899292);
+          }
+          for (let j = -18; j <= 18; j += 4)
+            box(cx + j, h / 2, cz, 0.42, h, 27.48, 0x777d7a);
+        }
+      }
+      for (let x = 28; x < 182; x += 6)
+        box(side * x, 0.022, z + 43, 3, 0.025, 0.17, 0xc6b593);
+      for (let x of [70, 128])
+        for (let k = -6; k <= 6; k++)
+          box(side * x, 0.02, z + 43 + k * 1.2, 4, 0.025, 0.56, 0xb1b0a4);
+    }
+  }
   const cars = Array.from({ length: 5 }, (_, i) => {
     let mesh = vehicle();
     scene.add(mesh);
@@ -543,10 +603,84 @@ export function siege() {
       choices: [],
     };
   });
+  // Octagonal cross sections lofted along the nose or down an articulated limb.
+  function casting(rings) {
+    const vertices = [],
+      indices = [];
+    rings.forEach(([z, w, h, y], k) => {
+      for (let [a, b] of [
+        [-0.68, -1],
+        [0.68, -1],
+        [1, -0.55],
+        [1, 0.55],
+        [0.68, 1],
+        [-0.68, 1],
+        [-1, 0.55],
+        [-1, -0.55],
+      ])
+        vertices.push(a * w, y + b * h, z);
+      if (k)
+        for (let j = 0; j < 8; j++) {
+          let a = (k - 1) * 8 + j,
+            b = (k - 1) * 8 + ((j + 1) % 8);
+          indices.push(a, b, b + 8, a, b + 8, a + 8);
+        }
+    });
+    const n = (rings.length - 1) * 8;
+    for (let j = 1; j < 7; j++) indices.push(0, j + 1, j, n, n + j, n + j + 1);
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+    g.setIndex(indices);
+    const flat = g.toNonIndexed();
+    flat.computeVertexNormals();
+    return flat;
+  }
   const shell = new RoundedBoxGeometry(1, 1, 1, 2, 0.13),
     joint = new T.CylinderGeometry(0.5, 0.5, 1, 16),
     metal = new T.MeshStandardMaterial({ metalness: 0.38, roughness: 0.41 }),
-    plates = batch(shell, 650, metal),
+    plates = batch(shell, 1300, metal),
+    hull = batch(
+      casting([
+        [-1.88, 1.22, 0.69, 0.19],
+        [-0.95, 1.65, 1, 0.17],
+        [0.62, 1.56, 0.94, 0.09],
+        [2.46, 1.06, 0.61, -0.26],
+        [2.93, 0.76, 0.42, -0.43],
+      ]),
+      8,
+      metal,
+    ),
+    hood = batch(
+      casting([
+        [-1.45, 1.08, 0.14, 1.14],
+        [0.25, 1.48, 0.24, 1.05],
+        [2.34, 1.23, 0.17, 0.28],
+        [2.91, 0.78, 0.1, 0.04],
+      ]),
+      8,
+      metal,
+    ),
+    pod = batch(
+      casting([
+        [-1.94, 0.74, 0.61, 0],
+        [-1.62, 0.96, 0.79, 0],
+        [0.83, 0.94, 0.74, 0],
+        [1.21, 0.77, 0.57, 0],
+      ]),
+      12,
+      metal,
+    ),
+    greave = batch(
+      casting([
+        [0, 0.57, 0.6, 0],
+        [0.15, 0.84, 0.84, 0.06],
+        [0.54, 0.74, 0.72, 0.14],
+        [0.91, 0.49, 0.55, 0.08],
+        [1, 0.39, 0.46, 0.04],
+      ]),
+      40,
+      metal,
+    ),
     hubs = batch(joint, 450, metal),
     eyes = batch(shell, 200, lit),
     traces = batch(new T.BoxGeometry(), 450, lit),
@@ -641,15 +775,27 @@ export function siege() {
   }
   function patrol(m, dt) {
     let { p, i } = m;
-    const x = 11 * sin(t * 0.48 + i * 2) + bend(m.z),
-      z = m.z + 3 * cos(t * 0.8 + i);
-    p.set(x, 7.86 + 0.13 * cos(t * 10.43 + i * PI), z);
+    const period = 1.64,
+      phase = t / period + i * 0.25 + 0.5,
+      beat = phase * 2 * PI;
+    const track = (time) =>
+      new V(
+        bend(m.z) + 10 * sin(time * 0.39 + i * 2),
+        0,
+        m.z + 3 * cos(time * 0.56 + i),
+      );
+    const facing = (time) => 0.48 * Math.tanh(2 * cos(time * 0.39 + i * 2));
+    const hipYaw = facing(t) + 0.12 * cos(beat),
+      sway = 0.46 * sin(beat + 0.14);
+    p.copy(track(t)).addScaledVector(new V(cos(hipYaw), 0, -sin(hipYaw)), sway);
+    p.y = 8.34 - 0.18 * cos(beat * 2 - 0.16) - 0.045 * cos(beat * 4);
+    const { x, z } = p;
     const target = cars
       .filter((c) => c.z > end && Math.abs(c.z - z) < 36 && c.z > m.z - 10)
       .sort((a, b) => Math.abs(a.z - z) - Math.abs(b.z - z))[0];
     const theta = target
       ? Math.atan2(target.mesh.position.x - x, target.z - z)
-      : 0.58 * sin(t + i);
+      : hipYaw * 0.72;
     m.angle += clamp(
       Math.atan2(sin(theta - m.angle), cos(theta - m.angle)),
       -dt * 2,
@@ -661,8 +807,7 @@ export function siege() {
       edge = 0x7998af,
       gunmetal = 0x192634,
       lamp = 0x99faff;
-    const yaw = m.angle,
-      hipYaw = 1.03 * Math.tanh(3 * cos(t * 0.48 + i * 2));
+    const yaw = m.angle;
     function panel(
       a,
       b,
@@ -683,39 +828,38 @@ export function siege() {
       batch.setColorAt(batch.count++, new T.Color(color));
     }
     // Undercut sensor nose, overlapping sloped hood, heat exchanger and dorsal mast.
-    panel(0, 0, 0, 3.35, 1.75, 3.35, gunmetal);
-    panel(0, 0.48, -0.4, 3.72, 1.54, 2.78, blue);
-    panel(0, 1.28, -0.55, 2.72, 0.32, 2.18, edge);
-    panel(0, 0.15, 1.85, 2.38, 1.28, 2.14, black, plates, 0.23);
-    panel(0, 0.79, 1.73, 2.78, 0.55, 2.83, blue, plates, 0.32);
-    panel(0, 1.06, 1.46, 1.57, 0.22, 2.15, edge, plates, 0.32);
-    panel(0, -0.16, 2.96, 0.93, 1.05, 0.38, steel, plates, 0.16);
-    panel(0, 1.47, 0.24, 1.16, 0.46, 0.77, black);
-    panel(0, 1.49, 0.65, 0.83, 0.14, 0.085, lamp, eyes);
+    panel(0, 0, 0, 1, 1, 1, gunmetal, hull);
+    panel(0, 0, 0, 1, 1, 1, blue, hood);
+    panel(0, -0.4, 2.87, 0.81, 0.96, 0.35, steel, plates, 0.14);
+    panel(0, 1.22, 0.37, 0.89, 0.62, 0.95, steel, plates, 0.17);
+    panel(0, 1.25, 0.87, 0.58, 0.18, 0.09, black);
+    for (let k = 0; k < 6; k++)
+      panel(0, 1.32, -1.28 + k * 0.16, 1.85, 0.09, 0.08, steel);
     bar(hubs, at(-1, 1, -1), at(-1.38, 3.34, -1.74), 0.045, 0.045, steel);
     for (let s of [-1, 1]) {
-      panel(s * 0.87, 0.26, 2.98, 0.56, 0.18, 0.13, lamp, eyes);
-      panel(s * 1.46, 0.25, 1.54, 0.34, 1.03, 2.05, blue, plates, 0.29);
-      panel(s * 2.19, 0.34, -0.2, 1.7, 1.24, 1.84, black);
-      panel(
-        s * 3.07,
-        0.77,
-        -0.43,
-        2.02,
-        1.79,
-        3.1,
-        blue,
-        plates,
-        0,
-        -s * 0.065,
-      );
-      panel(s * 3.1, 0.84, 1.07, 1.75, 1.43, 0.41, steel);
-      panel(s * 3.12, 0.84, 1.32, 1.54, 1.24, 0.19, blue);
-      panel(s * 3.12, 1.69, -0.47, 1.45, 0.18, 2.54, edge);
+      panel(s * 0.88, 0.045, 2.72, 0.36, 0.13, 0.14, lamp, eyes);
+      panel(s * 2.15, 0.61, -0.49, 1.74, 1.08, 1.94, steel);
+      panel(s * 3.17, 0.97, -0.19, 1, 1, 1, blue, pod);
+      panel(s * 3.17, 0.97, 1.04, 1.49, 1.09, 0.18, gunmetal);
+      panel(s * 3.17, 1, 1.13, 1.34, 0.96, 0.15, blue);
+      panel(s * 3.16, 1.77, -0.59, 1.21, 0.095, 1.98, edge);
+      for (let k = 0; k < 7; k++)
+        panel(
+          s * 4.12,
+          1,
+          -1.5 + 0.2 * k,
+          0.08,
+          0.64,
+          0.088,
+          steel,
+          plates,
+          -0.24,
+        );
+      panel(s * 2.07, 0.88, 0.78, 0.48, 1.04, 0.87, steel);
       panel(s * 3.79, -0.36, -0.48, 0.75, 1.52, 2.12, gunmetal);
       panel(s * 3.87, -0.41, -0.42, 0.71, 1.09, 1.88, blue);
       for (let j = 0; j < 3; j++)
-        panel(s * 2.13, 0.58 + j * 0.29, 1.21, 0.18, 0.18, 0.18, lamp, eyes);
+        panel(s * 2.07, 0.58 + j * 0.29, 1.21, 0.18, 0.18, 0.18, lamp, eyes);
       for (let j = 0; j < 5; j++)
         panel(s * 1.8, 0.04 + j * 0.16, 0.49, 0.14, 0.07, 0.93, black);
       for (let j = 0; j < 4; j++)
@@ -755,8 +899,8 @@ export function siege() {
     }
     for (let s of [-1, 0, 1]) {
       const glow = flares[i * 3 + s + 1];
-      glow.position.copy(at(s * 2.13, s ? 0.86 : 1.49, s ? 1.42 : 0.76));
-      glow.scale.setScalar(s ? 2.1 : 1.2);
+      glow.position.copy(at(s * 2.07, s ? 0.86 : 1.49, s ? 1.42 : 0.76));
+      glow.scale.setScalar(s ? 1.7 : 0);
     }
     for (let k = 0; k < 4; k++)
       stamp(
@@ -774,22 +918,32 @@ export function siege() {
     stamp(shadow, new V(x, 0.06, z), 2.8, 1, 2.1, 0x0a1015);
     for (let j = 0; j < 2; j++) {
       const s = j ? 1 : -1,
-        u = (t * 0.83 + j * 0.5 + i * 0.25) % 1,
-        hip = pelvis.clone().addScaledVector(across, s * 1.16);
-      const goal = new V(
-        bend(m.z) + 11 * sin((t + 0.51) * 0.48 + i * 2),
-        0.29,
-        m.z + 3 * cos((t + 0.51) * 0.8 + i),
-      ).addScaledVector(across, s * 1.64);
-      const foot = (m.feet[j] ??= { p: goal.clone(), u: 1 });
-      if (u < foot.u) {
-        foot.from = foot.p.clone();
-        foot.to = goal;
+        u = (phase + j * 0.5) % 1,
+        hip = pelvis
+          .clone()
+          .addScaledVector(across, s * 1.23)
+          .addScaledVector(up, s * 0.14 * sin(beat));
+      // Sample the same world-space plant throughout stance, even when the pelvis turns.
+      const strike = t + (0.42 - u) * period;
+      function plant(time) {
+        const mid = time + 0.29 * period,
+          yaw = facing(mid);
+        return track(mid).add(
+          new V(s * 1.62 * cos(yaw), 0.27, -s * 1.62 * sin(yaw)),
+        );
       }
+      const a = clamp(u / 0.42, 0, 1),
+        ease = T.MathUtils.smootherstep(a, 0, 1);
+      const foot = (m.feet[j] ??= { p: new V() });
       foot.u = u;
-      const a = clamp(u / 0.46, 0, 1);
-      foot.p.lerpVectors(foot.from, foot.to, a * a * (3 - 2 * a));
-      foot.p.y = 0.29 + 1.02 * sin(a * PI) ** 2;
+      foot.p.lerpVectors(plant(strike - period), plant(strike), ease);
+      foot.p.y += 0.89 * sin(PI * a) ** 2;
+      const footYaw = T.MathUtils.lerp(
+          facing(strike - 0.71 * period),
+          facing(strike + 0.29 * period),
+          ease,
+        ),
+        toe = new V(sin(footYaw), 0, cos(footYaw));
       const ankle = foot.p.clone().addScaledVector(up, 0.42),
         d = ankle.clone().sub(hip),
         axis = d.clone().normalize(),
@@ -800,7 +954,7 @@ export function siege() {
         .lerp(ankle, 0.5)
         .addScaledVector(
           pole,
-          Math.sqrt(Math.max(0.12, 3.45 ** 2 - d.lengthSq() / 4)),
+          Math.sqrt(Math.max(0.12, 3.64 ** 2 - d.lengthSq() / 4)),
         );
       const out = across.clone().multiplyScalar(s);
       function segment(A, B, start, end, width, depth, color, offset = 0) {
@@ -814,12 +968,42 @@ export function siege() {
         );
       }
       segment(hip, knee, 0, 1, 1.28, 1.33, gunmetal);
-      segment(hip, knee, 0.06, 0.82, 1.61, 1.53, blue);
-      segment(hip, knee, 0.16, 0.7, 0.3, 1.09, edge, 0.79);
-      segment(knee, ankle, 0, 1, 0.81, 0.84, steel);
-      segment(knee, ankle, 0.11, 0.72, 1.16, 1.25, blue);
-      segment(knee, ankle, 0.23, 0.58, 0.28, 0.87, edge, 0.56);
-      segment(knee, ankle, 0.72, 0.91, 0.86, 0.91, black);
+      function shellAlong(A, B, width, color) {
+        const axis = B.clone().sub(A),
+          length = axis.length();
+        axis.normalize();
+        const right = new V().crossVectors(forward, axis).normalize(),
+          normal = new V().crossVectors(axis, right);
+        obj.matrix
+          .makeBasis(right, normal, axis)
+          .scale(new V(width, width, length))
+          .setPosition(A);
+        greave.setMatrixAt(greave.count, obj.matrix);
+        greave.setColorAt(greave.count++, new T.Color(color));
+      }
+      shellAlong(hip, knee, 1.14, blue);
+      shellAlong(knee, ankle, 0.88, steel);
+      shellAlong(knee.clone().lerp(ankle, 0.54), ankle, 0.74, blue);
+      segment(hip, knee, 0.16, 0.61, 0.18, 1.02, edge, 0.82);
+      for (let k = 0; k < 4; k++)
+        segment(
+          hip,
+          knee,
+          0.23 + k * 0.082,
+          0.248 + k * 0.082,
+          0.13,
+          0.57,
+          steel,
+          0.94,
+        );
+      segment(knee, ankle, 0.12, 0.49, 0.25, 0.93, blue, 0.58);
+      const calf = knee.clone().lerp(ankle, 0.39);
+      for (let [r, w, c] of [
+        [1.38, 0.73, black],
+        [1.14, 0.79, steel],
+        [0.85, 0.82, blue],
+      ])
+        bar(hubs, calf, calf.clone().addScaledVector(out, w), r, r, c);
       const pistonA = knee.clone().addScaledVector(forward, -0.94),
         pistonB = ankle.clone().addScaledVector(forward, -0.36);
       bar(hubs, pistonA, pistonB, 0.28, 0.28, edge);
@@ -848,16 +1032,16 @@ export function siege() {
             color,
           );
       }
-      stamp(plates, foot.p, 1.58, 0.47, 2.47, black, 0, hipYaw);
+      stamp(plates, foot.p, 1.38, 0.39, 2.12, black, 0, footYaw);
       stamp(
         plates,
-        foot.p.clone().addScaledVector(forward, 0.4).addScaledVector(up, 0.29),
+        foot.p.clone().addScaledVector(toe, 0.4).addScaledVector(up, 0.29),
         1.48,
         0.43,
         1.52,
         blue,
         0,
-        hipYaw,
+        footYaw,
       );
       stamp(
         shadow,
@@ -867,7 +1051,7 @@ export function siege() {
         1.43,
         0x111922,
         0,
-        hipYaw,
+        footYaw,
       );
     }
     m.cool -= dt;
@@ -905,7 +1089,19 @@ export function siege() {
   scene.add(rain);
   function update(dt) {
     t += dt;
-    for (let b of [plates, hubs, eyes, traces, chips, shadow]) b.count = 0;
+    for (let b of [
+      hull,
+      hood,
+      pod,
+      greave,
+      plates,
+      hubs,
+      eyes,
+      traces,
+      chips,
+      shadow,
+    ])
+      b.count = 0;
     for (let c of cars) {
       if (c.z <= end) {
         c.mesh.visible = false;
@@ -1031,7 +1227,18 @@ export function siege() {
           i,
         );
     }
-    for (let b of [plates, hubs, eyes, traces, chips, shadow]) {
+    for (let b of [
+      hull,
+      hood,
+      pod,
+      greave,
+      plates,
+      hubs,
+      eyes,
+      traces,
+      chips,
+      shadow,
+    ]) {
       b.instanceMatrix.needsUpdate = true;
       if (b.instanceColor) b.instanceColor.needsUpdate = true;
     }
@@ -1055,8 +1262,8 @@ export function siege() {
       );
       camera.position
         .copy(m.p)
-        .add(new V(8, -2, 13).applyAxisAngle(up, m.angle));
-      camera.lookAt(m.p.clone().add(new V(0, -2, 0)));
+        .add(new V(-11, -1.2, 14).applyAxisAngle(up, m.angle));
+      camera.lookAt(m.p.clone().add(new V(0, -3, 0)));
     } else {
       camera.position.set(bend(c.z + 13) + c.x + 1, 4.1, c.z + 13);
       camera.lookAt(bend(c.z - 6) + c.x, 4, c.z - 6);
