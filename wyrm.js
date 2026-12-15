@@ -458,6 +458,231 @@ function wing(root, s) {
     });
   };
 }
+// Sweep asymmetric sections along a curved bone chain. Carry the transverse
+// axis forward so the skin doesn't roll over at the elbow or hock.
+function contour(parent, material, segments, sides = 24) {
+  const g = surface(sides, segments),
+    attr = g.attributes.position;
+  const m = mesh(parent, g, material);
+  m.frustumCulled = false;
+  return (rows) => {
+    const path = new T.CatmullRomCurve3(
+      rows.map((r) => r[0]),
+      false,
+      "catmullrom",
+      0.36,
+    );
+    const widths = new T.CatmullRomCurve3(
+      rows.map((r) => new V(r[1], r[2], r[3] || 0)),
+      false,
+      "catmullrom",
+      0.36,
+    );
+    const across = new V(1, 0, 0),
+      depth = new V(),
+      q = new V();
+    for (let i = 0; i <= segments; i++) {
+      const u = i / segments,
+        p = path.getPoint(u),
+        t = path.getTangent(u),
+        r = widths.getPoint(u);
+      depth.crossVectors(t, across).normalize();
+      across.crossVectors(depth, t).normalize();
+      for (let j = 0; j <= sides; j++) {
+        const a = (tau * j) / sides,
+          h = sin(a),
+          w = cos(a);
+        q.copy(p)
+          .addScaledVector(across, w * r.x * (1 + r.z * h))
+          .addScaledVector(depth, h * r.y * (1 + 0.052 * cos(4 * a)));
+        attr.setXYZ(i * (sides + 1) + j, ...q);
+      }
+    }
+    update(g);
+    // Weld the shading across the longitudinal seam.
+    const normals = g.attributes.normal;
+    for (let i = 0; i <= segments; i++) {
+      const j = i * (sides + 1);
+      q.fromBufferAttribute(normals, j)
+        .add(new V().fromBufferAttribute(normals, j + sides))
+        .normalize();
+      normals.setXYZ(j, ...q);
+      normals.setXYZ(j + sides, ...q);
+    }
+    return g;
+  };
+}
+function sculptLeg(thigh, shin, paw, s, rear) {
+  const shell = ruby.clone();
+  shell.color.set(0xffffff);
+  shell.vertexColors = true;
+  const sweep = contour(thigh, shell, 52),
+    digits = [];
+  const muscle = rear ? 1.18 : 1;
+  const paint = [];
+  for (let i = 0; i <= 52; i++) {
+    const mix = T.MathUtils.smoothstep(i, 19, 29),
+      c = ruby.color.clone().lerp(apple.color, mix);
+    for (let j = 0; j <= 24; j++) {
+      const a = (tau * j) / 24;
+      paint.push(
+        ...c
+          .clone()
+          .multiplyScalar(
+            0.91 + 0.12 * cos(3 * a + i * 0.14) + 0.07 * cos(6 * a),
+          ),
+      );
+    }
+  }
+  // Knuckles narrow into recurved, laterally flattened blades. The inner
+  // digit opposes the front three instead of pointing straight ahead.
+  for (const k of [-1, 0, 1, 2]) {
+    const back = k === 2,
+      side = back ? -s : k,
+      length = back ? 0.73 : k === 0 ? 1.12 : 0.94;
+    const toe = group(
+      paw,
+      side * (back ? 0.47 : 0.52),
+      -0.07,
+      back ? 0.16 : -0.44,
+    );
+    toe.scale.setScalar(length);
+    digits.push({ toe, side, back });
+    contour(
+      toe,
+      apple,
+      22,
+      16,
+    )([
+      [new V(0, 0.05, 0.36), 0.16, 0.2],
+      [new V(0, 0, 0.02), 0.39, 0.39],
+      [new V(0, 0.015, -0.38), 0.37, 0.37],
+      [new V(0, -0.12, -0.75), 0.294, 0.31],
+      [new V(0, -0.19, -1.01), 0.32, 0.32],
+      [new V(0, -0.26, -1.24), 0.215, 0.24],
+      [new V(0, -0.27, -1.32), 0.01, 0.01],
+    ]);
+    contour(
+      toe,
+      honey,
+      26,
+      16,
+    )([
+      [new V(0, -0.26, -1.03), 0.18, 0.16],
+      [new V(0, -0.22, -1.22), 0.241, 0.27, 0.23],
+      [new V(-side * 0.025, -0.27, -1.49), 0.19, 0.22, 0.21],
+      [new V(-side * 0.06, -0.48, -1.75), 0.126, 0.17, 0.19],
+      [new V(-side * 0.09, -0.77, -1.87), 0.068, 0.087],
+      [new V(-side * 0.13, -1.06, -1.82), 0, 0],
+    ]);
+    // Raised dorsal keel catches the light along the cutting edge.
+    thorn(
+      toe,
+      ivory,
+      [
+        [0, -0.02, -1.21],
+        [-side * 0.025, -0.09, -1.56],
+        [-side * 0.06, -0.38, -1.87],
+        [-side * 0.1, -0.82, -1.91],
+      ],
+      0.042,
+    );
+  }
+  // Lay swept scales directly over the outer muscle. Re-sample the skin
+  // after flexion so their roots stay embedded as the knee folds.
+  const plates = surface(8, 6);
+  const plateMaterial = cherry.clone();
+  plateMaterial.side = T.DoubleSide;
+  const armor = [];
+  for (let row = 0; row < 4; row++)
+    for (let col = -1; col <= 1; col++) {
+      const geo = plates.clone();
+      mesh(thigh, geo, plateMaterial).frustumCulled = false;
+      armor.push({
+        geo,
+        start: 5 + row * 3 + Math.abs(col),
+        angle: (s === 1 ? 24 : 12) + col * 2.5,
+      });
+    }
+  function drape(g) {
+    const p = g.attributes.position,
+      q = new V(),
+      a = new V(),
+      b = new V();
+    for (const { geo, start, angle } of armor) {
+      for (let j = 0; j <= 6; j++)
+        for (let i = 0; i <= 8; i++) {
+          const u = i / 4 - 1,
+            v = j / 6,
+            h = start + v * 5,
+            theta = angle + u * (1.46 - 0.99 * v * v) + 0.72 * v;
+          const index = 25 * Math.floor(h) + ((Math.floor(theta) + 24) % 24);
+          const sample = (off) =>
+            a
+              .fromBufferAttribute(p, index + off)
+              .lerp(
+                b.fromBufferAttribute(p, index + off + 1),
+                theta - Math.floor(theta),
+              );
+          q.copy(sample(0)).lerp(sample(25), h - Math.floor(h));
+          q.x += s * (0.18 * sin(PI * v) * (1 - u * u) + 0.1 * v - 0.04);
+          geo.attributes.position.setXYZ(j * 9 + i, ...q);
+        }
+      update(geo);
+    }
+  }
+  let colored = false;
+  return (phase, power, dive, bank) => {
+    const local = (x, y, z) =>
+      new V(x, y, z).applyQuaternion(shin.quaternion).add(shin.position);
+    const foot = (x, y, z) => {
+      const p = new V(x, y, z)
+        .applyQuaternion(paw.quaternion)
+        .add(paw.position);
+      return local(...p);
+    };
+    const z = rear ? 2.45 : -1.61;
+    const g = sweep([
+      [new V(-s * 0.59, 0.61, 0), 0.1, 0.12],
+      [new V(0, 0.09, 0), 1.01 * muscle, 1.12 * muscle],
+      [
+        new V(s * 0.54, -0.88, rear ? -0.44 : 0.48),
+        1.13 * muscle,
+        1.32 * muscle,
+        0.13,
+      ],
+      [
+        new V(s * 0.97, -1.78, rear ? -0.85 : 1.06),
+        0.87 * muscle,
+        1.01 * muscle,
+      ],
+      [shin.position, 0.81, 0.86],
+      [local(s * 0.12, -0.44, z * 0.24), 0.74, 0.79, 0.12],
+      [local(s * 0.16, -0.98, z * 0.52), 0.64, 0.68],
+      [local(s * 0.05, -1.61, z * 0.84), 0.46, 0.52],
+      [foot(0, 0, 0.035), 0.59, 0.56],
+      [foot(0, -0.025, -0.31), 0.85, 0.56, 0.13],
+      [foot(0, -0.085, -0.65), 0.87, 0.42],
+      [foot(0, -0.15, -0.98), 0.42, 0.24],
+      [foot(0, -0.17, -1.06), 0.02, 0.02],
+    ]);
+    drape(g);
+    if (!colored) {
+      g.setAttribute("color", new T.Float32BufferAttribute(paint, 3));
+      colored = true;
+    }
+    for (const { toe, side, back } of digits) {
+      const curl =
+        0.24 + 0.095 * power * sin(phase - 2.6 + side * 0.32) + 0.05 * s * bank;
+      toe.rotation.set(
+        -curl * (back ? 1.65 : 1) * (1 - 0.85 * dive),
+        back ? s * 2.16 : -side * (0.23 + 0.21 * dive),
+        0,
+        "YXZ",
+      );
+    }
+  };
+}
 export function wyrm(scene) {
   let root = group(scene),
     head = group(root),
@@ -469,45 +694,14 @@ export function wyrm(scene) {
       let thigh = group(root, s * 1.53, -0.64, rear ? 6.2 : -1.23),
         shin = group(thigh, s * 1.21, -2.25, rear ? -1.1 : 1.28),
         paw = group(shin, 0, -1.95, rear ? 2.45 : -1.61);
-      legs.push({ rear, s, thigh, shin, paw });
-      oval(
+      legs.push({
+        rear,
+        s,
         thigh,
-        ruby,
-        s * 0.66,
-        -1.06,
-        rear ? -0.52 : 0.63,
-        rear ? 1.42 : 1.09,
-        1.87,
-        1.19,
-        rear ? 0.5 : -0.6,
-      ).rotation.z = s * 0.45;
-      oval(thigh, ruby, 0, 0, 0, 1.09, 1.1, 1.1);
-      oval(shin, apple, 0, 0, 0, 0.85, 0.85, 0.85);
-      thorn(
         shin,
-        apple,
-        [
-          [0, 0, 0],
-          [s * 0.25, -1.07, rear ? 1.57 : -0.57],
-          [0, -2.52, rear ? 2.96 : -2.33],
-        ],
-        0.86,
-      );
-      oval(paw, apple, 0, 0, 0, 1.07, 0.69, 1.17);
-      for (let k = -1; k <= 1; k++) {
-        let x = k * 0.61;
-        oval(paw, apple, x, -0.21, -0.98, 0.41, 0.44, 0.94);
-        thorn(
-          paw,
-          honey,
-          [
-            [x, -0.15, -1.36],
-            [x, -0.33, -1.92],
-            [x, -0.97, -2.18],
-          ],
-          0.31,
-        );
-      }
+        paw,
+        flex: sculptLeg(thigh, shin, paw, s, rear),
+      });
     }
   // A single continuously bent skin from throat to tail, with overlapping teardrop scales.
   const rings = 100,
@@ -686,7 +880,7 @@ export function wyrm(scene) {
     power = damp(power, requestedPower, 3, dt);
     phase += dt * (2.04 + power * 1.27);
     for (const f of wings) f(phase, power, steer);
-    for (let { s, rear, thigh, shin, paw } of legs) {
+    for (let { s, rear, thigh, shin, paw, flex } of legs) {
       let swing = power * 0.16 * sin(phase - (rear ? 1.7 : 1.1));
       thigh.rotation.x =
         (rear ? -0.94 : -0.87) + swing + 0.32 * dive + 0.19 * s * bank;
@@ -695,6 +889,7 @@ export function wyrm(scene) {
       paw.rotation.x =
         (rear ? -0.65 : -0.43) + power * 0.16 * sin(phase - 2.2) + 0.41 * dive;
       paw.rotation.z = -bank * 0.43;
+      flex(phase, power, dive, bank);
     }
     const inverse = root.matrixWorld.clone().invert();
     let centers = [],
