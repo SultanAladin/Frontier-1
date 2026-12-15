@@ -1,0 +1,276 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+  Frontier — Leviathan
+</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: #29170e;
+    color: #fff6df;
+    font: bold 12px Arial;
+    letter-spacing: 2px;
+    overflow: hidden;
+  }
+  canvas,
+  .shade {
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+  }
+  .shade {
+    z-index: -1;
+    background:
+      linear-gradient(90deg, #190f0ad9, transparent 62%),
+      linear-gradient(transparent 68%, #170e08bb);
+  }
+  header,
+  footer {
+    position: absolute;
+    left: 5%;
+    right: 5%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  header {
+    top: 6%;
+    letter-spacing: 5px;
+    font-size: 17px;
+  }
+  footer {
+    bottom: 6%;
+    font-size: 11px;
+  }
+  main {
+    position: absolute;
+    left: 6%;
+    top: 23%;
+    max-height: 68vh;
+    overflow: auto;
+  }
+  small {
+    color: #ffbf65;
+    font-size: 11px;
+    letter-spacing: 3px;
+  }
+  h1 {
+    font: 1000 clamp(44px, 8vw, 150px)/1 Arial;
+    letter-spacing: -0.055em;
+    transform: scaleX(0.78);
+    transform-origin: left;
+    margin: 15px 0;
+  }
+  p {
+    font: 16px/1.6 Arial;
+    letter-spacing: 0.2px;
+    color: #eee0ce;
+  }
+  button {
+    margin-top: 18px;
+    background: #ffb13d;
+    color: #24150b;
+    border: none;
+    padding: 19px 28px;
+    font: bold 13px Arial;
+    letter-spacing: 2px;
+    cursor: pointer;
+    clip-path: polygon(0 0, 100% 0, 100% 78%, 94% 100%, 0 100%);
+  }
+  button:hover {
+    background: white;
+  }
+  b {
+    color: #ffb13d;
+  }
+  #hud {
+    position: absolute;
+    bottom: 11%;
+    left: 5%;
+    font-size: 20px;
+    text-shadow: 0 2px 5px black;
+  }
+  body.play main,
+  body.play .shade {
+    display: none;
+  }
+  #alert {
+    position: absolute;
+    top: 16%;
+    width: 100%;
+    text-align: center;
+    color: white;
+    text-shadow: 0 1px 6px #a20;
+  }
+  @media (max-width: 650px) {
+    footer,
+    small {
+      font-size: 9px;
+      letter-spacing: 1px;
+    }
+    header {
+      font-size: 12px;
+    }
+    p {
+      font-size: 14px;
+    }
+  }
+  .inspect footer,
+  .inspect header,
+  .inspect #hud,
+  .inspect #alert,
+  body:not(.inspect) #guide {
+    display: none;
+  }
+  #guide {
+    position: absolute;
+    bottom: 3%;
+    left: 4%;
+    background: #140c08aa;
+    padding: 12px;
+    font: 12px Arial;
+    letter-spacing: 1px;
+    user-select: none;
+  }
+  body {
+    user-select: none;
+  }
+  #dive {
+    background: #68e8e0;
+  }
+  #diveHud,
+  body.diving #guide {
+    display: none;
+  }
+  body.diving #diveHud {
+    display: block;
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    color: #ddffff;
+    text-shadow: 0 1px 6px #02151d;
+  }
+  #depth,
+  #swim,
+  #sonar {
+    position: absolute;
+    background: #052433ab;
+    border: 1px solid #8df8f84d;
+    border-radius: 8px;
+    padding: 13px;
+  }
+  #depth {
+    left: 4%;
+    top: 5%;
+  }
+  #swim {
+    left: 4%;
+    bottom: 5%;
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+  #sonar {
+    right: 4%;
+    top: 5%;
+    padding: 4px;
+    width: min(24vw, 168px);
+    height: auto;
+    z-index: auto;
+    inset: auto 4% auto auto;
+    top: 5%;
+  }
+  main {
+    max-width: 94vw;
+  }
+  @media (max-width: 900px) {
+    button {
+      padding: 12px;
+      font-size: 11px;
+    }
+  }
+  @media (max-height: 650px), (max-width: 600px) {
+    main {
+      top: 17%;
+      max-height: 76vh;
+      overflow: auto;
+    }
+    button {
+      margin-top: 8px;
+      padding: 11px;
+      letter-spacing: 1px;
+    }
+  }
+</style>
+<div class="shade"></div>
+<header>
+  <span><b>◢◢◢</b> FRONTIER</span
+  ><small id="region">03 &nbsp; / &nbsp; DUST SEA</small>
+</header>
+<main>
+  <small>━━ &nbsp; SURVIVAL &nbsp; / &nbsp; 01:30</small>
+  <h1>LEVIATHAN</h1>
+  <p id="desc">
+    Three hunters beneath the sand.<br />Break the encirclement. Survive 90
+    seconds.
+  </p>
+  <button id="steel">HIGH STEEL →</button
+  ><button id="storm" style="background: #a6c8de">TEMPEST →</button
+  ><button id="sugar" style="background: #ffabcf">SUGARFALL →</button>
+  <button id="eagles" style="background: #ffdd89">EAGLE PASS　 →</button>
+  <button id="city" style="background: #a8e1ed">SIEGE CITY　 →</button>
+  <button id="fall" style="background: #ff7955">EXTINCTION　 →</button>
+  <button id="herd" style="background: #ffb957">BISON STAMPEDE　 →</button>
+  <button id="dive">UNDERGROUND REEF　 →</button>
+  <button id="inspect">INSPECT LEVEL　 →</button>
+  <button id="nest">TARANTULA LAIR</button>
+  <button id="start" style="background: #fff3da">PLAY</button>
+</main>
+<div
+  id="flash"
+  style="
+    position: fixed;
+    inset: 0;
+    background: #dfdfff;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 4;
+  "
+></div>
+<div id="diveHud">
+  <div id="depth"></div>
+  <div
+    id="threat"
+    style="
+      position: absolute;
+      bottom: 23%;
+      width: 100%;
+      text-align: center;
+      color: #ffcd71;
+      font-size: 14px;
+    "
+  ></div>
+  <canvas width="168" height="168" id="sonar"></canvas>
+  <div id="swim">
+    RMB Look · WASD Fly · Q/E Down / Up · Shift Fast · Wheel Speed · F Focus · V
+    Follow · <span id="marine">B Biomes · M Map · R Restart · </span>Space
+    Freeze · Esc Menu
+  </div>
+</div>
+<div id="guide">
+  <b
+    >U　Reef · G　Wall spider · V　Follow vehicle · T　Tarantulas · 1 / 2 /
+    3　View portals · W Fly through</b
+  ><br />
+  RMB Look · WASD Fly · Q/E Down/Up · F Focus nearest · Shift Fast · Wheel Speed
+  · M Mouth · C Visit cave · Space Freeze · R New track · Esc Exit
+</div>
+<footer>
+  <span>WASD　 MOVE · DRIVE THROUGH RIFTS　　 SHIFT　 BOOST</span
+  ><span>ESC　 PAUSE</span>
+</footer>
+<div id="hud"></div>
+<div id="alert"></div>
+<script type="module" src="/main.js"></script>

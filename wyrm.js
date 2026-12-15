@@ -1,0 +1,690 @@
+import * as T from "three";
+const V = T.Vector3,
+  { sin, cos, PI } = Math,
+  tau = PI * 2,
+  up = new V(0, 1, 0),
+  front = new V(0, 0, -1);
+// Candy shell: a clear specular layer over a backlit fruit-coloured core.
+function jelly(color) {
+  let mat = new T.MeshPhysicalMaterial({
+    color,
+    roughness: 0.17,
+    clearcoat: 1,
+    clearcoatRoughness: 0.115,
+    ior: 1.46,
+    sheen: 0.21,
+    sheenColor: new T.Color(0xffd69d),
+  });
+  mat.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `float rim=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),2.5);
+ outgoingLight+=diffuseColor.rgb*(.11+rim*.78)+vec3(1.,.33,.19)*rim*.16;
+ #include <opaque_fragment>`,
+    );
+  };
+  return mat;
+}
+const ruby = jelly(0xc91244),
+  cherry = jelly(0xf32952),
+  honey = jelly(0xffad0b),
+  apple = jelly(0x11aa67),
+  dark = jelly(0x4a082a),
+  ivory = jelly(0xffec99),
+  black = jelly(0x110921);
+const orb = new T.SphereGeometry(1, 28, 18);
+function group(parent, x = 0, y = 0, z = 0) {
+  let g = new T.Group();
+  g.position.set(x, y, z);
+  parent.add(g);
+  return g;
+}
+function mesh(parent, geo, mat) {
+  let m = new T.Mesh(geo, mat);
+  parent.add(m);
+  return m;
+}
+function oval(parent, mat, x, y, z, w, h, l, tilt = 0) {
+  let m = mesh(parent, orb, mat);
+  m.scale.set(w, h, l);
+  m.position.set(x, y, z);
+  m.rotation.x = tilt;
+  return m;
+}
+function surface(n, m) {
+  let g = new T.BufferGeometry(),
+    idx = [];
+  g.setAttribute(
+    "position",
+    new T.BufferAttribute(new Float32Array((n + 1) * (m + 1) * 3), 3),
+  );
+  for (let j = 1; j <= m; j++)
+    for (let i = 1; i <= n; i++) {
+      let a = j * (n + 1) + i;
+      idx.push(a - n - 2, a - n - 1, a, a - n - 2, a, a - 1);
+    }
+  g.setIndex(idx);
+  return g;
+}
+function update(g) {
+  g.attributes.position.needsUpdate = true;
+  g.computeVertexNormals();
+}
+function thorn(parent, mat, pts, r) {
+  let c = new T.CatmullRomCurve3(pts.map((p) => new V(...p))),
+    g = new T.TubeGeometry(c, 18, r, 10),
+    a = g.attributes.position;
+  for (let i = 0; i < a.count; i++) {
+    let u = Math.floor(i / 11) / 18;
+    a.setXYZ(
+      i,
+      ...new V().fromBufferAttribute(a, i).lerp(c.getPointAt(u), u ** 1.25),
+    );
+  }
+  update(g);
+  return mesh(parent, g, mat);
+}
+function crown(head) {
+  oval(head, ruby, 0, 0.18, 0, 1.66, 1.49, 2.13);
+  oval(head, cherry, 0, 0.3, -1.94, 1.21, 0.75, 1.89, 0.09);
+  oval(head, ruby, 0, 0.18, -3.27, 1.34, 0.71, 1.08);
+  oval(head, dark, 0, -0.22, -2.27, 1.23, 0.32, 1.95);
+  const jaw = group(head, 0, -0.46, -0.55);
+  oval(jaw, ruby, 0, -0.15, -1.64, 1.19, 0.46, 2.08);
+  oval(jaw, dark, 0, 0.07, -1.64, 1.11, 0.32, 1.98);
+  oval(jaw, cherry, 0, 0.22, -1.86, 0.72, 0.22, 1.44);
+  for (let s of [-1, 1]) {
+    oval(head, dark, s * 1.18, 0.52, -1.21, 0.41, 0.58, 0.66);
+    oval(head, honey, s * 1.35, 0.55, -1.35, 0.35, 0.44, 0.47);
+    oval(head, black, s * 1.51, 0.56, -1.57, 0.165, 0.36, 0.15);
+    oval(head, ivory, s * 1.63, 0.71, -1.62, 0.06, 0.085, 0.066);
+    thorn(
+      head,
+      cherry,
+      [
+        [s * 0.83, 0.74, -2.13],
+        [s * 1.44, 0.99, -1.35],
+        [s * 1.59, 1.34, -0.46],
+        [s * 1.99, 1.53, 0.76],
+      ],
+      0.31,
+    );
+    oval(head, dark, s * 0.63, 0.72, -3.79, 0.23, 0.085, 0.32, 0.46);
+    thorn(
+      head,
+      honey,
+      [
+        [s * 0.95, 1, 0.19],
+        [s * 1.57, 1.65, 1.13],
+        [s * 2.01, 1.9, 2.89],
+        [s * 2.24, 2.61, 4.36],
+      ],
+      0.56,
+    );
+    for (let j = 0; j < 3; j++)
+      thorn(
+        head,
+        j === 0 ? honey : apple,
+        [
+          [s * 1.14, 0.32 - j * 0.51, 0.05],
+          [s * 1.98, 0.42 - j * 0.64, 0.69],
+          [s * (2.81 - j * 0.24), 0.91 - j * 0.93, 2.22],
+        ],
+        0.43,
+      );
+    for (let j = 0; j < 9; j++) {
+      let x = s * (1.055 - 0.057 * Math.max(0, j - 6) ** 2),
+        z = -1.05 - j * 0.374,
+        len = j === 6 ? 1.07 : 0.5 + 0.17 * (j % 2);
+      thorn(
+        head,
+        ivory,
+        [
+          [x, -0.19, z],
+          [x, -0.42, z],
+          [x * 0.93, -len, z + 0.11],
+        ],
+        0.142,
+      );
+      thorn(
+        jaw,
+        honey,
+        [
+          [x, 0.03, z + 0.65],
+          [x, 0.23, z + 0.68],
+          [x * 0.95, 0.53, z + 0.8],
+        ],
+        0.13,
+      );
+    }
+  }
+  thorn(
+    head,
+    honey,
+    [
+      [0, 1.13, -0.37],
+      [0, 1.94, 0.45],
+      [0, 2.1, 1.92],
+    ],
+    0.4,
+  );
+  return jaw;
+}
+function wing(root, s) {
+  const shoulder = group(root, s * 1.66, 1, 0),
+    elbow = group(shoulder, s * 5.6, 1.5, 1.82),
+    wrist = group(elbow, s * 5.2, 2.5, -5.2);
+  thorn(
+    shoulder,
+    ruby,
+    [
+      [0, 0, 0],
+      [s * 3, 1.2, 1.13],
+      [s * 6.1, 1.6, 1.87],
+    ],
+    0.95,
+  );
+  thorn(
+    elbow,
+    honey,
+    [
+      [0, 0, 0],
+      [s * 2.51, 1.38, -2.4],
+      [s * 5.73, 2.64, -5.66],
+    ],
+    0.55,
+  );
+  oval(wrist, honey, 0, 0, 0, 0.64, 0.67, 0.65);
+  thorn(
+    wrist,
+    honey,
+    [
+      [0, 0, 0],
+      [s * 0.16, 0.68, -1.16],
+      [s * 0.7, 0.63, -2.53],
+    ],
+    0.34,
+  );
+  const ends = [
+    [15, 1, -2],
+    [14, -1, 4.8],
+    [11, -2, 11.6],
+    [6, -3, 16],
+    [0.8, -4.7, 18],
+  ].map(([x, y, z]) => new V(s * x, y, z));
+  const membranes = [jelly(0x10ba79), jelly(0xd41142)];
+  for (const m of membranes) m.side = T.DoubleSide;
+  const panels = ends.map((_, i) => {
+    let m = mesh(root, surface(16, 14), membranes[i === 0 ? 0 : 1]);
+    m.frustumCulled = false;
+    return m.geometry;
+  });
+  const ribs = ends.map(() => {
+    let m = mesh(root, surface(8, 20), honey);
+    m.frustumCulled = false;
+    return m.geometry;
+  });
+  const web = mesh(root, surface(14, 14), membranes[1]);
+  web.frustumCulled = false;
+  return function flap(phase, power, bank) {
+    let lift = sin(phase),
+      recover = Math.max(0, cos(phase));
+    shoulder.rotation.z =
+      s * (0.16 + 0.61 * power * lift * (1 - 0.23 * s * bank)) - bank * 0.19;
+    elbow.rotation.z = s * (0.21 * power * sin(phase - 0.78) - 0.11);
+    elbow.rotation.y =
+      -s * (0.36 * recover * power + 0.29 * Math.max(0, s * bank));
+    wrist.rotation.z = s * (0.42 * power * sin(phase - 1.15) - 0.11);
+    wrist.rotation.x = 0.2 * power * cos(phase - 1.18) - s * bank * 0.19;
+    wrist.rotation.y = -s * (0.29 * power * recover);
+    wrist.updateWorldMatrix(true, false);
+    const transform = root.matrixWorld
+        .clone()
+        .invert()
+        .multiply(wrist.matrixWorld),
+      p = new V().applyMatrix4(transform),
+      tips = ends.map((v) => v.clone().applyMatrix4(transform));
+    tips.push(new V(s * 0.57, 0.13, 9.8));
+    function ray(i, u) {
+      let q = p.clone().lerp(tips[i], u);
+      q.y += sin(PI * u) * (i === 0 ? 2 : 1.2);
+      q.z -= sin(PI * u) * 1.65;
+      return q;
+    }
+    // Span the wing root between the moving humerus, elbow, wrist and flank.
+    const joint = new V()
+      .setFromMatrixPosition(elbow.matrixWorld)
+      .applyMatrix4(root.matrixWorld.clone().invert());
+    for (let j = 0; j <= 14; j++) {
+      let u = j / 14,
+        outer = ray(5, u),
+        inner =
+          u < 0.5
+            ? p.clone().lerp(joint, u * 2)
+            : joint.clone().lerp(shoulder.position, u * 2 - 1);
+      for (let k = 0; k <= 14; k++) {
+        let q = inner.clone().lerp(outer, k / 14);
+        q.y += sin((k * PI) / 14) * u * 0.62;
+        web.geometry.attributes.position.setXYZ(j * 15 + k, ...q);
+      }
+    }
+    update(web.geometry);
+    panels.forEach((g, i) => {
+      for (let j = 0; j <= 14; j++) {
+        let u = j / 14,
+          a = ray(i, u),
+          b = ray(i + 1, u);
+        for (let k = 0; k <= 16; k++) {
+          let v = k / 16,
+            q = a.clone().lerp(b, v),
+            scallop = sin(PI * v);
+          q.lerp(p, scallop * 0.205 * u ** 3);
+          q.y += scallop * u * (0.66 + power * sin(phase - 1.6));
+          g.attributes.position.setXYZ(j * 17 + k, ...q);
+        }
+      }
+      update(g);
+      const r = ribs[i];
+      for (let j = 0; j <= 20; j++) {
+        let u = j / 20,
+          a = ray(i, u),
+          radius = (0.34 - 0.16 * u) * (1 - u ** 6);
+        for (let k = 0; k <= 8; k++) {
+          let angle = (k * PI) / 4;
+          r.attributes.position.setXYZ(
+            j * 9 + k,
+            a.x + radius * cos(angle) * sin(i * 0.36),
+            a.y + radius * sin(angle),
+            a.z + radius * cos(angle) * cos(i * 0.36) * -s,
+          );
+        }
+      }
+      update(r);
+    });
+  };
+}
+export function wyrm(scene) {
+  let root = group(scene),
+    head = group(root),
+    jaw = crown(head),
+    wings = [wing(root, -1), wing(root, 1)],
+    legs = [];
+  for (let rear of [false, true])
+    for (let s of [-1, 1]) {
+      let thigh = group(root, s * 1.53, -0.64, rear ? 6.2 : -1.23),
+        shin = group(thigh, s * 1.21, -2.25, rear ? -1.1 : 1.28),
+        paw = group(shin, 0, -1.95, rear ? 2.45 : -1.61);
+      legs.push({ rear, s, thigh, shin, paw });
+      oval(
+        thigh,
+        ruby,
+        s * 0.66,
+        -1.06,
+        rear ? -0.52 : 0.63,
+        rear ? 1.42 : 1.09,
+        1.87,
+        1.19,
+        rear ? 0.5 : -0.6,
+      ).rotation.z = s * 0.45;
+      oval(thigh, ruby, 0, 0, 0, 1.09, 1.1, 1.1);
+      oval(shin, apple, 0, 0, 0, 0.85, 0.85, 0.85);
+      thorn(
+        shin,
+        apple,
+        [
+          [0, 0, 0],
+          [s * 0.25, -1.07, rear ? 1.57 : -0.57],
+          [0, -2.52, rear ? 2.96 : -2.33],
+        ],
+        0.86,
+      );
+      oval(paw, apple, 0, 0, 0, 1.07, 0.69, 1.17);
+      for (let k = -1; k <= 1; k++) {
+        let x = k * 0.61;
+        oval(paw, apple, x, -0.21, -0.98, 0.41, 0.44, 0.94);
+        thorn(
+          paw,
+          honey,
+          [
+            [x, -0.15, -1.36],
+            [x, -0.33, -1.92],
+            [x, -0.97, -2.18],
+          ],
+          0.31,
+        );
+      }
+    }
+  // A single continuously bent skin from throat to tail, with overlapping teardrop scales.
+  const rings = 100,
+    sides = 36,
+    skin = mesh(root, surface(sides, rings), ruby);
+  skin.frustumCulled = false;
+  skin.material.side = T.DoubleSide;
+  let scaleGeo = new T.SphereGeometry(1, 10, 8),
+    attr = scaleGeo.attributes.position;
+  for (let i = 0; i < attr.count; i++) {
+    let z = attr.getZ(i);
+    attr.setX(i, attr.getX(i) * (1 - 0.56 * z));
+    attr.setZ(i, z + 0.35 * z * z);
+  }
+  scaleGeo.computeVertexNormals();
+  const scales = new T.InstancedMesh(scaleGeo, cherry, 580),
+    belly = new T.InstancedMesh(orb, honey, 44),
+    spines = new T.InstancedMesh(new T.ConeGeometry(1, 1, 12), apple, 28);
+  root.add(scales, belly, spines);
+  for (let m of [scales, belly, spines]) m.frustumCulled = false;
+  const matrix = new T.Matrix4();
+  function stamp(m, p, x, y, z, w, h, l) {
+    matrix
+      .makeBasis(x, y, z)
+      .scale(new V(w, h, l))
+      .setPosition(p);
+    m.setMatrixAt(m.count++, matrix);
+  }
+  const sparks = new T.BufferGeometry(),
+    data = new Float32Array(330 * 3),
+    color = new Float32Array(330 * 3);
+  sparks.setAttribute("position", new T.BufferAttribute(data, 3));
+  sparks.setAttribute("color", new T.BufferAttribute(color, 3));
+  let flame = new T.Points(
+    sparks,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      vertexColors: true,
+      vertexShader: `varying vec3 c;void main(){c=color;vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(1750./-v.z,1.,155.);}`,
+      fragmentShader: `varying vec3 c;void main(){float a=1.-smoothstep(.0,.5,length(gl_PointCoord-.5));gl_FragColor=vec4(c,a*.48);}`,
+    }),
+  );
+  flame.frustumCulled = false;
+  scene.add(flame);
+  const light = new T.PointLight(0xff5608, 0, 25);
+  scene.add(light);
+  let phase = 0;
+  // Roll controls turn rate. A selected racer stays locked until the end of a pass.
+  let heading,
+    bank,
+    pitch,
+    speed,
+    target,
+    lock,
+    breath,
+    gaze,
+    nod,
+    escape,
+    steer;
+  const trail = [];
+  function animate(t, dt, cars) {
+    const { damp, clamp } = T.MathUtils;
+    if (!t) {
+      root.position.set(-16, 34, -24);
+      heading = 2.92;
+      phase = bank = pitch = lock = breath = gaze = escape = steer = 0;
+      nod = -0.18;
+      speed = 21;
+      target = null;
+      trail.length = 0;
+    }
+    const p = root.position,
+      dir = new V(sin(heading), 0, -cos(heading)),
+      right = dir.clone().cross(up);
+    lock -= dt;
+    escape -= dt;
+    if (lock <= 0 || target?.home) {
+      let best = Infinity,
+        old = target;
+      target = null;
+      for (const car of cars) {
+        if (car.home) continue;
+        let d = car.mesh.position.clone().sub(p);
+        d.y = 0;
+        let cost =
+          Math.abs(d.length() - 70) +
+          42 * (1 - d.normalize().dot(dir)) +
+          (car === old ? 95 : 0);
+        if (cost < best) {
+          target = car;
+          best = cost;
+        }
+      }
+      lock = 8;
+    }
+    const goal = target ? target.mesh.position.clone() : new V();
+    if (target)
+      goal.lerp(
+        target.curve.getPointAt(Math.min(1, target.u + 12 / target.length)),
+        0.72,
+      );
+    const delta = goal.sub(p);
+    delta.y = 0;
+    const dist = delta.length(),
+      ahead = delta.dot(dir);
+    if (target && dist < 21 && escape < 0) {
+      escape = 1.45;
+      lock = Math.min(lock, 1.45);
+    }
+    let error = Math.atan2(delta.dot(right), ahead);
+    if (Math.abs(error) > 2.5 && Math.abs(bank) > 0.18)
+      error = Math.sign(bank) * Math.abs(error);
+    steer = damp(steer, escape > 0 ? 0 : clamp(error * 1.25, -1, 1), 4, dt);
+    bank = damp(bank, steer * 0.94, 3.1, dt);
+    heading += (dt * Math.tan(bank) * 18) / speed;
+    const dive =
+      escape > 0
+        ? 0
+        : clamp(1 - Math.abs(error), 0, 1) * clamp((110 - dist) / 60, 0, 1);
+    speed = damp(speed, 23 - 6 * Math.abs(bank) + 3 * dive, 1.6, dt);
+    pitch = damp(
+      pitch,
+      clamp((36 - 11 * dive - p.y) * 0.052, -0.31, 0.34),
+      2,
+      dt,
+    );
+    const forward = new V(
+      sin(heading) * cos(pitch),
+      sin(pitch),
+      -cos(heading) * cos(pitch),
+    );
+    p.addScaledVector(forward, dt * speed);
+    const cross = forward.clone().cross(up).normalize();
+    root.quaternion.setFromRotationMatrix(
+      matrix.makeBasis(
+        cross,
+        cross.clone().cross(forward),
+        forward.clone().negate(),
+      ),
+    );
+    root.rotateZ(-bank);
+    root.updateMatrixWorld(true);
+    if (!trail.length)
+      for (let j = 0; j < 86; j++)
+        trail.push(p.clone().addScaledVector(forward, -j * 0.45));
+    while (trail[0].distanceTo(p) >= 0.45) {
+      trail.unshift(
+        trail[0]
+          .clone()
+          .addScaledVector(p.clone().sub(trail[0]).normalize(), 0.45),
+      );
+      trail.pop();
+    }
+    let power = clamp(
+      0.36 + 0.28 * cos(t * 1.21) + pitch * 1.7 + 0.47 * Math.abs(bank),
+      0.1,
+      1,
+    );
+    phase += dt * (2.04 + power * 1.27);
+    for (const f of wings) f(phase, power, steer);
+    for (let { s, rear, thigh, shin, paw } of legs) {
+      let swing = power * 0.16 * sin(phase - (rear ? 1.7 : 1.1));
+      thigh.rotation.x =
+        (rear ? -0.94 : -0.87) + swing + 0.32 * dive + 0.19 * s * bank;
+      thigh.rotation.z = s * (0.12 + 0.18 * dive) - bank * 0.23;
+      shin.rotation.x = (rear ? 0.3 : -0.71) - swing * 0.83 + 0.23 * pitch;
+      paw.rotation.x =
+        (rear ? -0.65 : -0.43) + power * 0.16 * sin(phase - 2.2) + 0.41 * dive;
+      paw.rotation.z = -bank * 0.43;
+    }
+    let centers = [],
+      radius = [];
+    for (let j = 0; j <= rings; j++) {
+      let z = -12 + j * 0.43,
+        k = Math.max(0, z - 5),
+        n = Math.max(0, -z - 2);
+      const u = Math.max(0, (z - trail[0].distanceTo(p)) / 0.45),
+        index = Math.floor(u);
+      const spine = trail[index].clone().lerp(trail[index + 1], u - index);
+      root.worldToLocal(spine);
+      let v = new V(
+        -0.044 * n * n * gaze,
+        0.23 * n + 0.65 * sin(0.34 * n) + 0.036 * n * n * (nod + 0.18),
+        z,
+      );
+      v.lerp(spine, T.MathUtils.smoothstep(z, 5, 19));
+      v.x += 0.046 * k * sin(t * 2 - z * 0.33);
+      v.y += 0.06 * k * sin(phase - 0.26 * z);
+      if (j && z > 6) {
+        let prev = centers[j - 1];
+        v.sub(prev).setLength(0.43).add(prev);
+      }
+      centers.push(v);
+      radius.push(
+        z < 0
+          ? 1.03 + 1.88 * Math.exp((-z * z) / 19)
+          : 2.91 * Math.max(0.004, 1 - (z / 31) ** 1.34) ** 1.78,
+      );
+    }
+    for (let m of [scales, belly, spines]) m.count = 0;
+    for (let j = 0; j <= rings; j++) {
+      let center = centers[j],
+        r = radius[j],
+        tangent = centers[Math.min(rings, j + 1)]
+          .clone()
+          .sub(centers[Math.max(0, j - 1)])
+          .normalize(),
+        right = up.clone().cross(tangent).normalize(),
+        normal = tangent.clone().cross(right);
+      function radial(a) {
+        return normal
+          .clone()
+          .multiplyScalar(cos(a))
+          .addScaledVector(right, sin(a));
+      }
+      for (let i = 0; i <= sides; i++) {
+        let v = radial((i * tau) / sides)
+          .multiplyScalar(r)
+          .add(center);
+        skin.geometry.attributes.position.setXYZ(j * (sides + 1) + i, ...v);
+      }
+      if (j % 2 === 0 && j < 88) {
+        stamp(
+          belly,
+          center.clone().addScaledVector(normal, -r * 0.66),
+          right,
+          normal,
+          tangent,
+          r * 0.78,
+          r * 0.46,
+          0.78,
+        );
+        for (let k = -5; k <= 5; k++) {
+          let a = (k + 0.22 * ((j % 4) - 1)) * 0.404,
+            v = radial(a);
+          stamp(
+            scales,
+            center.clone().addScaledVector(v, r * 0.96),
+            v.clone().cross(tangent),
+            v,
+            tangent,
+            r * 0.225,
+            r * 0.119,
+            0.78,
+          );
+        }
+      }
+      if (j % 4 === 0 && j < 95)
+        stamp(
+          spines,
+          center.clone().addScaledVector(normal, r * 1.15),
+          right,
+          normal,
+          tangent,
+          r * 0.18,
+          r * 0.82,
+          r * 0.31,
+        );
+    }
+    update(skin.geometry);
+    for (let m of [scales, belly, spines]) m.instanceMatrix.needsUpdate = true;
+    head.position.copy(centers[0]);
+    const local = root
+      .worldToLocal(target ? target.mesh.position.clone() : new V())
+      .sub(head.position);
+    const yaw = Math.atan2(-local.x, -local.z),
+      down = Math.atan2(local.y, Math.hypot(local.x, local.z));
+    gaze = damp(gaze, clamp(yaw, -0.92, 0.92), 5, dt);
+    nod = damp(nod, clamp(down + 0.19, -1.04, 0.14), 5, dt);
+    breath = damp(
+      breath,
+      target && Math.abs(yaw) < 0.83 && local.length() < 57 && local.z < -3
+        ? 1
+        : 0,
+      7,
+      dt,
+    );
+    head.rotation.order = "YXZ";
+    head.rotation.set(nod, gaze, bank * 0.45);
+    jaw.rotation.x = -0.08 - 0.84 * breath;
+    let mouth = head.localToWorld(new V(0, -0.77, -3.7)),
+      aim = head
+        .localToWorld(new V(0, -2.07, -10))
+        .sub(mouth)
+        .normalize();
+    if (target && breath > 0.15)
+      aim
+        .lerp(
+          target.mesh.position.clone().sub(mouth).normalize(),
+          breath * 0.86,
+        )
+        .normalize();
+    let length =
+      Math.min(54, Math.max(1, -mouth.y / Math.min(-0.1, aim.y))) * breath;
+    flame.visible = breath > 0.14;
+    light.position.copy(mouth).addScaledVector(aim, length * 0.78);
+    light.intensity = breath * 1150;
+    if (flame.visible) {
+      for (let i = 0; i < 330; i++) {
+        let f = (i * 0.618 + t * 1.55) % 1,
+          a = i * 4 + t * 6,
+          r = (0.28 + f * 4.3) * sin(i * 34.56);
+        let q = mouth.clone().addScaledVector(aim, f * length);
+        q.x += cos(a) * r;
+        q.z += sin(a) * r;
+        q.y += sin(a * 2) * r * 0.58;
+        q.toArray(data, i * 3);
+        color.set([1, 0.65 * (1 - f) ** 3, 0.054 * (1 - f)], i * 3);
+      }
+      sparks.attributes.position.needsUpdate =
+        sparks.attributes.color.needsUpdate = true;
+      for (let c of cars) {
+        let d = c.mesh.position.clone().sub(mouth),
+          f = T.MathUtils.clamp(d.dot(aim), 0, length);
+        if (d.addScaledVector(aim, -f).length() < 5) c.singed = true;
+      }
+    }
+  }
+  return {
+    root,
+    get target() {
+      return target;
+    },
+    animate,
+    view(i) {
+      let q = [new V(26, 6, -34), new V(43, 9, 12), new V(9, 4, -25)][i % 3];
+      return [
+        root.localToWorld(new V(0, 0, i % 3 === 2 ? -11 : 0)),
+        root.localToWorld(q),
+      ];
+    },
+  };
+}
