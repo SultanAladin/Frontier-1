@@ -27,19 +27,12 @@ export function finishGround(material, id) {
 }
 export function scatter(e, height) {
   const { id, center, part, box, rock, limb } = e;
-  if (id === 18 || id === 19) return;
+  if (id === 16 || id === 18 || id === 19) return;
   for (let i = 0; i < 2400; i++) {
     const s = random() * 1135 - 25,
       x = center(s) + (random() - 0.5) * 143,
       y = height(x, s),
       r = 0.14 + random() ** 3 * 1.08;
-    if (id === 16) {
-      if (y < -0.5 && i % 3 === 0) {
-        part("rod", 0x556524, x, 0.12, -s, r, 0.07, r);
-        part("tip", 0xf1c38c, x, 0.38, -s, 0.42, 0.64, 0.42);
-      }
-      continue;
-    }
     if (id === 23) {
       box(
         i % 2 ? 0x895437 : 0x454447,

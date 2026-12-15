@@ -1,3 +1,5 @@
+import { channel, grove, lilies } from "./mangrove.js";
+import { constrictor } from "./python.js";
 import * as T from "three";
 import {
   V,
@@ -9,7 +11,6 @@ import {
   random,
   clamp,
   sm,
-  forest,
   hut,
   water,
   curve,
@@ -39,48 +40,25 @@ export function blackwater(e) {
       0.97 * sin(0.13 * x + 0.053 * s) +
       0.86 * cos(0.18 * x - 0.097 * s) +
       0.5 * sin(0.31 * x + 0.19 * s),
-    surface = water(scene, 0x25483a, 0.78, 0);
-  forest(e, terrain, "mangrove", 520);
+    surface = channel(e),
+    trees = grove(scene),
+    floatPads = lilies(scene, terrain);
   const snakes = [],
     logs = [],
     beasts = [];
   for (let i = 0; i < 180; i++) {
     const s = i * 6,
-      x = e.center(s) + (i % 2 ? 1 : -1) * (i % 4 < 2 ? 30 : 53) + random() * 5,
-      y = terrain(x, s),
-      h = 10 + random() * 13;
-    part("rod", 0x493126, x, y + h / 2, -s, 2.6, h, 2.6);
-    for (let k = 0; k < 7; k++) {
-      const a = k * 0.9 + i,
-        r = 4 + random() * 4;
-      const b = point(x + sin(a) * r, y - 1, s + cos(a) * r);
-      const q = point(x + sin(a) * r * 0.64, y + 4, s + cos(a) * r * 0.64);
-      limb("rod", 0x5c412c, point(x, y + 6, s), q, 0.85);
-      limb("rod", 0x533525, q, b, 0.65);
-      e.rock(
-        0x395729,
-        x + 4 * sin(a),
-        h + y,
-        -s + 4 * cos(a),
-        10,
-        5,
-        9,
-        0.2,
-        a,
+      side = i % 2 ? 1 : -1,
+      x = e.center(s) + side * (i % 4 < 2 ? 30 : 54) + random() * 4;
+    const snake = i % 9 === 0;
+    trees.plant(x, -s, snake ? 1 : 0.76 + random() * 0.56);
+    if (snake) snakes.push(constrictor(e, point(x, 0, s), side));
+    for (let d of [-1, 1])
+      trees.plant(
+        e.center(s) + d * (68 + random() * 40),
+        -s,
+        0.92 + random() * 0.79,
       );
-      part(
-        "rod",
-        0x43502c,
-        x + 5 * sin(a),
-        y + h - 4,
-        -s + 5 * cos(a),
-        0.12,
-        9,
-        0.13,
-        0.08,
-      );
-    }
-    if (i % 9 === 0) snakes.push({ p: point(x, 0, s), reach: 0 });
   }
   for (let i = 0; i < 1250; i++) {
     const x = random() * 145 - 72,
@@ -130,8 +108,8 @@ export function blackwater(e) {
       });
     }
   }
+  watch(snakes[2].focus, 5);
   watch(beasts[2].p);
-  watch(snakes[2].p);
   watch(beasts[12].p);
   let tide = 0,
     count;
@@ -145,12 +123,13 @@ export function blackwater(e) {
         b.active = false;
         b.cd = b.jaw = 0;
       }
-      for (const a of snakes) a.reach = 0;
+      for (const a of snakes) a.reset();
       for (const l of logs) l.v = 0;
     },
     tick(t, dt) {
       tide = 0.86 * sin(t * 0.37);
       surface(t, tide);
+      floatPads(tide);
       for (const log of logs) {
         const p = log.p;
         p.y = tide + 0.23;
@@ -168,44 +147,8 @@ export function blackwater(e) {
         box(0x382b21, 0.45, 0.25, 0, 0.22, 0.21, 6);
         pose();
       }
-      for (const a of snakes) {
-        const p = a.p,
-          c = nearest(p, 15);
-        a.reach = T.MathUtils.damp(a.reach, c ? 1 : 0, 3.7, dt);
-        if (!a.head) a.head = p.clone().add(new V(1, 7, 0));
-        const dest = c ? c.p : p.clone().add(new V(2, 7, 1));
-        a.head.lerp(dest, 1 - Math.exp(-dt * 5));
-        const points = [];
-        for (let j = 0; j <= 28; j++) {
-          const u = j / 28,
-            ang = u * 13 + t * 0.32;
-          points.push(
-            new V(p.x + 1.59 * cos(ang), 13 - 6 * u, p.z + 1.59 * sin(ang)),
-          );
-        }
-        points.push(
-          a.head
-            .clone()
-            .lerp(points.at(-1), 0.52)
-            .add(new V(0, 1.44, 1.22)),
-          a.head,
-        );
-        curve(e, "rod", 0x77733d, points, 0.87, 0.49, 46, (q, f, d, j) => {
-          if (j % 3 === 0) ball(0x352d1b, ...q, d * 1.06, d * 1.06, d * 1.06);
-        });
-        ball(0x576229, ...a.head, 1.27, 0.8, 1.68);
-        for (let d of [-1, 1])
-          ball(
-            0xffbb27,
-            a.head.x + 0.46 * d,
-            a.head.y + 0.2,
-            a.head.z + 0.38,
-            0.22,
-            0.2,
-            0.2,
-          );
-        if (c && c.p.distanceTo(a.head) < 2 && hit(c, 1.27, "coil")) count++;
-      }
+      trees.clock.value = t;
+      for (const a of snakes) count += a.update(t, dt);
       for (const [i, b] of beasts.entries()) {
         const { p, hippo } = b;
         if (!b.active && nearest(b.home, hippo ? 24 : 17)) {
