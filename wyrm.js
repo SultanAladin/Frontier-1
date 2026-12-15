@@ -84,32 +84,186 @@ function thorn(parent, mat, pts, r) {
   update(g);
   return mesh(parent, g, mat);
 }
+// Sculpt transverse sections from the nose back towards the neck. The lip
+// follows its own contour instead of mirroring the top of the cranium.
+function sculpt(parent, mat, sections, detail = () => 0) {
+  const splines = [0, 1].map(
+    (i) =>
+      new T.CatmullRomCurve3(
+        sections.map((row) => new V(...row.slice(i * 3, i * 3 + 3))),
+        false,
+        "catmullrom",
+        0.4,
+      ),
+  );
+  const g = surface(80, 72),
+    pos = g.attributes.position;
+  for (let j = 0; j <= 72; j++) {
+    const { x: z, y: w, z: floor } = splines[0].getPoint(j / 72),
+      { x: roof, y: rim, z: power } = splines[1].getPoint(j / 72);
+    for (let i = 0; i <= 80; i++) {
+      const a = (tau * i) / 80,
+        u = sin(a),
+        v = cos(a),
+        x = w * Math.sign(v) * Math.abs(v) ** power;
+      const y =
+        rim +
+        (u > 0 ? roof - rim : rim - floor) *
+          Math.sign(u) *
+          Math.abs(u) ** power;
+      pos.setXYZ(j * 81 + i, x, y + detail(x, y, z, u), z);
+    }
+  }
+  update(g);
+  return mesh(parent, g, mat);
+}
+function patch(parent, mat, fn, n = 32, m = 16) {
+  const g = surface(n, m);
+  for (let j = 0; j <= m; j++)
+    for (let i = 0; i <= n; i++)
+      g.attributes.position.setXYZ(j * (n + 1) + i, ...fn(i / n, j / m));
+  update(g);
+  return mesh(parent, g, mat);
+}
 function crown(head) {
-  oval(head, ruby, 0, 0.18, 0, 1.66, 1.49, 2.13);
-  oval(head, cherry, 0, 0.3, -1.94, 1.21, 0.75, 1.89, 0.09);
-  oval(head, ruby, 0, 0.18, -3.27, 1.34, 0.71, 1.08);
-  oval(head, dark, 0, -0.22, -2.27, 1.23, 0.32, 1.95);
+  const glaze = ruby.clone();
+  glaze.side = T.DoubleSide;
+  const shadow = dark.clone();
+  shadow.side = T.DoubleSide;
+  const amber = honey.clone();
+  amber.side = T.DoubleSide;
+  const ink = black.clone();
+  ink.side = T.DoubleSide;
+  const eyes = [];
+  sculpt(
+    head,
+    ruby,
+    [
+      [-4.54, 0, -0.31, -0.28, -0.29, 0.8],
+      [-4.42, 0.63, -0.34, 0.24, -0.09, 0.78],
+      [-4.12, 1.03, -0.29, 0.61, 0.06, 0.72],
+      [-3.67, 1.22, -0.26, 0.81, 0.14, 0.69],
+      [-3.12, 1.09, -0.34, 0.76, 0.12, 0.72],
+      [-2.46, 1.02, -0.27, 0.89, 0.16, 0.76],
+      [-1.95, 1.17, -0.22, 1.14, 0.25, 0.81],
+      [-1.34, 1.49, -0.31, 1.55, 0.38, 0.88],
+      [-0.58, 1.83, -0.68, 1.71, 0.34, 0.85],
+      [0.21, 1.93, -1.04, 1.65, 0.16, 0.87],
+      [1.14, 1.54, -1.22, 1.27, 0.15, 0.93],
+      [1.97, 0.85, -0.69, 0.81, 0.1, 0.94],
+      [2.34, 0.02, 0.02, 0.06, 0.04, 1],
+    ],
+    (x, y, z, u) =>
+      u > 0
+        ? (0.14 * Math.exp(-x * x * 5) -
+            0.19 *
+              Math.exp(-((Math.abs(x) - 1.15) ** 2 + (z + 1.32) ** 2) * 4)) *
+          u
+        : 0,
+  );
   const jaw = group(head, 0, -0.46, -0.55);
-  oval(jaw, ruby, 0, -0.15, -1.64, 1.19, 0.46, 2.08);
-  oval(jaw, dark, 0, 0.07, -1.64, 1.11, 0.32, 1.98);
-  oval(jaw, cherry, 0, 0.22, -1.86, 0.72, 0.22, 1.44);
-  for (let s of [-1, 1]) {
-    oval(head, dark, s * 1.18, 0.52, -1.21, 0.41, 0.58, 0.66);
-    oval(head, honey, s * 1.35, 0.55, -1.35, 0.35, 0.44, 0.47);
-    oval(head, black, s * 1.51, 0.56, -1.57, 0.165, 0.36, 0.15);
-    oval(head, ivory, s * 1.63, 0.71, -1.62, 0.06, 0.085, 0.066);
+  sculpt(jaw, cherry, [
+    [-3.84, 0, -0.18, -0.13, -0.15, 0.8],
+    [-3.65, 0.72, -0.45, 0.13, -0.05, 0.78],
+    [-3.21, 1.11, -0.61, 0.18, -0.07, 0.68],
+    [-2.44, 1, -0.51, 0.12, -0.1, 0.75],
+    [-1.61, 0.97, -0.55, 0.16, -0.11, 0.69],
+    [-0.75, 1.18, -0.66, 0.2, -0.13, 0.74],
+    [0.12, 1.41, -0.58, 0.39, -0.09, 0.85],
+    [0.89, 0.18, -0.23, 0.12, 0, 0.9],
+  ]);
+  patch(jaw, shadow, (u, v) => [
+    (u - 0.5) * 2.05 * sin(PI * v) ** 0.34,
+    0.22 - 0.04 * sin(PI * v),
+    -3.72 + v * 4,
+  ]);
+  patch(jaw, glaze, (u, v) => [
+    (u - 0.5) * 1.26 * sin(PI * v) ** 0.47,
+    0.23 +
+      0.19 * sin(PI * u) * sin(PI * v) -
+      0.06 * Math.exp(-120 * (u - 0.5) ** 2),
+    -3.36 + v * 3.42,
+  ]);
+  for (const s of [-1, 1]) {
+    // Almond-shaped cornea with upswept outer canthus and an inset slit pupil.
+    const eye = group(head, s * 1.35, 0.65, -1.44);
+    eyes.push(eye);
+    const lens = (x, y, depth) => [
+      s * (0.48 * x + 0.78 * depth),
+      y + 0.19 * x,
+      0.52 * x - 0.63 * depth,
+    ];
+    const lid = (u, v) => {
+      const x = 2 * u - 1;
+      return lens(
+        x,
+        0.41 * sin(PI * u) ** 0.76 * (2 * v - 1),
+        0.15 + 0.23 * sin(PI * u) * sin(PI * v),
+      );
+    };
+    patch(eye, shadow, (u, v) =>
+      lens((2 * u - 1) * 1.14, 0.51 * sin(PI * u) ** 0.72 * (2 * v - 1), 0.13),
+    );
+    patch(eye, amber, lid);
+    patch(eye, ink, (u, v) => {
+      const x = 0.095 * sin(v * PI) * (2 * u - 1);
+      const q = lid(0.46 + x, 0.07 + 0.86 * v);
+      q[2] -= 0.025;
+      return q;
+    });
+    patch(eye, ivory.clone(), (u, v) => {
+      const q = lid(0.34 + 0.11 * u, 0.69 + 0.13 * sin(u * PI) * (2 * v - 1));
+      q[2] -= 0.042;
+      return q;
+    }).material.side = T.DoubleSide;
+    for (const d of [-1, 1])
+      patch(eye, glaze, (u, v) =>
+        lens(
+          (2 * u - 1) * (1 + 0.19 * v),
+          d * (0.4 + 0.29 * v) * sin(PI * u) ** 0.7,
+          0.16 + sin(PI * u) * (0.14 * sin(PI * v) - 0.31 * v * v),
+        ),
+      );
     thorn(
       head,
       cherry,
       [
-        [s * 0.83, 0.74, -2.13],
-        [s * 1.44, 0.99, -1.35],
-        [s * 1.59, 1.34, -0.46],
-        [s * 1.99, 1.53, 0.76],
+        [s * 0.54, 0.89, -2.16],
+        [s * 1.23, 1.21, -1.53],
+        [s * 1.87, 1.36, -0.64],
+        [s * 2.16, 1.41, 0.48],
       ],
-      0.31,
+      0.26,
     );
-    oval(head, dark, s * 0.63, 0.72, -3.79, 0.23, 0.085, 0.32, 0.46);
+    // Raised curling nares and a recessed dark opening.
+    const naris = (a, r, h) => [
+      s * (0.64 + 0.23 * cos(a) * r),
+      0.78 + 0.115 * sin(a) * r + 0.09 * h,
+      0.29 * sin(a) * r - 3.85 - 0.1 * h,
+    ];
+    patch(head, ink, (u, v) => naris(tau * u, v, 0.79));
+    patch(head, glaze, (u, v) =>
+      naris(tau * u, 0.83 + 0.78 * v, 0.72 + sin(v * PI) - 5.6 * v * v),
+    );
+    for (let j = 0; j < 4; j++) {
+      const z = -0.98 + 0.46 * j;
+      patch(
+        head,
+        j % 2 ? glaze : amber,
+        (u, v) => [
+          s *
+            (1.43 +
+              0.22 * j -
+              0.063 * j * j +
+              0.41 * sin(PI * u) * sin(PI * v) +
+              0.27 * v),
+          0.19 - 0.76 * u + 0.48 * v + 0.25 * j,
+          z + v * (0.99 + 0.35 * sin(PI * u)) + 0.35 * u,
+        ],
+        18,
+        10,
+      );
+    }
     thorn(
       head,
       honey,
@@ -133,14 +287,14 @@ function crown(head) {
         0.43,
       );
     for (let j = 0; j < 9; j++) {
-      let x = s * (1.055 - 0.057 * Math.max(0, j - 6) ** 2),
+      let x = s * (0.84 - 0.047 * Math.max(0, j - 6) ** 2),
         z = -1.05 - j * 0.374,
         len = j === 6 ? 1.07 : 0.5 + 0.17 * (j % 2);
       thorn(
         head,
         ivory,
         [
-          [x, -0.19, z],
+          [x, 0.12, z],
           [x, -0.42, z],
           [x * 0.93, -len, z + 0.11],
         ],
@@ -150,7 +304,7 @@ function crown(head) {
         jaw,
         honey,
         [
-          [x, 0.03, z + 0.65],
+          [x, -0.19, z + 0.65],
           [x, 0.23, z + 0.68],
           [x * 0.95, 0.53, z + 0.8],
         ],
@@ -168,6 +322,7 @@ function crown(head) {
     ],
     0.4,
   );
+  jaw.userData.eyes = eyes;
   return jaw;
 }
 function wing(root, s) {
@@ -655,6 +810,8 @@ export function wyrm(scene) {
     );
     head.rotation.order = "YXZ";
     head.rotation.set(nod, gaze, bank * 0.45);
+    const blink = Math.max(0, 1 - Math.abs((t % 4.83) - 4.51) / 0.13);
+    for (const eye of jaw.userData.eyes) eye.scale.y = 1 - 0.93 * blink;
     jaw.rotation.x = -0.08 - 0.84 * breath;
     let mouth = head.localToWorld(new V(0, -0.77, -3.7)),
       aim = head
