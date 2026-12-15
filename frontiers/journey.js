@@ -33,7 +33,15 @@ export function journey(id) {
   scene.background = new T.Color(sky);
   scene.fog = new T.FogExp2(
     sky,
-    id === 16 ? 0.0114 : deep ? 0.019 : night ? 0.012 : 0.0083,
+    id === 18
+      ? 0.0032
+      : id === 16
+        ? 0.0114
+        : deep
+          ? 0.019
+          : night
+            ? 0.012
+            : 0.0083,
   );
   const sun = new T.DirectionalLight(
     night ? 0x8efaff : 0xffe4bc,
@@ -45,9 +53,11 @@ export function journey(id) {
     lanes = [-2, -1, 0, 1, 2],
     seed = random() * PI * 2;
   const center = (s) =>
-      id === 25
-        ? 0
-        : (id === 27 ? 31 : 17) * sin(s * 0.018 + seed) + 8 * sin(s * 0.036),
+      id === 18
+        ? 14 * sin(s * 0.022) * sm(Math.abs(s - 540), 175, 330)
+        : id === 25
+          ? 0
+          : (id === 27 ? 31 : 17) * sin(s * 0.018 + seed) + 8 * sin(s * 0.036),
     spread = (s) => sm(s, -36, 62) * (1 - sm(s, L - 85, L)),
     path = (lane, s) =>
       center(s) +
@@ -301,6 +311,7 @@ export function journey(id) {
     const c = cars.find((c) => !c.home) || cars[0];
     if (mode === "bull" && subjects.length) {
       const { p, d, inward } = subjects[index % subjects.length];
+      if (id === 18 && world.focus(camera, index)) return;
       camera.position
         .copy(p)
         .add(

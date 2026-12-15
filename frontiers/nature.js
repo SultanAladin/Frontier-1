@@ -4,7 +4,7 @@ export const V = T.Vector3,
   sm = T.MathUtils.smoothstep,
   clamp = T.MathUtils.clamp;
 export const point = (x, y, s) => new V(x, y, -s);
-export function water(scene, color, opacity, y) {
+export function water(scene, color, opacity, y, width = 440) {
   const mat = new T.MeshStandardMaterial({
     color,
     roughness: 0.21,
@@ -32,7 +32,9 @@ float w=sin(q.y*2.+time+sin(q.x*.8+time))+sin(q.x*.7+q.y*1.4-time);diffuseColor.
       );
   };
   const mesh = new T.Mesh(
-    new T.PlaneGeometry(440, 1280, 130, 440).rotateX(-PI / 2),
+    new T.PlaneGeometry(width, Math.max(width, 1280), 130, 440).rotateX(
+      -PI / 2,
+    ),
     mat,
   );
   mesh.position.set(0, y, -540);
