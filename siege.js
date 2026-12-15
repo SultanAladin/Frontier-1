@@ -1087,20 +1087,18 @@ export function siege() {
       forward = new V(sin(hipYaw), 0, cos(hipYaw));
     stamp(plates, pelvis, 3.18, 1.15, 1.82, blue, 0, hipYaw);
     stamp(shadow, new V(x, 0.06, z), 2.8, 1, 2.1, 0x0a1015);
+    const hipSpacing = 1.32;
     for (let j = 0; j < 2; j++) {
       const s = j ? 1 : -1,
         u = (phase + j * 0.5) % 1,
-        hip = pelvis
-          .clone()
-          .addScaledVector(across, s * 1.23)
-          .addScaledVector(up, 0);
+        hip = pelvis.clone().addScaledVector(across, s * hipSpacing);
       // Sample the same world-space plant throughout stance, even when the pelvis turns.
       const strike = t + (0.42 - u) * period;
       function plant(time) {
         const mid = time + 0.29 * period,
           yaw = facing(mid);
         return track(mid).add(
-          new V(s * 1.62 * cos(yaw), 0.27, -s * 1.62 * sin(yaw)),
+          new V(s * hipSpacing * cos(yaw), 0.27, -s * hipSpacing * sin(yaw)),
         );
       }
       const a = clamp(u / 0.42, 0, 1),
@@ -1115,14 +1113,17 @@ export function siege() {
           ease,
         ),
         toe = new V(sin(footYaw), 0, cos(footYaw));
+      // Slide the hip socket over the planted foot on turns. All joints bend
+      // in the same fore-aft plane without dragging the sole sideways.
+      hip.addScaledVector(across, foot.p.clone().sub(hip).dot(across));
       const ankle = foot.p.clone().addScaledVector(up, 0.42),
         hock = ankle
           .clone()
-          .addScaledVector(toe, -1.12)
+          .addScaledVector(forward, -1.12)
           .addScaledVector(up, 1.42),
         d = hock.clone().sub(hip),
         axis = d.clone().normalize(),
-        pole = forward.clone().addScaledVector(across, s * 0.27);
+        pole = forward.clone();
       pole.addScaledVector(axis, -axis.dot(pole)).normalize();
       const knee = hip
         .clone()
