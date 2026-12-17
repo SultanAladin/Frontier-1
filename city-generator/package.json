@@ -1,0 +1,22 @@
+{
+  "name": "frontier-city-generator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Procedural city generator: modern buildings with structure, MEP, construction-sequence simulation and post-apocalyptic damage.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^3.2.7"
+  }
+}

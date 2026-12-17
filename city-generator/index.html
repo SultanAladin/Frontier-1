@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Frontier · City Generator</title>
+    <link rel="stylesheet" href="/src/render/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="view" aria-label="3D city view"></canvas>
+
+      <header class="panel left">
+        <h1>Frontier <span>City Generator</span></h1>
+        <p class="sub">Construction sequence and post-event study. Every member carries its install day.</p>
+
+        <section>
+          <h2>Generate</h2>
+          <div class="row">
+            <label for="seed">Seed</label>
+            <input id="seed" type="number" min="1" step="1" value="20261217" />
+          </div>
+          <div class="row btns">
+            <button id="regen" class="primary">Generate</button>
+            <button id="random">Random seed</button>
+          </div>
+          <div class="row">
+            <label for="size">City size</label>
+            <select id="size">
+              <option value="2x1">Small (2×1 blocks)</option>
+              <option value="3x2" selected>Medium (3×2 blocks)</option>
+              <option value="4x3">Large (4×3 blocks)</option>
+            </select>
+          </div>
+          <div class="row">
+            <label for="floors">Max floors <output id="floorsVal">24</output></label>
+            <input id="floors" type="range" min="6" max="40" step="1" value="24" />
+          </div>
+        </section>
+
+        <section>
+          <h2>Scenario</h2>
+          <div class="seg" role="radiogroup" aria-label="Scenario">
+            <button data-mode="modern" class="on" role="radio" aria-checked="true">Modern city</button>
+            <button data-mode="apoc" role="radio" aria-checked="false">Post-nuclear</button>
+          </div>
+          <div class="row" id="damageRow" hidden>
+            <label for="damage">Damage <output id="damageVal">0.80</output></label>
+            <input id="damage" type="range" min="0.1" max="1" step="0.05" value="0.8" />
+          </div>
+        </section>
+
+        <section>
+          <h2>Layers</h2>
+          <div class="checks">
+            <label><input type="checkbox" data-layer="building" checked /> Structure, MEP, facades</label>
+            <label><input type="checkbox" data-layer="rebar" checked /> Rebar cages &amp; exposed rebar</label>
+            <label><input type="checkbox" data-layer="glass" checked /> Glazing</label>
+            <label><input type="checkbox" data-layer="vegetation" checked /> Trees &amp; dead trees</label>
+            <label><input type="checkbox" data-layer="vehicles" checked /> Vehicles &amp; wrecks</label>
+            <label><input type="checkbox" data-layer="ground" checked /> Ground, roads &amp; paving</label>
+            <label><input type="checkbox" id="glow" checked /> Fresh-pour glow at the construction front</label>
+          </div>
+        </section>
+      </header>
+
+      <aside class="panel right">
+        <h2>Model</h2>
+        <dl id="stats"></dl>
+
+        <h2>Export</h2>
+        <div class="row btns">
+          <button id="exportJson">Schedule (JSON)</button>
+          <button id="exportCsv">Elements (CSV)</button>
+        </div>
+
+        <h2>Selected element</h2>
+        <div id="info" class="info">Click any member to inspect it.</div>
+      </aside>
+
+      <footer class="panel bottom">
+        <div class="transport">
+          <button id="play" aria-label="Play">▶</button>
+          <select id="speed" aria-label="Playback speed">
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+            <option value="4" selected>4×</option>
+            <option value="8">8×</option>
+          </select>
+        </div>
+        <div class="scrubwrap">
+          <input id="scrub" type="range" min="0" max="1000" step="1" value="1000" aria-label="Construction day" />
+          <div class="ticks"><span>Day 0</span><span id="endLabel"></span></div>
+        </div>
+        <div class="clock">
+          <div id="day">Day 0</div>
+          <div id="date"></div>
+        </div>
+        <div id="active" class="active"></div>
+      </footer>
+
+      <div id="loading" hidden>Generating city…</div>
+    </div>
+    <script type="module" src="/src/render/main.ts"></script>
+  </body>
+</html>
