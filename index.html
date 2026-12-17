@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FRONTIER // City Forge — Procedural City Generator</title>
+  <style>
+    :root {
+      --accent: #ffb545;
+      --accent2: #4fd1ff;
+      --bg: #0b0e12;
+      --panel: rgba(10, 14, 19, 0.82);
+      --line: rgba(255, 255, 255, 0.12);
+      --text: #d8dee6;
+      --dim: #7d8894;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
+    body { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; color: var(--text); }
+    #app { position: fixed; inset: 0; }
+    canvas { display: block; }
+
+    /* ---------- Loading ---------- */
+    #loader {
+      position: fixed; inset: 0; z-index: 50;
+      background: radial-gradient(ellipse at 50% 40%, #141a22 0%, #07090c 80%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: opacity 0.7s ease;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    #loader .brand {
+      font-size: 13px; letter-spacing: 0.55em; color: var(--accent);
+      text-transform: uppercase; margin-bottom: 14px;
+    }
+    #loader h1 {
+      font-size: 34px; font-weight: 200; letter-spacing: 0.32em;
+      text-transform: uppercase; color: #eef3f8; margin-bottom: 30px;
+    }
+    #loader h1 b { font-weight: 700; color: var(--accent); }
+    .bar { width: 320px; height: 2px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0%; background: var(--accent); transition: width 0.25s ease; }
+    #loadMsg { margin-top: 14px; font-size: 11px; letter-spacing: 0.25em; color: var(--dim); text-transform: uppercase; }
+
+    /* ---------- HUD ---------- */
+    .hud { position: fixed; z-index: 20; pointer-events: none; user-select: none; }
+    #title {
+      top: 18px; left: 22px; pointer-events: none;
+    }
+    #title .kicker { font-size: 10px; letter-spacing: 0.5em; color: var(--accent); text-transform: uppercase; }
+    #title h1 { font-size: 21px; font-weight: 200; letter-spacing: 0.28em; color: #eef3f8; text-transform: uppercase; margin-top: 3px; }
+    #title h1 b { font-weight: 700; }
+    #title .sub { font-size: 10.5px; letter-spacing: 0.18em; color: var(--dim); margin-top: 5px; text-transform: uppercase; }
+
+    #modeBadge {
+      top: 20px; left: 50%; transform: translateX(-50%);
+      background: var(--panel); border: 1px solid var(--line);
+      padding: 7px 22px; font-size: 11px; letter-spacing: 0.32em;
+      text-transform: uppercase; color: var(--accent); backdrop-filter: blur(6px);
+    }
+    #modeBadge.warn { color: #ff6b57; border-color: rgba(255,107,87,0.4); }
+    #modeBadge.build { color: var(--accent2); border-color: rgba(79,209,255,0.35); }
+
+    #stats {
+      bottom: 16px; right: 20px; text-align: right;
+      font-size: 10.5px; letter-spacing: 0.14em; color: var(--dim);
+      line-height: 1.75; font-variant-numeric: tabular-nums;
+    }
+    #stats b { color: var(--text); font-weight: 600; }
+
+    #help {
+      bottom: 16px; left: 20px; font-size: 10.5px; letter-spacing: 0.1em;
+      color: var(--dim); line-height: 1.9;
+    }
+    #help kbd {
+      display: inline-block; min-width: 17px; text-align: center;
+      background: rgba(255,255,255,0.08); border: 1px solid var(--line);
+      border-bottom-width: 2px; border-radius: 3px; padding: 0 5px;
+      font-family: inherit; font-size: 10px; color: var(--text); margin-right: 4px;
+    }
+    #help .row { display: flex; align-items: center; gap: 6px; }
+    #help .grp { margin-bottom: 6px; }
+    #help .lbl { color: var(--accent); font-size: 9.5px; letter-spacing: 0.3em; text-transform: uppercase; margin-bottom: 2px; }
+
+    #stageTrack {
+      left: 50%; bottom: 18px; transform: translateX(-50%);
+      width: min(520px, 44vw); display: none;
+    }
+    #stageTrack.on { display: block; }
+    #stageTrack .track { position: relative; height: 3px; background: rgba(255,255,255,0.14); }
+    #stageTrack .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent2); width: 0%; }
+    #stageTrack .marks { position: relative; height: 22px; margin-top: 6px; }
+    #stageTrack .mk {
+      position: absolute; transform: translateX(-50%); font-size: 9px;
+      letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; white-space: nowrap;
+    }
+    #stageTrack .mk::before {
+      content: ''; display: block; width: 1px; height: 5px; background: rgba(255,255,255,0.35);
+      margin: 0 auto 3px;
+    }
+    #stageTrack .mk.act { color: var(--accent2); }
+
+    #damageTrack { left: 50%; bottom: 18px; transform: translateX(-50%); width: min(460px, 42vw); display: none; }
+    #damageTrack.on { display: block; }
+    #damageTrack .track { position: relative; height: 3px; background: rgba(255,255,255,0.14); }
+    #damageTrack .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #ff6b57; width: 0%; }
+    #damageTrack .lbl { font-size: 9.5px; letter-spacing: 0.3em; color: #ff6b57; text-transform: uppercase; margin-top: 7px; text-align: center; }
+
+    /* corner brackets for that HUD feel */
+    .bracket { position: fixed; width: 26px; height: 26px; z-index: 15; pointer-events: none; opacity: 0.5; }
+    .bracket.tl { top: 10px; left: 10px; border-top: 1px solid var(--accent); border-left: 1px solid var(--accent); }
+    .bracket.tr { top: 10px; right: 10px; border-top: 1px solid var(--accent); border-right: 1px solid var(--accent); }
+    .bracket.bl { bottom: 10px; left: 10px; border-bottom: 1px solid var(--accent); border-left: 1px solid var(--accent); }
+    .bracket.br { bottom: 10px; right: 10px; border-bottom: 1px solid var(--accent); border-right: 1px solid var(--accent); }
+
+    #hint {
+      top: 74px; left: 50%; transform: translateX(-50%);
+      font-size: 10.5px; letter-spacing: 0.2em; color: rgba(255,255,255,0.55);
+      text-transform: uppercase; background: rgba(8,10,14,0.55); padding: 6px 16px;
+      border: 1px solid rgba(255,255,255,0.08); backdrop-filter: blur(4px);
+      opacity: 0; transition: opacity 0.4s;
+    }
+    #hint.on { opacity: 1; }
+
+    .gui-lift { z-index: 30 !important; }
+    #helpToggle {
+      position: fixed; bottom: 16px; left: 20px; z-index: 25;
+    }
+    #help.hidden ~ #helpToggle { }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <div id="loader">
+    <div class="brand">Frontier Systems</div>
+    <h1>City <b>Forge</b></h1>
+    <div class="bar"><i id="loadBar"></i></div>
+    <div id="loadMsg">initializing</div>
+  </div>
+
+  <div class="bracket tl"></div><div class="bracket tr"></div>
+  <div class="bracket bl"></div><div class="bracket br"></div>
+
+  <div id="title" class="hud">
+    <div class="kicker">Frontier // Procedural Systems</div>
+    <h1>City <b>Forge</b></h1>
+    <div class="sub">structure &middot; envelope &middot; sequence &middot; fallout</div>
+  </div>
+
+  <div id="modeBadge" class="hud">Finished City</div>
+  <div id="hint" class="hud"></div>
+
+  <div id="stageTrack" class="hud">
+    <div class="track"><div class="fill" id="stageFill"></div></div>
+    <div class="marks" id="stageMarks"></div>
+  </div>
+  <div id="damageTrack" class="hud">
+    <div class="track"><div class="fill" id="damageFill"></div></div>
+    <div class="lbl" id="damageLbl">Fallout Severity 0%</div>
+  </div>
+
+  <div id="help" class="hud">
+    <div class="grp">
+      <div class="lbl">Sequence</div>
+      <div class="row"><kbd>1</kbd> finished &nbsp;<kbd>2</kbd> construction &nbsp;<kbd>3</kbd> fallout</div>
+      <div class="row"><kbd>P</kbd> play / pause timeline &nbsp;<kbd>&#8593;</kbd><kbd>&#8595;</kbd> scrub stage</div>
+    </div>
+    <div class="grp">
+      <div class="lbl">View</div>
+      <div class="row"><kbd>C</kbd> orbit &nbsp;<kbd>F</kbd> rebar x-ray &nbsp;<kbd>H</kbd> hide hud &nbsp;<kbd>R</kbd> new city</div>
+    </div>
+  </div>
+
+  <div id="stats" class="hud"></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
