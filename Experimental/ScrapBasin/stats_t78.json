@@ -1,0 +1,47 @@
+{
+  "generated": "2026-12-19",
+  "variants": [
+    {
+      "id": "silo",
+      "name": "SiloHouse",
+      "meshes": 230,
+      "triangles": 9832,
+      "vertices": 11810,
+      "materials": 15
+    },
+    {
+      "id": "gantry",
+      "name": "GantryLift",
+      "meshes": 118,
+      "triangles": 5180,
+      "vertices": 6005,
+      "materials": 10
+    },
+    {
+      "id": "bus",
+      "name": "BusDweller",
+      "meshes": 229,
+      "triangles": 5020,
+      "vertices": 7802,
+      "materials": 16
+    },
+    {
+      "id": "chapel",
+      "name": "ScrapChapel",
+      "meshes": 234,
+      "triangles": 19609,
+      "vertices": 17355,
+      "materials": 14
+    },
+    {
+      "id": "terrace",
+      "name": "TerracedSwitchback",
+      "meshes": 351,
+      "triangles": 20188,
+      "vertices": 19470,
+      "materials": 14
+    }
+  ],
+  "materials": 24,
+  "glbContainerTriangles": 67426
+}
