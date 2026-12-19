@@ -1,0 +1,30 @@
+name: documentation
+
+on:
+  pull_request:
+    paths:
+      - '**.md'
+      - 'Automation/CheckDocumentation.py'
+      - '.github/workflows/documentation.yml'
+  push:
+    branches:
+      - 'Frontier'
+      - 'arena/**'
+    paths:
+      - '**.md'
+      - 'Automation/CheckDocumentation.py'
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: documentation gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check links, indexes, emoji, filenames, status headers and facts
+        run: python3 Automation/CheckDocumentation.py
